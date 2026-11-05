@@ -81,7 +81,7 @@ end
         s = j1 + 1
         @inbounds for j in j0:j1
             swap_panel_rows!(A, ipiv, s, j - 1, j, j)
-            getrf_panel_upper!(Val(W), a, j, j0)
+            getrf_panel_upper!(Val(W), a, j, j0, m)
             i = j
             while i + PANEL_VECTORS * W - 1 <= m
                 getrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0)
@@ -131,31 +131,63 @@ function swap_panel_rows!(A::AbstractMatrix, ipiv::AbstractVector, j0::Int, j1::
     return nothing
 end
 # The elements above the diagonal of column j of the panel, the forward
-# substitution with the unit lower triangle, by the column form: once
-# element q is final, it is subtracted with column q of L from the elements
-# after it, by vectors of rows. Each element thus subtracts its terms in
-# increasing q with the operations of the scalar panel.
-@inline function getrf_panel_upper!(::Val{W}, a::ColumnAddress{T}, j::Int,
-                                    j0::Int) where {W,T}
+# substitution with the unit lower triangle, by blocks of W rows from j0:
+# each block starts from its values, subtracts the terms of the rows before
+# it, which are final, by vectors in increasing q, and then those of its own
+# rows in increasing q from registers, each with the broadcast of a lane
+# that is final and only in the lanes after it (`upper_in_block`). Each
+# element thus subtracts its terms in increasing q with the operations of
+# the scalar panel. A block that ends before row j - 1 keeps the values of
+# its later rows. On a Xeon W-2145 with AVX-512 code this took 0.74 to 0.93
+# times the time of the column form, which stores each element of the
+# column at every step, for factorizations of orders 16 to 256.
+@inline function getrf_panel_upper!(::Val{W}, a::ColumnAddress{T}, j::Int, j0::Int,
+                                    m::Int) where {W,T}
     V = Vec{W,real(T)}
-    for q in j0:(j - 2)
-        b = panel_broadcast(V, @inbounds(a[q, j]))
-        p = q + 1
-        while p + W - 1 <= j - 1
-            getrf_column_step!(Val(W), a, p, q, j, b, nothing)
-            p += W
+    p = j0
+    while p <= j - 1
+        rows = min(W, j - p)
+        count = p + W - 1 <= m ? nothing : rows
+        t0 = panel_load(V, a, p, j, count)
+        t = t0
+        for q in j0:(p - 1)
+            t = panel_rows_step(Val(W), (t,), a, p, q, panel_broadcast(V, @inbounds(a[q, j])),
+                                count)[1]
         end
-        p <= j - 1 && getrf_column_step!(Val(W), a, p, q, j, b, j - p)
+        t = upper_in_block(Val(W), t, a, p, rows, count)
+        count === nothing && rows < W && (t = lane_select(lane_mask(Val(W), rows), t, t0))
+        panel_store!(a, p, j, t, count)
+        p += W
     end
     return nothing
 end
-@inline function getrf_column_step!(::Val{W}, a::ColumnAddress{T}, p::Int, q::Int, j::Int, b,
-                                    count) where {W,T}
-    V = Vec{W,real(T)}
-    t = panel_rows_step(Val(W), (panel_load(V, a, p, j, count),), a, p, q, b, count)
-    panel_store!(a, p, j, t[1], count)
-    return nothing
+# The terms of the rows p, ..., p + rows - 2 of a block on its later rows:
+# step l takes lane l of `t`, which is final, broadcast, by `panel_rows_step`
+# with column p + l - 1 of `a`, in the lanes after l.
+@generated function upper_in_block(::Val{W}, t, a::ColumnAddress{T}, p::Int, rows::Int,
+                                   count) where {W,T}
+    body = Expr[]
+    for l in 1:(W - 1)
+        push!(body, quote
+            $l < rows || return t
+            let b = lane_broadcast(V, t, $l)
+                u = panel_rows_step(Val(W), (t,), a, p, p + $(l - 1), b, count)[1]
+                t = lane_select(Vec{W,Int}(ntuple(identity, Val(W))) > $l, u, t)
+            end
+        end)
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        V = Vec{W,real(T)}
+        $(body...)
+        return t
+    end
 end
+@inline lane_broadcast(::Type{V}, t::Vec, l::Int) where {V} = V(@inbounds t[l])
+@inline lane_broadcast(::Type{V}, t::Tuple, l::Int) where {V} =
+    (V(@inbounds t[1][l]), V(@inbounds t[2][l]))
+@inline lane_select(m, x::Vec, y::Vec) = vifelse(m, x, y)
+@inline lane_select(m, x::Tuple, y::Tuple) = (vifelse(m, x[1], y[1]), vifelse(m, x[2], y[2]))
 
 # U vectors of W rows from row i, the first `count` rows of one vector with
 # an Int: U independent chains, each with the operations of one vector.

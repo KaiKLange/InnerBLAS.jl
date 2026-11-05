@@ -376,8 +376,13 @@ end
     rng = StableRNG(2502)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W = IB.panel_width(T)
-        for s in unique(filter(>(0), [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1])),
-            (m, n) in ((s, s), (s + 3, s), (s, s + 3))
+        # The rows above the diagonal of a panel column by blocks of W rows
+        # from the panel's first row: a last block of fewer rows, which ends
+        # within the matrix or at its last row, in the first and second panel.
+        shapes = [(m, n) for s in unique(filter(>(0), [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1]))
+                  for (m, n) in ((s, s), (s + 3, s), (s, s + 3))]
+        append!(shapes, [(2W + 5, 70), (70, 140), (67, 130), (130, 70)])
+        for (m, n) in shapes
             A = test_randn(rng, T, m, n)
             k = min(m, n)
             expected = copy(A)

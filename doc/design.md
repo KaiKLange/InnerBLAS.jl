@@ -1883,9 +1883,11 @@ each column block by scalar loops over all its rows, except that, for a BLAS
 type with unit-stride columns, the elements on and below the diagonal of each
 column and their division by the pivot run by vectors of rows with the same
 operations, 4 vectors at once and masked vectors for the rows left, and the
-elements above the diagonal by the column form of the substitution, each final
-element subtracted with its column of `L` from the later ones by vectors,
-which gives each element its terms in the same order; the rows of the block to
+elements above the diagonal by blocks of vectors of rows from the panel's
+first row, each block subtracting the terms of the final rows before it by
+vectors and then those of its own rows from registers, each final lane
+broadcast to the lanes after it, which gives each element its terms in the
+same order; the rows of the block to
 the right by `trsm!` with the unit lower block, and the trailing matrix by
 `gemm!` with `α = -1` and `β = 1`, one term per block; the scalar
 `getrf_reference!` with the same `nb` reproduces the bits of every accepted
