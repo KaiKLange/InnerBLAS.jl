@@ -103,8 +103,8 @@ end
 @inline gemv_t_short(accs::NTuple{C,V}, A, xv::V, m::Int, j::Int) where {C,V<:Vec} =
     ntuple(@inline(c -> fma(aget_partial(V, A, 1, j + c - 1, m), xv, accs[c])), Val(C))
 @inline function gemv_t_tail(tails::NTuple{C,T}, A, xi::T, i::Int, j::Int) where {C,T}
-    return ntuple(@inline(c -> fma(widen_to(T, tail_element(A, i, j + c - 1)), xi, tails[c])),
-                  Val(C))
+    return ntuple(@inline(c -> fma(widen_to(T, tail_element(A, i, j + c - 1)), xi,
+                                   tails[c])), Val(C))
 end
 # An element of the scalar tail of a column. A strided matrix of a real
 # floating-point type loads it by an unordered atomic load, as `gather_vec`

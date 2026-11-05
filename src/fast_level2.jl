@@ -207,7 +207,8 @@ vectors and from 112 columns of `op(A)` with `'T'` and `'C'`; these shapes
 keep the batch.
 ComplexF64, and the complex types with `'N'`, took up to 2.7 times as long
 at order 128, and other shapes up to 1.7 times as long (`op(A)` of
-300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3); they keep the batch. So does a non-finite α: the product adds α times the
+300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3); they keep the batch.
+So does a non-finite α: the product adds α times the
 sum of each block of the inner dimension, and an infinite α would turn a
 zero block sum into NaN where the batch gives an infinity. The accuracy
 queries of `gemv!` with `Fast` cover the bound of the product.

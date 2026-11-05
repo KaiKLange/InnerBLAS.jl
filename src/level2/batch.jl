@@ -124,7 +124,9 @@ vector of `A` once for both, except that `'N'` takes single columns where
 
 With [`Fast`](@ref), a batch of at least 4 columns of one real BLAS type,
 or of ComplexF32 with `'T'` or `'C'`, with an `op(A)` of `m × n` for
-`16 <= n`, `n <= 2m` and `m <= 2n`, and a finite α, is computed as one
+`16 <= n`, `n <= 2m` and `m <= 2n`, at most 64 columns of `op(A)` with
+`'T'` and `'C'` and an output column of fewer than 256 bytes with `'N'`,
+and a finite α, is computed as one
 [`gemm!`](@ref)`(trans, 'N', α, A, X, β, Y)`, with other bits: packed when
 `ws` holds [`gemm_workspace_size`](@ref)`(T, m, b, n)` bytes, unpacked
 otherwise, with the same bits. The accuracy queries of `gemv!` with `Fast`
