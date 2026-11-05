@@ -165,7 +165,10 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Fast)
     left = side isa Bool ? side : side === Val(true)
     m, n, T, αT = trsm_entry(left, alpha, A, B, nothing)
+    # Without the blocks, for arrays of the compute type, the query of `Fast`
+    # is that of `resolved`, which the call below checks: one check per call.
     ws === nothing ||
+        (eltype(A) === T && eltype(B) === T && !trsm_blocks(T, left ? m : n, left ? n : m)) ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
     if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&

@@ -51,6 +51,20 @@
     @test B == ones(65, k)
     compare_call('R', 'U', 'N', 'N', 1, A, B, zeros(UInt8, bytes))
     compare_call('R', 'U', 'N', 'N', 1, Float64.(A), B, zeros(UInt8, bytes))
+    # A short workspace raises the error of the query of `Fast` before `B`
+    # changes, with and without the blocks of the left side.
+    for (side, m, n) in (('R', 65, k), ('L', 512, 32), ('L', 300, 300))
+        a = zeros(m == 65 ? k : m, m == 65 ? k : m)
+        for i in axes(a, 1)
+            a[i, i] = 2
+        end
+        b = ones(m, n)
+        bytes = IB.trsm_workspace_size(Float64, side, m, n, IB.Fast())
+        @test bytes > 0
+        @test_throws ArgumentError IB.trsm!(side, 'L', 'T', 'N', 1, a, b,
+                                           zeros(UInt8, bytes - 1), IB.Fast())
+        @test b == ones(m, n)
+    end
     compare_call('L', 'U', 'N', 'N', 1, BigFloat[2 1; 0 3], ones(BigFloat, 2, 3))
     compare_call('L', 'U', 'N', 'N', 0, fill(NaN, 3, 3), fill(NaN, 3, 2))
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, ones(Int, 2, 2),
