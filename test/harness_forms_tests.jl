@@ -160,11 +160,15 @@ end
     m = H.Machine(Dict{String,Dict{Int,Float64}}(), levels,
                   Dict{Int,Dict{String,Dict{String,Float64}}}(),
                   Dict{Int,Dict{String,Vector{Tuple{Float64,Float64}}}}(), 5e-8)
-    @test !H.placement_sensitive(m, 2^15, 1)
-    @test !H.placement_sensitive(m, 2^19, 1)
-    @test H.placement_sensitive(m, 2^20, 1) && H.placement_sensitive(m, 2^20 + 16, 1)
-    @test !H.placement_sensitive(m, 2^21, 1)
-    @test H.placement_sensitive(m, 2^23, 1) && H.placement_sensitive(m, 2^20, 8)
+    bw = "bandwidth"
+    @test !H.placement_sensitive(m, bw, 2^15, 1)
+    @test !H.placement_sensitive(m, bw, 2^19, 1)
+    @test H.placement_sensitive(m, bw, 2^20, 1) && H.placement_sensitive(m, bw, 2^20 + 16, 1)
+    @test !H.placement_sensitive(m, bw, 2^21, 1)
+    @test H.placement_sensitive(m, bw, 2^23, 1) && H.placement_sensitive(m, bw, 2^20, 8)
+    # Compute-bound and latency-bound rows keep their ratios at every footprint.
+    @test !H.placement_sensitive(m, "compute", 2^20, 1)
+    @test !H.placement_sensitive(m, "latency", 2^20, 1)
     # The report marks such a row and leaves its pair out of the ratios.
     rows(t; flag=false) = [Dict{String,Any}(
         "kernel" => "dot", "eltype" => "Float64", "m" => 0, "n" => 8, "stride" => 1,

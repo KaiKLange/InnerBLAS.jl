@@ -137,7 +137,8 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
         "class" => class, "level" => rf.level, "bandwidth_kind" => k.kind,
         "t_roof" => rf.t_roof, "roofline_fraction" => rate(rf.t_roof)))
     k.modeled_bytes != k.bytes && (row["modeled_gbytes"] = k.modeled_bytes / 1e9)
-    placement_sensitive(m, timed_footprint, callers) && (row["placement_sensitive"] = true)
+    placement_sensitive(m, class, timed_footprint, callers) &&
+        (row["placement_sensitive"] = true)
     return row
 end
 

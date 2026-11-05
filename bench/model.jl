@@ -83,17 +83,22 @@ function holding_level(m::Machine, footprint::Real, callers::Integer)
 end
 
 """
-    placement_sensitive(machine, footprint, callers) -> Bool
+    placement_sensitive(machine, class, footprint, callers) -> Bool
 
-Whether a warm working set of `footprint` bytes lies between 3/4 and 3/2 of
-the capacity of a cache level after the first, divided among the callers
-that share it. Such a level is physically indexed: whether the working set
-fits depends on the physical pages that the operands receive, which change
-with each allocation. On the Xeon W-2145, level 1 rows with a footprint of
-1 MiB, the capacity of its L2, took up to 1.9 times longer in one pass than
-in the other, for every library, while rows of 2 MiB agreed within 5%.
+Whether a row of performance class `class` is bandwidth-bound and has a warm
+working set of `footprint` bytes between 3/4 and 3/2 of the capacity of a
+cache level after the first, divided among the callers that share it. Such a
+level is physically indexed: whether the working set fits depends on the
+physical pages that the operands receive, which change with each allocation.
+On the Xeon W-2145, level 1 rows with a footprint of 1 MiB, the capacity of
+its L2, took up to 1.9 times longer in one pass than in the other, for every
+library, while rows of 2 MiB agreed within 5%. Compute-bound and
+latency-bound rows are not marked: their time does not follow the level that
+holds the working set, and the evidence covers bandwidth-bound rows only.
 """
-function placement_sensitive(m::Machine, footprint::Real, callers::Integer)
+function placement_sensitive(m::Machine, class::AbstractString, footprint::Real,
+                             callers::Integer)
+    class == "bandwidth" || return false
     for level in Iterators.drop(m.levels, 1)
         capacity = level["bytes"] / min(callers, level["shared_by"])
         3capacity / 4 <= footprint <= 3capacity / 2 && return true

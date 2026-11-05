@@ -555,8 +555,8 @@ type, and caller count. It prints time or throughput by performance class,
 roofline fractions, calibration, accuracy flags, and geometric-mean time ratios.
 Failed checks, allocations, unjustified or undefined bounds, disturbed records
 and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
-A row whose timed footprint lies between 3/4 and 3/2 of the capacity of a
-cache level after the first (`placement_sensitive` in `bench/model.jl`) is
+A bandwidth-bound row whose timed footprint lies between 3/4 and 3/2 of the
+capacity of a cache level after the first (`placement_sensitive` in `bench/model.jl`) is
 marked `≈` and also left out of the ratios. Those levels are physically
 indexed, so whether such a working set fits depends on the physical pages of
 each allocation: on the Xeon W-2145, level 1 rows of 1 MiB, its L2 capacity,

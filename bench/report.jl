@@ -22,8 +22,8 @@
 # latency threshold, so that call overhead is not mistaken for speed. Marks:
 # `✗` a failed check or an allocating call, `loose`, `inconclusive` and
 # `diagnostic` the flag of the check, `≠` a case whose two passes differ by
-# more than the calibration drift threshold, and `≈` a case whose working set
-# lies near the capacity of a physically indexed cache, where page placement
+# more than the calibration drift threshold, and `≈` a bandwidth-bound case
+# whose working set lies near the capacity of a physically indexed cache, where page placement
 # decides the time (`placement_sensitive`, bench/model.jl); such cases are
 # left out of the time ratios. A case whose measurement raised an error shows
 # the error text instead of a value.
@@ -234,8 +234,9 @@ both use the same timing protocol and both times are finite and positive;
 record marked disturbed, `"failed"` for a failed check or an allocating call on
 either side, `"uncertified"` for a check without a justified, defined bound
 (`inconclusive` or `diagnostic`), which passes but cannot fail, `"protocol"`
-for different timing policies or working sets, `"placement"` for a working
-set near the capacity of a physically indexed cache on either side
+for different timing policies or working sets, `"placement"` for a
+bandwidth-bound working set near the capacity of a physically indexed cache
+on either side
 (`placement_sensitive`), and `"unresolved"` for a time below the timer
 resolution or undefined.
 """
