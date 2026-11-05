@@ -160,10 +160,25 @@ end
 # The real diagonal of a complex Hermitian update (`herk!`, `her!`): the
 # kernels compute the real part of a diagonal element with the operations
 # of the reference kernel and also an imaginary part, which is replaced by
-# zero.
+# zero. For a strided matrix only the imaginary parts are stored, one at a
+# time: the loop of loads and stores of whole elements, whose addresses lie
+# a run-time stride apart, compiles to gathers and scatters with AVX-512,
+# which cost about 30 cycles each under the microcode of a Xeon W-2145.
 function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
     @inbounds for i in 1:n
         C[i, i] = complex(real(C[i, i]), zero(real(T)))
+    end
+    return nothing
+end
+@eval function real_diagonal!(C::StridedMatrix{T}, n::Int) where {T<:Complex}
+    R = real(T)
+    step = (stride(C, 1) + stride(C, 2)) * sizeof(T)
+    GC.@preserve C begin
+        p = Ptr{R}(pointer(C)) + sizeof(R)
+        for i in 0:(n - 1)
+            unsafe_store!(p + i * step, zero(R))
+            $(Expr(:loopinfo, (Symbol("llvm.loop.vectorize.enable"), false)))
+        end
     end
     return nothing
 end
