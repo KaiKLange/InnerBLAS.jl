@@ -248,7 +248,13 @@ come from a sweep of products with stored A and B of 64 to 4096 rows, 4 to
 the unpacked driver, and 71 squares and other products of 32 to 2048 with
 stored and transposed B, half of them held out: the calls took at most
 1.17 to 1.27 times the faster driver on the first set and at most 1.18 to 1.42 times on the
-held-out shapes. The `a_rows` entries other than that of the AVX-512
+held-out shapes. The `a_columns` entries of the default complex types come
+from a sweep of products with stored A and stored or transposed B of 16 to
+96 rows, 6 to 64 columns and inner dimensions of 6 to 128, and 60 other
+shapes of 5 to 160, held out: the calls took at most 1.09 (ComplexF64) and
+1.12 (ComplexF32) times the faster driver on the first set, and at most 1.18
+and 1.19 times on the held-out shapes, where the entries they replace took
+up to 1.64 and 1.78 times. The `a_rows` entries other than that of the AVX-512
 ComplexF64 come from a sweep of products with transposed A and stored B of 8
 to 1024 rows, 8 to 512 columns and inner dimensions of 8 to 512, and 59
 other shapes of 6 to 600, held out: the calls took at most 1.1 to 2.1 times
@@ -272,10 +278,10 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
                Float64=(a_columns=t(0, 6, 12, 96^3), a_rows=t(32, 24, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 12, 96^3),
                         rank_k_transposed=t(48, 0, 6, 0)),
-               ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(32, 24, 12, 48^3),
+               ComplexF32=(a_columns=t(24, 24, 12, 24^3), a_rows=t(32, 24, 12, 48^3),
                            both=t(32, 6, 0, 0), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3)),
-               ComplexF64=(a_columns=t(16, 6, 6, 24^3), a_rows=t(8, 12, 8, 12^3),
+               ComplexF64=(a_columns=t(32, 24, 0, 40^3), a_rows=t(8, 12, 8, 12^3),
                            both=t(48, 6, 0, 0), rank_k=t(24, 0, 6, 0),
                            rank_k_transposed=t(8, 0, 0, 0)))
 
