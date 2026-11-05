@@ -69,6 +69,7 @@ end
                                 ::Type{S}, x::AbstractVector{T}, y::AbstractVector,
                                 n::Int) where {W,U,S,T}
     check_vectorized_length(:dot, n)
+    n < W && return dot_short(flag, S, x, y, n)
     if lay isa NonUnitStride
         X = Strided(x)
         Y = Strided(y)
@@ -177,13 +178,35 @@ end
         accs = dot_block(accs, lay, x, y, i, n)
         i += W * ((n - i + 1) ÷ W)
         s = hsum(tree_sum(accs))
-        t = zero(S)
-        while i <= n
-            t = fma(widen_to(S, x[i]), widen_to(S, y[i]), t)
-            i += 1
-        end
     end
-    return s + t
+    return s + dot_tail(flag, S, x, y, i, n)
+end
+
+# Fewer than W elements: the sum of the zero accumulators is +0, and the
+# result `+0 + t` of the tail alone. Not inlined, so that the callers of
+# `dot_vectorized` inline its other code as before.
+@noinline dot_short(flag, ::Type{S}, x, y, n::Int) where {S} =
+    zero(S) + dot_tail(flag, S, x, y, 1, n)
+
+# The serial tail: the products of the elements i:n added in order to zero.
+@inline function dot_tail(flag, ::Type{S}, x::VecLike{T}, y::VecLike{T}, i::Int,
+                          n::Int) where {S,T<:Real}
+    t = zero(S)
+    @inbounds while i <= n
+        t = fma(widen_to(S, x[i]), widen_to(S, y[i]), t)
+        i += 1
+    end
+    return t
+end
+@inline function dot_tail(flag, ::Type{S}, x::VecLike{T}, y::VecLike{T}, i::Int,
+                          n::Int) where {S,T<:Complex}
+    F = real(S)
+    t = zero(S)
+    @inbounds while i <= n
+        t = fma_dot(t, op_conj(flag, widen_to(F, x[i])), widen_to(F, y[i]))
+        i += 1
+    end
+    return t
 end
 
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, ::Type{S}, x::VecLike{T},
@@ -205,14 +228,8 @@ end
         res, ims = dot_block(conj_x, res, ims, lay, x, y, i, n)
         i += W * ((n - i + 1) ÷ W)
         s = complex(hsum(tree_sum(res)), hsum(tree_sum(ims)))
-        F = real(S)
-        t = zero(S)
-        while i <= n
-            t = fma_dot(t, op_conj(flag, widen_to(F, x[i])), widen_to(F, y[i]))
-            i += 1
-        end
     end
-    return s + t
+    return s + dot_tail(flag, S, x, y, i, n)
 end
 
 # Add the vectors at i, i + W, ..., i + (U - 1) W to accumulators 1, ..., U,

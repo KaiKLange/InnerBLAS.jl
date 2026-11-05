@@ -118,6 +118,16 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S
             return vnrm2(Val(W), Val(U), lay, S, Strided(x), n, serial, out)
         end
     end
+    # Other unit-stride arrays than `Vector` pass their address: a view
+    # passed to the callees of `vnrm2` that are not inlined gave the loop a
+    # GC frame and spills, 1.3 to 1.5 times the time of a `Vector` up to 128
+    # elements on a Xeon W-2145.
+    if lay isa UnitStride && !(x isa Vector)
+        GC.@preserve x begin
+            short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Contiguous(x), n, out)
+            return vnrm2(Val(W), Val(U), lay, S, Contiguous(x), n, serial, out)
+        end
+    end
     short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, x, n, out)
     return vnrm2(Val(W), Val(U), lay, S, x, n, serial, out)
 end

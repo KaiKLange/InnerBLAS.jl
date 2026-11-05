@@ -674,9 +674,9 @@ end
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(97)
-    # From ALIGN_HEAD_BYTES of output on, a unit-stride output whose first
-    # element is inside a cache line takes a head that aligns the stores of
-    # the vectors after it. Views at every element offset into a parent
+    # From ELEMENTWISE_HEAD_BYTES of output on, a unit-stride output whose
+    # first element is inside a cache line takes a head that aligns the
+    # stores of the vectors after it. Views at every element offset into a parent
     # aligned to 64 bytes, at lengths around the threshold, must give the
     # reference kernels' bits.
     function placed(T, n, off)
@@ -686,11 +686,12 @@ end
         return view(p, q:(q + n - 1))
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        n0 = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
+        n0 = IB.ELEMENTWISE_HEAD_BYTES ÷ sizeof(T)
+        n1 = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
         W = 64 ÷ sizeof(T)
         α = T <: Complex ? T(0.3, -1.1) : T(0.7)
         β = T <: Complex ? real(T)(-0.6) : T(-0.6)
-        for n in (n0 - 1, n0, n0 + 1, n0 + W + 3, 3n0 + 5), off in 0:(W - 1)
+        for n in (n0 - 1, n0, n0 + 1, n0 + W + 3, 3n0 + 5, n1 + 1), off in 0:(W - 1)
             x = placed(T, n, mod(off * 5, W))
             y = placed(T, n, off)
             x0, y0 = collect(x), collect(y)
@@ -728,6 +729,18 @@ end
                         IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 8))), 255) == 0
     @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(),
                         IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 4))), 1000) == 0
+    # The elementwise kernels pass ELEMENTWISE_HEAD_BYTES as the smallest size.
+    p = Ptr{Float64}(UInt(64 * 100 + 8))
+    k = IB.ELEMENTWISE_HEAD_BYTES ÷ 8
+    @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(), IB.Contiguous{Float64}(p), k,
+                        typemax(Int), IB.ELEMENTWISE_HEAD_BYTES) == 7
+    @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(), IB.Contiguous{Float64}(p), k - 1,
+                        typemax(Int), IB.ELEMENTWISE_HEAD_BYTES) == 0
+    v = view(zeros(k + 8), 2:(k + 1))
+    alg = IB.Vectorized{8,2}()
+    @test IB.takes_head(alg, IB.UnitStride(), v, k) ==
+          (UInt(pointer(v)) % UInt(64) != 0)
+    @test !IB.takes_head(alg, IB.UnitStride(), v, k - 1)
 end
 
 @testitem "Vectorized: the elementwise steps compute in the type they are given" setup = [

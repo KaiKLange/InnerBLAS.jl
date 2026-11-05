@@ -37,6 +37,7 @@ function asum_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     check_vectorized(:asum, x)
     check_vectorized_length(:asum, n)
     S = compute_type(alg, x)
+    n < W && return asum_short(S, x, n)
     lay isa NonUnitStride &&
         return GC.@preserve x vasum(Val(W), Val(U), lay, S, Strided(x), n)
     return vasum(Val(W), Val(U), lay, S, x, n)
@@ -54,7 +55,6 @@ end
 # methods above, so that each holds its loops.
 @inline function vasum_from(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
                             accs::Tuple, i::Int) where {W,U,S,T}
-    F = real(S)
     @inbounds begin
         while i + U * W - 1 <= n
             accs = asum_block(Val(W), accs, lay, x, i, typemax(Int))
@@ -65,13 +65,24 @@ end
         accs = asum_block(Val(W), accs, lay, x, i, n)
         i += W * ((n - i + 1) ÷ W)
         s = hsum(tree_sum(accs))
-        t = zero(F)
-        while i <= n
-            t = asum_add(t, widen_to(F, x[i]))
-            i += 1
-        end
     end
-    return s + t
+    return s + asum_tail(S, x, i, n)
+end
+# Fewer than W elements: the sum of the zero accumulators is +0, and the
+# result `+0 + t` of the tail alone. Not inlined, so that `asum_kernel`
+# keeps its other code as before.
+@noinline asum_short(::Type{S}, x, n::Int) where {S} = zero(real(S)) + asum_tail(S, x, 1, n)
+
+# The serial tail: the absolute components of the elements i:n added in
+# order to zero.
+@inline function asum_tail(::Type{S}, x::VecLike, i::Int, n::Int) where {S}
+    F = real(S)
+    t = zero(F)
+    @inbounds while i <= n
+        t = asum_add(t, widen_to(F, x[i]))
+        i += 1
+    end
+    return t
 end
 
 # Add the absolute components of the vectors at i, i + W, ... to accumulators

@@ -72,7 +72,7 @@ end
 
 @inline function copy_step!(lay::Layout, ::Val{w}, ::Type{C}, y, x, i::Int) where {w,C}
     if w == 1
-        @inbounds y[i] = x[i]
+        copy_element!(y, x, i)
     else
         rput!(lay, y, i, rget(lay, Val(w), C, x, i))
     end
@@ -179,6 +179,23 @@ end
     return nothing
 end
 
+# One element; a non-unit-stride complex element as one store of a vector of
+# its two components, where the store of a `Complex` takes one per
+# component: a strided `fill!` of ComplexF64 took 0.52 to 0.68 of the time
+# on a Xeon W-2145.
+@inline function copy_element!(y, x, i::Int)
+    @inbounds y[i] = x[i]
+    return nothing
+end
+@inline copy_element!(y::Strided{Complex{R}}, x::Strided{Complex{R}}, i::Int) where {R} =
+    element_store!(y, i, element_load(x, i))
+@inline function fill_element!(x, a, i::Int)
+    @inbounds x[i] = a
+    return nothing
+end
+@inline fill_element!(x::Strided{Complex{R}}, a::Complex{R}, i::Int) where {R} =
+    element_store!(x, i, Vec{2,R}((real(a), imag(a))))
+
 @inline function fill_loop!(alg::Vectorized, lay::Layout, a, x, n::Int, h::Int=0)
     foreach_vector(@inline((v, i) -> fill_step!(lay, v, a, x, i)), alg, n, h)
     return nothing
@@ -186,7 +203,7 @@ end
 
 @inline function fill_step!(lay::Layout, ::Val{w}, a, x, i::Int) where {w}
     if w == 1
-        @inbounds x[i] = a
+        fill_element!(x, a, i)
     else
         rput!(lay, x, i, raw_fill(Val(w), a))
     end

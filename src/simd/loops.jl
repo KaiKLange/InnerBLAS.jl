@@ -81,7 +81,7 @@ comparison of the output size.
 """
 @inline function aligned_loop(head::Val{H}, loop!::L, alg::Vectorized, lay::Layout, out,
                               n::Int, max_bytes::Int, args...) where {H,L}
-    h = H ? align_head(alg, lay, out, n, max_bytes) : 0
+    h = H ? align_head(alg, lay, out, n, max_bytes, ELEMENTWISE_HEAD_BYTES) : 0
     return loop!(alg, lay, args..., n, h)
 end
 
@@ -90,18 +90,20 @@ end
 
 Whether an elementwise kernel takes its method with `Val(true)`, which aligns
 the stores of its output `out` (`aligned_loop`): for the loop of `Vectorized`
-on a unit-stride output of `n` elements holding at least `ALIGN_HEAD_BYTES`
-whose first element is not at a multiple of 64 bytes. An aligned output keeps
-the loop without a head, avoiding unnecessary alignment setup.
+on a unit-stride output of `n` elements holding at least
+`ELEMENTWISE_HEAD_BYTES` whose first element is not at a multiple of 64
+bytes. An aligned output keeps the loop without a head, avoiding unnecessary
+alignment setup.
 """
 @inline function takes_head(alg::Algorithm, lay::Layout, out::AbstractArray, n::Int)
     loop_algorithm(alg) isa Vectorized && lay isa UnitStride || return false
-    n * sizeof(eltype(out)) >= ALIGN_HEAD_BYTES || return false
+    n * sizeof(eltype(out)) >= ELEMENTWISE_HEAD_BYTES || return false
     return GC.@preserve out UInt(pointer(out, 1)) % UInt(64) != 0
 end
 
 """
-    align_head(alg::Vectorized{W}, layout, x, n, max_bytes = typemax(Int)) -> Int
+    align_head(alg::Vectorized{W}, layout, x, n, max_bytes = typemax(Int),
+               min_bytes = ALIGN_HEAD_BYTES) -> Int
 
 The number of leading elements of the output `x` of an elementwise kernel
 that precede its first element at a multiple of 64 bytes, or of the vector
@@ -109,15 +111,17 @@ size if smaller: `foreach_vector` stores them first, so that the vectors after
 them do not cross cache lines. A vector store that crosses a line writes two
 lines. The head is
 taken for a unit-stride output of `n` elements holding at least
-`ALIGN_HEAD_BYTES` and below `max_bytes`; shorter outputs and other layouts
+`min_bytes` and below `max_bytes`; shorter outputs and other layouts
 return 0, as does an output whose elements
 cannot reach such an address. The results do not change: each element is
 computed by the same operations in a step of any width.
 """
-@inline align_head(::Vectorized, ::Layout, x, n::Int, max_bytes::Int=typemax(Int)) = 0
+@inline align_head(::Vectorized, ::Layout, x, n::Int, max_bytes::Int=typemax(Int),
+                   min_bytes::Int=ALIGN_HEAD_BYTES) = 0
 @inline function align_head(::Vectorized{W}, ::UnitStride, x::Contiguous{T}, n::Int,
-                            max_bytes::Int=typemax(Int)) where {W,T}
-    ALIGN_HEAD_BYTES <= n * sizeof(T) < max_bytes || return 0
+                            max_bytes::Int=typemax(Int),
+                            min_bytes::Int=ALIGN_HEAD_BYTES) where {W,T}
+    min_bytes <= n * sizeof(T) < max_bytes || return 0
     align = min(W * sizeof(T), 64)
     bytes = Int((-UInt(x.p)) & UInt(align - 1))
     bytes % sizeof(T) == 0 || return 0
@@ -127,12 +131,26 @@ end
 """
     ALIGN_HEAD_BYTES = 4096
 
-The size from which an elementwise kernel aligns the stores of its output
-(`align_head`). Julia allocates arrays of this size and more at multiples of
-64 bytes, so the head applies to views and matrix columns that start inside
-a cache line.
+The size from which `align_head` aligns the stores of an output by default:
+the columns of `ger!`. Julia allocates arrays of this size and more at
+multiples of 64 bytes, so the head applies to views and matrix columns that
+start inside a cache line.
 """
 const ALIGN_HEAD_BYTES = 4096
+
+"""
+    ELEMENTWISE_HEAD_BYTES = 2048
+
+The size from which the elementwise Level 1 kernels (`copy!`, `swap!`,
+`fill!`, `scal!`, `axpy!`, `axpby!`, `rot!`) align the stores of their output
+(`takes_head`, `aligned_loop`). Julia allocates shorter arrays than
+`ALIGN_HEAD_BYTES` at multiples of 16 bytes, so their vector stores cross
+cache lines as those of views do. On a Xeon W-2145 with AVX-512 code, the
+head took misaligned outputs of 2 to 4 KiB 0.56 to 0.88 times the time
+without it; at 0.5 and 1 KiB `copy!` and `axpy!` took up to 1.4 times the
+time with it. The results do not change.
+"""
+const ELEMENTWISE_HEAD_BYTES = 2048
 
 """
     stream_head(alg::Streaming{W}, x, n, k) -> Int
