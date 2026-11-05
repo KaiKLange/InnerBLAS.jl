@@ -316,6 +316,11 @@ end
             @test isempty(allocations(IB.potrf!, Char, M, W, P))
             @test isempty(allocations(IB.trmm_workspace_size, Type{T}, Char, Int, Int, P))
             @test isempty(allocations(IB.potrf_workspace_size, Type{T}, Int, P))
+            # The inverses take the profile's BySize as the panel.
+            @test isempty(allocations(IB.trtri!, Char, Char, M, W, P))
+            @test isempty(allocations(IB.potri!, Char, M, W, P))
+            @test isempty(allocations(IB.trtri_workspace_size, Type{T}, Int, P))
+            @test isempty(allocations(IB.potri_workspace_size, Type{T}, Int, P))
         end
         # Fast(Tuned()) resolves through the boxed profile; dynamic dispatch can
         # allocate small boxes of scalars, results and the policy, not the
@@ -335,7 +340,8 @@ end
                              IB.potrf_workspace_size(T, 80, tuned),
                              IB.getrf_workspace_size(T, 80, 80, tuned),
                              IB.geqrf_workspace_size(T, 80, 80, tuned),
-                             IB.trtri_workspace_size(T, 80, tuned)))
+                             IB.trtri_workspace_size(T, 80, tuned),
+                             IB.potri_workspace_size(T, 80, tuned)))
         alpha, beta = Ref(R(0.75)), Ref(R(0.25))
         tau, ipiv = zeros(T, 80), zeros(Int, 80)
         cong() = f('U', 'N', 'U', alpha[], A, U, beta[], C, ws, tuned)
@@ -348,8 +354,10 @@ end
         getrf() = IB.getrf!(copyto!(D, P0), ipiv, ws, tuned)
         geqrf() = IB.geqrf!(copyto!(D, P0), tau, ws, tuned)
         trtri() = IB.trtri!('L', 'N', copyto!(D, P0), ws, tuned)
+        potri() = IB.potri!('L', copyto!(D, P0), ws, tuned)
         query() = IB.potrf_workspace_size(T, 80, tuned)
-        for g in (gemm, cong, split, splitalg, trmm, potrf, getrf, geqrf, trtri, query)
+        for g in (gemm, cong, split, splitalg, trmm, potrf, getrf, geqrf, trtri, potri,
+                  query)
             g(); g()
             @test minimum(@allocated(g()) for _ in 1:5) <= 256
         end
