@@ -38,7 +38,7 @@ end
     C = compute_type(alg, x, A)
     GC.@preserve x A syr_columns!(shape, alay, xlay, C, uplo, herm, α, address(xlay, x),
                                   matrix_address(alay, A), n)
-    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    herm === Val(true) && T <: Complex && hermitian_diagonal!(A, n)
     return nothing
 end
 @inline function syr_columns!(shape, alay::Layout, xlay::Layout, ::Type{C}, uplo::UpLo,
@@ -53,6 +53,20 @@ end
     end
     return nothing
 end
+
+# The diagonal of a Hermitian update made real: zero imaginary parts stored
+# by unordered atomic stores, which the compiler does not combine into
+# hardware scatters, and the real parts not written, so the bits are those of
+# `real_diagonal!`, whose stores of the diagonal the compiler turned into
+# gathers and scatters.
+@inline function hermitian_diagonal!(A::StridedMatrix{Complex{R}}, n::Int) where {R}
+    a = ColumnAddress(A)
+    GC.@preserve A for i in 1:n
+        unsafe_store!(Ptr{R}(pointer(a, i, i)) + sizeof(R), zero(R), :unordered)
+    end
+    return nothing
+end
+@inline hermitian_diagonal!(A::AbstractMatrix, n::Int) = real_diagonal!(A, n)
 
 # With a workspace, a strided vector operand of the element type of a
 # unit-stride A is copied into it once (`workspace_vector`) and the columns
@@ -82,7 +96,7 @@ end
     lay = UnitStride()
     GC.@preserve x A ws syr_columns!(element_loop(lay, alg), lay, lay, T, uplo, herm, α,
                                      copied_vector(x, ws, 0, n), ColumnAddress(A), n)
-    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    herm === Val(true) && T <: Complex && hermitian_diagonal!(A, n)
     return nothing
 end
 
@@ -110,7 +124,7 @@ end
     GC.@preserve x y A syr2_columns!(shape, alay, xlay, ylay, C, uplo, herm, α,
                                      address(xlay, x), address(ylay, y),
                                      matrix_address(alay, A), n)
-    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    herm === Val(true) && T <: Complex && hermitian_diagonal!(A, n)
     return nothing
 end
 @inline function syr2_columns!(shape, alay::Layout, xlay::Layout, ylay::Layout, ::Type{C},
@@ -139,7 +153,7 @@ end
     GC.@preserve x y A ws syr2_columns!(element_loop(lay, alg), lay, lay, lay, T, uplo,
                                         herm, α, copied_vector(x, ws, 0, n),
                                         copied_vector(y, ws, 1, n), ColumnAddress(A), n)
-    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    herm === Val(true) && T <: Complex && hermitian_diagonal!(A, n)
     return nothing
 end
 
