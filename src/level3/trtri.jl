@@ -65,7 +65,9 @@ inner algorithms that `trsm!` or `trmm!` do not accept, and for a
 workspace of fewer bytes than the query. `alg` defaults to
 [`default_algorithm(trtri!, A)`](@ref default_algorithm).
 [`Fast`](@ref) selects this default, retaining its singularity preflight,
-workspace requirements and arithmetic.
+workspace requirements and arithmetic; with a profile it takes the
+profile's algorithms for `update` and `solve` and its `BySize` as `panel`,
+with the same bits.
 """
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix,
                 alg::Algorithm=default_algorithm(trtri!, A))

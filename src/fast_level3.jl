@@ -429,12 +429,22 @@ end
 underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
     underflow_weight(getrf!, default_getrf(T), T, m, n)
 
+# The inverses with a profile take its `BySize` also as the panel, which
+# serves the products of `trmm!` with the profile's tile and the bits of the
+# default `Vectorized`.
+function fast_inversion(alg::Fast, d::Algorithm, ::Type{T}) where {T}
+    blk = fast_tiles(alg, d, T)
+    blk isa Blocked || return blk
+    return Blocked(blk.nb, blk.update, blk.solve, fast_triangular(alg, blk.panel, T);
+                   crossover=blk.crossover)
+end
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
                 ws::Union{Workspace,Nothing}, alg::Fast) =
-    trtri_checked!(uplo, unit, A, ws, fast_tiles(alg, default_algorithm(trtri!, A), eltype(A)))
+    trtri_checked!(uplo, unit, A, ws,
+                   fast_inversion(alg, default_algorithm(trtri!, A), eltype(A)))
 function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Fast)
-    blk = fast_tiles(alg, default_algorithm(potri!, A), eltype(A))
+    blk = fast_inversion(alg, default_algorithm(potri!, A), eltype(A))
     # The lower product of a real type takes copied adjoints of the diagonal
     # blocks (`TransposedLauum`).
     if uplo isa Lower && eltype(A) <: Union{Float32,Float64} && blk isa Blocked &&
@@ -444,9 +454,9 @@ function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     return potri_checked!(uplo, A, ws, blk)
 end
 trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
-    trtri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
+    trtri_workspace_size(T, n, fast_inversion(alg, default_trtri(T), T))
 function potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T}
-    blk = fast_tiles(alg, default_trtri(T), T)
+    blk = fast_inversion(alg, default_trtri(T), T)
     T <: Union{Float32,Float64} && blk isa Blocked &&
         return potri_workspace_size(T, n, TransposedLauum(blk))
     return potri_workspace_size(T, n, blk)

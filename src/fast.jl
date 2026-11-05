@@ -34,7 +34,9 @@ the profile's `bysize`, `Split(Fast(profile))` for its rank-2k product,
 `sy2cong!`,
 `he2cong!`, `pocong!`, `sygst!` and `hegst!`, the update and solve roles of
 the default `Blocked` of `potrf!`, `getrf!`, `trtri!` and `potri!`, the
-update role of the blocked `geqrf!` with a workspace, and the inner Fast
+panel role of `trtri!` and `potri!`, whose `trmm!` takes the profile's
+`bysize` with the bits of its default `Vectorized`, the update role of the
+blocked `geqrf!` with a workspace, and the inner Fast
 roles of [`Blocked`](@ref) and `Sided`. `trmm!` takes the profile's
 `bysize` in place of its default `Vectorized`, as `Tuned()` does, and its
 `packed` where the TRMM rule below packs. For `sycong!` and `hecong!` with
@@ -43,7 +45,7 @@ and the bits of the default, in place of the tiles of the small routes at
 the orders where that composition took less time with a profile measured on
 a Xeon W-2145: most orders of complex types from 9 for `C` and 16 for `A`,
 and Float64 orders from about 48; the other orders take the small routes of
-`Fast()`. Level 1 and 2 kernels, batches, the panels of the inverses,
+`Fast()`. Level 1 and 2 kernels, batches,
 prepacking, direct pullbacks, the derivative kernels of the Enzyme rules
 and `Widened{F}(Fast(profile))` select as `Fast()` does, and so does the
 `Vectorized` solve role of the blocked `geqrf!`. `Fast` takes a profile
@@ -297,8 +299,9 @@ profile_kc(alg) = alg isa BySize && alg.packed.kc == PROFILE_KC
 # 3 kernel or composition for the compute type `T`: `d` itself for `Fast()`,
 # and for a profile its algorithm in place of the default `BySize` of `gemm!`
 # and the default `Sided` of `trsm!`, also in the roles of a default
-# `Blocked`. Other defaults, such as the `Vectorized` panel of `trtri!`, and
-# `Reference()` for mixed or other element types, stay. `Fast()` resolves at
+# `Blocked`. Other defaults, such as the `Vectorized` panel of `trtri!`, which
+# `fast_inversion` replaces, and `Reference()` for mixed or other element
+# types, stay. `Fast()` resolves at
 # compile time; `Tuned()` reads the boxed algorithms of `tuned_profile(T)`.
 fast_tiles(::Fast{Nothing}, d::Algorithm, ::Type) = d
 fast_tiles(alg::Fast, d::Algorithm, ::Type{T}) where {T} = with_profile(alg.profile, d, T)

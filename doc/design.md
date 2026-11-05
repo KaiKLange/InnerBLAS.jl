@@ -2030,7 +2030,14 @@ the others read those elements, and no vector reads the other triangle
 ([measurements](../bench/results/design_measurements.md#potri)). Its bits are
 those of the composition: they depend on `nb`, on the `kc` of `update` and
 for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
-from the left accumulates in lanes. The bound is the forward bound of the
+from the left accumulates in lanes. That lane order is a limit of the
+default for a real type: the inner products of length at most `nb` with
+their lane reductions took 3.4 times the time of the same products by
+`trmm!('L', 'U', 'N')` on the copied adjoint for Float64 and 6.3 to 6.5
+times for Float32 at orders 128 and 256 on the Xeon, 44 to 58 percent of
+the lower `potri!`, which took 1.6 times the upper one. The copied form has
+other bits and needs a workspace, so `Fast` selects it (`TransposedLauum`,
+section 14) and the default keeps the lane order. The bound is the forward bound of the
 theory from the residual of TRTRI and the error of the product, whose
 depth is that of the reference product of a block or its TRMM plus that of
 GEMM over the columns beyond it.
@@ -2279,8 +2286,10 @@ A Fast policy with a profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs
 the profile's algorithms where `Fast()` runs the default tile of a level 3
 kernel, composition, factor solve or factorization role; the routes,
 thresholds and bits are those of `Fast()`, so the accuracy queries ignore the
-profile and the workspace queries take its blocks. Level 1 and 2 kernels,
-batches, the congruence routes up to order 64, inverse panels, the `trmm!`
+profile and the workspace queries take its blocks. The panels of `trtri!` and
+`potri!` take the profile's `BySize`, which serves their products of `trmm!`
+with the bits of the default `Vectorized`. Level 1 and 2 kernels,
+batches, the congruence routes up to order 64, the `trmm!`
 role of the blocked QR, prepacking, pullbacks, Enzyme derivative kernels and
 widened Fast select as `Fast()` does. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. `sycong!` and

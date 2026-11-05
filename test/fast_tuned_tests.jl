@@ -46,6 +46,10 @@
         b = IB.fast_tiles(IB.Fast(p), IB.default_potrf(T), T)
         @test b.update === p.bysize && b.solve === p.trsm
         @test b.nb == IB.default_potrf(T).nb
+        # The inverses also take the profile's BySize as the panel.
+        v = IB.fast_inversion(IB.Fast(p), IB.default_trtri(T), T)
+        @test v.update === p.bysize && v.solve === p.trsm && v.panel === p.bysize
+        @test IB.fast_inversion(fast, IB.default_trtri(T), T) === IB.default_trtri(T)
         # Other defaults and the reference fallback stay.
         @test IB.fast_tiles(IB.Fast(p), IB.Reference(), T) === IB.Reference()
         @test IB.fast_tiles(IB.Fast(p), IB.default_triangular(T), T) ===
@@ -166,13 +170,22 @@ end
             @test p1 == p2
             ws = zeros(UInt8, IB.trtri_workspace_size(T, N, alg))
             wd = zeros(UInt8, IB.trtri_workspace_size(T, N, fast))
-            @test all(map(bits_equal, IB.trtri!('L', 'N', tril(P), ws, alg),
-                                 IB.trtri!('L', 'N', tril(P), wd, fast)))
+            for u in ('L', 'U')
+                S0 = u == 'L' ? tril(P) : triu(P)
+                @test all(map(bits_equal, IB.trtri!(u, 'N', copy(S0), ws, alg),
+                                     IB.trtri!(u, 'N', copy(S0), wd, fast)))
+                @test all(map(bits_equal, IB.trtri!(u, 'N', copy(S0), alg),
+                                     IB.trtri!(u, 'N', copy(S0), fast)))
+            end
             ws = zeros(UInt8, IB.potri_workspace_size(T, N, alg))
             wd = zeros(UInt8, IB.potri_workspace_size(T, N, fast))
-            F1 = first(IB.potrf!('L', copy(P)))
-            @test all(map(bits_equal, IB.potri!('L', copy(F1), ws, alg),
-                                 IB.potri!('L', copy(F1), wd, fast)))
+            for u in ('L', 'U')
+                F1 = first(IB.potrf!(u, copy(P)))
+                @test all(map(bits_equal, IB.potri!(u, copy(F1), ws, alg),
+                                     IB.potri!(u, copy(F1), wd, fast)))
+                @test all(map(bits_equal, IB.potri!(u, copy(F1), alg),
+                                     IB.potri!(u, copy(F1), fast)))
+            end
             ws = zeros(UInt8, IB.geqrf_workspace_size(T, N, 100, alg))
             wd = zeros(UInt8, IB.geqrf_workspace_size(T, N, 100, fast))
             t1, t2 = zeros(T, 100), zeros(T, 100)

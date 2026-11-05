@@ -714,7 +714,8 @@ profile of [`tuned_profile`](@ref) wherever `Fast()` runs the default tile
 of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
 the weighted and triple products, the congruences on their composition and
 split routes, the generalized reductions, the update and solve roles of
-the factorizations and inverses and the update role of the blocked QR.
+the factorizations and inverses, the panels of the inverses and the update
+role of the blocked QR.
 Congruences with both orders at most 64 take the composition with the
 profile's tile instead of the small routes at the orders, most of them for
 complex types, where it was faster with a measured profile, and the small

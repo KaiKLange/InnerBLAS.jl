@@ -60,7 +60,11 @@ workspace of fewer bytes than the query. `alg` defaults to
 [`default_algorithm(potri!, A)`](@ref default_algorithm), that of
 `trtri!`.
 [`Fast`](@ref) selects this default, retaining its singularity preflight,
-workspace requirements and arithmetic.
+workspace requirements and arithmetic, except that for `'L'`, Float32 or
+Float64 and a workspace it multiplies by copied adjoints of the diagonal
+blocks, with other bits; with a profile it takes the profile's algorithms
+for `update` and `solve` and its `BySize` as `panel`, with the bits of
+`Fast()`.
 """
 function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm=default_algorithm(potri!, A))
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)
