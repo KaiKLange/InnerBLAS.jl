@@ -1165,8 +1165,15 @@ the full tile falls back to scalar loads.
 Column-panel row edges use a tile with a masked final vector. Row-panel edges
 use smaller tiles and vector widths. Column edges use a full-width tile with
 restricted stores when the input columns are available; narrow products use
-specialized smaller column counts. Edge loads must stay within the input or
-allocated padded panel. Edge tests check all remainders and guard regions.
+specialized smaller column counts. With A by columns of a real type and a
+tile of one vector, the `w < NR` columns first take tiles of `NR ÷ w`
+vectors when that is more than one, which keep the accumulators of the tile
+and give each column more independent chains, then tiles of one vector for
+the rows left; with the default tile, 1 to 3 columns took 0.5 to 0.8 times
+as long. Tiles of several vectors keep them: the `:avx512` tile with such
+narrow tiles took up to 1.8 times as long. Edge loads must
+stay within the input or allocated padded panel. Edge tests check all
+remainders and guard regions.
 
 `Vectorized{W,U}` is another association, an explicit algorithm: each element
 of `C` is an element of the `'T'` or `'C'` form of the vectorized `gemv!`, the

@@ -108,6 +108,45 @@ end
     end
 end
 
+@testitem "gemm!: narrow tiles of more vectors" setup = [TestUtils, GemmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(106)
+    # The w < NR columns after the last group of NR columns take tiles of
+    # NR ÷ w vectors for A by columns of a real type and tiles of one vector,
+    # then tiles of one vector and the masked edge: every number of rows up to past three of
+    # the widest of those tiles, for w = 1, 2, 3 alone and after a group, for
+    # A stored with B stored and transposed, for both transposed (the store of
+    # transpose(C) into rows of C, whose narrow side is the rows of C), and
+    # for a C with strided rows. The default tile, one of 8 columns, and one
+    # of several vectors, which keeps its tiles.
+    tiles(T) = (IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0),
+                                     zeros(T, 0, 0)),
+                IB.Unpacked{64 ÷ sizeof(T),1,8,1}(), IB.Unpacked{64 ÷ sizeof(T),2,6,1}())
+    for T in (Float32, Float64), alg in tiles(T)
+        MR, NR = tile_rows(alg), tile_columns(alg)
+        for w in 1:3, n in (w, NR + w), (ta, tb) in (('N', 'N'), ('N', 'T'), ('T', 'T'))
+            t = MR * max(1, (MR == 64 ÷ sizeof(T) ? NR : 1) ÷ w)
+            edges = [j * t + d for j in 1:3 for d in -1:1]
+            for m in unique([0:(2MR + 1); edges; rand(rng, 1:(3t), 4)])
+                k = rand(rng, 1:9)
+                α, β = rand(rng, gemm_scalars(T))
+                # For both transposed, the narrow side of the tile is m.
+                p, q = ta == 'T' ? (n, m) : (m, n)
+                A = ta == 'N' ? test_randn(rng, T, p, k) : test_randn(rng, T, k, p)
+                B = tb == 'N' ? test_randn(rng, T, k, q) : test_randn(rng, T, q, k)
+                C0 = iszero(β) ? nan_filled(T, p, q) : test_randn(rng, T, p, q)
+                expected = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
+                @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg), expected)
+                Cs = copyto!(view(zeros(T, 2p, q), 1:2:(2p), :), C0)
+                IB.gemm!(ta, tb, α, A, B, β, Cs, alg)
+                @test bits_equal(collect(Cs), expected)
+            end
+        end
+    end
+end
+
 @testitem "gemm!: the store of transpose(C) into the rows of C" setup = [TestUtils, GemmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS

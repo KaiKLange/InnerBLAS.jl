@@ -24,8 +24,10 @@
 # number of columns from 1 to `NR`, and with `A` by rows 4 for Float64, 5
 # for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
 # one, and 1 with 2 to `NR - 1` columns, whose rows after the whole vectors
-# take the tiles of one column. The nine pairs of flags of a complex type
-# give nine forms and layouts.
+# take the tiles of one column. With `A` by columns of a real type, a tile of
+# one vector adds a tile of `NR ÷ w` vectors for each `w < NR` columns
+# where that is more than one vector (`narrow_vectors`). The nine pairs of
+# flags of a complex type give nine forms and layouts.
 #
 # The four flag pairs of a real type, all with unit-stride columns:
 # - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
@@ -206,25 +208,65 @@ const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
         gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, j, j,
                         n)
     elseif j <= n
-        gemm_narrow!(Val(W), Val(R), Val(NR - 1), Val(KU), form, k, α, a, panel_at(b, 1, j),
-                     β, panel_at(c, 1, j), m, n - j + 1)
+        gemm_narrow!(Val(W), Val(R), Val(NR - 1), Val(KU), Val(R * NR), form, k, α, a,
+                     panel_at(b, 1, j), β, panel_at(c, 1, j), m, n - j + 1)
     end
     return nothing
 end
 
 # Process n < NR columns together with a tile of n columns. This reuses A
-# across columns and provides independent accumulator chains.
-@inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α, a,
-                              b, β, c, m::Int, n::Int) where {W,R,w,KU}
+# across columns and provides independent accumulator chains. With `A` by
+# columns of a real type and a tile of one vector, tiles of `NR ÷ w` vectors
+# by the `w` columns first, which keep the `NR` accumulators of the tile
+# (`narrow_vectors`), then the tiles of one vector for the rows left. On a
+# Xeon W-2145, products of 64 to 1024 rows and 1 to 3 columns took 0.5 to
+# 0.8 times as long; with the tiles of several vectors of the `:avx512`
+# profile they took up to 1.8 times as long. The tiles change the speed only.
+@inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, ::Val{Q}, form,
+                              k::Int, α, a, b, β, c, m::Int, n::Int) where {W,R,w,KU,Q}
     if n == w || w == 1
-        i = gemm_row_vectors!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, 1,
+        i = gemm_narrow_vectors!(Val(W), narrow_vectors(Val(R), Val(w), Val(Q), a), Val(w),
+                                 Val(KU), form, k, α, a, b, β, c, m)
+        i = gemm_row_vectors!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, i,
                               1)
         i <= m && gemm_narrow_edge!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m,
                                     i)
     else
-        gemm_narrow!(Val(W), Val(R), Val(w - 1), Val(KU), form, k, α, a, b, β, c, m, n)
+        gemm_narrow!(Val(W), Val(R), Val(w - 1), Val(KU), Val(Q), form, k, α, a, b, β, c, m,
+                     n)
     end
     return nothing
+end
+
+# The vectors of the tiles of `w` columns that run before those of `R`
+# vectors: `Q ÷ w` for a tile of one vector, `R = 1` and `Q = NR`, with `A`
+# by columns of a real type, and none (0) when that is not more than one.
+@inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
+                                ::ColumnPanel{<:Real}) where {R,w,Q}
+    V = R == 1 ? Q ÷ w : 0
+    return V > 1 ? Val(V) : Val(0)
+end
+@inline narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q}, a) where {R,w,Q} = Val(0)
+
+# Tiles of `V` vectors by the `w` columns while they fit, out of line, so
+# that products with fewer rows take one comparison; returns the first row
+# left.
+@inline gemm_narrow_vectors!(::Val{W}, ::Val{0}, ::Val{w}, ::Val{KU}, form, k::Int, α, a, b,
+                             β, c, m::Int) where {W,w,KU} = 1
+@inline function gemm_narrow_vectors!(::Val{W}, ::Val{V}, ::Val{w}, ::Val{KU}, form, k::Int,
+                                      α, a, b, β, c, m::Int) where {W,V,w,KU}
+    m < V * W && return 1
+    return gemm_narrow_tiles!(Val(W), Val(V), Val(w), Val(KU), form, k, α, a, b, β, c, m)
+end
+@noinline function gemm_narrow_tiles!(::Val{W}, ::Val{V}, ::Val{w}, ::Val{KU}, form, k::Int,
+                                      α, a, b, β, c, m::Int) where {W,V,w,KU}
+    i = 1
+    while i + V * W - 1 <= m
+        gemm_tile!(RegisterTile{W,V,w,KU}(), form, k, α, panel_at(a, i, 1),
+                   panel_at(b, 1, 1), β, panel_at(c, i, 1))
+        i += V * W
+    end
+    return i
 end
 
 # The rows i, ..., m of the w columns of a narrow product after its tiles of
