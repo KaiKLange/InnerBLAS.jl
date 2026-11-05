@@ -821,7 +821,9 @@ confirmation; minimum-based results retain comparability with older screens.
 `audit_followup.jl` uses public entries, restored outputs, numerical and
 allocation validation, full calibration, and 30 adjacent balanced AB/BA blocks.
 It accepts `routes`, `batch`, `symv`, or `trsm`, a BLAS type, input and order seeds,
-and a per-block timing budget. Cache discovery must succeed before the run.
+and a per-block timing budget. For `routes`, an optional final integer sets
+the candidate `gemm_dots_max` (zero by default, to isolate the dot route).
+Cache discovery must succeed before the run.
 The routes grid checks dense, padded and stepped inner operands; SYMV/HEMV
 separates beta, workspace and vector stride; TRSM compares explicit portable
 and NEON profiles over flags, RHS widths and matrix strides. For example:

@@ -30,3 +30,14 @@ end
         @test H.trial_allocated(t) == 0
     end
 end
+
+@testitem "harness: audit routes accept an explicit cutoff" setup = [AuditFollowup] begin
+    const H = AuditFollowup
+    policy = H.IB.Fast(gemm_dots_max=16)
+    pairs = H.audit_routes(ComplexF32; shapes=((7,5,256),(16,17,513)),
+                          layouts=((1,2,0),), policy)
+    for p in pairs, t in p.trials
+        @test t.check()["check_passed"]
+        @test H.trial_allocated(t) == 0
+    end
+end

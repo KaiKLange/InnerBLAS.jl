@@ -1,5 +1,5 @@
 # Public-entry, adjacent paired measurements with independent input/order seeds.
-# julia --project=bench bench/audit_followup.jl routes|batch|symv|trsm TYPE [input_seed] [order_seed] [seconds]
+# julia --project=bench bench/audit_followup.jl routes|batch|symv|trsm TYPE [input_seed] [order_seed] [seconds] [dots_max]
 include("fast_selections.jl")
 
 function audit_matrix(A, step, padding=0)
@@ -27,7 +27,8 @@ function audit_trsm_trial(c::C,o::O,name,alg::G,trans) where {C,O,G}
 end
 
 function audit_routes(T; seed=811, shapes=((7,5,256), (16,17,513), (31,32,1024)),
-                      layouts=((1,1,0), (2,1,0), (1,2,0), (4,4,3)))
+                      layouts=((1,1,0), (2,1,0), (1,2,0), (4,4,3)),
+                      policy=IB.Fast(gemm_dots_max=0))
     pairs = []; rng = Xoshiro(seed)
     for (m,n,k) in shapes, (sa,sb,pad) in layouts,
         trans in (T <: Complex ? ('T','C') : ('T',))
@@ -35,7 +36,7 @@ function audit_routes(T; seed=811, shapes=((7,5,256), (16,17,513), (31,32,1024))
         base = make_operands(c,rng)
         o = merge(base, (; A=audit_matrix(base.A,sa,pad), B=audit_matrix(base.B,sb,pad)))
         trials = []
-        for (name,alg) in (("portable-fast",IB.Fast()), ("explicit-fast",IB.Fast(gemm_dots_max=0)))
+        for (name,alg) in (("portable-fast",IB.Fast()), ("explicit-fast",policy))
             t = audit_gemm_trial(c,o,name,alg,trans)
             merge!(t.fields, Dict("a_strides"=>collect(strides(o.A)),
                 "b_strides"=>collect(strides(o.B)), "input_seed"=>seed))
@@ -111,7 +112,11 @@ function audit_followup_main(args)
     order=length(args)>=4 ? args[4] : "821"
     seconds=length(args)>=5 ? args[5] : "0.003"
     isempty(cache_levels()) && error("cache discovery failed; run where OS metadata is available")
-    pairs=builders[part](types[name];seed)
+    pairs = if part == "routes" && length(args) >= 6
+        audit_routes(types[name]; seed, policy=IB.Fast(gemm_dots_max=parse(Int,args[6])))
+    else
+        builders[part](types[name]; seed)
+    end
     return fast_selections_main([seconds,"30",order];pairs,suite="audit-$part-$name",input_seed=seed)
 end
 abspath(PROGRAM_FILE)==@__FILE__() && audit_followup_main(ARGS)
