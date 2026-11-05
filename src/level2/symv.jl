@@ -34,8 +34,10 @@ and the element type of `y` is the compute type, and otherwise a workspace
 of [`symv_workspace_size`](@ref) bytes. Without one, an `A` of unit stride
 takes blocks of [`SYMV_ROW_VECTORS`](@ref) vectors of rows, whose sums run
 over the columns of the dense matrix in registers, and reads each stored
-element twice; other layouts run the reference loops. Both give the same
-bits. With [`Fast`](@ref), one BLAS element type with unit-stride `A` and `x`
+element twice; other layouts run the reference loops. The default
+algorithm of a BLAS type takes these blocks also with `y` or a workspace as
+the accumulators up to the orders of [`SYMV_ROW_ORDERS`](@ref). Both give
+the same bits. With [`Fast`](@ref), one BLAS element type with unit-stride `A` and `x`
 takes the products of each column with `x` in the lanes of a vector per
 column, summed at the end of the column, when `y` or the workspace holds the
 accumulators, with other bits.

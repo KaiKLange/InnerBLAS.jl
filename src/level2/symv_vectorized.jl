@@ -39,8 +39,11 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
                               ws::Union{Workspace,Nothing})
     S = compute_type(alg, A, x, y)
     ylay = layout(y)
-    if !(exact_zero(β) && ylay isa UnitStride && S === eltype(y)) && ws === nothing
-        if layout(A) isa UnitStride && loop_algorithm(alg) isa Vectorized
+    rows = layout(A) isa UnitStride && loop_algorithm(alg) isa Vectorized
+    inplace = exact_zero(β) && ylay isa UnitStride && S === eltype(y)
+    if (rows && n <= symv_row_order(loop_algorithm(alg), S, uplo)) ||
+       (!inplace && ws === nothing)
+        if rows
             check_vectorized(:symv!, A, x, y)
             symv_row_blocks!(loop_algorithm(alg), uplo isa Upper, herm, α, A, x, β, y, n)
         else
@@ -427,8 +430,11 @@ end
 # it.
 @inline function row_parts(::Val{W}, herm::Val, a::ColumnAddress{S}, i::Int,
                            j::Int) where {W,S}
-    row = ntuple(@inline(c -> hermitian_conj(herm, @inbounds(a[i, j + c - 1]))), Val(W))
-    return (Vec{W,real(S)}(map(real, row)), Vec{W,real(S)}(map(imag, row)))
+    R = real(S)
+    re = ntuple(@inline(c -> unordered_part(a, i, j + c - 1, 0)), Val(W))
+    im = ntuple(@inline(c -> unordered_part(a, i, j + c - 1, 1)), Val(W))
+    v = Vec{W,R}(im)
+    return (Vec{W,R}(re), herm === Val(true) ? -v : v)
 end
 @inline complex_lanes((re, im)::Tuple{Vec{W},Vec{W}}) where {W} =
     ntuple(@inline(c -> complex(re[c], im[c])), Val(W))
@@ -439,7 +445,13 @@ end
 @inline row_broadcasts(::Type{Vec{W,S}}, x, i::Int) where {W,S} =
     ntuple(@inline(l -> Vec{W,S}(widen_to(S, @inbounds(x[i + l - 1])))), Val(W))
 @inline row_lanes(::Type{Vec{W,S}}, a::ColumnAddress{S}, i::Int, j::Int) where {W,S} =
-    Vec{W,S}(ntuple(@inline(c -> @inbounds(a[i, j + c - 1])), Val(W)))
+    Vec{W,S}(ntuple(@inline(c -> unordered_part(a, i, j + c - 1, 0)), Val(W)))
+# Component k (0 the real part, 1 the imaginary part) of `a[i, j]` by an
+# unordered atomic load: the elements of a row are a stride apart, and the
+# compiler combines plain loads of them into a hardware gather, which took
+# about 30 cycles per vector on a Xeon W-2145.
+@inline unordered_part(a::ColumnAddress{T}, i::Int, j::Int, k::Int) where {T} =
+    unsafe_load(Ptr{real(T)}(pointer(a, i, j)) + k * sizeof(real(T)), :unordered)
 
 # Row i of the C sums of the columns from j: `M[k, i] x[i]` for each column k,
 # the stored `A[i, k]` conjugated for `hemv!`.
@@ -524,6 +536,41 @@ per vector. Their number changes the speed and not the bits.
 """
 const SYMV_ROW_VECTORS = 4
 
+"""
+    SYMV_ROW_ORDERS
+
+The orders up to which the default algorithm of `symv!` and `hemv!` for a
+BLAS type, with an `A` of unit stride, takes the blocks of rows of
+`SYMV_ROW_VECTORS` vectors also when `y` or the workspace can hold the
+accumulators of the column form, for the upper and the lower triangle. The
+blocks of rows load W elements per vector of the default width, where the
+column form takes 8 lanes, and have no fixed work per group of columns;
+both forms give the same bits. On a Xeon W-2145 with AVX-512 code, with
+`β == 0`, the blocks of rows took 0.34 to 0.95 times the time of the column
+form up to these orders (Float32 upper 0.42 to 0.95 up to 320, lower 0.50 to
+0.96 up to 192; Float64 upper 0.34 to 0.92 up to 160, lower 0.35 to 0.98 up
+to 64; ComplexF32 0.45 to 0.73 up to 256; ComplexF64 0.47 to 0.92 up to
+160), and 0.95 to 1.23 times above them up to 512 KiB (Float32 lower 1.05
+at 255, upper 1.05 at 362; Float64 upper 0.94 to 1.14 from 176, lower 1.01
+to 1.23 from 96; ComplexF64 0.95 to 0.97 at 181). Larger orders were not
+measured for ComplexF32.
+"""
+const SYMV_ROW_ORDERS = (Float32=(upper=320, lower=192), Float64=(upper=160, lower=64),
+                         ComplexF32=(upper=256, lower=256),
+                         ComplexF64=(upper=160, lower=160))
+@inline symv_row_orders(::Type) = (upper=0, lower=0)
+@inline symv_row_orders(::Type{Float32}) = SYMV_ROW_ORDERS.Float32
+@inline symv_row_orders(::Type{Float64}) = SYMV_ROW_ORDERS.Float64
+@inline symv_row_orders(::Type{ComplexF32}) = SYMV_ROW_ORDERS.ComplexF32
+@inline symv_row_orders(::Type{ComplexF64}) = SYMV_ROW_ORDERS.ComplexF64
+# The order up to which `alg` takes the blocks of rows with a workspace or
+# with `y` as the accumulators: 0 for an algorithm other than the default.
+@inline function symv_row_order(alg::Algorithm, ::Type{S}, uplo::UpLo) where {S}
+    alg === default_gemv(S) || return 0
+    orders = symv_row_orders(S)
+    return uplo isa Upper ? orders.upper : orders.lower
+end
+
 @inline function symv_block_store!(accs::NTuple{V,Any}, α::Number, β::Number,
                                    y::AbstractVector, r::Int) where {V}
     W = lanes_of(first(accs))
@@ -544,7 +591,8 @@ end
 
 # The element M[i, j] of the dense symmetric or Hermitian (`herm`) matrix from
 # the stored triangle, the diagonal of a Hermitian one its real part with a
-# zero imaginary part.
+# zero imaginary part: the elements that the sums take, which the
+# measurement scripts read one at a time (bench/symv_focus.jl).
 @inline function dense_element(upper::Bool, herm, a::ColumnAddress{T}, i::Int,
                                j::Int) where {T}
     if i == j
@@ -561,21 +609,55 @@ end
 # of a vector or its diagonal block, then the columns left. A block before
 # the rows of a vector (upper) or after them (lower) is a block of rows of
 # the stored triangle, transposed in registers and conjugated for `hemv!`;
-# one on the other side is W columns of it; and the diagonal block of a
-# vector, and the columns left, take their elements one per lane.
+# one on the other side is W columns of it; the diagonal block of a vector
+# is W columns loaded as vectors, transposed in registers and selected lane
+# by lane (`symv_diagonal_steps`). The columns left, fewer than W after the
+# last block, lie after the rows of every vector: W rows of each column above
+# the diagonal, and below it the rows of the last W rows of the stored
+# triangle, loaded as a block that overlaps the blocks before and transposed
+# in registers (`symv_leftover_steps`).
 @noinline function symv_block_sums(::Val{W}, ::Val{V}, upper::Bool, herm,
                                    a::ColumnAddress{T}, x::AbstractVector, n::Int,
                                    r::Int) where {W,V,T}
     accs = ntuple(_ -> zero_parts(Val(W), T), Val(V))
+    # The blocks before the rows of the block, those of its rows with the
+    # diagonal blocks, and those after them: r - 1 is a multiple of W, and
+    # the loops before and after the rows hold no call, which in the loop of
+    # every block made the Float64 calls of order 128 to 256 on a Xeon W-2145
+    # take up to 1.37 times as long.
     jb = 1
-    while jb + W - 1 <= n
+    while jb < r
+        accs = symv_side_steps(Val(W), upper, herm, a, x, accs, jb, r)
+        jb += W
+    end
+    while jb < r + V * W
         accs = symv_block_steps(Val(W), upper, herm, a, x, accs, jb, r)
         jb += W
     end
-    for j in jb:n
-        accs = symv_gathered_step(Val(W), upper, herm, a, x, accs, j, r)
+    while jb + W - 1 <= n
+        accs = symv_side_steps(Val(W), !upper, herm, a, x, accs, jb, r)
+        jb += W
     end
+    jb <= n && (accs = symv_leftover_steps(Val(W), upper, herm, a, x, accs, jb, n, r))
     return accs
+end
+
+# The W columns from jb on each vector of rows of a block from r, all on one
+# side of the rows: a block of rows of the stored triangle transposed in
+# registers if `transposed`, otherwise W columns of it.
+@inline symv_side_steps(::Val{W}, transposed::Bool, herm, a::ColumnAddress{T},
+                        x::AbstractVector, accs::NTuple{V,Any}, jb::Int,
+                        r::Int) where {W,T,V} =
+    ntuple(@inline(v -> symv_side_step(Val(W), transposed, herm, a, x, accs[v], jb,
+                                       r + (v - 1) * W)), Val(V))
+@inline function symv_side_step(::Val{W}, transposed::Bool, herm, a::ColumnAddress{T},
+                                x::AbstractVector, t, jb::Int, rv::Int) where {W,T}
+    if transposed
+        rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, jb, rv))
+        return symv_steps(t, rows, x, jb)
+    end
+    return symv_steps(t, ntuple(@inline(l -> column_load(Val(W), a, rv, jb + l - 1)), Val(W)),
+                      x, jb)
 end
 
 # The W columns from jb on each vector of rows of a block from r.
@@ -587,10 +669,7 @@ end
 @inline function symv_vector_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
                                    x::AbstractVector, t, jb::Int, rv::Int) where {W,T}
     if jb == rv
-        for j in jb:(jb + W - 1)
-            t = symv_step(t, symv_gathered(Val(W), upper, herm, a, rv, j), @inbounds(x[j]))
-        end
-        return t
+        return symv_diagonal_steps(Val(W), upper, herm, a, x, t, rv)
     elseif (jb < rv) == upper
         rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, jb, rv))
         return symv_steps(t, rows, x, jb)
@@ -600,14 +679,95 @@ end
     end
 end
 
-# The step of column j, its elements of the rows of the block one per lane;
-# a function of its own, since a closure over the loop's `accs` would box it.
-@inline symv_gathered_step(::Val{W}, upper::Bool, herm, a::ColumnAddress,
-                           x::AbstractVector, accs::NTuple{V,Any}, j::Int,
-                           r::Int) where {W,V} =
-    ntuple(@inline(v -> symv_step(accs[v], symv_gathered(Val(W), upper, herm, a,
-                                                         r + (v - 1) * W, j),
-                                  @inbounds(x[j]))), Val(V))
+# The diagonal block of the vector of rows from rv: column c of the dense
+# block is column c of the stored triangle in the lanes on its side of the
+# diagonal and row c, conjugated for `hemv!`, in the others, and the diagonal
+# of `hemv!` is its real part with a zero imaginary part; the columns are
+# loaded as vectors and transposed in registers, and the elements of the other
+# triangle that they hold are not used.
+# Not inlined: the block of each vector is taken once per call, and its code
+# in the loop of the blocks, inlined for each vector, made the Float64 calls
+# of order 128 to 256 on a Xeon W-2145 take up to 1.24 times as long.
+@noinline function symv_diagonal_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
+                                       x::AbstractVector, t, rv::Int) where {W,T}
+    cols = ntuple(@inline(c -> column_load(Val(W), a, rv, rv + c - 1)), Val(W))
+    rows = map(u -> hermitian_parts(herm, u), transposed_parts(Val(W), cols))
+    I = sizeof(real(T)) == 4 ? Int32 : Int64
+    s = upper ? one(I) : -one(I)
+    key = Vec{W,I}(ntuple(@inline(l -> s * I(l)), Val(W)))
+    return symv_diagonal_terms(t, cols, rows, key, s, is_herm(herm), x, rv)
+end
+@inline transposed_parts(::Val{W}, cols::NTuple{W,Vec}) where {W} =
+    transpose_square(Val(W), cols)
+@inline function transposed_parts(::Val{W}, cols::NTuple{W,Tuple{V,V}}) where {W,V<:Vec}
+    re = transpose_square(Val(W), map(first, cols))
+    im = transpose_square(Val(W), map(last, cols))
+    return map(tuple, re, im)
+end
+# The W terms of the diagonal block in the order of the columns. The lanes l
+# of column c on the stored side are those with s l <= s c, for s = 1 above
+# the diagonal and s = -1 below it.
+@generated function symv_diagonal_terms(t, cols::NTuple{W,Any}, rows::NTuple{W,Any},
+                                        key::Vec{W,I}, s::I, herm::Bool, x, rv::Int) where {W,I}
+    body = Expr[]
+    for c in 1:W
+        push!(body, :(m = key <= s * $(I(c))))
+        if t <: Tuple
+            push!(body, quote
+                      re = vifelse(m, cols[$c][1], rows[$c][1])
+                      im = vifelse(m, cols[$c][2], rows[$c][2])
+                      herm && (im = vifelse(key == s * $(I(c)), zero(im), im))
+                      t = symv_step(t, (re, im), @inbounds(x[rv + $(c - 1)]))
+                  end)
+        else
+            push!(body, :(t = symv_step(t, vifelse(m, cols[$c], rows[$c]),
+                                        @inbounds(x[rv + $(c - 1)]))))
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
+end
+
+# The columns jb, ..., n, fewer than W, which lie after the rows of every
+# vector of the block from r: above the diagonal W rows of each column, and
+# below it the rows jb, ..., n of the columns of the vector, taken from the
+# block of the last W rows transposed in registers, whose rows before jb are
+# not used.
+@inline symv_leftover_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress,
+                            x::AbstractVector, accs::NTuple{V,Any}, jb::Int, n::Int,
+                            r::Int) where {W,V} =
+    ntuple(@inline(v -> symv_leftover_step(Val(W), upper, herm, a, x, accs[v], jb, n,
+                                           r + (v - 1) * W)), Val(V))
+@inline function symv_leftover_step(::Val{W}, upper::Bool, herm, a::ColumnAddress,
+                                    x::AbstractVector, t, jb::Int, n::Int,
+                                    rv::Int) where {W}
+    if upper
+        for j in jb:n
+            t = symv_step(t, column_load(Val(W), a, rv, j), @inbounds(x[j]))
+        end
+        return t
+    end
+    return symv_leftover_rows(Val(W), herm, a, x, t, jb, n, rv)
+end
+@noinline function symv_leftover_rows(::Val{W}, herm, a::ColumnAddress, x::AbstractVector,
+                                      t, jb::Int, n::Int, rv::Int) where {W}
+    p = n - W + 1
+    rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, p, rv))
+    return symv_rows_from(t, rows, x, p, jb)
+end
+# The steps of the rows p + l - 1 >= jb of a block of rows, in order.
+@generated function symv_rows_from(t, rows::NTuple{W,Any}, x, p::Int, jb::Int) where {W}
+    body = [:(p + $(l - 1) >= jb &&
+              (t = symv_step(t, rows[$l], @inbounds(x[p + $(l - 1)])))) for l in 1:W]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
+end
 @generated function symv_steps(t, rows::NTuple{W,Any}, x, jb::Int) where {W}
     body = [:(t = symv_step(t, rows[$l], @inbounds(x[jb + $(l - 1)]))) for l in 1:W]
     return quote
@@ -621,13 +781,6 @@ end
     (re, is_herm(herm) ? -im : im)
 @inline is_herm(h::Bool) = h
 @inline is_herm(::Val{H}) where {H} = H
-# The elements M[i, j] of the rows i = r, ..., r + W - 1, one per lane.
-@inline function symv_gathered(::Val{W}, upper::Bool, herm, a::ColumnAddress{T}, r::Int,
-                               j::Int) where {W,T}
-    v = ntuple(@inline(l -> dense_element(upper, herm, a, r + l - 1, j)), Val(W))
-    T <: Real && return Vec{W,T}(v)
-    return (Vec{W,real(T)}(map(real, v)), Vec{W,real(T)}(map(imag, v)))
-end
 # One term `M[i, j] x[j]` on the accumulators of a vector of rows, by `fma` on
 # components, as `fma_dot`.
 @inline symv_step(t::Vec, col::Vec, xj::Real) = fma(col, typeof(t)(xj), t)

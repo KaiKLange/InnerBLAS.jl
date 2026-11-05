@@ -990,10 +990,21 @@ unit stride takes blocks of `SYMV_ROW_VECTORS = 4` vectors of rows, whose sums
 run over the columns of the dense matrix in increasing order in registers and
 are stored at the end of the block: a block of W columns on the stored side of
 a vector of rows is W columns of `A`, one on the other side a block of rows
-transposed in registers, and the diagonal block of the vector is read one
-element per lane, so each stored element is read twice. The final stores use
+transposed in registers, and the diagonal block of the vector is W columns
+loaded as vectors, transposed in registers and selected lane by lane, so each
+stored element is read twice. The blocks before and after the rows of a block
+run in loops of their own, without the call of the diagonal blocks. The
+columns after the last block of W lie after the rows of every vector: above
+the diagonal they are W rows of columns of `A`, and below it the rows of the
+last W rows of the triangle, loaded as a block that overlaps the blocks
+before and transposed in registers. The final stores use
 the vector forms of `finish`; remainder rows take vectors of halving width,
-each retaining increasing column order. Other layouts run the reference
+each retaining increasing column order. The default algorithm of a BLAS type
+takes these blocks also with a workspace or with `y` as the accumulators up
+to the orders `SYMV_ROW_ORDERS` of the type and triangle (Float32 320 upper
+and 192 lower, Float64 160 and 64, ComplexF32 256, ComplexF64 160), where
+they took 0.34 to 0.98 times the time of the column form, which takes 8
+lanes and fixed work per group of columns. Other layouts run the reference
 loops. The depth and the underflow weight are those of the reference
 GEMV with `n` columns.
 
