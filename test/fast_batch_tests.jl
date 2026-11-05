@@ -75,7 +75,9 @@ end
         Y = iszero(beta) ? nan_filled(T, m, b) : test_randn(rng, T, m, b)
         # The threshold only removes the shared-matrix route; its other
         # type, flag and shape rules still apply.
-        selected = m >= rows && (T <: Real || trans != 'N')
+        selected = m >= rows && (T <: Real || trans != 'N') &&
+                   (trans == 'N' ? m * sizeof(T) < IB.GEMV_BATCH_GEMM_N_BYTES :
+                    n <= IB.GEMV_BATCH_GEMM_INNER)
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
         bytes = max(IB.gemv_workspace_size(T, m, n, alg),
                     IB.gemm_workspace_size(T, m, b, n, g))
@@ -112,14 +114,21 @@ end
     rng = StableRNG(2331)
     c, r = IB.GEMV_BATCH_GEMM_COLUMNS, IB.GEMV_BATCH_GEMM_ROWS
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C'),
-        (m, n) in ((r, r), (r - 1, r - 1), (2r, r), (2r + 1, r), (r, 2r + 1), (40, 33), (100, 64)),
+        (m, n) in ((r, r), (r - 1, r - 1), (2r, r), (2r + 1, r), (r, 2r + 1), (40, 33), (100, 64),
+                   (63, 40), (64, 40), (40, 65)),
         b in (c - 1, c, 2c + 1), (α, β) in ((0.7, 0), (0.7, -0.3), (0, 0.5))
 
         A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
         X = test_randn(rng, T, n, b)
         Y = iszero(β) ? nan_filled(T, m, b) : test_randn(rng, T, m, b)
         flag = IB.op_flag(trans, T)
-        gemm = IB.batch_gemm(IB.default_gemv(T), T, flag, b) && n >= r && n <= 2m && m <= 2n
+        # The size bounds: an output column of fewer than
+        # GEMV_BATCH_GEMM_N_BYTES with 'N', at most GEMV_BATCH_GEMM_INNER
+        # columns of op(A) with 'T' and 'C'.
+        small = trans == 'N' ? m * sizeof(T) < IB.GEMV_BATCH_GEMM_N_BYTES :
+                n <= IB.GEMV_BATCH_GEMM_INNER
+        gemm = IB.batch_gemm(IB.default_gemv(T), T, flag, b) && n >= r && n <= 2m &&
+               m <= 2n && small
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
         ws = zeros(UInt8, max(IB.gemv_workspace_size(T, m, n, IB.Fast()),
                               IB.gemm_workspace_size(T, m, b, n, g)))
@@ -142,8 +151,10 @@ end
     end
     # Products near the subnormal range with a small α: the product stores the
     # sum of each block of the inner dimension, which the queries of gemv!
-    # bound (the bound of the batch alone was exceeded 1.4 times here).
-    for T in (Float32, ComplexF32), (m, n) in ((300, 600), (300, 300))
+    # bound, at the largest inner dimension of the route
+    # (GEMV_BATCH_GEMM_INNER).
+    k = IB.GEMV_BATCH_GEMM_INNER
+    for T in (Float32, ComplexF32), (m, n) in ((40, k), (k, k))
         R = real(T)
         α = R(2)^-20
         a = sqrt(10 * Float64(nextfloat(zero(R))) / (Float64(α) * sqrt(n)))
@@ -161,8 +172,8 @@ end
     # A non-finite α keeps the batch: a zero block sum times an infinite α
     # would give NaN where the batch gives an infinity.
     for α in (Inf, -Inf, NaN)
-        A = randn(rng, 600, 40); X = randn(rng, 600, 8)
-        A[1:256, :] .= 0
+        A = randn(rng, 64, 40); X = randn(rng, 64, 8)
+        A[1:32, :] .= 0
         out = IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8), IB.Fast())
         @test bits_equal(out, IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8)))
         isnan(α) || @test !any(isnan, out)
@@ -172,9 +183,14 @@ end
     Y = view(zeros(40, 16), :, 1:2:16)
     @test IB.gemv_batch!('T', 1, A, X, 0, Y, IB.Fast()) ==
           IB.gemm!('T', 'N', 1, A, X, 0, zero(Y))
-    short = zeros(UInt8, IB.gemv_workspace_size(Float64, 40, 40, IB.Fast()))
+    # 'N' takes the product for output columns of fewer than
+    # GEMV_BATCH_GEMM_N_BYTES.
+    A, X = randn(rng, 24, 24), view(randn(rng, 48, 8), 1:2:48, :)
+    Y = view(zeros(24, 16), :, 1:2:16)
+    short = zeros(UInt8, IB.gemv_workspace_size(Float64, 24, 24, IB.Fast()))
     @test IB.gemv_batch!('N', 1, A, X, 0, copy(Y), short, IB.Fast()) ==
-          IB.gemv_batch!('N', 1, A, X, 0, copy(Y), IB.Fast())
+          IB.gemv_batch!('N', 1, A, X, 0, copy(Y), IB.Fast()) ==
+          IB.gemm!('N', 'N', 1, A, X, 0, zero(Y))
     for T in (Float64, ComplexF32)
         M = Matrix{T}
         @test isempty(allocations(IB.gemv_batch!, Char, Int, M, M, Int, M, typeof(IB.Fast())))

@@ -201,8 +201,10 @@ ComplexF32 take vectors of 8 lanes in place of 16 below the orders of
 there. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` (4) columns of a
 real type, or of ComplexF32 with `op(A)` transposed, with at least
 `gemv_batch_rows` output rows and a near-square
-`op(A)`, and a finite α, runs as one `gemm!` (0.05 to 1.00 times the time
-of the batch). `trsm!` from the left with a workspace, an order from
+`op(A)` of at most `GEMV_BATCH_GEMM_INNER` (64) columns for `'T'` and
+`'C'`, or an output column of fewer than `GEMV_BATCH_GEMM_N_BYTES` (256)
+bytes for `'N'`, and a finite α, runs as one `gemm!` (0.26 to 1.19 times
+the time of the batch). `trsm!` from the left with a workspace, an order from
 `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by
 blocks of `TRSM_FAST_BLOCK` (64) rows with one `gemm!` update per block
 (0.68 to 1.06 times the time of the solve without blocks), and from the

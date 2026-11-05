@@ -172,7 +172,7 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     # an infinite α would turn the zero sum of a block into NaN.
     if batch_gemm(d, T, flag, b) && m >= alg.gemv_batch_rows &&
        n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
-       isfinite(alpha)
+       batch_gemm_size(flag, T, m, n) && isfinite(alpha)
         # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
         # workspace of its query and runs unpacked otherwise, with the same
         # bits (src/level3/gemm/bysize.jl).
@@ -186,25 +186,39 @@ end
 """
     GEMV_BATCH_GEMM_COLUMNS = 4
     GEMV_BATCH_GEMM_ROWS = 16
+    GEMV_BATCH_GEMM_N_BYTES = 256
+    GEMV_BATCH_GEMM_INNER = 64
 
 The batch columns and the columns of `op(A)` from which `gemv_batch!` with
 `Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
 `n <= 2m` and `m <= 2n`, and `m >= alg.gemv_batch_rows`: for a real BLAS
-type with every `trans`, and for ComplexF32 with `'T'` or `'C'`. On a Xeon
-W-2145 with AVX-512 code the
-product took 0.11 to 0.90 times the time of the batch of the default from 4
-columns at square orders 16 to 512, with or without the workspace of
-`gemm!`, and 0.05 to 1.00 times (geometric mean 0.42) on 300 other
-near-square shapes from 17 to 700. ComplexF64, and the complex types with
-`'N'`, took up to 2.7 times as long at order 128, and other shapes up to 1.7
-times as long (`op(A)` of 300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3);
-they keep the batch. So does a non-finite α: the product adds α times the
+type with every `trans`, and for ComplexF32 with `'T'` or `'C'`; with
+`'N'` while a column of the output takes fewer than
+`GEMV_BATCH_GEMM_N_BYTES` bytes (63 rows of Float32, 31 of Float64), and
+with `'T'` or `'C'` for at most `GEMV_BATCH_GEMM_INNER` columns of `op(A)`.
+The default batch takes its columns in pairs that share the loads of `A`
+(`gemv_pair_kernel!`). On a Xeon W-2145 with AVX-512 code, at 4 and 16
+batch columns and 468 near-square `op(A)` from 16 to 192 inside these
+bounds, the product took 0.26 to 1.19 times the time of that batch
+(geometric mean 0.60; above 1.0 only for Float32 `'T'` with 4 columns and
+48 or 64 columns of `op(A)`). Outside them it took 0.66 to 1.57 times
+(geometric mean 1.01), most for rows of `'N'` that are a multiple of four
+vectors and from 112 columns of `op(A)` with `'T'` and `'C'`; these shapes
+keep the batch.
+ComplexF64, and the complex types with `'N'`, took up to 2.7 times as long
+at order 128, and other shapes up to 1.7 times as long (`op(A)` of
+300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3); they keep the batch. So does a non-finite α: the product adds α times the
 sum of each block of the inner dimension, and an infinite α would turn a
 zero block sum into NaN where the batch gives an infinity. The accuracy
 queries of `gemv!` with `Fast` cover the bound of the product.
 """
 const GEMV_BATCH_GEMM_COLUMNS = 4
 const GEMV_BATCH_GEMM_ROWS = 16
+const GEMV_BATCH_GEMM_N_BYTES = 256
+const GEMV_BATCH_GEMM_INNER = 64
+@inline batch_gemm_size(::NoTrans, ::Type{T}, m::Int, n::Int) where {T} =
+    m * sizeof(T) < GEMV_BATCH_GEMM_N_BYTES
+@inline batch_gemm_size(::OpFlag, ::Type, m::Int, n::Int) = n <= GEMV_BATCH_GEMM_INNER
 @inline batch_gemm(::Vectorized, ::Type{T}, ::OpFlag, b::Int) where {T<:Real} =
     b >= GEMV_BATCH_GEMM_COLUMNS
 @inline batch_gemm(::Vectorized, ::Type{ComplexF32}, ::Union{Trans,ConjTrans}, b::Int) =

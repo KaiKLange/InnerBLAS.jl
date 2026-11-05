@@ -2058,7 +2058,9 @@ are in the
 - `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns of a real BLAS
   type, or of ComplexF32 with `op(A)` transposed, with an `op(A)` of
   `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m`, `m <= 2n` and
-  `m >= alg.gemv_batch_rows` (0 by default), and a
+  `m >= alg.gemv_batch_rows` (0 by default), with `'N'` an output column
+  of fewer than `GEMV_BATCH_GEMM_N_BYTES` (256) bytes and with `'T'` and
+  `'C'` at most `GEMV_BATCH_GEMM_INNER` (64) columns of `op(A)`, and a
   finite α, runs as one `gemm!`, packed when the workspace holds the query
   of `gemm!` and unpacked otherwise, with the same bits. The product stores
   the sum of each block of the inner dimension, which adds to the underflow
@@ -2067,7 +2069,10 @@ are in the
   `gemv!` take the maximum with those of `gemm!`. The rule comes from
   square orders and was checked on other near-square shapes; short outputs
   with long inner dimensions, tall outputs with short ones and ComplexF64
-  were slower as one `gemm!` and keep the batch.
+  were slower as one `gemm!` and keep the batch. The size bounds follow
+  the column pairs of the default batch, which share the loads of `A`:
+  above them the product was as fast as the batch on average and up to
+  1.57 times slower.
 - `trsm!` from the left with `Fast`, one BLAS type, unit-stride operands
   and a workspace solves an order from `TRSM_FAST_ORDER` with 32 to a
   quarter of the order columns by blocks of `TRSM_FAST_BLOCK` rows: the
