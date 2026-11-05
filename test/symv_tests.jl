@@ -114,6 +114,19 @@ end
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2303)
+    # Only the default algorithm takes the blocks of rows up to the orders of
+    # SYMV_ROW_ORDERS when y or a workspace can hold the accumulators.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in (IB.Upper(), IB.Lower())
+        d = IB.default_algorithm(IB.symv!, T)
+        orders = IB.symv_row_orders(T)
+        @test IB.symv_row_order(d, T, uplo) ==
+              (uplo isa IB.Upper ? orders.upper : orders.lower) > 0
+        W, U = typeof(d).parameters
+        @test IB.symv_row_order(IB.Streaming{W,U}(0), T, uplo) == 0
+        @test IB.symv_row_order(IB.Vectorized{W,U + 1}(), T, uplo) == 0
+        @test IB.symv_row_order(IB.Reference(), T, uplo) == 0
+    end
+    @test IB.symv_row_order(IB.Vectorized{16,1}(), Float16, IB.Upper()) == 0
     for T in (Float64, ComplexF32), f in (IB.symv!, IB.hemv!), uplo in ('U', 'L')
         n = 7
         A = test_randn(rng, T, n, n)

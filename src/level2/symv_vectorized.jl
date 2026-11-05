@@ -41,7 +41,7 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
     ylay = layout(y)
     rows = layout(A) isa UnitStride && loop_algorithm(alg) isa Vectorized
     inplace = exact_zero(β) && ylay isa UnitStride && S === eltype(y)
-    if (rows && n <= symv_row_order(loop_algorithm(alg), S, uplo)) ||
+    if (rows && n <= symv_row_order(alg, S, uplo)) ||
        (!inplace && ws === nothing)
         if rows
             check_vectorized(:symv!, A, x, y)
