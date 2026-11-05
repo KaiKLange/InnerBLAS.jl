@@ -156,6 +156,9 @@ function prepare_backend!(b::LibraryBackend, peak_flops::Real)
 end
 
 # Kernel calls. `conj` selects dotc over dotu; for real data both are dot.
+# A workspace argument `nothing` calls the kernel without one.
+with_workspace(f, ws::Nothing, args...) = f(args...)
+with_workspace(f, ws, args...) = f(args..., ws)
 bl_dot(::InnerBLASBackend, conj::Bool, x, y) =
     conj ? InnerBLAS.dotc(x, y) : InnerBLAS.dotu(x, y)
 bl_axpy!(::InnerBLASBackend, α, x, y) = InnerBLAS.axpy!(α, x, y)
@@ -170,57 +173,57 @@ bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
 bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y, ws) =
-    InnerBLAS.gemv!(trans, α, A, x, β, y, ws)
+    with_workspace(InnerBLAS.gemv!, ws, trans, α, A, x, β, y)
 bl_gemm!(::InnerBLASBackend, ta, tb, α, A, B, β, C, ws) =
-    InnerBLAS.gemm!(ta, tb, α, A, B, β, C, ws)
+    with_workspace(InnerBLAS.gemm!, ws, ta, tb, α, A, B, β, C)
 bl_syrk!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, β, C, ws) =
-    herm ? InnerBLAS.herk!(uplo, trans, α, A, β, C, ws) :
-    InnerBLAS.syrk!(uplo, trans, α, A, β, C, ws)
+    with_workspace(herm ? InnerBLAS.herk! : InnerBLAS.syrk!, ws, uplo, trans, α, A, β, C)
 bl_syr2k!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, B, β, C, ws) =
-    herm ? InnerBLAS.her2k!(uplo, trans, α, A, B, β, C, ws) :
-    InnerBLAS.syr2k!(uplo, trans, α, A, B, β, C, ws)
+    with_workspace(herm ? InnerBLAS.her2k! : InnerBLAS.syr2k!, ws, uplo, trans, α, A, B, β,
+                   C)
 bl_gemmt!(::InnerBLASBackend, uplo, ta, tb, α, A, B, β, C, ws) =
-    InnerBLAS.gemmt!(uplo, ta, tb, α, A, B, β, C, ws)
+    with_workspace(InnerBLAS.gemmt!, ws, uplo, ta, tb, α, A, B, β, C)
 bl_ger!(::InnerBLASBackend, conj::Bool, α, x, y, A) =
     conj ? InnerBLAS.gerc!(α, x, y, A) : InnerBLAS.ger!(α, x, y, A)
 function bl_potrf!(::InnerBLASBackend, uplo, A, ws)
-    A, info = InnerBLAS.potrf!(uplo, A, ws)
+    A, info = with_workspace(InnerBLAS.potrf!, ws, uplo, A)
     info == 0 || error("potrf!: the pivot of column $info is not positive")
     return A
 end
 function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
-    A, ipiv, info = InnerBLAS.getrf!(A, ipiv, ws)
+    A, ipiv, info = with_workspace(InnerBLAS.getrf!, ws, A, ipiv)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
 function bl_trtri!(::InnerBLASBackend, uplo, diag, A, ws)
-    A, info = InnerBLAS.trtri!(uplo, diag, A, ws)
+    A, info = with_workspace(InnerBLAS.trtri!, ws, uplo, diag, A)
     info == 0 || error("trtri!: the diagonal element $info is zero")
     return A
 end
 function bl_potri!(::InnerBLASBackend, uplo, A, ws)
-    A, info = InnerBLAS.potri!(uplo, A, ws)
+    A, info = with_workspace(InnerBLAS.potri!, ws, uplo, A)
     info == 0 || error("potri!: the diagonal element $info of the factor is zero")
     return A
 end
-bl_potrs!(::InnerBLASBackend, uplo, A, B, ws) = InnerBLAS.potrs!(uplo, A, B, ws)
-bl_getrs!(::InnerBLASBackend, trans, A, ipiv, B, ws) = InnerBLAS.getrs!(trans, A, ipiv, B, ws)
+bl_potrs!(::InnerBLASBackend, uplo, A, B, ws) = with_workspace(InnerBLAS.potrs!, ws, uplo, A, B)
+bl_getrs!(::InnerBLASBackend, trans, A, ipiv, B, ws) =
+    with_workspace(InnerBLAS.getrs!, ws, trans, A, ipiv, B)
 # The blocked form with the vectorized panel, an explicit choice that the
-# record states.
+# record states; the suites also time the default algorithm.
 harness_geqrf(::Type{T}) where {T} = InnerBLAS.blocked_geqrf(T)
-function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work) where {T}
-    A, tau = InnerBLAS.geqrf!(A, tau, ws, harness_geqrf(T))
+function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work,
+                   alg=harness_geqrf(T)) where {T}
+    A, tau = ws === nothing ? InnerBLAS.geqrf!(A, tau, alg) : InnerBLAS.geqrf!(A, tau, ws, alg)
     return (A, tau)
 end
 bl_symm!(::InnerBLASBackend, herm::Bool, side, uplo, α, A, B, β, C, ws) =
-    herm ? InnerBLAS.hemm!(side, uplo, α, A, B, β, C, ws) :
-    InnerBLAS.symm!(side, uplo, α, A, B, β, C, ws)
+    with_workspace(herm ? InnerBLAS.hemm! : InnerBLAS.symm!, ws, side, uplo, α, A, B, β, C)
 bl_trsm!(::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws) =
-    InnerBLAS.trsm!(side, uplo, trans, diag, α, A, B, ws)
-bl_trmm!(::InnerBLASBackend, side, uplo, trans, diag, α, A, B) =
-    InnerBLAS.trmm!(side, uplo, trans, diag, α, A, B)
+    with_workspace(InnerBLAS.trsm!, ws, side, uplo, trans, diag, α, A, B)
+bl_trmm!(::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws=nothing) =
+    with_workspace(InnerBLAS.trmm!, ws, side, uplo, trans, diag, α, A, B)
 bl_symv!(::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
-    herm ? InnerBLAS.hemv!(uplo, α, A, x, β, y, ws) : InnerBLAS.symv!(uplo, α, A, x, β, y, ws)
+    with_workspace(herm ? InnerBLAS.hemv! : InnerBLAS.symv!, ws, uplo, α, A, x, β, y)
 bl_syr!(::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
     herm ? InnerBLAS.her!(uplo, α, x, A) : InnerBLAS.syr!(uplo, α, x, A)
 bl_syr2!(::InnerBLASBackend, herm::Bool, uplo, α, x, y, A) =
@@ -297,10 +300,11 @@ function bl_gemv!(b::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y,
     # BLAS quick-returns for an empty matrix before applying beta. The
     # benchmark case defines an empty inner product as y = beta*y.
     if isempty(x)
-        iszero(β) ? fill!(y, zero(T)) : isone(β) ? y : bl_scal!(b, β, y)
+        iszero(β) ? fill!(y, zero(T)) : isone(β) ? y : bl_scal!(b, β, dense(y))
         return y
     end
-    return BLAS.gemv!(trans, T(α), A, x, T(β), y)
+    BLAS.gemv!(trans, T(α), A, dense(x), T(β), dense(y))
+    return y
 end
 function bl_gemm!(::LibraryBackend, ta, tb, α, A::AbstractMatrix{T}, B, β, C,
                   ws=nothing) where {T}
@@ -338,8 +342,8 @@ end
 # LinearAlgebra.BLAS wraps ger and gerc as `ger!`, which conjugates y for a
 # complex type, and geru as `geru!`.
 function bl_ger!(::LibraryBackend, conj::Bool, α, x, y, A::AbstractMatrix{T}) where {T}
-    conj || T <: Real || return BLAS.geru!(T(α), x, y, A)
-    return BLAS.ger!(T(α), x, y, A)
+    conj || T <: Real || return BLAS.geru!(T(α), dense(x), dense(y), A)
+    return BLAS.ger!(T(α), dense(x), dense(y), A)
 end
 # The BLAS wraps her for the complex types; syr serves the real ones.
 function bl_potrf!(::LibraryBackend, uplo, A, ws)
@@ -362,7 +366,7 @@ bl_getrs!(::LibraryBackend, trans, A, ipiv, B, ws) = LinearAlgebra.LAPACK.getrs!
 for (fn, T) in ((:dgeqrf_, Float64), (:sgeqrf_, Float32), (:zgeqrf_, ComplexF64),
                 (:cgeqrf_, ComplexF32))
     @eval function bl_geqrf!(::LibraryBackend, A::AbstractMatrix{$T}, tau::AbstractVector{$T},
-                             ws, work::Vector{$T})
+                             ws, work::Vector{$T}, alg=nothing)
         m, n = size(A)
         length(tau) >= min(m, n) || error("geqrf: tau is too short")
         length(work) >= max(1, n) || error("geqrf: the work array is too short")
@@ -383,22 +387,28 @@ function bl_symm!(::LibraryBackend, herm::Bool, side, uplo, α, A::AbstractMatri
 end
 bl_trsm!(::LibraryBackend, side, uplo, trans, diag, α, A::AbstractMatrix{T}, B, ws) where {T} =
     BLAS.trsm!(side, uplo, trans, diag, T(α), A, B)
-bl_trmm!(::LibraryBackend, side, uplo, trans, diag, α, A::AbstractMatrix{T}, B) where {T} =
+bl_trmm!(::LibraryBackend, side, uplo, trans, diag, α, A::AbstractMatrix{T}, B,
+         ws=nothing) where {T} =
     BLAS.trmm!(side, uplo, trans, diag, T(α), A, B)
 function bl_symv!(::LibraryBackend, herm::Bool, uplo, α, A::AbstractMatrix{T}, x, β, y,
                   ws) where {T}
-    herm && T <: Complex && return BLAS.hemv!(uplo, T(α), A, x, T(β), y)
-    return BLAS.symv!(uplo, T(α), A, x, T(β), y)
+    if herm && T <: Complex
+        BLAS.hemv!(uplo, T(α), A, dense(x), T(β), dense(y))
+    else
+        BLAS.symv!(uplo, T(α), A, dense(x), T(β), dense(y))
+    end
+    return y
 end
 function bl_syr!(::LibraryBackend, herm::Bool, uplo, α, x, A::AbstractMatrix{T}) where {T}
-    herm && T <: Complex && return BLAS.her!(uplo, real(T)(α), x, A)
-    return BLAS.syr!(uplo, T(α), x, A)
+    herm && T <: Complex && return BLAS.her!(uplo, real(T)(α), dense(x), A)
+    return BLAS.syr!(uplo, T(α), dense(x), A)
 end
 # The BLAS of Julia wraps no rank-two update: two rank-one updates of the
 # whole matrix stand in, so the library case reads and writes both
 # triangles, and the Hermitian case then takes the real part of the
 # diagonal, as the BLAS her2 writes it.
 function bl_syr2!(::LibraryBackend, herm::Bool, uplo, α, x, y, A::AbstractMatrix{T}) where {T}
+    x, y = dense(x), dense(y)
     if herm && T <: Complex
         BLAS.ger!(conj(T(α)), y, x, BLAS.ger!(T(α), x, y, A))
         for i in 1:size(A, 1)
@@ -448,7 +458,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :getrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0))
-    op === :geqrf! && return harness_geqrf(T)
+    op === :geqrf! && return harness_geqrf(T)  # the blocked rows; see `case_algorithm`
     op in (:trtri!, :potri!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :potrs! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0))
     op === :getrs! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0),
@@ -468,12 +478,13 @@ The rounding depth `D` and underflow weight `μ` of the backend's `op`
 `:gemv!`, `:gemm!`, `:gemmt!`, `:syrk!`, `:herk!`, `:syr2k!`, `:her2k!`, `:ger!` or `:gerc!`) in the compute type `T`, with the scalar `α` (ignored by kernels
 without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
 whether the bound is justified. The
-dimensions are those of `InnerBLAS.rounding_depth`.
+dimensions are those of `InnerBLAS.rounding_depth`. For InnerBLAS, `alg` is
+the algorithm of the call, by default that of `innerblas_algorithm`; the
+libraries ignore it.
 """
 function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
-                      β=0) where {T}
+                      β=0, alg=innerblas_algorithm(op, T)) where {T}
     f = getfield(InnerBLAS, op)
-    alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
     μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
         op in (:axpy!, :scal!, :gemv!, :gemm!, :gemmt!, :syrk!, :herk!, :syr2k!, :her2k!,
@@ -485,7 +496,7 @@ function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integ
 end
 
 function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
-                      β=0) where {T}
+                      β=0, alg=nothing) where {T}
     complexT = T <: Complex
     if op === :nrm2
         # A scaled sum of squares in an unknown order: at most four roundings

@@ -15,6 +15,7 @@
 #   --out=doc/measurements         directory of the record
 #   --lambda=6.0                   parameter of the probabilistic diagnostic
 #   --drift=0.05                   calibration drift that marks a run disturbed
+#   --no-workspace                 call InnerBLAS kernels without their workspace
 #
 # With one caller, independent cases are timed with Chairmarks. With c > 1 callers, each
 # of c Julia threads runs the case on its own operands in synchronized rounds,
@@ -34,7 +35,7 @@ using StableRNGs
 const DEFAULTS = Dict{String,Any}(
     "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
     "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
-    "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05)
+    "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05, "no-workspace" => false)
 
 const ELTYPES = Dict("Float16" => Float16, "Float32" => Float32, "Float64" => Float64,
                      "ComplexF16" => ComplexF16, "ComplexF32" => ComplexF32,
@@ -65,7 +66,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     row["protocol_version"] = 2
     op = algorithm_op(row["kernel"])
     row["algorithm"] = b isa InnerBLASBackend && op !== nothing ?
-                       string(innerblas_algorithm(op, T)) : ""
+                       string(case_algorithm(c)) : ""
     composed = c.kernel isa ComposedKernel
     worker_results = Any[]
     ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)
@@ -136,6 +137,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
         "class" => class, "level" => rf.level, "bandwidth_kind" => k.kind,
         "t_roof" => rf.t_roof, "roofline_fraction" => rate(rf.t_roof)))
     k.modeled_bytes != k.bytes && (row["modeled_gbytes"] = k.modeled_bytes / 1e9)
+    placement_sensitive(m, timed_footprint, callers) && (row["placement_sensitive"] = true)
     return row
 end
 
@@ -177,6 +179,9 @@ function main(args)
     eltypes = parse_eltype.(opts["eltypes"])
     suite_cases = Base.invokelatest(getglobal, @__MODULE__, :cases)
     list = Base.invokelatest(suite_cases; quick=opts["quick"], eltypes)
+    # Rows without a workspace state it, so they never pair with rows that
+    # have one.
+    opts["no-workspace"] && (list = without_workspace.(list))
     Base.Checked.checked_add(Base.Checked.checked_mul(opts["input-seed"], 1_000_003), length(list))
     backend = backend_from_name(opts["backend"])
     counts_c = unique([1, callers])

@@ -64,8 +64,15 @@ struct PotrfKernel <: BenchKernel
 end
 """LU factorization with partial pivoting of an `m × n` matrix."""
 struct GetrfKernel <: BenchKernel end
-"""Householder QR factorization of an `m × n` matrix."""
-struct GeqrfKernel <: BenchKernel end
+"""
+Householder QR factorization of an `m × n` matrix: with `blocked`, the
+blocks of the default with the vectorized panel (`blocked_geqrf`), as earlier
+records state it, and otherwise the default algorithm of `geqrf!`.
+"""
+struct GeqrfKernel <: BenchKernel
+    blocked::Bool
+end
+GeqrfKernel() = GeqrfKernel(true)
 """
 Inverse of the triangle `uplo` of a triangular matrix of order `n` with the
 diagonal `diag`; the case's `m` and `n` are both its order.
@@ -201,15 +208,21 @@ struct ComposedKernel <: BenchKernel
 end
 
 """
-    Case(kernel, T, m, n; stride = 1, offset = 0, alpha, beta)
+    Case(kernel, T, m, n; stride = 1, offset = 0, generic = false, workspace = true,
+         alpha, beta)
 
 One benchmark case. For vector kernels `n` is the length and `m` is 0; for
 `gemv!`, `op(A)` is `m × n`; for `gemm!`, `C` is `m × n`; for `syrk!` and
 `herk!`, `C` is `n × n` with `m = n`; for the composed
 workload, `V` is `m × n`.
-`stride` and `offset` set the vector layout of level 1 and triangular vector
-kernels; the triangular matrix also has `offset` padding rows. Each vector
-is a view with that stride, starting `offset` elements into its parent.
+`stride` and `offset` set the vector layout of level 1 and level 2 kernels;
+the triangular matrix of TRSV and TRMV also has `offset` padding rows. Each
+vector is a view with that stride, starting `offset` elements into its parent.
+With `generic`, every vector of a level 2 case is a [`GenericVector`](@ref)
+over that layout, which InnerBLAS reads through its generic path and a
+library through the strided array it wraps. Without `workspace`, the
+InnerBLAS backend calls a kernel that takes a workspace without one; the
+libraries take none in either case.
 `alpha` and `beta` have the type `real(T)` if real and `T` otherwise, as the
 InnerBLAS entry points convert them.
 """
@@ -219,16 +232,38 @@ struct Case{K<:BenchKernel,T<:Number,A<:Number,B<:Number}
     n::Int
     stride::Int
     offset::Int
+    generic::Bool
+    workspace::Bool
     alpha::A
     beta::B
 end
 function Case(kernel::BenchKernel, ::Type{T}, m::Integer, n::Integer; stride::Integer=1,
-              offset::Integer=0, alpha::Number=one(real(T)),
-              beta::Number=zero(real(T))) where {T<:Number}
+              offset::Integer=0, generic::Bool=false, workspace::Bool=true,
+              alpha::Number=one(real(T)), beta::Number=zero(real(T))) where {T<:Number}
     a = alpha isa Real ? real(T)(alpha) : T(alpha)
     b = beta isa Real ? real(T)(beta) : T(beta)
-    return Case{typeof(kernel),T,typeof(a),typeof(b)}(kernel, m, n, stride, offset, a, b)
+    return Case{typeof(kernel),T,typeof(a),typeof(b)}(kernel, m, n, stride, offset, generic,
+                                                     workspace, a, b)
 end
+
+"""
+    without_workspace(case) -> Case
+
+The case with `workspace = false`: the InnerBLAS backend calls its kernel
+without a workspace (`bench/run.jl --no-workspace`).
+"""
+function without_workspace(c::Case{K,T,A,B}) where {K,T,A,B}
+    return Case{K,T,A,B}(c.kernel, c.m, c.n, c.stride, c.offset, c.generic, false, c.alpha,
+                         c.beta)
+end
+
+"""
+    case_workspace(case, ops)
+
+The workspace that the InnerBLAS backend passes: `ops.ws`, or `nothing` for a
+case without workspace.
+"""
+case_workspace(c::Case, ops) = c.workspace ? ops.ws : nothing
 
 eltype_of(::Case{K,T}) where {K,T} = T
 
@@ -266,6 +301,18 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GemmtKernel && return "gemmt!"
     k isa Syr2kKernel && return k.herm ? "her2k!" : "syr2k!"
     return "composed"
+end
+
+"""
+    case_algorithm(case) -> InnerBLAS.Algorithm
+
+The algorithm of the InnerBLAS call of `case`, which its record row states:
+`innerblas_algorithm` of its kernel, and for `geqrf!` the form of the case.
+"""
+function case_algorithm(c::Case{K,T}) where {K,T}
+    c.kernel isa GeqrfKernel && !c.kernel.blocked &&
+        return InnerBLAS.default_algorithm(InnerBLAS.geqrf!, zeros(T, 0, 0), zeros(T, 0))
+    return innerblas_algorithm(algorithm_op(kernel_name(c)), T)
 end
 
 """
@@ -317,6 +364,11 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["diag"] = string(c.kernel.diag)
     end
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
+    # Fields that earlier records lack keep their rows' identity: a field is
+    # written only where a case differs from those rows.
+    c.generic && (d["layout"] = "generic")
+    c.workspace || (d["workspace"] = "none")
+    c.kernel isa GeqrfKernel && !c.kernel.blocked && (d["form"] = "default")
     return d
 end
 
@@ -341,12 +393,50 @@ function strided_vector(rng::AbstractRNG, ::Type{T}, n::Integer, stride::Integer
 end
 
 """
+    GenericVector(v)
+
+A vector that only forwards `size` and `getindex`/`setindex!` to `v`: it has
+no strides, so InnerBLAS takes its generic path, as for any caller's vector
+type without a strided layout.
+"""
+struct GenericVector{T,V<:AbstractVector{T}} <: AbstractVector{T}
+    v::V
+end
+Base.size(g::GenericVector) = size(g.v)
+Base.IndexStyle(::Type{<:GenericVector}) = IndexLinear()
+Base.@propagate_inbounds Base.getindex(g::GenericVector, i::Int) = g.v[i]
+Base.@propagate_inbounds Base.setindex!(g::GenericVector, x, i::Int) = (g.v[i] = x; g)
+
+"""
+    dense(v) -> AbstractVector
+
+The strided array of `v` for a library call: the vector that a
+[`GenericVector`](@ref) wraps, and `v` itself otherwise.
+"""
+dense(v::GenericVector) = v.v
+dense(v::AbstractArray) = v
+
+"""
+    case_vector(rng, T, n, case) -> AbstractVector
+
+A vector of `n` normally distributed values with the stride and offset of the
+case (`strided_vector`), wrapped in a [`GenericVector`](@ref) for a generic
+case. Unit-stride cases at offset 0 draw the same values as a plain
+`stable_randn(rng, T, n)`.
+"""
+function case_vector(rng::AbstractRNG, ::Type{T}, n::Integer, c::Case) where {T}
+    v = strided_vector(rng, T, n, c.stride, c.offset)
+    return c.generic ? GenericVector(v) : v
+end
+
+"""
     layout_copy(v) -> AbstractVector
 
 A copy of `v` with the same layout: a view with the same indices of a copy of
 its parent.
 """
 layout_copy(v::SubArray) = view(copy(parent(v)), parentindices(v)...)
+layout_copy(v::GenericVector) = GenericVector(layout_copy(v.v))
 layout_copy(v::AbstractArray) = copy(v)
 
 """
@@ -405,8 +495,8 @@ end
 function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = c.kernel.trans == 'N' ? stable_randn(rng, T, c.m, c.n) : stable_randn(rng, T, c.n, c.m)
-    x = stable_randn(rng, T, c.n)
-    y = stable_randn(rng, T, c.m)
+    x = case_vector(rng, T, c.n, c)
+    y = case_vector(rng, T, c.m, c)
     alg = InnerBLAS.default_algorithm(InnerBLAS.gemv!, A, x, y)
     ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg))
     return (; A, x, y, y0=copy(y), ws)
@@ -461,7 +551,7 @@ end
 function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
-    return (; x=stable_randn(rng, T, c.m), y=stable_randn(rng, T, c.n), A, A0=copy(A))
+    return (; x=case_vector(rng, T, c.m, c), y=case_vector(rng, T, c.n, c), A, A0=copy(A))
 end
 function make_operands(c::Case{PotrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
@@ -549,7 +639,7 @@ function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
     tau = zeros(T, min(c.m, c.n))
-    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n, harness_geqrf(T)))
+    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n, case_algorithm(c)))
     # The work array of the library's geqrf, 64 elements per column, which
     # covers the blocked form of LAPACK; the Julia wrapper would allocate
     # one on every call.
@@ -570,7 +660,8 @@ function make_operands(c::Case{TrmmKernel,T}, rng::AbstractRNG;
     k = c.kernel.side == 'L' ? c.m : c.n
     A = stable_randn(rng, T, k, k)
     B = stable_randn(rng, T, c.m, c.n)
-    return (; A, B, B0=copy(B))
+    ws = Vector{UInt8}(undef, InnerBLAS.trmm_workspace_size(T, c.kernel.side, c.m, c.n))
+    return (; A, B, B0=copy(B), ws)
 end
 function make_operands(c::Case{TrsmKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
@@ -587,8 +678,8 @@ end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
-    x = stable_randn(rng, T, c.n)
-    y = stable_randn(rng, T, c.n)
+    x = case_vector(rng, T, c.n, c)
+    y = case_vector(rng, T, c.n, c)
     alg = InnerBLAS.default_algorithm(InnerBLAS.symv!, A, x, y)
     ws = Vector{UInt8}(undef, InnerBLAS.symv_workspace_size(T, c.n, alg))
     return (; A, x, y, y0=copy(y), ws)
@@ -596,12 +687,12 @@ end
 function make_operands(c::Case{SyrKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
-    return (; x=stable_randn(rng, T, c.n), A, A0=copy(A))
+    return (; x=case_vector(rng, T, c.n, c), A, A0=copy(A))
 end
 function make_operands(c::Case{Syr2Kernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
-    return (; x=stable_randn(rng, T, c.n), y=stable_randn(rng, T, c.n), A, A0=copy(A))
+    return (; x=case_vector(rng, T, c.n, c), y=case_vector(rng, T, c.n, c), A, A0=copy(A))
 end
 function make_operands(c::Case{ComposedKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
@@ -714,51 +805,63 @@ call!(b::Backend, c::Case{IamaxKernel}, ops) = bl_iamax(b, ops.x)
 call!(b::Backend, c::Case{Nrm2Kernel}, ops) = bl_nrm2(b, ops.x)
 call!(b::Backend, c::Case{RotKernel}, ops) = bl_rot!(b, ops.x, ops.y, c.alpha, c.beta)
 function call!(b::Backend, c::Case{GemvKernel}, ops)
-    return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
+    return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y,
+                    case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{GemmKernel}, ops)
     k = c.kernel
-    return bl_gemm!(b, k.transA, k.transB, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
+    return bl_gemm!(b, k.transA, k.transB, c.alpha, ops.A, ops.B, c.beta, ops.y,
+                    case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{SyrkKernel}, ops)
     k = c.kernel
-    return bl_syrk!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, c.beta, ops.y, ops.ws)
+    return bl_syrk!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, c.beta, ops.y,
+                    case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{Syr2kKernel}, ops)
     k = c.kernel
     return bl_syr2k!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, ops.B, c.beta, ops.y,
-                     ops.ws)
+                     case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{GemmtKernel}, ops)
     k = c.kernel
     return bl_gemmt!(b, k.uplo, k.transA, k.transB, c.alpha, ops.A, ops.B, c.beta, ops.y,
-                     ops.ws)
+                     case_workspace(c, ops))
 end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
-call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
-call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops.ws)
-call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.ws, ops.work)
+call!(b::Backend, c::Case{PotrfKernel}, ops) =
+    bl_potrf!(b, c.kernel.uplo, ops.A, case_workspace(c, ops))
+call!(b::Backend, c::Case{GetrfKernel}, ops) =
+    bl_getrf!(b, ops.A, ops.ipiv, case_workspace(c, ops))
+call!(b::Backend, c::Case{GeqrfKernel}, ops) =
+    bl_geqrf!(b, ops.A, ops.tau, case_workspace(c, ops), ops.work, case_algorithm(c))
 call!(b::Backend, c::Case{TrtriKernel}, ops) =
-    bl_trtri!(b, c.kernel.uplo, c.kernel.diag, ops.A, ops.ws)
-call!(b::Backend, c::Case{PotriKernel}, ops) = bl_potri!(b, c.kernel.uplo, ops.A, ops.ws)
-call!(b::Backend, c::Case{PotrsKernel}, ops) = bl_potrs!(b, c.kernel.uplo, ops.A, ops.B, ops.ws)
+    bl_trtri!(b, c.kernel.uplo, c.kernel.diag, ops.A, case_workspace(c, ops))
+call!(b::Backend, c::Case{PotriKernel}, ops) =
+    bl_potri!(b, c.kernel.uplo, ops.A, case_workspace(c, ops))
+call!(b::Backend, c::Case{PotrsKernel}, ops) =
+    bl_potrs!(b, c.kernel.uplo, ops.A, ops.B, case_workspace(c, ops))
 call!(b::Backend, c::Case{GetrsKernel}, ops) =
-    bl_getrs!(b, c.kernel.trans, ops.A, ops.ipiv, ops.B, ops.ws)
+    bl_getrs!(b, c.kernel.trans, ops.A, ops.ipiv, ops.B, case_workspace(c, ops))
 function call!(b::Backend, c::Case{SymmKernel}, ops)
     k = c.kernel
-    return bl_symm!(b, k.herm, k.side, k.uplo, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
+    return bl_symm!(b, k.herm, k.side, k.uplo, c.alpha, ops.A, ops.B, c.beta, ops.y,
+                    case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{TrmmKernel}, ops)
     k = c.kernel
-    return bl_trmm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B)
+    return bl_trmm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B,
+                    case_workspace(c, ops))
 end
 function call!(b::Backend, c::Case{TrsmKernel}, ops)
     k = c.kernel
-    return bl_trsm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B, ops.ws)
+    return bl_trsm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B,
+                    case_workspace(c, ops))
 end
 call!(b::Backend, c::Case{SymvKernel}, ops) =
-    bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
+    bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y,
+             case_workspace(c, ops))
 call!(b::Backend, c::Case{SyrKernel}, ops) =
     bl_syr!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.x, ops.A)
 call!(b::Backend, c::Case{Syr2Kernel}, ops) =

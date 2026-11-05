@@ -73,7 +73,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
 | `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
 | `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
-| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
+| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
 | `doc/measurements/` | Default output directory of records; ignored by git |
@@ -485,8 +485,17 @@ The suite source files are the executable definitions of the grids:
   with padded matrices. Unused triangular storage and unit diagonals contain
   NaNs. Solves use scaled off-diagonal entries and are checked by their
   higher-precision residuals; products use higher-precision reference products.
+  At orders 7, 31, 64, 127 and 512, GEMV, GER, SYMV, SYR and SYR2 also take
+  stride-two vectors at offset one and generic vectors (`GenericVector`, a
+  vector without strides, which InnerBLAS reads through its generic path and
+  the libraries through the strided array it wraps), and TRSV and TRMV
+  generic vectors. GEMV also takes the stored shapes 64 × 7, 127 × 7,
+  64 × 15, 64 × 31, 127 × 33 and 96 × 200, whose transposed forms end in an
+  odd column remainder.
 - `level2_focus`: the same operation and flag coverage at orders 0, 7, 32,
-  127 and 512, plus rectangular GEMV/GER shapes 257 × 7 and 1024 × 16.
+  127 and 512, plus rectangular GEMV/GER shapes 257 × 7 and 1024 × 16,
+  strided and generic vectors at orders 7 and 127, and the odd GEMV shapes
+  64 × 7, 64 × 15 and 127 × 33.
   It is a bounded comparison, not a substitute for the full size grid.
 - `gemm`: squares from 1 to 64 and multiples of 32 through 2048; rectangular
   products with long dimension 256, 1024, or 4096 and short dimensions 1, 2,
@@ -507,14 +516,22 @@ The suite source files are the executable definitions of the grids:
   and 2048, with `α = 1, β = 0.5`; orders 7 and 96 also cover `β = 0` and,
   for complex SYMM, nonreal scalars.
 - `triangular`: TRMM on squares of the same orders with both sides, both
-  triangles, every transpose flag and both diagonals.
+  triangles, every transpose flag and both diagonals. InnerBLAS receives the
+  workspace of its default algorithm; records made before this suite passed
+  it time TRMM without workspace.
+- `trsm`: TRSM on squares of orders 1 through 1024 with eight flag
+  combinations that cover both sides, both triangles, op(A) as stored and
+  transposed or conjugated, and unit diagonals, every combination at order
+  64, and right-hand sides of 512 × 16 and 16 × 512. InnerBLAS receives
+  workspace.
 - `factorization`: POTRF with both triangles on Hermitian positive definite
   matrices `B B^H / n + I`; GETRF and GEQRF on normal matrices; TRTRI of
   both triangles with a stored diagonal; POTRI from both Cholesky factors;
   POTRS with both factors and GETRS with every flag, for one right-hand side
   and as many as the order. The orders are those of `symm` with 1536 added.
-  The InnerBLAS backend passes the blocked GEQRF with the vectorized panel
-  and records it.
+  GEQRF runs twice: with the blocked GEQRF with the vectorized panel, which
+  earlier records also hold, and with the default algorithm, whose rows
+  state `form = "default"`. Each row records its algorithm.
 - `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
   Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
   {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
@@ -523,6 +540,14 @@ The suite source files are the executable definitions of the grids:
 Each suite has a smaller `--quick` grid; product scalar variants keep orders
 7 and 96. Test grids additionally cover all remainders and degenerate sizes.
 
+InnerBLAS receives the workspace of its default algorithm wherever a kernel
+takes one, as a caller in threaded code would pass it. `bench/run.jl` and
+`bench/compare.jl` with `--no-workspace` call every InnerBLAS kernel of the
+suite without workspace instead; the rows state `workspace = "none"` and do
+not pair with rows that have workspace. Without workspace, the products
+compute unpacked and `symm!` reads the other triangle one element at a time,
+so this form can be several times slower at large orders.
+
 ### 2.5 Report
 
 `bench/report.jl` groups compatible records by comparison, operation, element
@@ -530,6 +555,13 @@ type, and caller count. It prints time or throughput by performance class,
 roofline fractions, calibration, accuracy flags, and geometric-mean time ratios.
 Failed checks, allocations, unjustified or undefined bounds, disturbed records
 and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
+A row whose timed footprint lies between 3/4 and 3/2 of the capacity of a
+cache level after the first (`placement_sensitive` in `bench/model.jl`) is
+marked `≈` and also left out of the ratios. Those levels are physically
+indexed, so whether such a working set fits depends on the physical pages of
+each allocation: on the Xeon W-2145, level 1 rows of 1 MiB, its L2 capacity,
+differed by up to 1.9 times between the two passes of one library, while rows
+of 2 MiB agreed within 5%.
 Do not average ratios across incompatible sources, machines, or input seeds.
 
 ### 2.6 Derivative chains

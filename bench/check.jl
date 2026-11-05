@@ -836,7 +836,10 @@ function check_results(b::Backend, c::Case{GeqrfKernel,T}, ops, results::Abstrac
     R = reference_type(T)
     m, n = c.m, c.n
     k = min(m, n)
-    D, μ, justified = depth_weight(b, :geqrf!, T, one(real(T)), m, n)
+    # The default and the blocked form have their own depths; other backends
+    # of the scripts state their algorithm themselves.
+    form = b isa InnerBLASBackend ? (; alg=case_algorithm(c)) : (;)
+    D, μ, justified = depth_weight(b, :geqrf!, T, one(real(T)), m, n; form...)
     bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
     worst = worst_prob = 0.0
     for (F, tau) in results

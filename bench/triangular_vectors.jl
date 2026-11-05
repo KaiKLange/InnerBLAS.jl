@@ -12,7 +12,7 @@ function make_operands(c::Case{TriangularVectorKernel,T}, rng::AbstractRNG;
             A[i, j] = T(NaN)
         end
     end
-    y = strided_vector(rng, T, n, c.stride, c.offset)
+    y = case_vector(rng, T, n, c)
     return (; A, y, y0=copy(y))
 end
 reads_output(::Case{TriangularVectorKernel}) = true
@@ -29,7 +29,8 @@ function call!(::LibraryBackend, c::Case{TriangularVectorKernel}, o)
     k = c.kernel
     isempty(o.y) && return o.y
     f = k.solve ? BLAS.trsv! : BLAS.trmv!
-    return f(k.uplo, k.trans, k.diag, o.A, o.y)
+    f(k.uplo, k.trans, k.diag, o.A, dense(o.y))
+    return o.y
 end
 # `line` is accepted, as bench/run.jl passes it to every kernel's counts.
 function counts(c::Case{TriangularVectorKernel,T}; line::Integer=64) where {T}

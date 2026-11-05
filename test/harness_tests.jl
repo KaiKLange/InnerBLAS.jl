@@ -993,11 +993,12 @@ end
     # Every kernel of every suite names an InnerBLAS function, whose default
     # algorithm the record states for each element type of the suites.
     types = [Float32, Float64, ComplexF32, ComplexF64]
-    for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
+    for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization",
+                 "trsm")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel, :PotrsKernel,
-                       :GetrsKernel,
+                       :GetrsKernel, :TrsmKernel, :TriangularVectorKernel,
                        :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
                        :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
                        :IamaxKernel, :Nrm2Kernel, :RotKernel)
@@ -1008,7 +1009,7 @@ end
         for c in Base.invokelatest(make_cases; quick=true, eltypes=types)
             op = H.algorithm_op(H.kernel_name(c))
             @test op !== nothing
-            alg = H.innerblas_algorithm(op, H.eltype_of(c))
+            alg = H.case_algorithm(c)
             @test alg isa InnerBLAS.Algorithm && !isempty(string(alg))
         end
     end
@@ -1024,7 +1025,7 @@ end
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel, :PotrsKernel,
-                       :GetrsKernel,
+                       :GetrsKernel, :TriangularVectorKernel,
                        :TrmmKernel, :SymmKernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
         end

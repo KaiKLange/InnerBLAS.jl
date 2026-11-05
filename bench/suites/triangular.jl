@@ -3,7 +3,9 @@
 # sides, both triangles, every transpose flag and both diagonals, α = 0.7,
 # for every element type. Quick runs take the orders 1, 7, 64, 96 and 256
 # with one flag combination per side beside the full set at order 64. The
-# matrices are contiguous.
+# matrices are contiguous; the InnerBLAS backend passes the workspace of its
+# default algorithm (`bench/run.jl --no-workspace` times the call without
+# one).
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only a few small and medium sizes run, for smoke runs.

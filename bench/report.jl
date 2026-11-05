@@ -21,9 +21,12 @@
 # table of runs states the time of a call with empty operands beside the
 # latency threshold, so that call overhead is not mistaken for speed. Marks:
 # `✗` a failed check or an allocating call, `loose`, `inconclusive` and
-# `diagnostic` the flag of the check, and `≠` a case whose two passes differ by
-# more than the calibration drift threshold. A case whose measurement raised
-# an error shows the error text instead of a value.
+# `diagnostic` the flag of the check, `≠` a case whose two passes differ by
+# more than the calibration drift threshold, and `≈` a case whose working set
+# lies near the capacity of a physically indexed cache, where page placement
+# decides the time (`placement_sensitive`, bench/model.jl); such cases are
+# left out of the time ratios. A case whose measurement raised an error shows
+# the error text instead of a value.
 
 include("common.jl")
 include("model.jl")
@@ -91,7 +94,45 @@ function group_records(records)
     return sort!(collect(groups); by=first)
 end
 
-function case_label(row)
+# The vector layout of a row: strided or generic vectors and an offset.
+function layout_text(row)
+    text = get(row, "layout", "") == "generic" ? " generic" : ""
+    get(row, "stride", 1) == 1 || (text *= " stride $(row["stride"])")
+    get(row, "offset", 0) == 0 || (text *= " offset $(row["offset"])")
+    return text
+end
+
+# The call form of a row: without workspace, or the default GEQRF.
+function call_text(row)
+    text = get(row, "workspace", "") == "none" ? " no workspace" : ""
+    get(row, "form", "") == "default" && (text *= " default")
+    return text
+end
+
+case_label(row) = base_label(row) * call_text(row)
+
+function base_label(row)
+    k = row["kernel"]
+    k in ("gemv!", "gemm!", "syrk!", "herk!", "ger!", "gerc!", "symv!", "hemv!", "symm!",
+          "hemm!", "trmm!", "trsm!", "composed") &&
+        return kernel_label(row) * layout_text(row)
+    # The remaining kernels: their flags, such as the triangle of potrf! or
+    # the operations of gemmt!, the dimensions, with the inner one where a
+    # kernel has it, the layout, and the scalars of a matrix kernel, whose m
+    # is nonzero.
+    alpha = get(row, "alpha", "")
+    flags = join(get(row, f, "") for f in ("uplo", "trans", "transA", "transB", "diag"))
+    scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
+    k == "axpby!" && (scalars *= " β=$(row["beta"])")
+    k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
+    dims = row["m"] == 0 ? "n=$(row["n"])" : "$(row["m"])×$(row["n"])"
+    haskey(row, "k") && (dims *= "×$(row["k"])")
+    row["m"] == 0 || (scalars = " α=$alpha β=$(row["beta"])")
+    return (isempty(flags) ? "" : flags * " ") * dims * layout_text(row) * scalars
+end
+
+# The labels of the kernels with their own field order.
+function kernel_label(row)
     k = row["kernel"]
     alpha = get(row, "alpha", "")
     if k == "gemv!"
@@ -109,32 +150,18 @@ function case_label(row)
     elseif k in ("symm!", "hemm!")
         return "$(row["side"])$(row["uplo"]) $(row["m"])×$(row["n"]) " *
                "α=$alpha β=$(row["beta"])"
-    elseif k == "trmm!"
+    elseif k in ("trmm!", "trsm!")
         return "$(row["side"])$(row["uplo"])$(row["trans"])$(row["diag"]) " *
                "$(row["m"])×$(row["n"]) α=$alpha"
-    elseif k == "composed"
-        return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
     end
-    # The remaining kernels: their flags, such as the triangle of potrf! or
-    # the operations of gemmt!, the dimensions, with the inner one where a
-    # kernel has it, and the scalars of a matrix kernel, whose m is nonzero.
-    flags = join(get(row, f, "") for f in ("uplo", "trans", "transA", "transB", "diag"))
-    layout = row["stride"] == 1 ? "" : " stride $(row["stride"])"
-    row["offset"] == 0 || (layout *= " offset $(row["offset"])")
-    scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
-    k == "axpby!" && (scalars *= " β=$(row["beta"])")
-    k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
-    dims = row["m"] == 0 ? "n=$(row["n"])" : "$(row["m"])×$(row["n"])"
-    haskey(row, "k") && (dims *= "×$(row["k"])")
-    row["m"] == 0 || (scalars = " α=$alpha β=$(row["beta"])")
-    return (isempty(flags) ? "" : flags * " ") * dims * layout * scalars
+    return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
 end
 
 # The fields of a row that identify its case within the table of its kernel
 # and element type: every field that `case_fields` (bench/kernels.jl) writes,
 # with the sizes first, which order the rows of a table.
 const CASE_FIELDS = ("m", "n", "stride", "offset", "trans", "alpha", "beta", "chunk", "transA",
-                     "transB", "k", "uplo", "side", "diag")
+                     "transB", "k", "uplo", "side", "diag", "layout", "workspace", "form")
 case_key(row) = Tuple(get(row, f, "") for f in CASE_FIELDS)
 
 function headline(row)
@@ -159,6 +186,7 @@ function headline(row)
         (text *= " rel $(round(row["per_caller_relative"]; digits=2))")
     haskey(row, "speedup") && (text *= " ×$(round(row["speedup"]; digits=2))")
     (!row["check_passed"] || row["allocated"]) && (text *= " ✗")
+    get(row, "placement_sensitive", false) && (text *= " ≈")
     row["check_flag"] == "ok" || (text *= " " * row["check_flag"])
     return text
 end
@@ -206,8 +234,10 @@ both use the same timing protocol and both times are finite and positive;
 record marked disturbed, `"failed"` for a failed check or an allocating call on
 either side, `"uncertified"` for a check without a justified, defined bound
 (`inconclusive` or `diagnostic`), which passes but cannot fail, `"protocol"`
-for different timing policies or working sets, and `"unresolved"` for a time
-below the timer resolution or undefined.
+for different timing policies or working sets, `"placement"` for a working
+set near the capacity of a physically indexed cache on either side
+(`placement_sensitive`), and `"unresolved"` for a time below the timer
+resolution or undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -230,6 +260,10 @@ function time_ratios(cases, other::AbstractString)
         end
         if protocol_key(a) != protocol_key(b)
             excluded["protocol"] = get(excluded, "protocol", 0) + 1
+            continue
+        end
+        if get(a, "placement_sensitive", false) || get(b, "placement_sensitive", false)
+            excluded["placement"] = get(excluded, "placement", 0) + 1
             continue
         end
         ta, tb = row_seconds(a), row_seconds(b)
@@ -255,6 +289,7 @@ const EXCLUSION_REASONS = Dict("disturbed" => "a disturbed record",
                                "uncertified" => "an accuracy check without a defined, " *
                                                 "justified bound",
                                "protocol" => "different timing protocols",
+                               "placement" => "a working set near a cache capacity",
                                "unresolved" => "a time below the timer resolution")
 
 # A result whose accuracy check passed and whose timed call allocated nothing.
