@@ -47,8 +47,8 @@ call it before latency-sensitive work, once for each concurrent caller.
 The caller chooses `register_file` from measurements of its workload and the
 code target it runs. With `resolve_unpacked=true`, a right solve whose exact
 flags and B layout select the unpacked driver stores that explicit algorithm
-and allocates no byte scratch. Reprepare when dimensions, flags, storage types
-or layout change; the choice is tied to this call, not a general profile.
+and allocates no byte scratch. Reprepare when dimensions, flags, storage types, layout
+or address alignment change; the choice is tied to this call, not a general profile.
 Left solves and packed selections retain the original profile.
 In the bounded M1 measurements, `:neon` improves real
 right solves. Other element types, flags and layouts require their own timings.

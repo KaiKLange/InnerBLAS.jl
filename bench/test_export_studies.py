@@ -94,6 +94,20 @@ class ExportStudies(unittest.TestCase):
             return list(csv.DictReader(io.StringIO(gzip.decompress(path.read_bytes()).decode())))
         return runs, csv_rows('test_studies.csv.gz'), csv_rows('test_ratios.csv.gz')
 
+    def test_nonfinite_calibration_is_retained_as_rejected(self):
+        data = record('audit-routes-Float64', 'portable-fast', 'explicit-fast', 4, True)
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['calibration_version'] = 2
+            data[phase]['fma']['Float64']['peak_gflops'] = math.nan
+        data.update(calibration_drift=math.inf, disturbed=True)
+        self.write_record('audit-routes-fixture.toml', data)
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(len(rows), 8)
+        self.assertTrue(runs[0]['disturbed'])
+        self.assertIsNone(runs[0]['calibration_drift'])
+        self.assertIsNone(runs[0]['calibration_before']['fma']['Float64']['peak_gflops'])
+        self.assertTrue(all(row['disturbed'] == 'True' for row in ratios))
+
     def test_new_suites_use_their_baselines_and_header_counts(self):
         self.write_record('fast-selections_fixture.toml',
                           record('fast-selections', 'portable-fast', 'explicit-fast', 4, True))

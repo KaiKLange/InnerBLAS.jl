@@ -14,6 +14,7 @@ records=[];rows=[];comparisons=[]
 def resolved(x,r):
  return x['seconds_min']>0 and x['seconds_min']*x.get('batch',1)>=r['t_min']
 def rel(a,b):
+ if not math.isfinite(a) or not math.isfinite(b):return math.inf
  return abs(a-b)/max(abs(a),abs(b)) if a!=b else 0.0
 def watched_levels(c):
  return ([c['levels'][-1]['name']] if c['levels'] else [])+['memory']

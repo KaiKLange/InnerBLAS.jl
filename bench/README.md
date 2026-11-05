@@ -844,7 +844,7 @@ held-out regressions with every selection decision.
 `profile_preparation.jl` can retain the exact unpacked algorithm for right
 solves whose flags and layout select it. This avoids reserving unused packed
 scratch. The preparation is specific to the supplied dimensions, types,
-flags and layout; prepare again when those change. Packed choices and left
+flags, layout and address alignment; prepare again when those change. Packed choices and left
 solves retain the full profile and its conservative workspace query.
 
 `calibration_stability.jl` runs back-to-back full calibrations with reused
