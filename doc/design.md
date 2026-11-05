@@ -2281,6 +2281,18 @@ host detection, compiler fast math or workspace allocation.
 Compositions resolve inner Fast roles before validation and sizing. The outer
 block size, crossover, GEMM3 association, the congruence panel boundaries of
 the explicit algorithms and factorization branch rules remain explicit.
+`hegst!` and `sygst!` of one BLAS element type under `Fast` take, from order
+`HEGST_FAST_ORDER` (96), LAPACK's blocked reduction `Blocked(64, d, d)`
+with the policy's tiles `d` in place of the composition on the full matrix,
+which does twice its multiplications: on the Xeon W-2145 it took 0.72 to
+0.94 times the time at order 96 for the four BLAS types (Float64 0.79 to
+0.91, 0.68 to 0.84 with the `:avx512` tiles), 0.68 to 0.91 at 128 and 0.29
+to 0.55 at 1024. The bits are those of `Blocked`; its depth enters the Fast
+depth query, and the workspace query is the larger of the two. Below that
+order the composition is kept; at order 80 the blocked reduction took 0.82
+to 1.04 times the time, and from order 64 the blocks are the composition.
+A profile gives the bits of `Fast()`, since each call of the blocked
+reduction does.
 `Split(Fast())` retains the split composition. Prepacking resolves once and
 stores the concrete algorithm in the packed operand; subsequent calls reuse
 it. Triangle packing takes a `Val` side to keep its returned plan type

@@ -236,7 +236,10 @@ and these shapes compute the elements of their triangle so, Float64 of more
 than 4 rows from `RANK_K_DOTS_FLOAT64` (512) steps (0.08 to 0.97 times).
 `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
 the heads of `Peeled` in the reflector products of its unblocked panel
-(0.85 to 0.98 times the time).
+(0.85 to 0.98 times the time). `hegst!` and `sygst!` of one BLAS element
+type from order `HEGST_FAST_ORDER` (96) take the blocked reduction
+`Blocked(HEGST_FAST_BLOCK, d, d)` (64) with the tiles `d` of the policy
+(0.68 to 0.94 times the time of the default at orders 96 and 128).
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does

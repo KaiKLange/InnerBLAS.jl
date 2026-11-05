@@ -523,26 +523,60 @@ sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
 pocong_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     pocong_workspace_size(T, m, n, fast_tiles(alg, default_gemm(T), T))
 
+"""
+    HEGST_FAST_ORDER = 96
+    HEGST_FAST_BLOCK = 64
+
+The orders from which `hegst!` and `sygst!` with `Fast`, of arrays of one
+BLAS element type, take the blocked reduction of LAPACK,
+`Blocked(HEGST_FAST_BLOCK, d, d)` with `d` the tiles of the policy
+(`fast_tiles`), in place of the composition of two solves or products on
+the full matrix, which does twice its multiplications. On a Xeon W-2145 the
+blocked reduction took, at order 96, 0.79 to 0.91 times as long as the
+composition for Float64 (0.68 to 0.84 with the tiles of the `:avx512`
+profile), 0.84 to 0.86 for ComplexF64, 0.72 to 0.81 for Float32 and 0.87 to
+0.94 for ComplexF32, at order 128 0.68 to 0.91, and 0.29 to 0.55 times at
+order 1024 (`hegst!`); at order 80 it took 0.82 to 1.04 times as long, and
+from order 64 the blocks are the composition itself. The bits are those of
+the blocked reduction, whose depth the Fast queries include.
+"""
+const HEGST_FAST_ORDER = 96
+const HEGST_FAST_BLOCK = 64
+@inline hegst_fast_blocked(::Type{T}, n::Integer) where {T} =
+    is_blas_type(T) && n >= HEGST_FAST_ORDER
+@inline hegst_fast_algorithm(d::Algorithm) = Blocked(HEGST_FAST_BLOCK, d, d)
+
 function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::UpLo,
                              A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, alg::Fast)
     # The rules of `congruence_update!` with `Fast`.
     f = herm === Val(true) ? hegst! : sygst!
     d = fast_tiles(alg, default_algorithm(f, A, B), eltype(A))
-    d isa Reference || return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws, d)
     check_itype(kernel, itype)
     check_arrays(kernel, A, B)
     n = check_generalized_dims(kernel, A, B)
     T = compute_type(A, B)
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
+    !(d isa Reference) && hegst_fast_blocked(T, n) &&
+        return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws,
+                                   hegst_fast_algorithm(d))
     return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws, d)
 end
 
-hegst_workspace_size(::Type{T}, itype::Integer, n::Integer, alg::Fast) where {T} =
-    hegst_workspace_size(T, itype, n, fast_tiles(alg, default_gemm(T), T))
+# The composition with the tiles of the policy, which also bounds the
+# reference composition of mixed operands, and from `HEGST_FAST_ORDER` the
+# blocked reduction.
+function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer, alg::Fast) where {T}
+    d = fast_tiles(alg, default_gemm(T), T)
+    bytes = hegst_workspace_size(T, itype, n, d)
+    hegst_fast_blocked(T, n) || return bytes
+    return max(bytes, hegst_workspace_size(T, itype, n, hegst_fast_algorithm(d)))
+end
 function rounding_depth(f::GeneralizedKernel, ::Fast, ::Type{T}, itype::Integer,
                         n::Integer) where {T<:Number}
-    return max(rounding_depth(f, default_gemm(T), T, itype, n),
-               rounding_depth(f, Reference(), T, itype, n))
+    d = max(rounding_depth(f, default_gemm(T), T, itype, n),
+            rounding_depth(f, Reference(), T, itype, n))
+    hegst_fast_blocked(T, n) || return d
+    return max(d, rounding_depth(f, hegst_fast_algorithm(default_gemm(T)), T, itype, n))
 end
 
 function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,

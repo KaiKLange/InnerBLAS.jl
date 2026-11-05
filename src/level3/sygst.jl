@@ -34,8 +34,11 @@ parameters of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
 of `trmm!`, `Reference()`, `Widened{F}(Reference())` or `Vectorized`,
 where `Unpacked`, `Packed` and `BySize` select the default algorithm of
 `trmm!` for the compute type. `Fast()` resolves the existing default for
-the array types for every `itype`; `Widened{F}(Fast())` selects the widened
-reference composition. `alg` defaults to
+the array types for every `itype`, and for arrays of one BLAS element type
+from order `HEGST_FAST_ORDER` (96) takes the blocked reduction below,
+`Blocked(64, d, d)` with `d` that default or the `bysize` of the policy's
+profile; `Widened{F}(Fast())` selects the widened reference composition.
+`alg` defaults to
 [`default_algorithm(hegst!, A, B)`](@ref default_algorithm), that of
 `gemm!`. The workspace, of at least
 [`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes, holds `Y` and the
