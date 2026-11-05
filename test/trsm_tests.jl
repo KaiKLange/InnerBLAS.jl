@@ -758,3 +758,21 @@ end
         end
     end
 end
+
+@testitem "trsm!: the AVX-512 profile packs ComplexF32 transposed left solves" setup = [
+    TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261107)
+    left = IB.gemm_profile(ComplexF32, :avx512).trsm.left
+    # From 64 rows and 128 columns with op(A) transposed, below kc.
+    for (m, n, packs) in ((64, 128, true), (63, 128, false), (64, 127, false), (200, 300, true))
+        @test IB.trsm_packs(left, ComplexF32, true, true, m, n, 0, true) == packs
+    end
+    @test !IB.trsm_packs(left, ComplexF32, true, false, 64, 128, 0, true)
+    A, B = trsm_operands(rng, ComplexF32, 'L', 'U', 'N', 64, 128)
+    for flag in ('T', 'C')
+        expected = IB.trsm!('L', 'U', flag, 'N', 0.7, A, copy(B), IB.Reference())
+        @test bits_equal(trsm_ws!('L', 'U', flag, 'N', 0.7, A, copy(B), left), expected)
+    end
+end

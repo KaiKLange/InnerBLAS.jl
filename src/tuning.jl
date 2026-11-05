@@ -108,9 +108,13 @@ order `kc` packing pays for a real type with `op(A)` transposed, from 64
 columns of Float32 and 128 of Float64 with the default tiles and from 96
 to 256 rows and 128 to 256 columns with those of the AVX-512 profile, and
 for ComplexF64 with `op(A) = A` from order 256 with the tiles of the
-profile; packed complex solves with `op(A)` transposed took 1.1 to 3.5
-times as long as unpacked ones up to order 256 with the tiles of the
-profile and gained at most a twentieth with the default ones, and the
+profile, and for ComplexF32 with `op(A)` transposed from 64 rows and 128
+columns with the tiles of the profile, where packed solves took 0.67 to 0.97
+times the time of unpacked ones at orders 64 to 256 and 128 to 256 columns;
+other packed complex solves with `op(A)` transposed took up to 3.5 times as
+long as unpacked ones up to order 256 with the tiles of the profile,
+ComplexF64 up to 1.16 times with 128 columns at order 256, and gained at
+most a twentieth with the default ones, and the
 solves that these entries leave unpacked took 0.68 to 0.99 times as long
 unpacked as packed. The
 thresholds `large` set the solves of larger orders that pack: with `op(A) = A`, at orders 320 to 2048 and 5 to
@@ -175,7 +179,7 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
                       right=tuned_real),
              ComplexF32=(left=(large(by_size(PackThreshold(448, 48, 448, 0)),
                                      PackThreshold(512, 12, 0, 4_500_000)),
-                               large(never, c32_large_t)),
+                               large(by_size(PackThreshold(64, 128, 0, 0)), c32_large_t)),
                          right=(tuned_complex(),
                                 tuned_complex(PackThreshold(0, 0, 0, 160^3)))),
              ComplexF64=(left=(large(by_size(PackThreshold(256, 0, 256, 160^3)),
