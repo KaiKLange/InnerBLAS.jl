@@ -246,6 +246,10 @@ end
     rng = StableRNG(2601)
     shapes = [(n, n) for n in [0:9; random_sizes(rng, 2, 20, 70)]]
     append!(shapes, [(0, 3), (3, 0), (1, 5), (5, 1), (7, 13), (13, 7), (40, 23), (23, 40)])
+    # Sweeps of reflectors that end before the last column, and columns of
+    # the default that take narrower groups below the sweep from 2049 bytes
+    # per column (QR_SWEEP_BYTES / 8).
+    append!(shapes, [(30, 25), (300, 21), (600, 13), (1100, 9)])
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
         A = test_randn(rng, T, m, n)
         k = min(m, n)

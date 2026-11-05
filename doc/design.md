@@ -1904,14 +1904,25 @@ by a separate term; the leading one is never written into the reflector's
 storage. The `Unblocked(norm, product, update)` algorithm names the inner
 algorithms: with reference inner kernels the bits are those of the
 scalar reference, and the vectorized `nrm2` and `gemv!('C')` accumulate in
-lanes, so their bits differ. The unblocked form runs column by column
-without a workspace: each column to the right of a reflector takes its
-product with the reflector, the element that `gemv!('C')` with `product`
-computes, and then its update by the elements of `gerc!`, while it is in
-cache, so every element receives the operations of the composition. A
-unit-stride matrix takes the products of groups of twice `ger_group(T)`
-columns, whose independent chains overlap, and their updates by the group
-kernel of the vectorized `ger!`. The default, `vectorized_geqrf(T)`, is
+lanes, so their bits differ. The unblocked form runs without a workspace:
+each column to the right of a reflector takes its product with the
+reflector, the element that `gemv!('C')` with `product` computes, and then
+its update by the elements of `gerc!`, so every element receives the
+operations of the composition. The reflectors are formed in sweeps of
+`QR_SWEEP_REFLECTORS` (8) columns: each reflector updates the later columns
+of its sweep when it is formed, and the columns after the sweep then take
+the sweep's reflectors in order, a group of columns at a time, so the group
+stays in cache while the reflectors stream past it; a trailing matrix of at
+most `QR_SWEEP_MIN_BYTES` (16 KiB) takes each reflector at once. A column
+receives its reflectors in the order of the column-by-column form and its
+operations read only that column and the reflector, so the schedule changes
+the speed and not the bits. A unit-stride matrix takes groups of at most 8
+real or 4 complex or Float32 columns whose rows below the reflector fit
+`QR_SWEEP_BYTES` (16 KiB), whose products' independent chains overlap, and
+their updates by the group kernel of the vectorized `ger!`. On the Xeon
+the sweeps took 0.64 to 0.92 times the time of the column-by-column form
+for Float64 from order 80, 0.64 to 0.71 for Float32 from order 64 and 0.86
+to 0.98 for the complex types from order 64. The default, `vectorized_geqrf(T)`, is
 the vectorized composition: it uses no workspace, so a default call gives
 the same bits with or without one, as the cross-cutting rules require.
 The reflector scalars are an
