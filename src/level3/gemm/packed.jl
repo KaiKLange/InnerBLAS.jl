@@ -63,13 +63,14 @@
     lc = layout(C)
     if T <: BlasFloat && !(lc isa GenericLayout)
         GC.@preserve A B C ws begin
-            a, b = packed_buffers(T, alg, ws, m, n, k)
+            a, b, acap = gemm_packed_buffers(T, alg, ws, m, n, k)
             αt, βt = tile_scalar(T, α), tile_scalar(T, β)
             if lc isa UnitStride || rows_contiguous_by_type(C)
                 c = ColumnPanel{T}(first_address(C), stride(C, 2))
-                gemm_packed!(alg, fa, fb, αt, A, B, βt, c, a, b, m, n, k)
+                gemm_packed!(alg, fa, fb, αt, A, B, βt, c, a, b, acap, m, n, k)
             else
-                gemm_packed!(alg, fa, fb, αt, A, B, βt, ColumnAddress(C), a, b, m, n, k)
+                gemm_packed!(alg, fa, fb, αt, A, B, βt, ColumnAddress(C), a, b, acap, m, n,
+                             k)
             end
         end
     else
@@ -79,19 +80,21 @@
 end
 
 # `T` is the type of the micro-panels, the compute type; the operands and the
-# output have it, or for a widened product a type that it holds.
+# output have it, or for a widened product a type that it holds. The block of
+# op(A) at `a` holds `acap` elements.
 function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α, A::AbstractMatrix,
                       B::AbstractMatrix, β, c::Union{ColumnPanel,ColumnAddress}, a::Ptr{T},
-                      b::Ptr{T}, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
+                      b::Ptr{T}, acap::Int, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1
     while jc <= n
         nb = min(alg.nc, n - jc + 1)
         for (pc, kb, βp) in ProductBlocks(k, alg.kc, β, tile_scalar(T, one(real(T))))
             pack_b!(Val(NR), fb, B, b, pc, jc, kb, nb)
+            mc = packed_block_rows(alg, kb, nb, acap)
             ic = 1
             while ic <= m
-                mb = min(alg.mc, m - ic + 1)
+                mb = min(mc, m - ic + 1)
                 pack_a!(Val(MR), fa, A, a, ic, pc, mb, kb)
                 gemm_macro!(Val(W), Val(R), Val(NR), Val(KU), kb, α, a, b, βp, c, ic, jc,
                             mb, nb)
@@ -101,6 +104,33 @@ function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α, A::Abs
         jc += nb
     end
     return nothing
+end
+
+# The rows of the blocks of op(A) of `kb` steps for blocks of `nb` columns:
+# `mc` for blocks of `kc` steps or of fewer than `PACKED_WIDE_COLUMNS`
+# columns, and otherwise the multiple of `MR` rows whose `kb` steps hold the
+# `mc kc` elements of a block of `kc` steps, at most the `acap` elements of
+# the workspace and at least `mc` (`packed_rows`). The rows change the speed
+# only. A wide product with few steps then stores the columns of C in longer
+# pieces: on a Xeon W-2145, products of 2048 or 4096 rows, 192 to 4096
+# columns and 8 to 32 steps whose C does not fit the cache took 0.58 to 1.0
+# times as long, the most with 8 steps, and products of 24 to 48 columns up
+# to 1.17 times.
+const PACKED_WIDE_COLUMNS = 96
+@inline function packed_block_rows(alg::Packed{W,R}, kb::Int, nb::Int,
+                                   acap::Int) where {W,R}
+    MR = R * W
+    nb < PACKED_WIDE_COLUMNS && return alg.mc
+    return max(MR, min(packed_rows(alg, kb), fld(acap, kb * MR) * MR))
+end
+@inline function packed_rows(alg::Packed{W,R}, kb::Integer) where {W,R}
+    kb >= alg.kc && return alg.mc
+    MR = R * W
+    # mc kc in Int when it fits, as for the parameters of the profiles.
+    alg.mc <= typemax(Int) ÷ (2 * alg.kc) &&
+        return max(alg.mc, fld(alg.mc * alg.kc, Int(kb) * MR) * MR)
+    rows = fld(widemul(alg.mc, alg.kc), widemul(Int(kb), MR)) * MR
+    return Int(clamp(rows, alg.mc, typemax(Int) ÷ 2))
 end
 
 # The micro-panels of a packed block of `mb` rows of op(A) and `nb` columns of

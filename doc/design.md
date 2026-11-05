@@ -409,14 +409,17 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   triple products, `hegst!` and the pullbacks grow with the dimensions or
   are not bounded this way and have none.
 - The size covers every buffer at its padded size and the worst-case alignment
-  slack. For `gemm`: a packed `A` block of `cld(min(mc, m), mr) * mr` rows by
+  slack. For `gemm`: a packed `A` block of `cld(min(r, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
   `cld(min(nc, n), nr) * nr` columns, and `align - 1` bytes per buffer, where
   `align = 64` is the alignment of a packed buffer, independent of the host
-  cache line. For `BySize` it is the larger of that and the copy of a small
-  transposed `op(A)` that the unpacked driver can take (`copy_a_bytes`). The
-  size does not depend on the address of the workspace, so any buffer of that
-  length works.
+  cache line. `r` is `mc`, and for `k < kc` and at least 96 columns in a
+  block of `nc` the multiple of `mr`, at least `mc`, whose `k` columns hold
+  at most `mc * kc` elements (section 9); a call accepts the smaller block of
+  `r = mc`. For `BySize` it is the larger of that
+  and the copy of a small transposed `op(A)` that the unpacked driver can take
+  (`copy_a_bytes`). The size does not depend on the address of the workspace,
+  so any buffer of that length works.
 - The kernel checks workspace axes, stride, and length before it writes
   anything, including the output. A size error states the required and given
   lengths.
@@ -1251,7 +1254,12 @@ and `mc` output rows, then register tiles. B is packed once per column/inner
 block; A once per row/inner/column block. The first inner block applies beta;
 later blocks use beta one. Alpha is applied to each block sum, and the sum
 is stored into `C` after each block. Therefore `kc` changes the bits, while
-`mc`, `nc`, and tile shape do not. Under a widening algorithm each of these
+`mc`, `nc`, and tile shape do not. A block of fewer than `kc` steps, `kb`,
+and at least `PACKED_WIDE_COLUMNS = 96` columns takes more rows than `mc`:
+the multiple of `R W` rows whose `kb` steps hold the `mc kc` elements of a
+full block, as many as the workspace holds, so a wide product with a short
+inner dimension stores longer pieces of the columns of `C`; narrower blocks
+keep `mc` rows, where more rows were slower. Under a widening algorithm each of these
 stores rounds to the element type of `C`, so a result takes one storage
 rounding per block of `kc` steps (`storage_roundings`), beside the rounding
 depth of the compute type.

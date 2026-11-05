@@ -157,16 +157,22 @@ requires_workspace(::Widened{F,<:Packed}) where {F} = true
 The number of bytes of workspace that `gemm!` with the algorithm `alg` needs
 for `op(A)` of size `m × k` and `op(B)` of size `k × n` in the compute type
 `T`. For [`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)`, the packed block of
-`op(A)`, `min(mc, m)` rows rounded up to a multiple of `R W` by `min(kc, k)`
+`op(A)`, `min(r, m)` rows rounded up to a multiple of `R W` by `min(kc, k)`
 columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
 columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so
-with 63 bytes of slack each. For [`BySize`](@ref), that of its packed
+with 63 bytes of slack each. `r` is `mc`, and for `k < kc` and
+`min(nc, n) >= PACKED_WIDE_COLUMNS` (96) the largest multiple of `R W`, at
+least `mc`, whose `k` columns hold no more than the `mc kc` elements of a
+block of `kc` columns, so that the query never exceeds the one for
+`k >= kc`. A call also accepts a workspace with `min(mc, m)` rows
+in the block of `op(A)`, and packs as many rows at a time as the workspace
+holds; the rows change the speed only. For [`BySize`](@ref), that of its packed
 algorithm for a product that takes it with some pair of flags, and 0
 otherwise, or the copy of `op(A)` with 63 bytes of slack when that is
 larger and a product with `op(A)` transposed and `op(B) = B` copies it
 ([`BySize`](@ref)); 0 for the reference and the unpacked algorithms. `alg` defaults
 to the default algorithm of `gemm!` for arrays of element type `T`. A call
-with a smaller workspace raises an `ArgumentError`. Negative dimensions
+with a workspace smaller than that of `mc` rows raises an `ArgumentError`. Negative dimensions
 raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
 an algorithm that `gemm!` rejects for arrays of element type `T` raises the
 `ArgumentError` of `gemm!`.
@@ -175,7 +181,7 @@ function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
     check_gemm_algorithm(alg, NoElements{T}())
-    bytes = product_workspace_size(:gemm_workspace_size, T, m, n, k, alg)
+    bytes = product_workspace_size(:gemm_workspace_size, T, m, n, k, alg, Val(true))
     alg isa BySize && return max(bytes, copy_a_bytes(alg, T, m, n, k))
     return bytes
 end
@@ -192,16 +198,20 @@ gemm_minimum_workspace(::Type{T}, m::Integer, n::Integer, k::Integer,
     gemm_minimum_workspace(widened(alg, T), m, n, k, alg.inner)
 
 # The caller checks its own dimensions and supplies its public name for errors.
+# With `Val(true)`, the block of op(A) of `gemm!` for products with fewer than
+# `kc` steps (`gemm_packed_lengths`), and otherwise the least workspace.
 function product_workspace_size(kernel::Symbol, ::Type{T}, m::Integer, n::Integer,
-                                k::Integer, alg::Algorithm) where {T}
+                                k::Integer, alg::Algorithm,
+                                rows::Val=Val(false)) where {T}
     alg isa BySize &&
         return packs_some(alg, m, n, k) ?
-               product_workspace_size(kernel, T, m, n, k, alg.packed) : 0
+               product_workspace_size(kernel, T, m, n, k, alg.packed, rows) : 0
     alg isa Packed || return 0
-    a, b = packed_lengths(alg, m, n, k)
+    a, b = rows === Val(true) ? gemm_packed_lengths(alg, m, n, k) :
+           packed_lengths(alg, m, n, k)
     # Each length is at most 2^126, so the sum below is checked one by one.
     (a <= typemax(Int) && b <= typemax(Int)) || throw_product_workspace_overflow(kernel)
-    total = sum(packed_block_bytes(T, alg, m, n, k)) + 2 * 63
+    total = (a + b) * sizeof(T) + 2 * 63
     total <= typemax(Int) || throw_product_workspace_overflow(kernel)
     return Int(total)
 end
@@ -221,6 +231,16 @@ function packed_lengths(alg::Packed{W,R,NR}, m::Integer, n::Integer,
     depth = Int128(min(alg.kc, k))
     return (block_elements(AColumns(), Int128(min(alg.mc, m)), R * W, depth),
             block_elements(BRows(), Int128(min(alg.nc, n)), NR, depth))
+end
+# Those of `gemm!`, whose block of op(A) for fewer than `kc` steps and at
+# least `PACKED_WIDE_COLUMNS` columns holds the rows of `packed_rows`.
+function gemm_packed_lengths(alg::Packed{W,R,NR}, m::Integer, n::Integer,
+                             k::Integer) where {W,R,NR}
+    la, lb = packed_lengths(alg, m, n, k)
+    (k > 0 && min(alg.nc, n) >= PACKED_WIDE_COLUMNS) || return (la, lb)
+    depth = Int128(min(alg.kc, k))
+    rows = Int128(min(packed_rows(alg, min(alg.kc, k)), m))
+    return (max(la, block_elements(AColumns(), rows, R * W, depth)), lb)
 end
 
 """

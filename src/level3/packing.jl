@@ -103,6 +103,18 @@ end
     return (Ptr{T}(a), Ptr{T}(b))
 end
 
+# The addresses of the packed blocks of op(A) and op(B) of `gemm!`, with the
+# block of op(B) first, and the elements of op(A) that the rest of the
+# workspace holds: at least the block of `packed_lengths`, which the call
+# checks (`gemm_minimum_workspace`), and up to that of `gemm_packed_lengths`.
+@inline function gemm_packed_buffers(::Type{T}, alg::Packed, ws::Workspace, m::Int, n::Int,
+                                     k::Int) where {T}
+    _, lb = packed_lengths(alg, m, n, k)
+    b, a = workspace_buffers(ws, Int(lb) * sizeof(T))
+    last = pointer(ws, firstindex(ws)) + length(ws)
+    return (Ptr{T}(a), Ptr{T}(b), Int(last - a) ÷ sizeof(T))
+end
+
 # Pack rows ic, ..., ic + mb - 1 and steps pc, ..., pc + kb - 1 of op(A) into
 # micro-panels of MR rows stored by columns. A partial last micro-panel has the
 # layout of a full one, with zeros in its missing rows. An `A` whose element

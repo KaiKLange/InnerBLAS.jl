@@ -34,13 +34,14 @@
         return nothing
     end
     GC.@preserve A B C ws begin
-        a, b = packed_buffers(S, alg.inner, ws, m, n, k)
+        a, b, acap = gemm_packed_buffers(S, alg.inner, ws, m, n, k)
         αt, βt = tile_scalar(S, α), tile_scalar(S, β)
         if lc isa UnitStride || rows_contiguous_by_type(C)
             c = ColumnPanel{eltype(C)}(first_address(C), stride(C, 2))
-            gemm_packed!(alg.inner, fa, fb, αt, A, B, βt, c, a, b, m, n, k)
+            gemm_packed!(alg.inner, fa, fb, αt, A, B, βt, c, a, b, acap, m, n, k)
         else
-            gemm_packed!(alg.inner, fa, fb, αt, A, B, βt, ColumnAddress(C), a, b, m, n, k)
+            gemm_packed!(alg.inner, fa, fb, αt, A, B, βt, ColumnAddress(C), a, b, acap, m,
+                         n, k)
         end
     end
     return nothing
@@ -74,7 +75,7 @@ end
         storage_layout(stored_operand(B)) isa UnitStride && return false
     storage_layout(C) isa GenericLayout && return false
     S = compute_type(alg, A, B, C)
-    return length(ws) >= gemm_workspace_size(S, m, n, k, alg.inner.packed)
+    return length(ws) >= gemm_minimum_workspace(S, m, n, k, alg.inner.packed)
 end
 
 # The unpacked tiles in the compute type, on blocks of kc steps: `A` and `B`

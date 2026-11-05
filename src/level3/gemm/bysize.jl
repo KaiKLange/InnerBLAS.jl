@@ -54,7 +54,7 @@ end
                                n::Integer, k::Integer) where {T}
     layout(A, B) isa UnitStride && return false
     layout(C) isa GenericLayout && return false
-    return length(ws) >= gemm_workspace_size(T, m, n, k, alg.packed)
+    return length(ws) >= gemm_minimum_workspace(T, m, n, k, alg.packed)
 end
 # Whether it does with some pair of flags: the products that need a workspace.
 @inline packs_some(alg::BySize, m::Integer, n::Integer, k::Integer) =

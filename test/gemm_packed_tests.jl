@@ -179,6 +179,37 @@ end
                          expected)
         @test guards_intact(g)
     end
+    # With fewer steps than kc and at least PACKED_WIDE_COLUMNS columns in a
+    # block, the query holds more rows than mc: 50 rows, at most mc kc = 200
+    # elements over 3 steps in multiples of 16 rows, 64, rounded up from
+    # min(64, 50). A call also accepts the block of mc rows, and any size
+    # between gives the same bits and writes nothing beyond it.
+    wide = IB.Packed{8,2,6,1}(20, 10, 120)
+    @test IB.PACKED_WIDE_COLUMNS == 96
+    @test IB.gemm_workspace_size(Float64, 50, 100, 3, wide) == (64 * 3 + 3 * 102) * 8 + 126
+    @test IB.gemm_minimum_workspace(Float64, 50, 100, 3, wide) == (32 * 3 + 3 * 102) * 8 + 126
+    @test IB.gemm_workspace_size(Float64, 50, 95, 3, wide) == (32 * 3 + 3 * 96) * 8 + 126
+    @test IB.gemm_workspace_size(Float64, 50, 100, 9, wide) == (32 * 9 + 9 * 102) * 8 + 126
+    @test IB.gemm_workspace_size(Float64, 50, 40, 3, alg) == (32 * 3 + 3 * 18) * 8 + 126
+    @test IB.gemm_workspace_size(Float64, wide) >= IB.gemm_workspace_size(Float64, 50, 100, 3, wide)
+    for (ms, ns, ks) in ((50, 100, 3), (130, 97, 4), (77, 100, 9), (64, 130, 1), (64, 95, 2),
+                         (200, 250, 23))
+        As, Bs = test_randn(rng, Float64, ms, ks), test_randn(rng, Float64, ks, ns)
+        Cs0 = test_randn(rng, Float64, ms, ns)
+        ref = blocked_reference('N', 'N', 0.5, As, Bs, -1.5, copy(Cs0), wide.kc)
+        lo = IB.gemm_minimum_workspace(Float64, ms, ns, ks, wide)
+        hi = IB.gemm_workspace_size(Float64, ms, ns, ks, wide)
+        @test lo <= hi
+        for len in unique((lo, (lo + hi) ÷ 2, hi, 2hi)), offset in (0, 5)
+            g = GuardedBuffer(len; offset)
+            fill!(workspace_view(g), 0xff)
+            @test bits_equal(IB.gemm!('N', 'N', 0.5, As, Bs, -1.5, copy(Cs0),
+                                      workspace_view(g), wide), ref)
+            @test guards_intact(g)
+        end
+        @test_throws ArgumentError IB.gemm!('N', 'N', 0.5, As, Bs, -1.5, copy(Cs0),
+                                            zeros(UInt8, lo - 1), wide)
+    end
     # A missing, short or strided workspace raises before anything is written.
     C = copy(C0)
     @test_throws ArgumentError IB.gemm!('N', 'N', 0.5, A, B, -1.5, C, alg)

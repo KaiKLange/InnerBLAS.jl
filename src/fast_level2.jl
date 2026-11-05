@@ -181,10 +181,11 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
        n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
        batch_gemm_size(flag, T, m, n) && isfinite(alpha)
         # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
-        # workspace of its query and runs unpacked otherwise, with the same
+        # workspace that it accepts and runs unpacked otherwise, with the same
         # bits (src/level3/gemm/bysize.jl).
         g = default_algorithm(gemm!, A, X, Y)
-        gws = ws !== nothing && length(ws) >= gemm_workspace_size(T, m, b, n, g) ? ws : nothing
+        gws = ws !== nothing && length(ws) >= gemm_minimum_workspace(T, m, b, n, g) ? ws :
+              nothing
         return gemm_checked!(flag, NoTrans(), alpha, A, X, beta, Y, gws, g)
     end
     return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws, d)
