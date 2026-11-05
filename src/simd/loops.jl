@@ -143,9 +143,9 @@ const ALIGN_HEAD_BYTES = 4096
 
 The size from which the elementwise Level 1 kernels (`copy!`, `swap!`,
 `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!`) align the stores of their output
-(`takes_head`, `aligned_loop`). Julia allocates shorter arrays than
-`ALIGN_HEAD_BYTES` at multiples of 16 bytes, so their vector stores cross
-cache lines as those of views do. On a Xeon W-2145 with AVX-512 code, the
+(`takes_head`, `aligned_loop`). Julia allocates arrays of about 2 KiB and
+more at multiples of 64 bytes, so the head applies to views and matrix
+columns that start inside a cache line. On a Xeon W-2145 with AVX-512 code, the
 head took misaligned outputs of 2 to 4 KiB 0.56 to 0.88 times the time
 without it; at 0.5 and 1 KiB `copy!` and `axpy!` took up to 1.4 times the
 time with it. The results do not change.
