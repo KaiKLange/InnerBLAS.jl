@@ -11,6 +11,7 @@ the public interface and can change in any release.
 factorization_supported
 TRSM_COLUMN_ORDERS
 TRSM_RIGHT_ORDER_ELEMENTS
+TRSM_RIGHT_WIDE_ORDER
 SYMV_ROW_VECTORS
 SYMV_ROW_ORDERS
 ```

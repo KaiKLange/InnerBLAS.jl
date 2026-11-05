@@ -339,12 +339,18 @@ default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
 # The default TRSM uses the portable GEMM tile on the left and two vectors
 # by three columns on the right. Right solves advance by columns; independent
 # vectors of rows provide concurrent arithmetic chains within each column.
-const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1))
+# The packed complex solves take one vector of 64 bytes for the same rows
+# (`TRSM_RIGHT_WIDE_ORDER`): on a Xeon W-2145 they took 0.57 to 0.96 times
+# the time with AVX-512 code for B of 256 to 512 rows and 48 to 128 columns,
+# and 0.98 to 1.04 times with AVX2 code.
+const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1),
+                          complex_packed=(64, 1, 3, 1))
 
 function default_trsm(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
     unpacked, packed = profile_algorithms(T, T <: Complex ? TRSM_RIGHT_TILES.complex :
                                              TRSM_RIGHT_TILES.real)
+    T <: Complex && (packed = profile_algorithms(T, TRSM_RIGHT_TILES.complex_packed)[2])
     th = type_entry(TRSM_THRESHOLDS.default, T)
     return Sided(with_trsm(default_gemm(T), th.left),
                  with_trsm(default_bysize(unpacked, packed,

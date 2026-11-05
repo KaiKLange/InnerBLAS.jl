@@ -1655,7 +1655,16 @@ column form took 0.79 to 0.96 times the time of the whole solve for one
 column left at orders 64 to 512.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
-GEMM tile on the left and two vectors by three columns on the right. A profile
+GEMM tile on the left and two vectors by three columns on the right. For a
+complex type the unpacked right tile holds the rows of its two vectors of 32
+bytes in one vector of 64 bytes from order `TRSM_RIGHT_WIDE_ORDER`, 48, and at
+every order with a unit diagonal, and the packed right algorithm takes that
+wide vector at every order. The divisions of a column then take one vector of
+twice the width, whose latency on the Xeon made orders below 48 up to 1.28
+times slower; from 48, and without divisions, the wide vector took 0.46 to
+1.01 times the time of the two vectors with AVX-512 code, and 1.00 to 1.06
+times with AVX2 code. Its registers are those of the two vectors: 12 of 32
+bytes for AVX2 and 24 of 16 bytes for NEON. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. A packed left
 solve of a complex type solves its diagonal blocks with the left tile of the

@@ -51,7 +51,9 @@ nonzero imaginary part when `T` is real, and for a `B` that cannot hold
 values of `T`. `alg` defaults to [`default_algorithm(trsm!, A, B)`](@ref
 default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
 two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
-the same accumulators as 2 vectors of rows by 3 columns. Each runs its
+the same accumulators as 2 vectors of rows by 3 columns, whose packed
+algorithm for a complex type holds the same rows in one vector of 64 bytes.
+Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes for a `B` that reaches its
 [`TrsmThreshold`](@ref) for the flag of `op(A)` ([`TRSM_THRESHOLDS`](@ref)):
@@ -78,7 +80,10 @@ left with `op(A) = A` take the column form of `trsv!` on groups of up to four
 of them from an order of `A` that depends on the element type and the
 number of columns, with the same operations; so do the columns that remain
 after the groups of `NR` columns of the tiles, one column at every order and
-more from the order for that many columns.
+more from the order for that many columns. On the right, the complex tile
+of two vectors of 32 bytes by at most 3 columns, the default one, holds its
+rows in one vector of 64 bytes from an order of `A` of
+[`TRSM_RIGHT_WIDE_ORDER`](@ref), and at every order with a unit diagonal.
 `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`

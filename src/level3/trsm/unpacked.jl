@@ -70,6 +70,10 @@ end
                 trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                            tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
                            tile_scalar(T, α), pa, lda, pb, ldb, m, n - w)
+            elseif wide_right(Val(W), Val(R), Val(NR), T, flags.unit, n)
+                trsm_right!(Val(2W), Val(1), Val(NR), Val(KU), flags.forward,
+                            tile_product(T, NoTrans(), fa, Val(false)), flags.unit, fa,
+                            tile_scalar(T, α), pa, lda, pb, ldb, m, n)
             else
                 trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                             tile_product(T, NoTrans(), fa, Val(false)), flags.unit, fa,
@@ -107,6 +111,26 @@ end
     end
     return nothing
 end
+
+"""
+    TRSM_RIGHT_WIDE_ORDER = 48
+
+The order of `A` from which the unpacked `trsm!` on the right solves the
+rows of a complex tile of two vectors of 32 bytes, at most 3 columns and
+unit-stride arrays, the default right tile of the complex types, as one
+vector of 64 bytes, with the same rows and columns: each column then divides
+by one vector of twice the width. A unit diagonal, without divisions, takes
+the wide vector at every order. Every element receives the same operations,
+so the order changes the speed only. On a Xeon W-2145 with AVX-512 code the
+wide vector took 0.46 to 0.81 times the time of the two vectors with a unit
+diagonal at orders 16 to 128, and otherwise from order 48 0.61 to 1.01
+times; below order 48 it took up to 1.28 times as long.
+"""
+const TRSM_RIGHT_WIDE_ORDER = 48
+@inline wide_right(::Val{W}, ::Val{R}, ::Val{NR}, ::Type{T}, unit::Bool,
+                   n::Int) where {W,R,NR,T} =
+    T <: Complex && W * sizeof(real(T)) == 32 && R == 2 && NR <= 3 &&
+    (unit || n >= TRSM_RIGHT_WIDE_ORDER)
 
 # The solve of one right-hand side by the kernel of `trsv!`; returns whether
 # `B` is one.

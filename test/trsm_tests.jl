@@ -726,3 +726,35 @@ end
         @test bits_equal(IB.trsm!('L', uplo, 'N', 'N', 0.7, A, copy(B)), expected)
     end
 end
+
+@testitem "trsm!: complex right tiles hold their rows in one wide vector" setup = [TestUtils,
+                                                                                   TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261106)
+    @test IB.TRSM_RIGHT_WIDE_ORDER == 48
+    for T in (ComplexF32, ComplexF64), m in (1, 7, 8, 9, 17), n in (2, 3, 4, 46, 47, 48, 49, 64),
+        uplo in ('L', 'U'), flag in ('N', 'T', 'C'), diag in ('N', 'U')
+        A, B = trsm_operands(rng, T, 'R', uplo, diag, m, n)
+        W = 32 ÷ sizeof(real(T))
+        for alpha in (one(real(T)), T(0.6, -0.2)),
+            alg in (IB.default_algorithm(IB.trsm!, A, B), IB.Unpacked{W,2,3,1}(),
+                    IB.Unpacked{W,2,2,1}())
+            expected = IB.trsm!('R', uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+            @test bits_equal(IB.trsm!('R', uplo, flag, diag, alpha, A, copy(B), alg), expected)
+        end
+    end
+    # The packed default of the complex types holds the rows in one vector.
+    for T in (ComplexF32, ComplexF64)
+        d = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
+        @test d.right.packed isa IB.Packed{64 ÷ sizeof(real(T)),1,3,1}
+        @test d.right.unpacked isa IB.Unpacked{32 ÷ sizeof(real(T)),2,3,1}
+        for (m, n) in ((260, 64), (40, 300)), uplo in ('L', 'U'), flag in ('N', 'C')
+            A, B = trsm_operands(rng, T, 'R', uplo, 'N', m, n)
+            expected = IB.trsm!('R', uplo, flag, 'N', 0.7, A, copy(B), IB.Reference())
+            @test bits_equal(trsm_ws!('R', uplo, flag, 'N', 0.7, A, copy(B), d.right.packed),
+                             expected)
+            @test bits_equal(trsm_ws!('R', uplo, flag, 'N', 0.7, A, copy(B), d), expected)
+        end
+    end
+end
