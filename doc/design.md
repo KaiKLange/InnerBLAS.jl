@@ -2169,6 +2169,14 @@ are in the
   Strided rows of `A` keep the default: 2 rows gained where complex or
   narrow, but their kernels added 7.6 MB to the package image. Other flags,
   shorter inner dimensions and larger `A` were slower and keep the default.
+  `syrk!`, `herk!` and `gemmt!` with `op(A)` transposed at these shapes, of
+  arrays of one BLAS type with unit-stride columns, compute each element of their triangle by the
+  same inner product (`rank_k_dots!`), so they keep the bits of `gemm!` with
+  `Fast` on the triangle: groups of `DOTS_ROW_COLUMNS` columns, the rows
+  off the diagonal block of a group as one product and each column of the
+  block as another. Float64 of more than 4 rows takes them from
+  `RANK_K_DOTS_FLOAT64` (512) steps; at 256 steps the tiles of the default
+  were up to 1.17 times faster after the row-panel routes of section 11.
 - `geqrf!` from `QR_PEEL_ROWS` rows takes `Peeled` as the product role of
   its unblocked QR, alone or as the panel of the blocked one: the reflector
   products of parts of at least `PEEL_GEMV_VECTORS` vectors of a matrix

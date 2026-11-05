@@ -83,3 +83,63 @@ end
         @test isempty(allocations(f, Char, Char, Int, M, Int, M, Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast SYRK HERK GEMMT: the triangle by inner products" setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(20261105)
+    inside(uplo, i, j) = uplo == 'U' ? i <= j : i >= j
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        uplo in ('U', 'L'), n in (1, 2, 4, 5, 8, 13, 32, 33), k in (255, 256, 300, 512, 600)
+
+        trans = herm && T <: Complex ? 'C' : 'T'
+        f = herm ? IB.herk! : IB.syrk!
+        dots = IB.rank_k_dots(IB.Fast(), IB.op_flag(trans, T), IB.NoTrans(), T, n, k,
+                              zeros(T, 1, 1))
+        @test dots == (k >= 256 && n <= 32 && (T !== Float64 || n <= 4 || k >= 512))
+        A = randn(rng, T, k, n)
+        C0 = randn(rng, T, n, n)
+        for (α, β) in ((0.7, 0.0), (-1.3, 0.4))
+            Cin = iszero(β) ? fill(T(NaN), n, n) : copy(C0)
+            for j in 1:n, i in 1:n
+                inside(uplo, i, j) || (Cin[i, j] = T(17))
+            end
+            G = IB.gemm!(trans, 'N', α, A, A, β, copy(Cin), IB.Fast())
+            D = f(uplo, trans, α, A, β, copy(Cin))
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, IB.Fast()))
+            for C in (f(uplo, trans, α, A, β, copy(Cin), IB.Fast()),
+                      f(uplo, trans, α, A, β, copy(Cin), ws, IB.Fast()),
+                      f(uplo, trans, α, A, β, copy(Cin), IB.Fast(IB.gemm_profile(T, :avx512))))
+                for j in 1:n, i in 1:n
+                    if !inside(uplo, i, j)
+                        @test C[i, j] === T(17)
+                    elseif !dots
+                        @test bits_equal(C[i, j], D[i, j])
+                    elseif herm && T <: Complex && i == j
+                        @test bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
+                    else
+                        @test bits_equal(C[i, j], G[i, j])
+                    end
+                end
+            end
+            herm && continue
+            # gemmt! with a second operand by columns.
+            B = randn(rng, T, k, n)
+            E = IB.gemm!(trans, 'N', α, A, B, β, copy(Cin), IB.Fast())
+            C = IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(Cin), IB.Fast())
+            Dt = IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(Cin))
+            @test all(bits_equal(C[i, j], !inside(uplo, i, j) ? T(17) : dots ? E[i, j] :
+                                          Dt[i, j]) for j in 1:n, i in 1:n)
+        end
+    end
+    # Strided operands and mixed types keep the default.
+    strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+    A, C = randn(rng, 300, 4), randn(rng, 4, 4)
+    @test isequal(IB.syrk!('L', 'T', 1, strided(A), 0.5, copy(C), IB.Fast()),
+                  IB.syrk!('L', 'T', 1, strided(A), 0.5, copy(C)))
+    @test isequal(IB.syrk!('L', 'T', 1, Float32.(A), 0.5, copy(C), IB.Fast()),
+                  IB.syrk!('L', 'T', 1, Float32.(A), 0.5, copy(C)))
+    # α == 0 scales the triangle without reading A.
+    @test isequal(IB.syrk!('U', 'T', 0, fill(NaN, 300, 4), 2, copy(C), IB.Fast()),
+                  IB.syrk!('U', 'T', 0, fill(NaN, 300, 4), 2, copy(C)))
+end

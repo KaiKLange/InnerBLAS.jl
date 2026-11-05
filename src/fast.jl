@@ -231,7 +231,10 @@ the time of the default up to 256 KiB). `gemm!` of a BLAS type with
 as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
 default on held-out shapes), and so does `gemm!` with `op(A) = A` and
 `op(B) = B` for one row of `C` whose row of `A` has unit stride (0.07 to
-0.32 times). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
+0.32 times); `syrk!`, `herk!` and `gemmt!` with `op(A)` transposed
+and these shapes compute the elements of their triangle so, Float64 of more
+than 4 rows from `RANK_K_DOTS_FLOAT64` (512) steps (0.08 to 0.97 times).
+`geqrf!` from `QR_PEEL_ROWS` (512) rows takes
 the heads of `Peeled` in the reflector products of its unblocked panel
 (0.85 to 0.98 times the time).
 

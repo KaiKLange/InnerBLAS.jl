@@ -101,8 +101,14 @@ symm_workspace_size(::Type{T}, alg::Fast) where {T} =
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
                  A::AbstractMatrix, beta::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, alg::Fast)
-    n, k, T = rank_k_entry(kernel, herm, fa, alpha, A, beta, C, nothing)
+    n, k, T, αT, βT = rank_k_entry(kernel, herm, fa, alpha, A, beta, C, nothing)
     ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
+    if n > 0 && !exact_zero(αT) && rank_k_dots(alg, fa, second_flag(herm, fa), T, n, k, A, C)
+        h = T <: Real ? Val(false) : herm
+        rank_k_dots!(default_gemv(T), h, uplo isa Lower, fa, second_flag(h, fa), αT, A, A, βT,
+                     C, n, k)
+        return C
+    end
     f = herm === Val(true) ? herk! : syrk!
     return rank_k!(kernel, herm, uplo, fa, alpha, A, beta, C, ws,
                    fast_tiles(alg, default_algorithm(f, A, C), T))
@@ -143,8 +149,13 @@ end
 function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
                         A::AbstractMatrix, B::AbstractMatrix, beta::Number,
                         C::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast)
-    n, k, T = gemmt_entry(fa, fb, alpha, A, B, beta, C, nothing)
+    n, k, T, αT, βT = gemmt_entry(fa, fb, alpha, A, B, beta, C, nothing)
     ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
+    if n > 0 && !exact_zero(αT) && rank_k_dots(alg, fa, fb, T, n, k, A, B, C)
+        rank_k_dots!(default_gemv(T), Val(false), uplo isa Lower, fa, fb, αT, A, B, βT, C, n,
+                     k)
+        return C
+    end
     return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws,
                           fast_tiles(alg, default_algorithm(gemmt!, A, B, C), T))
 end
