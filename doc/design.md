@@ -2282,7 +2282,10 @@ have other bits than the default composition and the same depth as its
 reference; the loops and the composition have the bits of the default. Larger
 orders take the split form for a tall basis, and otherwise the composition in
 panels of 1024. Workspace-backed QR selects blocked QR with the policy's
-crossover. Eligible real transposed left TRMM calls pack; complex transposed
+crossover. Eligible real transposed left TRMM calls pack, and the others up
+to the orders of `TRMM_FAST_TILES`, with or without a workspace, take the
+register tiles that read `op(A)` transposed from `A`, with the bits of the
+reference order, in place of the inner products in lanes; complex transposed
 left calls within the policy's limits avoid packing, a limit of zero by
 default. These choices may change the default accumulation order, but preserve
 precision, robust arithmetic, zero-scalar behavior and structure. Fast permits

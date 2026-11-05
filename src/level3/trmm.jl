@@ -60,8 +60,9 @@ algorithm is not used. A workspace must not alias `A` or `B` and must be
 exclusive to the call.
 
 The explicit [`Fast`](@ref) policy can select packing for
-large real transposed left products, changing their accumulation order, and
-skip it for smaller complex transposed left products. Its thresholds are
+large real transposed left products, and the register tiles with the bits of
+the reference for smaller ones, changing their accumulation order, and
+skip packing for smaller complex transposed left products. Its thresholds are
 stated inputs and its bounds cover both workspace and no-workspace paths.
 
 With `α == 0` after conversion, `B` is overwritten with zeros without
@@ -213,11 +214,8 @@ end
         return nothing
     elseif trmm_transposed_tiles(eltype(B))
         if layout(A, B) isa UnitStride
-            u = default_gemm(eltype(B)).unpacked
-            GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit,
-                                              TransposedA(ColumnAddress(A), fa),
-                                              ColumnAddress(B), 1, m, n, trmm_tile_steps(A))
-            exact_one(α) || scale_columns!(alg, B, α, m, n)
+            trmm_transposed_tiles!(default_gemm(eltype(B)).unpacked, alg, lower, unit, fa, α,
+                                   A, B, m, n)
         else
             # Other layouts: the reference loops, with the bits of the tiles.
             trmm_left!(Reference(), upper, fa, unit, α, A, B, m, n)
@@ -237,6 +235,19 @@ end
         trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, m)
         exact_one(α) || scal_kernel!(alg, layout(x), α, x, m)
     end
+    return nothing
+end
+
+# Side 'L' with op(A) transposed and arrays of unit stride by the tiles of
+# the unpacked `u` reading op(A) from A (`TransposedA`), with the bits of the
+# reference, then the scaling by α with the kernel of scal! of `alg`.
+function trmm_transposed_tiles!(u::Unpacked, alg::Vectorized, lower::Bool, unit::Bool,
+                                fa::OpFlag, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                                m::Int, n::Int)
+    GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit,
+                                      TransposedA(ColumnAddress(A), fa), ColumnAddress(B), 1,
+                                      m, n, trmm_tile_steps(A))
+    exact_one(α) || scale_columns!(alg, B, α, m, n)
     return nothing
 end
 

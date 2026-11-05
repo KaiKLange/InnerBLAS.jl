@@ -203,17 +203,38 @@ end
     rng = StableRNG(20261030)
     alg = IB.Fast()
     @test (alg.trmm_pack_order, alg.trmm_pack_columns) == (16, 128)
-    for T in (Float32, Float64), (m, n) in ((15, 64), (16, 4), (16, 3), (64, 16), (64, 15),
-                                            (512, 127), (512, 128), (600, 128), (100, 24))
+    @test IB.TRMM_FAST_TILES == (upper=256, lower=192, lower_columns=12)
+    for T in (Float32, Float64),
+        (m, n) in ((0, 3), (3, 0), (15, 64), (16, 4), (16, 3), (16, 16), (64, 8), (64, 11),
+                   (64, 12), (64, 15), (64, 16), (100, 24), (100, 32), (192, 11), (192, 12),
+                   (193, 12), (256, 4), (257, 4), (512, 31), (512, 32), (512, 63), (512, 64),
+                   (600, 128), (100, 1))
         A, B = test_randn(rng, T, m, m), test_randn(rng, T, m, n)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', m, n, alg))
-        packs = m >= 16 && n >= min(128, m ÷ 4)
-        inner = packs ? IB.gemm_profile(T, :default).packed : IB.default_algorithm(IB.trmm!, T)
-        for uplo in ('U', 'L')
-            @test bits_equal(IB.trmm!('L', uplo, 'T', 'N', 0.7, A, copy(B), ws, alg),
-                             IB.trmm!('L', uplo, 'T', 'N', 0.7, A, copy(B), ws, inner))
+        for uplo in ('U', 'L'), trans in ('T', 'C'), diag in ('N', 'U'), supplied in (true, false)
+            # op(A) is lower triangular for an upper A.
+            lower = uplo == 'U'
+            packs = supplied && m >= 16 &&
+                    n >= min(128, lower ? max(32, m ÷ 8) : max(16, m ÷ 16))
+            tiles = lower ? m <= 192 && n >= 12 : m <= 256
+            inner = packs ? IB.gemm_profile(T, :default).packed :
+                    tiles ? IB.Reference() : IB.default_algorithm(IB.trmm!, T)
+            expected = packs ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, inner) :
+                       IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), inner)
+            out = supplied ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, alg) :
+                  IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), alg)
+            @test bits_equal(out, expected)
+            # A profile gives the bits of `Fast()`.
+            p = IB.Fast(IB.gemm_profile(T, :avx2))
+            outp = supplied ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, p) :
+                   IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), p)
+            @test bits_equal(outp, out)
         end
     end
+    # The tiles keep the zero scalar, the quick paths and the scalar checks.
+    A, B = fill(NaN, 9, 9), fill(NaN, 9, 13)
+    @test IB.trmm!('L', 'L', 'T', 'N', 0, A, B, alg) == zeros(9, 13)
+    @test_throws ArgumentError IB.trmm!('L', 'L', 'T', 'N', 1im, ones(9, 9), ones(9, 13), alg)
 end
 
 @testitem "Fast: QR heads of the reflector products" setup = [TestUtils, GeqrfCases] begin

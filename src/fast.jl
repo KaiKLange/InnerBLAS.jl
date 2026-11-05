@@ -108,7 +108,15 @@ with this policy before allocating the workspace.
 For left TRMM with transposed real BLAS operands of the same type and
 unit-stride columns, a call with workspace uses the default [`Packed`](@ref)
 algorithm when the order `m` is at least `trmm_pack_order` and the number of
-output columns at least `min(trmm_pack_columns, m ÷ 4)`. For left TRMM with transposed complex BLAS
+output columns `n` at least `min(trmm_pack_columns, max(16, m ÷ 16))` for an
+upper triangular `op(A)` and `min(trmm_pack_columns, max(32, m ÷ 8))` for a
+lower triangular one. The other calls of these operands, with or without a
+workspace, take the register tiles of the default `gemm!` reading `op(A)`
+transposed from `A`, as the complex types do by default, with the bits of
+[`Reference`](@ref) in place of the inner products in lanes of the default,
+for an upper triangular `op(A)` up to order 256, and for a lower triangular
+one up to order 192 with at least 12 columns (`TRMM_FAST_TILES`).
+For left TRMM with transposed complex BLAS
 operands of the same type, packing is skipped when both output dimensions are
 at most `trmm_unpacked_max`, which is 0 by default, so that these calls keep
 the default decision. Other cases use the default algorithm and its
@@ -477,11 +485,24 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing || check_workspace(:trmm!, ws,
         trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     inner = fast_triangular(alg, default_algorithm(trmm!, A, B), T)
-    if ws !== nothing && left && !(fa isa NoTrans) &&
-       eltype(A) === eltype(B) && is_blas_type(T)
-        if T <: Real && fast_trmm_packs(alg, m, n) && layout(A, B) isa UnitStride
-            inner = fast_tiles(alg, default_gemm(T), T).packed
-        elseif T <: Complex && m <= alg.trmm_unpacked_max && n <= alg.trmm_unpacked_max
+    if left && !(fa isa NoTrans) && eltype(A) === eltype(B) && is_blas_type(T)
+        lower = op_lower(upper, fa)
+        if T <: Real && layout(A, B) isa UnitStride
+            if ws !== nothing && fast_trmm_packs(alg, lower, m, n)
+                inner = fast_tiles(alg, default_gemm(T), T).packed
+            elseif fast_trmm_tiles(lower, m, n)
+                αT = convert_scalar(:trmm!, :α, T, alpha)
+                (m == 0 || n == 0) && return B
+                if exact_zero(αT)
+                    scale_columns!(inner, B, αT, m, n)
+                else
+                    trmm_transposed_tiles!(default_gemm(T).unpacked, default_triangular(T),
+                                           lower, unit, fa, αT, A, B, m, n)
+                end
+                return B
+            end
+        elseif ws !== nothing && T <: Complex && m <= alg.trmm_unpacked_max &&
+               n <= alg.trmm_unpacked_max
             ws = nothing
         end
     end
@@ -497,14 +518,40 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                       promote_type(eltype(A), eltype(B)))
 end
 
-# Whether a left TRMM of order m with n columns and op(A) transposed packs.
-fast_trmm_packs(alg::Fast, m::Integer, n::Integer) =
-    m >= alg.trmm_pack_order && n >= min(alg.trmm_pack_columns, m ÷ 4)
+# Whether a real left TRMM of order m with n columns and op(A) transposed,
+# lower triangular or not, packs. On a Xeon W-2145 with AVX-512 code, at
+# orders 64 to 256, the packed product took 0.72 to 0.94 times the time of
+# the tiles (`fast_trmm_tiles`) for Float64 with an upper op(A) from 16
+# columns and a lower one from 32, and 0.4 to 0.8 for Float32; with 4 to 12
+# columns it took up to 2.4 times as long. The query packs for the rule of an
+# upper op(A), which includes the other.
+fast_trmm_packs(alg::Fast, lower::Bool, m::Integer, n::Integer) =
+    m >= alg.trmm_pack_order &&
+    n >= min(alg.trmm_pack_columns, lower ? max(32, m ÷ 8) : max(16, m ÷ 16))
+
+"""
+    TRMM_FAST_TILES = (upper=256, lower=192, lower_columns=12)
+
+The orders of `A` up to which the real left `trmm!` with `op(A)` transposed
+and [`Fast`](@ref) takes the register tiles of the default `gemm!` in place
+of the inner products in lanes, when it does not pack: up to `upper` for an
+upper triangular `op(A)` and up to `lower` for a lower triangular one with at
+least `lower_columns` columns. The tiles give the bits of the reference
+order. On a Xeon W-2145 with AVX-512 code they took 0.43 to 0.95 times the
+time of the inner products for an upper `op(A)` at orders 16 to 256 with 4
+to 128 columns, and 0.60 to 0.98 for a lower one up to order 192 with 12 or
+more columns, where with 4 or 8 columns from order 128 and from order 256
+they took up to 1.4 times as long.
+"""
+const TRMM_FAST_TILES = (upper=256, lower=192, lower_columns=12)
+fast_trmm_tiles(lower::Bool, m::Integer, n::Integer) =
+    lower ? m <= TRMM_FAST_TILES.lower && n >= TRMM_FAST_TILES.lower_columns :
+            m <= TRMM_FAST_TILES.upper
 
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
     bytes = trmm_workspace_size(T, side, m, n, fast_triangular(alg, default_triangular(T), T))
-    if side_flag(side) && is_blas_type(T) && T <: Real && fast_trmm_packs(alg, m, n)
+    if side_flag(side) && is_blas_type(T) && T <: Real && fast_trmm_packs(alg, false, m, n)
         bytes = max(bytes, trmm_workspace_size(T, side, m, n,
                                                fast_tiles(alg, default_gemm(T), T).packed))
     end
