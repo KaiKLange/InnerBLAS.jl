@@ -1652,7 +1652,12 @@ every order, by `trsv!`, and more columns from the order of the table for
 that many columns. A tile of one or two columns has as few arithmetic chains;
 on the Xeon one column took 0.7 times the time of a group of six, and the
 column form took 0.79 to 0.96 times the time of the whole solve for one
-column left at orders 64 to 512.
+column left at orders 64 to 512. Below order 64 (`TRSM_REMAINDER_ORDER`) the
+tiles keep more than one column of a real type or of a unit diagonal, and
+one column of a real type with a unit diagonal: there the column form took
+up to 1.22 times as long for two Float64 columns, 1.13 for two ComplexF64
+columns with a unit diagonal and 1.10 for one real column with a unit
+diagonal.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. For a

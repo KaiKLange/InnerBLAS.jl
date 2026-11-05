@@ -719,6 +719,24 @@ end
             @test bits_equal(IB.trsm!('L', uplo, flag, diag, alpha, A, copy(B), alg), expected)
         end
     end
+    # Below TRSM_REMAINDER_ORDER only one column of a non-unit diagonal and,
+    # for a complex type, more columns of a non-unit diagonal or one column
+    # of a unit diagonal take the column form.
+    @test IB.TRSM_REMAINDER_ORDER == 64
+    rc(T, W, unit, m, n) = IB.remainder_columns(Val(W), Val(6), IB.TrsmFlags(Val(true), true, unit),
+                                                IB.NoTrans(), T, m, n)
+    @test rc(Float64, 8, false, 8, 7) == 1
+    @test rc(Float64, 8, true, 63, 7) == 0
+    @test rc(Float64, 8, true, 64, 7) == 1
+    @test rc(Float64, 8, false, 63, 8) == 0
+    @test rc(Float64, 8, false, 64, 8) == 2
+    @test rc(Float64, 8, true, 64, 8) == 2
+    @test rc(ComplexF64, 4, false, 8, 8) == 2
+    @test rc(ComplexF64, 4, true, 63, 8) == 0
+    @test rc(ComplexF64, 4, true, 64, 9) == 3
+    @test rc(ComplexF64, 4, true, 8, 7) == 1
+    @test rc(Float32, 16, false, 2, 7) == 1
+    @test rc(Float64, 8, false, 8, 6) == 0
     # The orders of the column form for three and four Float64 columns.
     for (m, n) in ((321, 9), (449, 10)), uplo in ('L', 'U')
         A, B = trsm_operands(rng, Float64, 'L', uplo, 'N', m, n)

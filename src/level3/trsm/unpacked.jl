@@ -261,11 +261,20 @@ end
 # 0.7 times the time of a group of six. There the column form took 0.79 to
 # 0.96 times the time of the whole solve for Float64 and Float32 with one
 # column left and orders 64 to 512, and 0.86 to 0.95 for ComplexF64 at
-# orders 32 to 128; with `op(A)` transposed it gained nothing.
+# orders 32 to 128; with `op(A)` transposed it gained nothing. Below order
+# `TRSM_REMAINDER_ORDER` the tile was faster for more than one column of a
+# real type or of a unit diagonal, by up to a fifth for two Float64 columns
+# and an eighth for two ComplexF64 columns with a unit diagonal at orders 4
+# to 32, and for one column of a real type with a unit diagonal, by up to a
+# tenth at orders 8 to 48; from order 64 the column form took 0.88 to 1.02
+# times the time of the tiles in these cases.
+const TRSM_REMAINDER_ORDER = 64
 @inline function remainder_columns(::Val{W}, ::Val{NR}, flags::TrsmFlags, fa::OpFlag,
                                    ::Type{T}, m::Int, n::Int) where {W,NR,T}
     w = n % NR
     (is_left(flags) && fa isa NoTrans && n > NR && w > 0) || return 0
+    m >= TRSM_REMAINDER_ORDER ||
+        (T <: Complex ? (w == 1 || !flags.unit) : (w == 1 && !flags.unit)) || return 0
     return w == 1 || column_form_applies(Val(W), fa, T, m, w) ? w : 0
 end
 

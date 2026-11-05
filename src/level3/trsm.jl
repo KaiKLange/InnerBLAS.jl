@@ -80,7 +80,9 @@ left with `op(A) = A` take the column form of `trsv!` on groups of up to four
 of them from an order of `A` that depends on the element type and the
 number of columns, with the same operations; so do the columns that remain
 after the groups of `NR` columns of the tiles, one column at every order and
-more from the order for that many columns. On the right, the complex tile
+more from the order for that many columns, except below order 64 for more
+than one column of a real type or of a unit diagonal, and for one column of
+a real type with a unit diagonal. On the right, the complex tile
 of two vectors of 32 bytes by at most 3 columns, the default one, holds its
 rows in one vector of 64 bytes from an order of `A` of
 [`TRSM_RIGHT_WIDE_ORDER`](@ref), and at every order with a unit diagonal.
