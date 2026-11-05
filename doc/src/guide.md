@@ -585,7 +585,7 @@ a sufficient upper bound over all dimensions, so that one workspace per task ser
 every call: the packed algorithms copy blocks of a fixed size. The queries of
 `gemm!`, `symm!`, `syrk!`, `gemmt!`, `trsm!`, `potrf!`, `getrf!`, `trtri!`,
 `potri!`, `potrs!` and `getrs!` have this form, except that of a widened
-tiled `trsm!`; those of `gemv!`, `symv!`, `trsv!`, `trmm!`, `geqrf!`,
+tiled `trsm!`; those of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`,
 `hegst!`, the triple products and the pullbacks need the dimensions.
 
 A `B` that many products share can be packed once: `pack_b(transB, B,

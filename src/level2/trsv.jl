@@ -75,8 +75,9 @@ Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
 order, and an `ArgumentError` for an invalid flag, for arrays with offset
 axes, with element types that are not concrete or a compute type whose
 components are not floating-point numbers, and for an `x` that cannot hold
-values of `T`, and for a missing or short workspace of the widened
-vectorized algorithm.
+values of `T`, for a workspace shorter than [`trsv_workspace_size`](@ref)
+for the algorithm, and for a missing workspace of the widened vectorized
+algorithm.
 """
 function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,

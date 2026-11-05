@@ -30,7 +30,8 @@ components, such as a dual number, is not zero. Raises a
 `ArgumentError` for an invalid `uplo`, for arrays with offset axes or with
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when the scalar must be real, and for an `A` that cannot
-hold values of `T` (`check_result_type`). `alg` defaults to
+hold values of `T` (`check_result_type`), and for a workspace shorter
+than [`syr_workspace_size`](@ref) for the algorithm. `alg` defaults to
 [`default_algorithm(syr!, x, A)`](@ref default_algorithm); with
 [`Vectorized`](@ref) every layout gives the bits of the reference kernel,
 and a unit-stride `A` is loaded and stored by vectors whatever the stride

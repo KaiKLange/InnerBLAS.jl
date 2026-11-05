@@ -556,7 +556,7 @@ accumulators of the column form, for the upper and the lower triangle. The
 blocks of rows load W elements per vector of the default width, where the
 column form takes 8 lanes, and have no fixed work per group of columns;
 both forms give the same bits. On a Xeon W-2145 with AVX-512 code, with
-`β == 0`, the blocks of rows took 0.34 to 0.95 times the time of the column
+`β == 0`, the blocks of rows took 0.34 to 0.98 times the time of the column
 form up to these orders (Float32 upper 0.42 to 0.95 up to 320, lower 0.50 to
 0.96 up to 192; Float64 upper 0.34 to 0.92 up to 160, lower 0.35 to 0.98 up
 to 64; ComplexF32 0.45 to 0.73 up to 256; ComplexF64 0.47 to 0.92 up to
