@@ -304,10 +304,13 @@ end
 # Otherwise the rows of the block beyond its diagonal block take their terms
 # by vectors along the columns (`potrf_upper_rows!`). The terms of the
 # earlier blocks are subtracted from them in place, which the rows of the
-# block only hold until they are complete.
+# block only hold until they are complete. The last rows of a panel of at
+# least W rows, fewer than W, take blocks of W / 2, W / 4, ... rows in the
+# same way (`potrf_upper_last!`). On a Xeon W-2145 with AVX-512 code the
+# blocks of 4 and 2 rows and columns took 0.55 to 0.85 times the time of
+# single rows and columns for orders 12 to 63 that are not multiples of 8.
 @noinline function potrf_upper_panel!(::Val{W}, A::AbstractMatrix{T}, j0::Int,
                                       j1::Int) where {W,T}
-    R = real(T)
     a = ColumnAddress(A)
     GC.@preserve A begin
         b = j0
@@ -319,21 +322,60 @@ end
                 e < j1 && potrf_upper_rows!(Val(W), a, j0, b, j1)
             else
                 # The last block, with fewer than W rows and no columns
-                # beyond it.
-                for j in b:e
-                    s = zero(T)
-                    for p in j0:(j - 1)
-                        s = fma_dot(s, conj(a[p, j]), a[p, j])
-                    end
-                    d = fma(-one(R), real(s), real(a[j, j]))
-                    branch_value(d) > 0 || return j
-                    pivot = T(sqrt(d))
-                    unsafe_store!(pointer(a, j, j), pivot)
-                    potrf_upper_scalar!(a, j0, j, j, j + 1, e)
-                end
+                # beyond it: after a block of W rows, blocks of halving
+                # width, and the rows one at a time for a panel of fewer
+                # than W rows, which took up to 1.4 times as long by blocks.
+                b > j0 && return potrf_upper_last!(Val(W ÷ 2), A, j0, b, j1)
+                return potrf_upper_single_rows!(a, j0, b, j1)
             end
             b = e + 1
         end
+    end
+    return 0
+end
+
+# The rows from b to j1 of the upper panel, fewer than 2W: a block of W rows
+# when W rows remain, then the rows left by blocks of W / 2 rows, and the
+# last rows by the scalar operations. The blocks of earlier rows that a block
+# reads have whole multiples of its rows, so it takes their terms in the
+# same order. Blocks of 2 rows serve complex types only: on a Xeon W-2145 a
+# real type took 0.79 to 0.99 times as long without them and a complex type
+# 1.02 to 1.06 times as long, at orders 2 to 63. A function of its own, which
+# kept the panel of orders that are multiples of W at its time, with the
+# address of `A`, whose unit row stride is then a constant.
+@noinline function potrf_upper_last!(::Val{W}, A::AbstractMatrix, j0::Int, b::Int,
+                                     j1::Int) where {W}
+    a = ColumnAddress(A)
+    GC.@preserve A begin
+        return potrf_upper_tail!(Val(W), a, j0, b, j1)
+    end
+end
+@inline function potrf_upper_tail!(::Val{W}, a::ColumnAddress{T}, j0::Int, b::Int,
+                                   j1::Int) where {W,T}
+    if (W >= 4 || W == 2 && T <: Complex) && b + W - 1 <= j1
+        info = potrf_upper_diagonal!(Val(W), a, j0, b, j1)
+        info == 0 || return info
+        b + W - 1 < j1 && potrf_upper_rows!(Val(W), a, j0, b, j1)
+        b += W
+    end
+    W >= 4 && return potrf_upper_tail!(Val(W ÷ 2), a, j0, b, j1)
+    return potrf_upper_single_rows!(a, j0, b, j1)
+end
+# The rows b, ..., j1 of the upper panel one at a time, the last ones of the
+# panel, by the scalar operations.
+@inline function potrf_upper_single_rows!(a::ColumnAddress{T}, j0::Int, b::Int,
+                                          j1::Int) where {T}
+    R = real(T)
+    @inbounds for j in b:j1
+        s = zero(T)
+        for p in j0:(j - 1)
+            s = fma_dot(s, conj(a[p, j]), a[p, j])
+        end
+        d = fma(-one(R), real(s), real(a[j, j]))
+        branch_value(d) > 0 || return j
+        pivot = T(sqrt(d))
+        unsafe_store!(pointer(a, j, j), pivot)
+        potrf_upper_scalar!(a, j0, j, j, j + 1, j1)
     end
     return 0
 end
@@ -445,8 +487,9 @@ end
 # the rows of `-conj(U[pb:pb+W-1, b:b+W-1])` transposed once per block and
 # the elements `U[p, i]` broadcast. The terms of the block itself and the
 # division take each block of W columns as W vectors along the rows, by the
-# transposes of `transposed_block`, and the columns left one element at a
-# time.
+# transposes of `transposed_block`, then a block of 4 and one of 2 of the
+# columns left as W vectors of their width, and a last column one element at
+# a time.
 @inline function potrf_upper_rows!(::Val{W}, a::ColumnAddress{T}, j0::Int, b::Int,
                                    j1::Int) where {W,T}
     i0 = b + W
@@ -464,6 +507,16 @@ end
         columns_store!(Val(W), a, b, i, solved)
         i += W
     end
+    # The columns left: blocks of 4 and 2 columns as vectors of their width
+    # along the columns, then a last column one element at a time.
+    if W >= 8 && i + 3 <= j1
+        tail_block_solve!(Val(W), Val(4), a, b, i)
+        i += 4
+    end
+    if W >= 4 && i + 1 <= j1
+        tail_block_solve!(Val(W), Val(2), a, b, i)
+        i += 2
+    end
     @inbounds for i in i:j1, j in b:(b + W - 1)
         t = a[j, i]
         for p in b:(j - 1)
@@ -473,6 +526,33 @@ end
     end
     return nothing
 end
+
+# The W rows from b of the w columns from i of the upper panel, w < W, by the
+# operations of `upper_block_solve` on W vectors of w lanes along the
+# columns, loaded and stored by transposes of squares of w rows.
+@inline function tail_block_solve!(::Val{W}, ::Val{w}, a::ColumnAddress, b::Int,
+                                   i::Int) where {W,w}
+    rows = tail_rows(Val(W), Val(w), a, b, i)
+    solved = upper_block_solve(Val(W), rows, a, b)
+    tail_store!(Val(W), Val(w), a, b, i, solved)
+    return nothing
+end
+@inline function tail_rows(::Val{W}, ::Val{w}, a::ColumnAddress, b::Int,
+                           i::Int) where {W,w}
+    squares = ntuple(@inline(c -> transposed_block(Val(w), a, b + (c - 1) * w, i)),
+                     Val(W ÷ w))
+    return tail_concat(squares...)
+end
+@inline function tail_store!(::Val{W}, ::Val{w}, a::ColumnAddress, b::Int, i::Int,
+                             solved::Tuple) where {W,w}
+    for c in 1:(W ÷ w)
+        columns_store!(Val(w), a, b + (c - 1) * w, i,
+                       ntuple(@inline(k -> solved[(c - 1) * w + k]), Val(w)))
+    end
+    return nothing
+end
+@inline tail_concat() = ()
+@inline tail_concat(x::Tuple, rest::Tuple...) = (x..., tail_concat(rest...)...)
 
 @inline negated_conj(x::Vec) = -x
 @inline negated_conj((re, im)::Tuple{V,V}) where {V<:Vec} = (-re, im)

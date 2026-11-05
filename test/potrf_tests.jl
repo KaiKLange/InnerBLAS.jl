@@ -357,6 +357,10 @@ end
         o = IB.LOWER_BLOCK_ORDER
         sizes = [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1, o - 1, o, o + 1, o + W - 1, o + W + 1]
         uplo == 'L' && append!(sizes, [V - 1, V, V + 1, 4V - 1, 4V, 4V + 1])
+        # The upper panel: the last rows by blocks of W / 2, W / 4, ... rows
+        # and the columns left after the blocks of W columns by blocks of 4
+        # and 2 columns.
+        uplo == 'U' && append!(sizes, [(W + 2):(2W - 2); 2W + 3; 7W + 5; 7W + 7])
         for n in unique(filter(>(0), sizes))
             A = spd_matrix(rng, T, uplo, n)
             expected = copy(A)
@@ -364,9 +368,10 @@ end
             @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
             # A pivot that fails leaves the later elements as the scalar
             # loops of the blocked form do: at the first, second and last row
-            # or column of a block of the panel, at the first of the next and
-            # in the middle.
-            for j in unique(filter(<=(n), [1, 2, W, W + 1, cld(n, 2), n]))
+            # or column of a block of the panel, at the first of the next, in
+            # the middle and in the blocks of the last rows.
+            for j in unique(filter(x -> 1 <= x <= n, [1, 2, W, W + 1, cld(n, 2), n - 5, n - 4,
+                                                      n - 2, n - 1, n]))
                 B = copy(A)
                 B[j, j] = -one(T)
                 r, info = IB.potrf!(uplo, copy(B))

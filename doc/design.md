@@ -1829,9 +1829,13 @@ earlier columns, then the terms of the block and the division; the upper panel
 takes the rows of the block to the right of its diagonal block, the terms of
 each earlier block in place by vectors along the columns, with that block
 transposed in registers once, and their own terms and division by transposed
-squares of columns. A lower panel of fewer than `LOWER_BLOCK_ORDER` columns,
+squares of columns, with the columns left after the squares by blocks of 4
+and 2 columns. A lower panel of fewer than `LOWER_BLOCK_ORDER` columns,
 32, and the last block of fewer than 8 columns take the columns one at a time,
-by 4 vectors of rows at once and masked vectors for the rows left. The blocks
+by 4 vectors of rows at once and masked vectors for the rows left; the last
+rows of fewer than 8 of an upper panel of at least 8 rows take a block of 4
+rows and, for a complex type, one of 2 rows in the same way, and the rows
+left by scalar operations. The blocks
 transpose the earlier rows once, where a panel by rows would transpose them
 again for each row
 ([measurements](../bench/results/design_measurements.md#lu-panels)). Each
