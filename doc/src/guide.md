@@ -980,8 +980,10 @@ The package image precompiles a declared core set of default and Fast calls
 for the four BLAS types on `Vector` and `Matrix` arguments. It also covers
 Float32 and Float64 right-side TRSM with the explicit NEON profile and normal
 or transposed flags, and real transposed left TRMM with a workspace and
-`Fast()` or `Fast(trmm_pack_columns=32)` (see
-[Compilation and startup](compilation.md)). Other argument types and explicit
+`Fast()` or `Fast(trmm_pack_columns=32)`, and some default calls on views:
+columns and blocks of a matrix, and rows of a matrix for the rank-one and
+rank-two updates and the triangular matrix-vector kernels with a workspace
+(see [Compilation and startup](compilation.md)). Other argument types and explicit
 algorithms can compile at their first call. Warm the exact entry during setup
 when first-call latency matters, and restore an in-place operand afterward:
 

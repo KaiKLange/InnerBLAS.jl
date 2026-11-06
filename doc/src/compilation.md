@@ -35,7 +35,10 @@ workspace-backed transposed left TRMM with `Fast()` and
 target. It also covers the default calls on views that inner kernels of
 threaded code receive: GEMV and `dotc` on matrix columns, GEMM with a range of
 whole columns, SYRK, POTRF and GETRF on block views, `Fast()` GEMM on block
-views, and the default TRMM with a workspace. The tests use non-unit scalars and short dimensions
+views, and the default TRMM with a workspace. SYR, HER, SYR2, HER2, TRSV and
+TRMV with a workspace are covered on vectors and on rows of a matrix, the
+strided vectors that they copy into the workspace; other strided vector
+types, such as views by step ranges, compile at their first call. The tests use non-unit scalars and short dimensions
 to check reuse beyond the build inputs. This is a signature coverage promise,
 not a promise that every method of every public function is precompiled.
 

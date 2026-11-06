@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_v4"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_v5"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -57,6 +57,11 @@ function core_setup(; reuse=false)
     SV = ones(T,100,100); SV[3:98,3:98] .= S; Sv = view(SV,3:98,3:98)
     GV = copy(SV); Gv = view(GV,3:98,3:98)
     wsm2 = zeros(UInt8,InnerBLAS.trmm_workspace_size(T,'L',64,64))
+    # Rows of a matrix, the strided vectors of the BLAS, and the workspaces
+    # into which syr! to her2!, trsv! and trmv! copy a strided vector.
+    XR = ones(T,2,m); xr = view(XR,1,:); yr = view(XR,2,:)
+    wsc = zeros(UInt8,InnerBLAS.syr_workspace_size(T,m))
+    wsx = zeros(UInt8,InnerBLAS.trsv_workspace_size(T,m))
     big = ones(T,InnerBLAS.REALIGN_BYTES ÷ sizeof(T) + W)
     views = [view(big,(1+o):(InnerBLAS.REALIGN_BYTES ÷ sizeof(T)+o)) for o in 1:(W-1)]
     """
@@ -96,6 +101,13 @@ function core_calls(T; fast=true)
             add("syr!","'$u',$a,x,A")
             a == "a" && add("her!","'$u',$a,x,A")
             for f in ("syr2!","her2!"); add(f,"'$u',$a,x,y,A"); end
+            # The workspace forms, on unit-stride vectors and on rows: with
+            # rows, each first call compiled for 0.3 to 1.0 s.
+            for (v,w) in (("x","y"),("xr","yr"))
+                add("syr!","'$u',$a,$v,A,wsc")
+                a == "a" && add("her!","'$u',$a,$v,A,wsc")
+                for f in ("syr2!","her2!"); add(f,"'$u',$a,$v,$w,A,wsc"); end
+            end
             for b in scalars, f in ("symv!","hemv!"), workspace in ("",",wsv")
                 add(f,"'$u',$a,A,x,$b,y$workspace")
             end
@@ -124,7 +136,12 @@ function core_calls(T; fast=true)
             end
         end
         for u in ('U','L'), t in ('N','T','C'), d in ('U','N')
-            for f in ("trsv!","trmv!"); add(f,"'$u','$t','$d',A,x"); end
+            for f in ("trsv!","trmv!")
+                add(f,"'$u','$t','$d',A,x")
+                # With a workspace, on a vector and on a row: with a row,
+                # each first call compiled for 0.17 to 2.9 s.
+                for v in ("x","xr"); add(f,"'$u','$t','$d',A,$v,wsx"); end
+            end
             for side in ('L','R')
                 for f in ("trsm!","trmm!"); add(f,"'$side','$u','$t','$d',$a,A,C"); end
                 add("trsm!","'$side','$u','$t','$d',$a,P,Q,wst")
