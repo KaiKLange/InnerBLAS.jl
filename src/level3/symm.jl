@@ -448,12 +448,13 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     # algorithm takes the view in the storage type, whose floating-point
     # conjugation is exact, and converts its elements while it packs them.
     h = eltype(A) <: Real ? Val(false) : herm
-    # With a workspace that holds it, a small order takes the dense matrix of
-    # the view; otherwise BySize runs its packed algorithm at every size.
+    # With a workspace that holds it and the least workspace of `gemm!`, a
+    # small order takes the dense matrix of the view; otherwise BySize runs
+    # its packed algorithm at every size.
     if ws !== nothing && m > 0 && n > 0 && !exact_zero(αT)
         d = symm_dense_algorithm(alg, A, B, C)
         if d !== nothing && symm_dense(T, A, k, d) &&
-           length(ws) >= symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d)
+           length(ws) >= symm_dense_bytes(T, k) + gemm_minimum_workspace(T, m, n, k, d)
             symm_dense!(h, left, uplo isa Upper, α, A, B, β, C, ws, d, k)
             return C
         end
