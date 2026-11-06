@@ -958,7 +958,13 @@ an unordered atomic load: with plain loads, LLVM combined the loads of a group
 of columns into a hardware gather, which took about 30 cycles per row on a
 Xeon W-2145 with the microcode mitigation of gather data sampling. The
 opt-in codegen check `Codegen: GEMV, GER and batch kernels avoid gathers`
-counts the gathers of these kernels. Automatic column streaming
+counts the gathers of these kernels. The scalar tail of the column form, which
+SYMV and HEMV also use, keeps plain loads and compiles to gathers for groups of
+columns: each row of the tail is one chain of multiply-adds over the columns,
+and the gathered elements of the next row are independent of it, so the
+gathers overlap the chain; with unordered loads there, `symv!`, `hemv!` and
+the column form of `gemv!` took 0.94 to 1.00 times the time on the Xeon, as
+did the controls without a tail. Automatic column streaming
 requires all three operands to have unit stride; explicit Streaming permits
 strided x with contiguous A and y. Parameters and arithmetic order are
 unchanged. The row tail is one masked pass: unmasked pieces dispatched at run
