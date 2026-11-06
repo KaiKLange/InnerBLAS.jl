@@ -639,12 +639,15 @@ function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
     tau = zeros(T, min(c.m, c.n))
-    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n, case_algorithm(c)))
+    # The algorithm is resolved here, because its query allocates and the
+    # timed call must not.
+    alg = case_algorithm(c)
+    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n, alg))
     # The work array of the library's geqrf, 64 elements per column, which
     # covers the blocked form of LAPACK; the Julia wrapper would allocate
     # one on every call.
     work = Vector{T}(undef, max(1, 64 * c.n))
-    return (; A, A0=copy(A), tau, ws, work)
+    return (; A, A0=copy(A), tau, ws, work, alg)
 end
 function make_operands(c::Case{SymmKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
@@ -835,7 +838,7 @@ call!(b::Backend, c::Case{PotrfKernel}, ops) =
 call!(b::Backend, c::Case{GetrfKernel}, ops) =
     bl_getrf!(b, ops.A, ops.ipiv, case_workspace(c, ops))
 call!(b::Backend, c::Case{GeqrfKernel}, ops) =
-    bl_geqrf!(b, ops.A, ops.tau, case_workspace(c, ops), ops.work, case_algorithm(c))
+    bl_geqrf!(b, ops.A, ops.tau, case_workspace(c, ops), ops.work, ops.alg)
 call!(b::Backend, c::Case{TrtriKernel}, ops) =
     bl_trtri!(b, c.kernel.uplo, c.kernel.diag, ops.A, case_workspace(c, ops))
 call!(b::Backend, c::Case{PotriKernel}, ops) =

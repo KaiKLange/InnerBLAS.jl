@@ -120,6 +120,13 @@ end
           InnerBLAS.default_algorithm(InnerBLAS.geqrf!, zeros(8, 8), zeros(8))
     @test !haskey(H.case_fields(blocked), "form") && H.case_fields(default)["form"] == "default"
     @test endswith(H.Report.case_label(H.case_fields(default)), " default")
+    # The timed calls of both forms allocate nothing, so their rows are kept.
+    timed_bytes(b, c, ops) = @allocated H.call!(b, c, H.restore!(c, ops))
+    for c in (blocked, default), b in (H.InnerBLASBackend(), H.OpenBLASBackend())
+        ops = H.make_operands(c, StableRNG(3))
+        timed_bytes(b, c, ops)
+        @test timed_bytes(b, c, ops) == 0
+    end
     # The TRMM case carries the workspace of the default algorithm.
     c = H.Case(H.TrmmKernel('L', 'L', 'N', 'N'), Float64, 200, 8)
     @test length(H.make_operands(c, StableRNG(1)).ws) ==
