@@ -302,8 +302,7 @@ current baselines.
   Solving the leftover columns of the TRSM tile through one non-inlined
   solve padded to a power of two cut first-call compilation 1.4 to 2.6
   times with the same bits and made ComplexF32 leftovers 21 to 33%
-  faster, but added 25.6 MB to the image. The Float32 right TRSM costs 2 to
-  10% more in the current image than in a JIT build, from code placement.
+  faster, but added 25.6 MB to the image.
 - The package image is 434 MB on the Xeon and loads in 0.67 s. Measure
   fewer inline tile forwarders, substitution-direction specialization,
   the existing narrow column tiles and additional image preferences against
@@ -364,6 +363,14 @@ current baselines.
 
 ## Harness and CI
 
+- On the Xeon (Skylake), images of unchanged source differ by up to 1.22
+  times in right TRMM and TRSM at orders 128 to 512 and in Float32 TRSV
+  `'T'`, with the code layout of the image; with
+  `JULIA_LLVM_ARGS=-x86-branches-within-32B-boundaries` the
+  [before-and-after comparison](../bench/results/2026-11-06_x86_audit.md)
+  gave equal times. Decide whether x86 comparisons build their images with
+  that option, record it, and check whether the option costs default calls
+  on hosts without the erratum.
 - Add power-of-two and odd leading dimensions to the `trsm` suite, and
   narrow and wide B beyond 512 × 16 and 16 × 512.
 - The weekly smoke run of the `symm`, `triangular` and `factorization`
