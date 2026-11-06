@@ -2216,8 +2216,9 @@ are in the
   `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m`, `m <= 2n` and
   `m >= alg.gemv_batch_rows` (0 by default), with `'N'` an output column
   of fewer than `GEMV_BATCH_GEMM_N_BYTES` (256) bytes and with `'T'` and
-  `'C'` at most `GEMV_BATCH_GEMM_INNER` (64) columns of `op(A)`, and a
-  finite α, runs as one `gemm!`, packed when the workspace holds the query
+  `'C'` at most `GEMV_BATCH_GEMM_INNER` (64) columns of `op(A)`, or with
+  every `trans` an `op(A)` of at least `GEMV_BATCH_GEMM_BYTES` (1 MiB for
+  the real types, 1.5 MiB for ComplexF32), and a finite α, runs as one `gemm!`, packed when the workspace holds the query
   of `gemm!` and unpacked otherwise, with the same bits. The product stores
   the sum of each block of the inner dimension, which adds to the underflow
   weight, and adds α times each block sum, so a non-finite α, which would
@@ -2228,7 +2229,9 @@ are in the
   were slower as one `gemm!` and keep the batch. The size bounds follow
   the column pairs of the default batch, which share the loads of `A`:
   above them the product was as fast as the batch on average and up to
-  1.57 times slower.
+  1.57 times slower in cache. Beyond `GEMV_BATCH_GEMM_BYTES`, where the
+  batch reads `A` from L3 or memory once per pair of columns, the product
+  took 0.19 to 1.08 times the time of the batch.
 - `trsm!` from the left with `Fast`, one BLAS type, unit-stride operands
   and a workspace solves an order from `TRSM_FAST_ORDER` with 32 to a
   quarter of the order columns by blocks of `TRSM_FAST_BLOCK` rows: the

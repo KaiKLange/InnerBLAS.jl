@@ -77,7 +77,8 @@ end
         # type, flag and shape rules still apply.
         selected = m >= rows && (T <: Real || trans != 'N') &&
                    (trans == 'N' ? m * sizeof(T) < IB.GEMV_BATCH_GEMM_N_BYTES :
-                    n <= IB.GEMV_BATCH_GEMM_INNER)
+                    n <= IB.GEMV_BATCH_GEMM_INNER ||
+                    m * n * sizeof(T) >= IB.batch_gemm_bytes(T))
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
         bytes = max(IB.gemv_workspace_size(T, m, n, alg),
                     IB.gemm_workspace_size(T, m, b, n, g))
@@ -124,9 +125,11 @@ end
         flag = IB.op_flag(trans, T)
         # The size bounds: an output column of fewer than
         # GEMV_BATCH_GEMM_N_BYTES with 'N', at most GEMV_BATCH_GEMM_INNER
-        # columns of op(A) with 'T' and 'C'.
-        small = trans == 'N' ? m * sizeof(T) < IB.GEMV_BATCH_GEMM_N_BYTES :
-                n <= IB.GEMV_BATCH_GEMM_INNER
+        # columns of op(A) with 'T' and 'C', or an op(A) of at least
+        # GEMV_BATCH_GEMM_BYTES.
+        small = (trans == 'N' ? m * sizeof(T) < IB.GEMV_BATCH_GEMM_N_BYTES :
+                 n <= IB.GEMV_BATCH_GEMM_INNER) ||
+                m * n * sizeof(T) >= IB.batch_gemm_bytes(T)
         gemm = IB.batch_gemm(IB.default_gemv(T), T, flag, b) && n >= r && n <= 2m &&
                m <= 2n && small
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
@@ -177,6 +180,24 @@ end
         out = IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8), IB.Fast())
         @test bits_equal(out, IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8)))
         isnan(α) || @test !any(isnan, out)
+    end
+    # From GEMV_BATCH_GEMM_BYTES, an op(A) beyond the other size bounds takes
+    # the product; one order less keeps the batch.
+    for T in (Float32, Float64, ComplexF32), trans in ('N', 'T')
+        T <: Complex && trans == 'N' && continue
+        m = ceil(Int, sqrt(IB.batch_gemm_bytes(T) / sizeof(T)))
+        for k in (m - 1, m)
+            A, X, Y = test_randn(rng, T, k, k), test_randn(rng, T, k, 4), test_randn(rng, T, k, 4)
+            g = IB.default_algorithm(IB.gemm!, A, X, Y)
+            ws = zeros(UInt8, max(IB.gemv_workspace_size(T, k, k, IB.Fast()),
+                                  IB.gemm_workspace_size(T, k, 4, k, g)))
+            for w in ((), (ws,))
+                out = IB.gemv_batch!(trans, 0.7, A, X, -0.3, copy(Y), w..., IB.Fast())
+                expected = k == m ? IB.gemm!(trans, 'N', 0.7, A, X, -0.3, copy(Y), w..., g) :
+                           IB.gemv_batch!(trans, 0.7, A, X, -0.3, copy(Y), w...)
+                @test bits_equal(out, expected)
+            end
+        end
     end
     # Strided operands, a short workspace and allocation.
     A, X = randn(rng, 40, 40), view(randn(rng, 80, 8), 1:2:80, :)

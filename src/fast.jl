@@ -213,8 +213,10 @@ real type, or of ComplexF32 with `op(A)` transposed, with at least
 `gemv_batch_rows` output rows and a near-square
 `op(A)` of at most `GEMV_BATCH_GEMM_INNER` (64) columns for `'T'` and
 `'C'`, or an output column of fewer than `GEMV_BATCH_GEMM_N_BYTES` (256)
-bytes for `'N'`, and a finite α, runs as one `gemm!` (0.26 to 1.19 times
-the time of the batch). `trsm!` from the left with a workspace, an order from
+bytes for `'N'`, or of at least `GEMV_BATCH_GEMM_BYTES` (1 MiB for the real
+types, 1.5 MiB for ComplexF32), and a finite α, runs as one `gemm!` (0.26
+to 1.19 times the time of the batch in cache, 0.19 to 1.08 times beyond
+these bytes). `trsm!` from the left with a workspace, an order from
 `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by
 blocks of `TRSM_FAST_BLOCK` (64) rows with one `gemm!` update per block
 (0.68 to 1.06 times the time of the solve without blocks), and from the

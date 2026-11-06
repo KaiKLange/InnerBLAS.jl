@@ -196,6 +196,7 @@ end
     GEMV_BATCH_GEMM_ROWS = 16
     GEMV_BATCH_GEMM_N_BYTES = 256
     GEMV_BATCH_GEMM_INNER = 64
+    GEMV_BATCH_GEMM_BYTES = (real=2^20, complex=3 * 2^19)
 
 The batch columns and the columns of `op(A)` from which `gemv_batch!` with
 `Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
@@ -203,7 +204,9 @@ The batch columns and the columns of `op(A)` from which `gemv_batch!` with
 type with every `trans`, and for ComplexF32 with `'T'` or `'C'`; with
 `'N'` while a column of the output takes fewer than
 `GEMV_BATCH_GEMM_N_BYTES` bytes (63 rows of Float32, 31 of Float64), and
-with `'T'` or `'C'` for at most `GEMV_BATCH_GEMM_INNER` columns of `op(A)`.
+with `'T'` or `'C'` for at most `GEMV_BATCH_GEMM_INNER` columns of `op(A)`,
+or for an `op(A)` of at least `GEMV_BATCH_GEMM_BYTES` bytes (1 MiB for the
+real types, 1.5 MiB for ComplexF32) with every `trans`.
 The default batch takes its columns in pairs that share the loads of `A`
 (`gemv_pair_kernel!`). On a Xeon W-2145 with AVX-512 code, at 4 and 16
 batch columns and 468 near-square `op(A)` from 16 to 192 inside these
@@ -212,7 +215,13 @@ bounds, the product took 0.26 to 1.19 times the time of that batch
 48 or 64 columns of `op(A)`). Outside them it took 0.66 to 1.57 times
 (geometric mean 1.01), most for rows of `'N'` that are a multiple of four
 vectors and from 112 columns of `op(A)` with `'T'` and `'C'`; these shapes
-keep the batch.
+keep the batch up to `GEMV_BATCH_GEMM_BYTES`. At 4 and 16 batch columns
+and square `op(A)` of orders 192 to 1024, with β of 0 and 0.5, the product
+took 0.19 to 1.08 times the time of the batch from 1 MiB for the real
+types (most in 0.2 to 0.7, the batch then reading `A` once per pair of
+columns or per column) and 0.70 to 0.95 times from 1.5 MiB for
+ComplexF32 with `'T'`, which took up to 1.38 times at 1 MiB; between
+512 KiB and 1 MiB it took 0.68 to 1.53 times.
 ComplexF64, and the complex types with `'N'`, took up to 2.7 times as long
 at order 128, and other shapes up to 1.7 times as long (`op(A)` of
 300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3); they keep the batch.
@@ -225,9 +234,14 @@ const GEMV_BATCH_GEMM_COLUMNS = 4
 const GEMV_BATCH_GEMM_ROWS = 16
 const GEMV_BATCH_GEMM_N_BYTES = 256
 const GEMV_BATCH_GEMM_INNER = 64
-@inline batch_gemm_size(::NoTrans, ::Type{T}, m::Int, n::Int) where {T} =
+const GEMV_BATCH_GEMM_BYTES = (real=2^20, complex=3 * 2^19)
+@inline batch_gemm_bytes(::Type{T}) where {T} =
+    T <: Complex ? GEMV_BATCH_GEMM_BYTES.complex : GEMV_BATCH_GEMM_BYTES.real
+@inline batch_gemm_short(::NoTrans, ::Type{T}, m::Int, n::Int) where {T} =
     m * sizeof(T) < GEMV_BATCH_GEMM_N_BYTES
-@inline batch_gemm_size(::OpFlag, ::Type, m::Int, n::Int) = n <= GEMV_BATCH_GEMM_INNER
+@inline batch_gemm_short(::OpFlag, ::Type, m::Int, n::Int) = n <= GEMV_BATCH_GEMM_INNER
+@inline batch_gemm_size(flag::OpFlag, ::Type{T}, m::Int, n::Int) where {T} =
+    batch_gemm_short(flag, T, m, n) || m * n * sizeof(T) >= batch_gemm_bytes(T)
 @inline batch_gemm(::Vectorized, ::Type{T}, ::OpFlag, b::Int) where {T<:Real} =
     b >= GEMV_BATCH_GEMM_COLUMNS
 @inline batch_gemm(::Vectorized, ::Type{ComplexF32}, ::Union{Trans,ConjTrans}, b::Int) =
