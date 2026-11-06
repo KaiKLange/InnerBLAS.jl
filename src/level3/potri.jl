@@ -578,7 +578,7 @@ needs_workspace(alg::TransposedLauum, side::Val) = needs_workspace(alg.inner, si
 trtri_kernel!(alg::TransposedLauum, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
               ws::Union{Workspace,Nothing}) = trtri_kernel!(alg.inner, lower, unit, A, n, ws)
 function potri_workspace_size(::Type{T}, n::Integer, alg::TransposedLauum) where {T}
-    b = min(alg.inner.nb, Int(n))
+    b = Int(min(alg.inner.nb, n))
     return max(potri_workspace_size(T, n, alg.inner), b * b * sizeof(T) + 63)
 end
 rounding_depth(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
