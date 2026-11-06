@@ -626,12 +626,13 @@ each. Default GEMM and TRSM on block views reuse the drivers
 compiled for matrices. SYR, HER, SYR2, HER2, TRSV and TRMV with a workspace
 are covered on vectors and on rows of a matrix, the strided vectors that
 they copy into the workspace; the strided entries also hold the paths
-without a copy. On the Xeon they add 21.0 MB (5%) to the image and remove
-first calls of 0.17 to 2.9 s with rows and 0.015 to 0.023 s with vectors;
-the same calls on rows without a workspace take 0.02 to 0.06 s instead of
-0.035 to 2.7 s. Other strided vector types, such as views by step ranges,
-compile their own strided paths at the first call, about 16 MB for the six
-kernels. Operand preparation is outside the compiled calls;
+without a copy. On the Xeon they add 21.0 MB (5%) to the image and 0.02 s
+to loading, and remove first calls of 0.17 to 2.9 s with rows and 0.014 to
+0.023 s with vectors; the same calls on rows without a workspace take 0.02
+to 0.06 s instead of 0.035 to 2.7 s. Other strided vector types, such as
+views by step ranges, compile their own strided paths at the first call;
+their workspace forms of the six kernels would add about 16 MB to the
+image. Operand preparation is outside the compiled calls;
 the other optional profile, precision and composition probes are not part
 of the package image. Other profiles and argument types can compile on first use. `bench/budget.jl`
 measures package-image size, compilation, loading, and first-call costs in
