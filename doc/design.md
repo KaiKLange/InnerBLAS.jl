@@ -1027,7 +1027,7 @@ the vector forms of `finish`; remainder rows take vectors of halving width,
 each retaining increasing column order. The default algorithm of a BLAS type
 takes these blocks also with a workspace or with `y` as the accumulators up
 to the orders `SYMV_ROW_ORDERS` of the type and triangle (Float32 320 upper
-and 192 lower, Float64 160 and 64, ComplexF32 256, ComplexF64 160), where
+and 192 lower, Float64 160 and 64, ComplexF32 448, ComplexF64 224), where
 they took 0.34 to 0.98 times the time of the column form, which takes 8
 lanes and fixed work per group of columns. Other layouts run the reference
 loops. The depth and the underflow weight are those of the reference

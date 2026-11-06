@@ -559,15 +559,16 @@ both forms give the same bits. On a Xeon W-2145 with AVX-512 code, with
 `β == 0`, the blocks of rows took 0.34 to 0.98 times the time of the column
 form up to these orders (Float32 upper 0.42 to 0.95 up to 320, lower 0.50 to
 0.96 up to 192; Float64 upper 0.34 to 0.92 up to 160, lower 0.35 to 0.98 up
-to 64; ComplexF32 0.45 to 0.73 up to 256; ComplexF64 0.47 to 0.92 up to
-160), and 0.95 to 1.23 times above them up to 512 KiB (Float32 lower 1.05
-at 255, upper 1.05 at 362; Float64 upper 0.94 to 1.14 from 176, lower 1.01
-to 1.23 from 96; ComplexF64 0.95 to 0.97 at 181). Larger orders were not
-measured for ComplexF32.
+to 64; ComplexF32 0.45 to 0.77 up to 448; ComplexF64 0.47 to 0.96 up to
+224), and 0.94 to 1.23 times above them up to 512 KiB for the real types
+(Float32 lower 1.05 at 255, upper 1.05 at 362; Float64 upper 0.94 to 1.14
+from 176, lower 1.01 to 1.23 from 96). With β ≠ 0, ComplexF32 took 0.96 to
+1.13 times at orders 512 to 724, and ComplexF64 0.98 to 1.45 times at
+orders 256 to 724 except 0.86 to 0.90 at order 362.
 """
 const SYMV_ROW_ORDERS = (Float32=(upper=320, lower=192), Float64=(upper=160, lower=64),
-                         ComplexF32=(upper=256, lower=256),
-                         ComplexF64=(upper=160, lower=160))
+                         ComplexF32=(upper=448, lower=448),
+                         ComplexF64=(upper=224, lower=224))
 @inline symv_row_orders(::Type) = (upper=0, lower=0)
 @inline symv_row_orders(::Type{Float32}) = SYMV_ROW_ORDERS.Float32
 @inline symv_row_orders(::Type{Float64}) = SYMV_ROW_ORDERS.Float64
