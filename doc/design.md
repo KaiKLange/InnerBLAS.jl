@@ -1964,10 +1964,11 @@ their updates by the group kernel of the vectorized `ger!`. On the Xeon
 the sweeps took 0.64 to 0.92 times the time of the column-by-column form
 for Float64 from order 80, 0.64 to 0.71 for Float32 from order 64 and 0.86
 to 0.98 for the complex types from order 64. The group reads the row of the
-reflector, and its products the scalar tails of the columns, by unordered
-atomic loads, which LLVM does not combine into a hardware gather; the
-opt-in codegen check `Codegen: geqrf! column reflections avoid gathers`
-counts the gathers of the unit-stride instances. The default, `vectorized_geqrf(T)`, is
+reflector, and for a real type its products read the scalar tails of the
+columns, by unordered atomic loads, which LLVM does not combine into a
+hardware gather; the complex tails keep plain loads, which compile to no
+gather. The opt-in codegen check `Codegen: geqrf! column reflections avoid
+gathers` counts the gathers of the unit-stride instances. The default, `vectorized_geqrf(T)`, is
 the vectorized composition: it uses no workspace, so a default call gives
 the same bits with or without one, as the cross-cutting rules require.
 The reflector scalars are an

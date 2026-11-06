@@ -647,13 +647,14 @@ end
 @testitem "Codegen: geqrf! column reflections avoid gathers" tags = [:codegen] begin
     using InteractiveUtils
     const IB = InnerBLAS
-    # The reflections of the unblocked QR read the row of the reflector and
-    # the scalar tails of the column products by unordered atomic loads
-    # (`row_element`, `tail_element`): with plain loads, LLVM combined the
-    # elements of a group of columns into a hardware gather, about 30 cycles
-    # each on a Xeon W-2145 with the microcode mitigation of gather data
-    # sampling. Every unit-stride instance of a BLAS element type that the
-    # calls below compile or the package image holds is checked.
+    # The reflections of the unblocked QR read the row of the reflector, and
+    # for a real type the scalar tails of the column products, by unordered
+    # atomic loads (`row_element`, `tail_element`): with plain loads, LLVM
+    # combined the elements of a group of columns into a hardware gather,
+    # about 30 cycles each on a Xeon W-2145 with the microcode mitigation of
+    # gather data sampling. The complex tails keep plain loads, which compile
+    # to no gather. Every unit-stride instance of a BLAS element type that
+    # the calls below compile or the package image holds is checked.
     gathers(tt) = count(l -> occursin(r"\bvp?gather", l),
                         split(sprint(io -> code_native(io, tt; debuginfo=:none)), '\n'))
     types = (Float32, Float64, ComplexF32, ComplexF64)
