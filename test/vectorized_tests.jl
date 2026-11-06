@@ -897,13 +897,14 @@ end
             if m > 8
                 y1 = copy(y)
                 vectors, tail = divrem(m, 4)
-                GC.@preserve A x y1 IB.gemv_n_rest!(Val(4), Val(min(vectors, 3)), C, α, a,
-                                                    IB.Contiguous(x), βs, IB.Contiguous(y1), 1,
-                                                    n, min(vectors, 3), 0)
+                GC.@preserve A x y1 IB.gemv_n_rest!(Val(4), Val(min(vectors, 3)), U, C, α,
+                                                    a, IB.Contiguous(x), βs,
+                                                    IB.Contiguous(y1), 1, n,
+                                                    min(vectors, 3), 0)
                 @test bits_equal(y1[1:(4 * min(vectors, 3))], ref[1:(4 * min(vectors, 3))])
                 if tail > 0
                     y1 = copy(y)
-                    GC.@preserve A x y1 IB.gemv_n_partial!(Val(4), Val(1), C, α, a,
+                    GC.@preserve A x y1 IB.gemv_n_partial!(Val(4), Val(1), U, C, α, a,
                                                            IB.Contiguous(x), βs,
                                                            IB.Contiguous(y1), 1, n, tail)
                     @test bits_equal(y1[1:(4 + tail)], ref[1:(4 + tail)])
