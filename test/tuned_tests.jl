@@ -163,88 +163,126 @@ end
     foreach(check_allocations, (Float32, Float64, ComplexF32, ComplexF64))
 end
 
-@testitem "Tuned: sycong! and hecong! give the bits of the default call" setup = [TestUtils] begin
+# The checks of Tuned() sycong! and hecong! for one element type, one test
+# item per type: each type compiles its own default and tuned compositions,
+# which took about 27 minutes for the four types in one item. The helpers of
+# TestUtils are arguments, because a setup module cannot load another one.
+@testsetup module TunedCongruenceBits
+using Test, LinearAlgebra, StableRNGs
+using InnerBLAS: InnerBLAS
+const IB = InnerBLAS
+export check_tuned_congruence
+function check_tuned_congruence(::Type{T}, test_randn, bits_equal) where {T}
+    rng = StableRNG(162)
+    tuned = IB.Tuned()
+    bysize = IB.tuned_profile(T).bysize
+    α, β = real(T)(0.75), real(T)(-0.5)
+    # The empty cases, sizes about the tile, the inner dimension above kc
+    # and more than one panel of C.
+    for (m, n) in ((0, 4), (4, 0), (1, 1), (3, 7), (9, 26), (IB.PROFILE_KC + 1, 13),
+                   (17, IB.CONGRUENCE_PANEL + 9))
+        # For a real type the two kernels are one update.
+        for f in (T <: Real ? (IB.sycong!,) : (IB.sycong!, IB.hecong!))
+            herm = f === IB.hecong!
+            for trans in ('N', herm ? 'C' : 'T')
+                left = trans != 'N'
+                bytes = IB.sycong_workspace_size(T, trans, m, n, tuned)
+                @test bytes == IB.sycong_workspace_size(T, trans, m, n, bysize)
+                ws = zeros(UInt8, bytes)
+                A = test_randn(rng, T, m, m)
+                U = test_randn(rng, T, (left ? (m, n) : (n, m))...)
+                C0 = test_randn(rng, T, n, n)
+                for uc in ('U', 'L'), ua in ('U', 'L')
+                    d = IB.sycong_workspace_size(T, trans, m, n)
+                    expected = f(uc, trans, ua, α, A, U, β, copy(C0), zeros(UInt8, d))
+                    @test bits_equal(f(uc, trans, ua, α, A, U, β, copy(C0), ws, tuned),
+                                     expected)
+                end
+                # β == 0 does not read C.
+                Cn = fill(T(NaN), n, n)
+                d = IB.sycong_workspace_size(T, trans, m, n)
+                expected = f('L', trans, 'U', α, A, U, 0, copy(Cn), zeros(UInt8, d))
+                @test bits_equal(f('L', trans, 'U', α, A, U, 0, copy(Cn), ws, tuned),
+                                 expected)
+                # Split(Tuned()) gives the bits of Split of the default; one
+                # real and one complex type limit the compilation.
+                T in (Float64, ComplexF64) || continue
+                split = IB.Split(tuned)
+                s = IB.sycong_workspace_size(T, trans, m, n, split)
+                @test s == IB.sycong_workspace_size(T, trans, m, n, IB.Split(bysize))
+                sd = IB.sycong_workspace_size(T, trans, m, n,
+                                              IB.Split(IB.default_gemm(T)))
+                expected = f('U', trans, 'L', α, A, U, β, copy(C0), zeros(UInt8, sd),
+                             IB.Split(IB.default_gemm(T)))
+                @test bits_equal(f('U', trans, 'L', α, A, U, β, copy(C0), zeros(UInt8, s),
+                                   split), expected)
+            end
+        end
+    end
+    # Strided views and the wrapper form.
+    m, n = 21, 34
+    A = view(test_randn(rng, T, 2m, m), 1:2:2m, :)
+    U = view(test_randn(rng, T, m + 3, 2n), 2:(m + 1), 1:2:2n)
+    C0 = test_randn(rng, T, n, n)
+    f, t, W = T <: Real ? (IB.sycong!, 'T', Symmetric) : (IB.hecong!, 'C', Hermitian)
+    ws = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n, tuned))
+    d = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n))
+    @test bits_equal(f('U', t, 'L', α, A, U, β, copy(C0), ws, tuned),
+                     f('U', t, 'L', α, A, U, β, copy(C0), d))
+    @test bits_equal(parent(IB.congruence!(α, W(Matrix(A), :L), U, β, W(copy(C0), :U),
+                                           ws, tuned)),
+                     f('U', t, 'L', α, Matrix(A), U, β, copy(C0), d))
+    # The workspace query covers the call; one byte less raises.
+    bytes = IB.sycong_workspace_size(T, 'N', 5, 7, tuned)
+    @test_throws ArgumentError IB.sycong!('U', 'N', 'U', α, test_randn(rng, T, 5, 5),
+                                          test_randn(rng, T, 7, 5), β,
+                                          test_randn(rng, T, 7, 7),
+                                          zeros(UInt8, bytes - 1), tuned)
+    # The bound covers the default and the reference fallback.
+    for f in (IB.sycong!, IB.hecong!), (p, q) in ((7, 257), (300, 5))
+        for alg in (IB.default_gemm(T), IB.Reference())
+            @test IB.rounding_depth(f, tuned, T, p, q) >= IB.rounding_depth(f, alg, T, p, q)
+            @test IB.rounding_depth(f, IB.Split(tuned), T, p, q) >=
+                  IB.rounding_depth(f, IB.Split(alg), T, p, q)
+        end
+    end
+end
+end
+
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float32" setup = [
+    TestUtils, TunedCongruenceBits,
+] begin
+    assert_fp_environment()
+    check_tuned_congruence(Float32, test_randn, bits_equal)
+end
+
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float64" setup = [
+    TestUtils, TunedCongruenceBits,
+] begin
+    assert_fp_environment()
+    check_tuned_congruence(Float64, test_randn, bits_equal)
+end
+
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF32" setup = [
+    TestUtils, TunedCongruenceBits,
+] begin
+    assert_fp_environment()
+    check_tuned_congruence(ComplexF32, test_randn, bits_equal)
+end
+
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF64" setup = [
+    TestUtils, TunedCongruenceBits,
+] begin
+    assert_fp_environment()
+    check_tuned_congruence(ComplexF64, test_randn, bits_equal)
+end
+
+@testitem "Tuned: sycong! and hecong! with mixed element types and invalid arguments" setup = [
+    TestUtils,
+] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    function check_type(::Type{T}) where {T}
-        rng = StableRNG(162)
-        tuned = IB.Tuned()
-        bysize = IB.tuned_profile(T).bysize
-        α, β = real(T)(0.75), real(T)(-0.5)
-        # The empty cases, sizes about the tile, the inner dimension above kc
-        # and more than one panel of C.
-        for (m, n) in ((0, 4), (4, 0), (1, 1), (3, 7), (9, 26), (IB.PROFILE_KC + 1, 13),
-                       (17, IB.CONGRUENCE_PANEL + 9))
-            # For a real type the two kernels are one update.
-            for f in (T <: Real ? (IB.sycong!,) : (IB.sycong!, IB.hecong!))
-                herm = f === IB.hecong!
-                for trans in ('N', herm ? 'C' : 'T')
-                    left = trans != 'N'
-                    bytes = IB.sycong_workspace_size(T, trans, m, n, tuned)
-                    @test bytes == IB.sycong_workspace_size(T, trans, m, n, bysize)
-                    ws = zeros(UInt8, bytes)
-                    A = test_randn(rng, T, m, m)
-                    U = test_randn(rng, T, (left ? (m, n) : (n, m))...)
-                    C0 = test_randn(rng, T, n, n)
-                    for uc in ('U', 'L'), ua in ('U', 'L')
-                        d = IB.sycong_workspace_size(T, trans, m, n)
-                        expected = f(uc, trans, ua, α, A, U, β, copy(C0), zeros(UInt8, d))
-                        @test bits_equal(f(uc, trans, ua, α, A, U, β, copy(C0), ws, tuned),
-                                         expected)
-                    end
-                    # β == 0 does not read C.
-                    Cn = fill(T(NaN), n, n)
-                    d = IB.sycong_workspace_size(T, trans, m, n)
-                    expected = f('L', trans, 'U', α, A, U, 0, copy(Cn), zeros(UInt8, d))
-                    @test bits_equal(f('L', trans, 'U', α, A, U, 0, copy(Cn), ws, tuned),
-                                     expected)
-                    # Split(Tuned()) gives the bits of Split of the default; one
-                    # real and one complex type limit the compilation.
-                    T in (Float64, ComplexF64) || continue
-                    split = IB.Split(tuned)
-                    s = IB.sycong_workspace_size(T, trans, m, n, split)
-                    @test s == IB.sycong_workspace_size(T, trans, m, n, IB.Split(bysize))
-                    sd = IB.sycong_workspace_size(T, trans, m, n,
-                                                  IB.Split(IB.default_gemm(T)))
-                    expected = f('U', trans, 'L', α, A, U, β, copy(C0), zeros(UInt8, sd),
-                                 IB.Split(IB.default_gemm(T)))
-                    @test bits_equal(f('U', trans, 'L', α, A, U, β, copy(C0), zeros(UInt8, s),
-                                       split), expected)
-                end
-            end
-        end
-        # Strided views and the wrapper form.
-        m, n = 21, 34
-        A = view(test_randn(rng, T, 2m, m), 1:2:2m, :)
-        U = view(test_randn(rng, T, m + 3, 2n), 2:(m + 1), 1:2:2n)
-        C0 = test_randn(rng, T, n, n)
-        f, t, W = T <: Real ? (IB.sycong!, 'T', Symmetric) : (IB.hecong!, 'C', Hermitian)
-        ws = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n, tuned))
-        d = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n))
-        @test bits_equal(f('U', t, 'L', α, A, U, β, copy(C0), ws, tuned),
-                         f('U', t, 'L', α, A, U, β, copy(C0), d))
-        @test bits_equal(parent(IB.congruence!(α, W(Matrix(A), :L), U, β, W(copy(C0), :U),
-                                               ws, tuned)),
-                         f('U', t, 'L', α, Matrix(A), U, β, copy(C0), d))
-        # The workspace query covers the call; one byte less raises.
-        bytes = IB.sycong_workspace_size(T, 'N', 5, 7, tuned)
-        @test_throws ArgumentError IB.sycong!('U', 'N', 'U', α, test_randn(rng, T, 5, 5),
-                                              test_randn(rng, T, 7, 5), β,
-                                              test_randn(rng, T, 7, 7),
-                                              zeros(UInt8, bytes - 1), tuned)
-        # The bound covers the default and the reference fallback.
-        for f in (IB.sycong!, IB.hecong!), (p, q) in ((7, 257), (300, 5))
-            for alg in (IB.default_gemm(T), IB.Reference())
-                @test IB.rounding_depth(f, tuned, T, p, q) >= IB.rounding_depth(f, alg, T, p, q)
-                @test IB.rounding_depth(f, IB.Split(tuned), T, p, q) >=
-                      IB.rounding_depth(f, IB.Split(alg), T, p, q)
-            end
-        end
-    end
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        Base.invokelatest(check_type, T)
-    end
     # Mixed element types take the reference kernel, as by default; invalid
     # arguments raise before any resolution.
     rng = StableRNG(163)
