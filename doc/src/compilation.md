@@ -105,7 +105,7 @@ because one costs more than the rest of the image: on a Xeon W-2145, a
 dependent package whose workload calls `gemm!` with a workspace and the
 `bysize` algorithm of `gemm_profile(T, :avx512)` for the four BLAS types has
 an image of 124 MB and adds 0.11 s to loading, and one that calls `trsm!` with
-its `trsm` algorithm 176 MB and 0.07 s, against 383 MB for the package image.
+its `trsm` algorithm 176 MB and 0.07 s, against 434 MB for the package image.
 They remove first calls of 16 to 22 s for `gemm!` and 18 to 111 s for `trsm!`
 per element type. An application that uses one profile and one or two element
 types can take these calls into its own workload at a fraction of that size. A custom application sysimage is another option
