@@ -114,8 +114,9 @@ end
     assert_fp_environment()
     rng = StableRNG(106)
     # The w < NR columns after the last group of NR columns take tiles of
-    # NR ÷ w vectors for A by columns of a real type and tiles of one vector,
-    # then tiles of one vector and the masked edge: every number of rows up to past three of
+    # NR ÷ w vectors for A by columns of a real type, tiles of one vector and
+    # w <= NARROW_TILE_COLUMNS, then tiles of one vector and the masked edge:
+    # every number of rows up to past three of
     # the widest of those tiles, for w = 1, 2, 3 alone and after a group, for
     # A stored with B stored and transposed, for both transposed (the store of
     # transpose(C) into rows of C, whose narrow side is the rows of C), and
@@ -127,7 +128,8 @@ end
     for T in (Float32, Float64), alg in tiles(T)
         MR, NR = tile_rows(alg), tile_columns(alg)
         for w in 1:3, n in (w, NR + w), (ta, tb) in (('N', 'N'), ('N', 'T'), ('T', 'T'))
-            t = MR * max(1, (MR == 64 ÷ sizeof(T) ? NR : 1) ÷ w)
+            wide = MR == 64 ÷ sizeof(T) && w <= IB.NARROW_TILE_COLUMNS
+            t = MR * max(1, (wide ? NR : 1) ÷ w)
             edges = [j * t + d for j in 1:3 for d in -1:1]
             for m in unique([0:(2MR + 1); edges; rand(rng, 1:(3t), 4)])
                 k = rand(rng, 1:9)

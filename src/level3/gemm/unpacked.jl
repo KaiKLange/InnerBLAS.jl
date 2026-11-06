@@ -25,8 +25,8 @@
 # for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
 # one, and 1 with 2 to `NR - 1` columns, whose rows after the whole vectors
 # take the tiles of one column. With `A` by columns of a real type, a tile of
-# one vector adds a tile of `NR ÷ w` vectors for each `w < NR` columns
-# where that is more than one vector (`narrow_vectors`). The nine pairs of
+# one vector adds a tile of `NR ÷ w` vectors for 1 and 2 columns where that
+# is more than one vector (`narrow_vectors`). The nine pairs of
 # flags of a complex type give nine forms and layouts.
 #
 # The four flag pairs of a real type, all with unit-stride columns:
@@ -217,11 +217,17 @@ end
 # Process n < NR columns together with a tile of n columns. This reuses A
 # across columns and provides independent accumulator chains. With `A` by
 # columns of a real type and a tile of one vector, tiles of `NR ÷ w` vectors
-# by the `w` columns first, which keep the `NR` accumulators of the tile
-# (`narrow_vectors`), then the tiles of one vector for the rows left. On a
-# Xeon W-2145, products of 64 to 1024 rows and 1 to 3 columns took 0.5 to
-# 0.8 times as long; with the tiles of several vectors of the `:avx512`
-# profile they took up to 1.8 times as long. The tiles change the speed only.
+# by `w <= NARROW_TILE_COLUMNS` columns first, which keep the `NR`
+# accumulators of the tile (`narrow_vectors`), then the tiles of one vector
+# for the rows left. On a Xeon W-2145, products of 64 to 1024 rows and 1 or
+# 2 columns took 0.5 to 0.8 times as long with AVX-512 code, and with AVX2
+# code (`-C haswell`) 0.67 to 0.82 times for 1 column and 0.94 to 1.04
+# times for 2. Tiles of 2 vectors by 3 columns, whose accumulators, vectors
+# of `A` and broadcasts take up to 704 bytes against the 512 of the tile,
+# took 1.03 to 1.23 times as long with AVX2 code, so 3 columns keep the
+# tiles of one vector. With the tiles of several vectors of the `:avx512`
+# profile the narrow tiles took up to 1.8 times as long. The tiles change
+# the speed only.
 @inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, ::Val{Q}, form,
                               k::Int, α, a, b, β, c, m::Int, n::Int) where {W,R,w,KU,Q}
     if n == w || w == 1
@@ -240,10 +246,12 @@ end
 
 # The vectors of the tiles of `w` columns that run before those of `R`
 # vectors: `Q ÷ w` for a tile of one vector, `R = 1` and `Q = NR`, with `A`
-# by columns of a real type, and none (0) when that is not more than one.
+# by columns of a real type and `w <= NARROW_TILE_COLUMNS`, and none (0)
+# otherwise or when that is not more than one.
+const NARROW_TILE_COLUMNS = 2
 @inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
                                 ::ColumnPanel{<:Real}) where {R,w,Q}
-    V = R == 1 ? Q ÷ w : 0
+    V = R == 1 && w <= NARROW_TILE_COLUMNS ? Q ÷ w : 0
     return V > 1 ? Val(V) : Val(0)
 end
 @inline narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q}, a) where {R,w,Q} = Val(0)
