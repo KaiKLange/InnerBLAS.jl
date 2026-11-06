@@ -126,6 +126,17 @@ items are measured with the harness before and after the change.
   regresses at seven; evaluate both time and per-caller workspace capacity
   when extending the selection policy. Left-normal Float64 order 384 also
   lacks calibrated single-caller evidence.
+- Check on the M1, and where noted with AVX2 code, the selections that were
+  measured only on the Xeon: the elementwise heads of
+  misaligned Level 1 operands (`ELEMENTWISE_HEAD_BYTES`), the NRM2 of views,
+  the wide right TRSM tile and the small-order transposed TRSM rule, the
+  remainder order of TRSM (`TRSM_REMAINDER_ORDER`), the small rank-k cuts
+  (`rank_k_small`), the narrow GEMM tiles of one and two columns (AVX2:
+  0.67 to 1.05 times), the byte bound of the Fast `gemv_batch!` route
+  (`GEMV_BATCH_GEMM_BYTES`) and the footprint estimate that keeps the complex
+  packed tile. A GEMV unroll of 8 in place of 4, with the same bits, took
+  0.80 to 0.92 times for `'T'` and `'C'` with AVX-512 and AVX2 code but 1.00
+  to 1.18 times for `'N'` with AVX2 code; it needs the M1 before a change.
 - Extend the cache-block sweeps of `bench/tune_gemm.jl` to held-out shapes,
   all register profiles, layouts and several caller counts before changing
   profile blocks or packing thresholds. Record image-build costs alongside
@@ -155,14 +166,18 @@ items are measured with the harness before and after the change.
   shapes, concurrent callers and other CPUs using the
   [audit grid](../bench/results/2026-11-04_m1_audit_followup.md). Obtain qualified
   evidence for Float64 cutoff 31 and Float32 batch-row threshold 65, retaining
-  the small-output dot route in the regression grid. Also measure whether some
-  shapes of `op(A) = A` can join the GEMM dot route, with held-out regressions
-  rather than an average gain deciding the scope.
+  the small-output dot route in the regression grid. `op(A) = A` takes the
+  GEMM dot route for one row; two rows and strided rows took 0.26 to 0.9
+  times on narrow shapes on the Xeon but need dot kernels of non-unit-stride
+  rows (1.8 MB of serialized code and data).
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
-  M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
-  and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
+  M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths. Use held-out shapes and bounded regressions before
   adding thresholds.
-- Measure a separate prototype for fused rank-2k. Reuse access, arithmetic
+- Measure a separate prototype for fused rank-2k. On the Xeon `syr2k!` takes
+  0.98 to 1.03 times two `gemmt!` passes; one pass (`syrk!` with an inner
+  dimension of 2k as a proxy) was 1.28 to 1.57 times faster for k = 16
+  (Float64, n = 256 to 2048), 1.05 to 1.18 times for k = 64 and equal for
+  k = 256, so only short inner dimensions gain. Reuse access, arithmetic
   and tile code; give new schedules valid accuracy bounds and record their
   compilation cost before extending the specialization grid (`doc/design.md`,
   section 14, rule 5).
@@ -177,9 +192,13 @@ items are measured with the harness before and after the change.
   (`BlockedTrsv`), the shared-A `gemv_batch!` through `gemm!`
   (`GEMV_BATCH_GEMM_COLUMNS`), the left TRSM blocks (`TRSM_FAST_BLOCK`), the
   recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
-  and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) beyond the
+  and the interleaved complex dot products and masked real tails
+  (`Interleaved`, `Masked`) beyond the
   [current M1 one-caller studies](../bench/results/2026-11-04_m1_current.md),
-  against MKL on x86 and with concurrent callers. Extend the explicit
+  against MKL on x86 and with concurrent callers. On the Xeon the
+  batch's column pairs took 1.18 to 1.51 times the time of the
+  `gemv_batch!` route through `gemm!` for Float32 `'T'` of 80 to 128
+  columns with 16 batch columns, which the size bounds give to the pairs. Extend the explicit
   shared-A batched GEMV row threshold beyond the paired M1 cases. Confirm the
   ComplexF32 dot cost with adjacent pairs before choosing an M1 profile.
   Fast SYMV/HEMV with nonzero β and no workspace keep the default's row
@@ -200,8 +219,7 @@ items are measured with the harness before and after the change.
   measurements for the remaining reductions and the cross-batch SIMD prototype
   in `bench/level1_study.jl`, which on x86 gains only for real types up to 16
   rows. On x86 more accumulators for transposed GEMV and the fused rank-2
-  prototype are slower than the default; measure long-inner-dimension
-  triangle/Gram dot products. Keep first-index IAMAX ties and NaN rules,
+  prototype are slower than the default. Keep first-index IAMAX ties and NaN rules,
   scaled norms, rounded AXPY_DOT inputs, triangular access and unit-diagonal
   rules. New schedules must preserve supported generic fallbacks and share
   execution, workspace and accuracy selection.
@@ -228,12 +246,19 @@ current baselines.
 
 - Compare explicit update tiles in complex POTRF/GETRF and solve/update/panel
   choices in TRTRI/POTRI. Measure complete factorizations as well as their
-  constituent products.
-- Measure real transposed left TRMM without a workspace, with bounded
-  register blocks; the cases with a workspace are in the Xeon and M1 TRMM
-  packing records. Do not infer a crossover from square products alone.
-  Fast lower POTRI of real types avoids it (`TransposedLauum`); ComplexF64
-  was slower with the copied adjoint and keeps it.
+  constituent products. POTRF with a power-of-two leading dimension takes
+  1.08 to 1.14 times (Float64, orders 256 and 512) the time with a padded
+  one on the Xeon.
+- Fast real transposed left TRMM without a workspace takes the tiles of
+  `op(A)` up to order 256 (`TRMM_FAST_TILES`) and packs for
+  `n >= max(16, m ÷ 16)`. On the Xeon the tiles were 1.14 to 1.41 times
+  faster than the lanes at orders 384 to 768, and packing 1.23 to 2.01 times
+  faster from order 384 with 16 to 32 columns (Float64 1024 × 32: 1.90).
+  Refit both bounds there with held-out shapes. The packed diagonal blocks
+  of the default TRMM with a workspace take 0.28 to 0.65 of its time at a
+  rate of about half of the rest (Float32 27 against 45 to 56
+  multiply-adds per ns); a packed diagonal-block kernel would gain at most
+  1.1 to 1.35 times.
 - The recursive Fast LU (`RecursiveGetrf`) covers at most 128 columns (64
   for complex types): inside the blocked form, recursive panels were slower
   than the default from order 256 on the Xeon. A recursive
@@ -249,15 +274,38 @@ current baselines.
   small-call Fast fallback overhead.
 - Evaluate packing thresholds with more than one shape alternative for thin
   products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
-  of 32, and the row-block path for stored A.
-- On x86, eight column groups gain for transposed GEMV with strided y for
-  real types, and a contiguous copy of a generic y, excluded from the time,
-  for GER ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)).
-  Measure the copy and its workspace at the public entry, and the M1, before
-  extending per-operand access selection.
+  of 32, and the row-block path for stored A. The real `a_columns` entries
+  pack thin products of 2048 and 4096 rows beyond L2 where the packed call
+  took up to 1.81 (Float64) and 1.60 (Float32) times the unpacked one on the
+  Xeon (`src/tuning.jl`). The AVX-512 profile's both-transposed tile without
+  a workspace took 1.28 to 1.37 times the default for Float32 at orders 512
+  and 1024; row blocks of half a vector, faster in cache, took 1.47 to 1.51
+  times there. The real widened rank-k floor of `Fast` (Float32 computed in
+  Float64, 8 to 47 rows: 1.3 to 3.7 times faster packed), a threshold of
+  `gemmt!` with both operands transposed (0.44 to 0.97 times on most shapes,
+  up to 1.11 on others) and complex small-triangle cuts that depend on the
+  inner dimension remain unmeasured outside the Xeon.
+- GER of unit-stride vectors, which a generic y also takes after its copy,
+  is 1.03 to 1.14 times slower than a plain loop compiled by LLVM, for A of
+  64 to 256 KiB on the Xeon (Float64 1024 × 16
+  1.12). The default `gemv_batch!` declines its column pairs with `'N'`
+  from `GEMV_COLUMNS_BYTES` when β is zero or a workspace is passed, so
+  that the batch keeps the bits of single `gemv!` calls; a pair kernel with
+  the bits of the column route would remove a factor of 1.6 to 2.0 there.
+  Check the M1 for the strided-y column groups and the copy of a generic y.
 - Measure lane-width masks in `rget_partial`, single loads in complex gathers
   and shared B broadcasts across row-block tiles.
-- Measure fewer inline tile forwarders, substitution-direction specialization,
+- The transposed blocks of the multi-column left TRSM tile take 1.87
+  (Float32) and 1.52 (Float64) times the time of a plain step on the Xeon,
+  from the row-address reloads and permutes that LLVM generates; the whole
+  transposed solve takes 1.19 to 1.57 times the plain one for Float32.
+  Solving the leftover columns of the TRSM tile through one non-inlined
+  solve padded to a power of two cut first-call compilation 1.4 to 2.6
+  times with the same bits and made ComplexF32 leftovers 21 to 33%
+  faster, but added 25.6 MB to the image. The Float32 right TRSM costs 2 to
+  10% more in the current image than in a JIT build, from code placement.
+- The package image is 434 MB on the Xeon and loads in 0.67 s. Measure
+  fewer inline tile forwarders, substitution-direction specialization,
   the existing narrow column tiles and additional image preferences against
   compilation time, retained code size and steady-state performance. Preserve
   explicit algorithm semantics and the bounded specialization grid.
@@ -316,10 +364,8 @@ current baselines.
 
 ## Harness and CI
 
-- Integrate TRSM into the standard suite catalogue; its residual checker,
-  backend adapters and focused profile/caller harness already exist. Add
-  TRSV/TRMV suites and cover applicable sides and flags, narrow and wide B,
-  and power-of-two and odd leading dimensions.
+- Add power-of-two and odd leading dimensions to the `trsm` suite, and
+  narrow and wide B beyond 512 × 16 and 16 × 512.
 - The weekly smoke run of the `symm`, `triangular` and `factorization`
   suites, uploaded records and reports, and a budget gate.
 - One declared output per benchmark kernel instead of per-method overloads
