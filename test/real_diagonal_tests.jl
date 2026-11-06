@@ -19,6 +19,25 @@
             @test isequal(C, E)
         end
     end
+    # Types whose elements are not two inline IEEE parts take the generic loop.
+    for T in (ComplexF16, Complex{BigFloat}), n in (0, 1, 5)
+        C = [T(i + j, i - j) for i in 1:(n + 1), j in 1:(n + 1)]
+        expected = copy(C)
+        invoke(IB.real_diagonal!, Tuple{AbstractMatrix{T},Int}, expected, n)
+        IB.real_diagonal!(C, n)
+        IB.real_diagonal!(view(C, 1:n, 2:(n + 1)), n)
+        invoke(IB.real_diagonal!, Tuple{AbstractMatrix{T},Int}, view(expected, 1:n, 2:(n + 1)), n)
+        GC.gc()
+        @test isequal(C, expected)
+    end
+    A = Complex{BigFloat}.(randn(rng, ComplexF64, 4, 3))
+    C = Complex{BigFloat}.(randn(rng, ComplexF64, 4, 4))
+    R = IB.her2k!('L', 'N', 1, A, A, 0.5, copy(C))
+    GC.gc()
+    expected = 2 * A * A' + C / 2
+    @test all(iszero(imag(R[i, i])) for i in 1:4)
+    @test all(abs(R[i, j] - expected[i, j]) < 1e-60 for j in 1:4 for i in (j + 1):4)
+    @test all(abs(R[i, i] - real(expected[i, i])) < 1e-60 for i in 1:4)
 end
 
 @testitem "Codegen: the real diagonal avoids gathers and scatters" tags = [:codegen] begin

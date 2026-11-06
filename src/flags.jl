@@ -164,13 +164,16 @@ end
 # time: the loop of loads and stores of whole elements, whose addresses lie
 # a run-time stride apart, compiles to gathers and scatters with AVX-512,
 # which cost about 30 cycles each under the microcode of a Xeon W-2145.
+# The method takes the IEEE types only: the elements of other complex types,
+# such as `Complex{BigFloat}`, are not stored inline as two real parts.
 function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
     @inbounds for i in 1:n
         C[i, i] = complex(real(C[i, i]), zero(real(T)))
     end
     return nothing
 end
-@eval function real_diagonal!(C::StridedMatrix{T}, n::Int) where {T<:Complex}
+@eval function real_diagonal!(C::StridedMatrix{T},
+                               n::Int) where {T<:Union{ComplexF16,ComplexF32,ComplexF64}}
     R = real(T)
     step = (stride(C, 1) + stride(C, 2)) * sizeof(T)
     GC.@preserve C begin
