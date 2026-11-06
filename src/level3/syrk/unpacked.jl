@@ -55,7 +55,7 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
     if ws !== nothing &&
-       (rank_k_driver_packs(alg, eltype(C), fa, n, k) ||
+       (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
         packs_strided(alg, ws, A, B, C, n, n, k) ||
         packs_conflicting(alg, ws, fa, A, n, k))
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
@@ -69,17 +69,22 @@ end
 # takes the packed algorithm of `alg` when the call has a workspace: by the
 # threshold of the flag (`rank_k_packs`, which the weighted and widened
 # products take), and for the drivers of `syrk!`, `herk!` and `gemmt!` by
-# `rank_k_small` for a transposed op(A) of fewer than `rank_k_small_rows`
-# rows of the element type T, whose unpacked triangle takes one-vector
-# column groups (`rank_k_driver_packs`). `rank_k_packs_some`: whether some
-# of them does, the products that need a workspace.
+# `rank_k_small` for a transposed op(A), op(B) = B and fewer than
+# `rank_k_small_rows` rows of the element type T, whose unpacked triangle
+# takes one-vector column groups (`rank_k_driver_packs`). With both flags
+# transposed, the unpacked driver computes transpose(C) from the columns of
+# B with whole tiles, and the threshold stays `rank_k_transposed`: on the
+# Xeon W-2145, `gemmt!` so with the cuts of `rank_k_small` took up to 1.11
+# times as long (Float32 of 32 rows, ComplexF32 of 44 to 47 rows).
+# `rank_k_packs_some`: whether some of them does, the products that need a
+# workspace.
 @inline rank_k_packs(alg::BySize, fa::OpFlag, n::Integer, k::Integer) =
     packs(fa isa NoTrans ? alg.rank_k : alg.rank_k_transposed, n, n, k)
-@inline function rank_k_driver_packs(alg::BySize, ::Type{T}, fa::OpFlag, n::Integer,
-                                     k::Integer) where {T}
+@inline function rank_k_driver_packs(alg::BySize, ::Type{T}, fa::OpFlag, fb::OpFlag,
+                                     n::Integer, k::Integer) where {T}
     fa isa NoTrans && return packs(alg.rank_k, n, n, k)
-    return packs(n < rank_k_small_rows(T) ? alg.rank_k_small : alg.rank_k_transposed, n, n,
-                 k)
+    small = fb isa NoTrans && n < rank_k_small_rows(T)
+    return packs(small ? alg.rank_k_small : alg.rank_k_transposed, n, n, k)
 end
 @inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||

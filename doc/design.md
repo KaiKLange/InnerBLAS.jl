@@ -1474,7 +1474,8 @@ floor of NEON's Float32 transposed rank-k threshold (`GEMM_THRESHOLDS`)
 limits extrapolation to tiny triangles with long reductions.
 
 `BySize` uses `rank_k` and `rank_k_transposed` thresholds, and for `op(A)`
-transposed below `rank_k_small_rows` the threshold `rank_k_small`, since
+transposed and `op(B) = B` below `rank_k_small_rows` the threshold
+`rank_k_small`, since
 the one-vector column groups of a small triangle are faster than the
 packed driver over a wider range of orders: the default entries are 48
 rows for Float32 and ComplexF32 (with the work term of `rank_k_transposed`)
@@ -1486,7 +1487,11 @@ products (`syrkw!`, `herkw!`) and the widened ones decide by `rank_k` and
 `op(A)` followed by the unpacked `gemmt!`, and widened row panels that
 convert each element again for every tile, and with the cuts of
 `rank_k_small` they took 0.86 to 1.22 times and 1.3 to 4.3 times as long.
-With `op(A) = A`,
+`gemmt!` with both flags transposed also keeps `rank_k_transposed`: its
+unpacked driver computes `transpose(C)` from the columns of `B` with whole
+tiles, not the one-vector groups, and with the cuts of `rank_k_small` it
+took up to 1.11 times as long (Float32 of 32 rows, ComplexF32 of 44 to 47
+rows). With `op(A) = A`,
 a BLAS type and columns of `A` a multiple of `RANK_K_CONFLICT_BYTES` (1024)
 apart, it also packs below the threshold, from `rank_k_conflict_rows` (24
 rows for Float64, 48 for Float32, 16 for the complex types) and 32 steps, when

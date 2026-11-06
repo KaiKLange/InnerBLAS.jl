@@ -223,16 +223,20 @@ end
     @test (g.rank_k, g.rank_k_transposed, g.rank_k_small) == (g.a_columns, g.a_rows, g.a_rows)
     @test alg.rank_k_small === alg.rank_k_transposed
     # The drivers of syrk!, herk! and gemmt! take `rank_k_small` for op(A)
-    # transposed below `rank_k_small_rows`, `rank_k_transposed` from it; the
-    # workspace query covers all three thresholds.
+    # transposed and op(B) = B below `rank_k_small_rows`, `rank_k_transposed`
+    # from it and with both flags transposed; the workspace query covers all
+    # three thresholds.
     small = IB.BySize(IB.Unpacked{8,1,6,1}(), packed, one_, one_, one_, w, w,
                       t(typemax(Int), 0, 0, 0), t(4, 0, 0, 0), t(30, 0, 0, 0))
     cut = IB.rank_k_small_rows(Float64)
-    @test IB.rank_k_packs(small, Tr, 4, 1) && !IB.rank_k_driver_packs(small, Float64, Tr, 4, 1)
-    @test IB.rank_k_driver_packs(small, Float64, Tr, 30, 1)
-    @test IB.rank_k_driver_packs(small, Float64, Tr, cut, 1)
-    @test !IB.rank_k_driver_packs(small, Float64, N, cut, 1)
-    @test IB.rank_k_driver_packs(small, BigFloat, Tr, 4, 1)
+    @test IB.rank_k_packs(small, Tr, 4, 1) &&
+          !IB.rank_k_driver_packs(small, Float64, Tr, N, 4, 1)
+    @test IB.rank_k_driver_packs(small, Float64, Tr, N, 30, 1)
+    @test IB.rank_k_driver_packs(small, Float64, Tr, N, cut, 1)
+    @test IB.rank_k_driver_packs(small, Float64, Tr, Tr, 4, 1)
+    @test IB.rank_k_driver_packs(small, Float64, IB.ConjTrans(), IB.ConjTrans(), 4, 1)
+    @test !IB.rank_k_driver_packs(small, Float64, N, Tr, cut, 1)
+    @test IB.rank_k_driver_packs(small, BigFloat, Tr, N, 4, 1)
     @test IB.syrk_workspace_size(Float64, 4, 100, small) > 0
     loose = IB.BySize(IB.Unpacked{8,1,6,1}(), packed; a_columns=one_, a_rows=one_,
                       both=one_, rank_k=t(typemax(Int), 0, 0, 0),
@@ -256,6 +260,12 @@ end
                 IB.syrk!('L', 'T', 0.5, A, 0.0, copy(C0), ws, d)
             @test all(bits_equal(C[i, j], i == j && T <: Complex ? complex(real(G[i, j])) :
                                           G[i, j]) for j in 1:n for i in j:n)
+            # gemmt! with both flags transposed, by rank_k_transposed.
+            B = test_randn(rng, T, n, k)
+            G = IB.gemm!(trans, trans, 0.5, A, B, 0.0, copy(C0), d)
+            ws = zeros(UInt8, IB.gemmt_workspace_size(T, n, k, d))
+            C = IB.gemmt!('U', trans, trans, 0.5, A, B, 0.0, copy(C0), ws, d)
+            @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n for i in 1:j)
         end
     end
     @test_throws ArgumentError IB.syrk_workspace_size(Float64, -1, 3)

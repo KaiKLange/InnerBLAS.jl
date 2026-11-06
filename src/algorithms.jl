@@ -527,7 +527,8 @@ columns; every other call runs `unpacked`, with the same bits. Without
 them, `rank_k` and `rank_k_transposed` are `a_columns` and `a_rows`, the
 thresholds of the forms of `gemm!` that the products take, and
 `rank_k_small` is `rank_k_transposed`. The weighted and the widened rank-k
-products decide by `rank_k` and `rank_k_transposed` alone.
+products, and `gemmt!` with both flags transposed, decide by `rank_k` and
+`rank_k_transposed` alone.
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the
