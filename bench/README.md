@@ -73,7 +73,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
 | `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
 | `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
-| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids |
+| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, and the bounded `level1_focus`, `level2_focus`, `symv_focus` and `level3_focus` grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
 | `doc/measurements/` | Default output directory of records; ignored by git |
@@ -532,6 +532,19 @@ The suite source files are the executable definitions of the grids:
   GEQRF runs twice: with the blocked GEQRF with the vectorized panel, which
   earlier records also hold, and with the default algorithm, whose rows
   state `form = "default"`. Each row records its algorithm.
+- `level3_focus`: a bounded comparison of the Level 3 kernels. GEMM takes
+  every transpose pair on squares of orders 8, 24, 32, 64, 100, 128, 256, 512
+  and 1024, NN at 2048, and NN and TN products with long dimension 1024 or
+  4096 and short dimension 16 or 8: a small square with a long inner
+  dimension, a tall product with a short inner dimension, and a large square
+  update of inner dimension 16 or 8 with `β = 1`. SYRK and HERK take both
+  triangles and the supported transpose flags, SYMM and HEMM both sides and
+  triangles, at orders 32, 128, 256, 512 and 1024; SYR2K, HER2K and GEMMT
+  take orders 64 and 512. TRMM and TRSM take eight flag combinations at the
+  same orders, and TRSM also the shapes 512 × 16 and 16 × 512. POTRF, TRTRI
+  and POTRI take both triangles; GETRF, the blocked GEQRF, POTRS and GETRS
+  take orders 32 through 1024, GETRS also one right-hand side. It is not a
+  substitute for the full grids.
 - `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
   Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
   {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
