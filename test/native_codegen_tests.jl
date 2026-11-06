@@ -253,18 +253,30 @@ end
     # shuffles, and the ComplexF32 tile with A by rows keeps 2. Other
     # architectures have no recorded listing yet: their items check the
     # instructions and print the counts for a record.
-    allowances = Dict((:x86_64, Float32, "trsm_tile_transposed") => 3,
+    # The loop of the transposed left tile of trsm! runs W steps of a block
+    # of W x W elements of op(A), transposed in registers (`transposed_rows`).
+    # With Julia 1.13.0 and 1.13.2 the Float32 loop reloads 11 row offsets of
+    # the block and 2 vectors (13 of its 347 instructions; its 64 shuffles
+    # and 16 dependent FMAs per accumulator bound its time), the ComplexF32
+    # loop spills parts of its transposes (24 accesses with 1.13.2, 27 with
+    # 1.13.0), and the ComplexF64 loop reloads one offset with 1.13.2. On the
+    # Xeon a step of this loop took 1.9 (Float32) and 1.5 (Float64) times as
+    # long as a step with op(A) = A, and 0.6 (ComplexF32) and 0.8
+    # (ComplexF64) times.
+    allowances = Dict((:x86_64, Float32, "trsm_tile_transposed") => 13,
                       (:x86_64, Float32, "trsv_tile_T") => 13,
                       (:x86_64, Float32, "trsv_tile_C") => 13,
                       (:x86_64, Float64, "trsm_tile_transposed") => 3,
                       (:x86_64, Float64, "trsv_tile_T") => 4,
                       (:x86_64, Float64, "trsv_tile_C") => 4,
                       (:x86_64, ComplexF32, "gemm_tile_rows") => 2,
+                      (:x86_64, ComplexF32, "trsm_tile_transposed") => 27,
                       (:x86_64, ComplexF32, "trsv_tile_T") => 125,
                       (:x86_64, ComplexF32, "trsv_tile_C") => 125,
                       (:x86_64, ComplexF32, "pack_b_vectors_N") => 36,
                       (:x86_64, ComplexF32, "pack_a_split_vectors_T") => 46,
                       (:x86_64, ComplexF32, "pack_a_split_vectors_C") => 16,
+                      (:x86_64, ComplexF64, "trsm_tile_transposed") => 1,
                       (:x86_64, ComplexF64, "trsv_tile_T") => 5,
                       (:x86_64, ComplexF64, "trsv_tile_C") => 5)
     recorded = Sys.ARCH === :x86_64
