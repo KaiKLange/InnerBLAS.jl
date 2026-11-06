@@ -31,9 +31,10 @@ for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, with the
 bits of `gemm!`'s default, those of the reference kernel on blocks of
 `kc = 256` steps of `k`; other types take [`Reference`](@ref). With a
 workspace `ws` of [`syrk_workspace_size`](@ref) bytes, `BySize` packs the
-products that reach its threshold for the flag of `op(A)` (`rank_k` and
-`rank_k_transposed`, from [`GEMM_THRESHOLDS`](@ref)); without one it runs the
-unpacked driver. [`Unpacked`](@ref) takes the whole of `k`, with the
+products that reach its threshold for the flag of `op(A)` (`rank_k`, and for
+`op(A)` transposed `rank_k_small` in a small triangle and `rank_k_transposed`
+otherwise, from [`GEMM_THRESHOLDS`](@ref)); without one it runs the unpacked
+driver. [`Unpacked`](@ref) takes the whole of `k`, with the
 bits of the reference kernel, and [`Packed`](@ref) requires a workspace.
 
 The drivers are those of `gemm!` restricted to the triangle: the tiles of
@@ -87,7 +88,8 @@ The number of bytes of workspace that `syrk!` and `herk!` with the algorithm
 `gemm!` for an `n × n` product with inner dimension `k`,
 [`gemm_workspace_size`](@ref)`(T, n, n, k, alg)`, except that a
 [`BySize`](@ref) needs that of its packed algorithm for the products that
-reach its threshold `rank_k` or `rank_k_transposed`, and none for others.
+reach one of its thresholds `rank_k`, `rank_k_transposed` and `rank_k_small`,
+and none for others.
 `alg` defaults to the default algorithm for arrays of element type `T`. The
 rules of `gemm_workspace_size` apply, with the checks of `syrk!`.
 """

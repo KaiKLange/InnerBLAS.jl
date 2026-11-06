@@ -477,7 +477,7 @@ TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING) =
 
 """
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
-           trsm_transposed[, rank_k, rank_k_transposed]]) <: Algorithm
+           trsm_transposed[, rank_k, rank_k_transposed[, rank_k_small]]]) <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
@@ -519,10 +519,15 @@ the copy of `op(A)` when it is larger. The tiles and block sizes are those of `u
 `syrk!` and `herk!` accept it. A call with a workspace of
 [`syrk_workspace_size`](@ref) bytes runs `packed` for an `n × n` product
 with inner dimension `k` that reaches the [`PackThreshold`](@ref) `rank_k`
-for `op(A) = A` or `rank_k_transposed` for `op(A)` transposed, with `n` rows
-and columns; every other call runs `unpacked`, with the same bits. Without
-them, they are `a_columns` and `a_rows`, the thresholds of the forms of
-`gemm!` that the products take.
+for `op(A) = A` or, for `op(A)` transposed, `rank_k_small` below the rows
+of a small triangle of the element type (40 for Float64, 64 for ComplexF64,
+128 for Float32 and ComplexF32), for which `unpacked` takes one-vector
+column groups, and `rank_k_transposed` from them, with `n` rows and
+columns; every other call runs `unpacked`, with the same bits. Without
+them, `rank_k` and `rank_k_transposed` are `a_columns` and `a_rows`, the
+thresholds of the forms of `gemm!` that the products take, and
+`rank_k_small` is `rank_k_transposed`. The weighted and the widened rank-k
+products decide by `rank_k` and `rank_k_transposed` alone.
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the
@@ -549,6 +554,7 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     trsm_transposed::TrsmThreshold
     rank_k::PackThreshold
     rank_k_transposed::PackThreshold
+    rank_k_small::PackThreshold
 end
 BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold) =
@@ -558,10 +564,16 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
        both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, a_columns,
            a_rows)
+BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
+       both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold,
+       rank_k::PackThreshold, rank_k_transposed::PackThreshold) =
+    BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
+           rank_k_transposed, rank_k_transposed)
 
 """
     BySize(unpacked, packed; a_columns, a_rows, both, trsm, trsm_transposed,
-           rank_k = a_columns, rank_k_transposed = a_rows)
+           rank_k = a_columns, rank_k_transposed = a_rows,
+           rank_k_small = rank_k_transposed)
 
 The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
 `a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
@@ -570,9 +582,10 @@ the threshold of the positional form without them.
 BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold, trsm::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
        trsm_transposed::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
-       rank_k::PackThreshold=a_columns, rank_k_transposed::PackThreshold=a_rows) =
+       rank_k::PackThreshold=a_columns, rank_k_transposed::PackThreshold=a_rows,
+       rank_k_small::PackThreshold=rank_k_transposed) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
-           rank_k_transposed)
+           rank_k_transposed, rank_k_small)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

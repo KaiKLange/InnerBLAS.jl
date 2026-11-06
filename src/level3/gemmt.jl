@@ -23,8 +23,9 @@ default_algorithm): for arrays of one BLAS element type the
 [`BySize`](@ref) of `gemm!`; other types take [`Reference`](@ref). The drivers
 are those of [`syrk!`](@ref): with a workspace `ws` of
 [`gemmt_workspace_size`](@ref) bytes, `BySize` packs the products that reach
-its threshold for the flag of `op(A)` (`rank_k` and `rank_k_transposed`), and
-otherwise runs the unpacked driver on the same blocks of `kc` steps.
+its threshold for the flag of `op(A)` (`rank_k`, and `rank_k_small` or
+`rank_k_transposed` by the order), and otherwise runs the unpacked driver on
+the same blocks of `kc` steps.
 [`Unpacked`](@ref) takes the whole of `k`, and [`Packed`](@ref) requires a
 workspace. With both flags transposed, the unpacked driver computes the other
 triangle of `transpose(C) = op(B)ᵀ op(A)ᵀ`, as `gemm!` computes the whole of

@@ -45,7 +45,8 @@ function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold)
     p = typeof(base.packed)(mc, kc, nc)
     if threshold == "profile"
         return IB.BySize(base.unpacked, p, base.a_columns, base.a_rows, base.both,
-                         base.trsm, base.trsm_transposed, base.rank_k, base.rank_k_transposed)
+                         base.trsm, base.trsm_transposed, base.rank_k, base.rank_k_transposed,
+                         base.rank_k_small)
     end
     work = if threshold == "packed"
         0

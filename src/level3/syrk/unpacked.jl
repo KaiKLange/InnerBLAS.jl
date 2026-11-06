@@ -55,7 +55,8 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
     if ws !== nothing &&
-       (rank_k_packs(alg, fa, n, k) || packs_strided(alg, ws, A, B, C, n, n, k) ||
+       (rank_k_driver_packs(alg, eltype(C), fa, n, k) ||
+        packs_strided(alg, ws, A, B, C, n, n, k) ||
         packs_conflicting(alg, ws, fa, A, n, k))
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
     else
@@ -65,12 +66,24 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
     return nothing
 end
 # Whether an n × n product with inner dimension k and the flag fa of op(A)
-# takes the packed algorithm of `alg` when the call has a workspace, and
-# whether it does with some flag: the products that need a workspace.
+# takes the packed algorithm of `alg` when the call has a workspace: by the
+# threshold of the flag (`rank_k_packs`, which the weighted and widened
+# products take), and for the drivers of `syrk!`, `herk!` and `gemmt!` by
+# `rank_k_small` for a transposed op(A) of fewer than `rank_k_small_rows`
+# rows of the element type T, whose unpacked triangle takes one-vector
+# column groups (`rank_k_driver_packs`). `rank_k_packs_some`: whether some
+# of them does, the products that need a workspace.
 @inline rank_k_packs(alg::BySize, fa::OpFlag, n::Integer, k::Integer) =
     packs(fa isa NoTrans ? alg.rank_k : alg.rank_k_transposed, n, n, k)
+@inline function rank_k_driver_packs(alg::BySize, ::Type{T}, fa::OpFlag, n::Integer,
+                                     k::Integer) where {T}
+    fa isa NoTrans && return packs(alg.rank_k, n, n, k)
+    return packs(n < rank_k_small_rows(T) ? alg.rank_k_small : alg.rank_k_transposed, n, n,
+                 k)
+end
 @inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
-    packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
+    packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
+    packs(alg.rank_k_small, n, n, k)
 
 # Whether a product with `op(A) = A` whose columns lie a multiple of
 # `RANK_K_CONFLICT_BYTES` apart takes the packed algorithm when the workspace

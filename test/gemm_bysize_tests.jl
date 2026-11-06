@@ -131,7 +131,8 @@ end
     for T in (Float64, Float32, ComplexF64, ComplexF32)
         d = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
         g = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
-        @test (d.a_columns, d.a_rows, d.both, d.rank_k, d.rank_k_transposed) == values(g)
+        @test (d.a_columns, d.a_rows, d.both, d.rank_k, d.rank_k_transposed,
+               d.rank_k_small) == values(g)
         @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.default
         @test keys(IB.GEMM_THRESHOLDS) ⊇ keys(IB.GEMM_TILES)
     end

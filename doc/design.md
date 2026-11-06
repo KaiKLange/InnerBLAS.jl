@@ -1473,7 +1473,20 @@ real-diagonal handling. Named-profile thresholds remain inputs. The row
 floor of NEON's Float32 transposed rank-k threshold (`GEMM_THRESHOLDS`)
 limits extrapolation to tiny triangles with long reductions.
 
-`BySize` uses `rank_k` and `rank_k_transposed` thresholds. With `op(A) = A`,
+`BySize` uses `rank_k` and `rank_k_transposed` thresholds, and for `op(A)`
+transposed below `rank_k_small_rows` the threshold `rank_k_small`, since
+the one-vector column groups of a small triangle are faster than the
+packed driver over a wider range of orders: the default entries are 48
+rows for Float32 and ComplexF32 (with the work term of `rank_k_transposed`)
+and 12 for ComplexF64, against 16, 32 and 8 of `rank_k_transposed`; on the
+Xeon W-2145 the unpacked driver took 0.44 to 1.02 times as long as the
+packed one below them, and up to 1.16 times as long at them. The weighted rank-k
+products (`syrkw!`, `herkw!`) and the widened ones decide by `rank_k` and
+`rank_k_transposed` alone: their other routes are a weighted copy of
+`op(A)` followed by the unpacked `gemmt!`, and widened row panels that
+convert each element again for every tile, and with the cuts of
+`rank_k_small` they took 0.86 to 1.22 times and 1.3 to 4.3 times as long.
+With `op(A) = A`,
 a BLAS type and columns of `A` a multiple of `RANK_K_CONFLICT_BYTES` (1024)
 apart, it also packs below the threshold, from `rank_k_conflict_rows` (24
 rows for Float64, 48 for Float32, 16 for the complex types) and 32 steps, when
@@ -1487,8 +1500,8 @@ still applies the same inner blocks as the packed algorithm, with the same
 store of each block sum, scaled by alpha, into `C`, and under a widening
 algorithm the same one storage rounding per block. The workspace
 query is `syrk_workspace_size(T, n, k, alg)` for both operations: for Packed it
-has GEMM's buffer size; for BySize it uses rank-k thresholds, which can differ
-from GEMM thresholds. Tests compare selected entries bitwise with corresponding
+has GEMM's buffer size; for BySize it uses the three rank-k thresholds, which
+can differ from GEMM thresholds. Tests compare selected entries bitwise with corresponding
 GEMM entries, check HERK diagonals separately, and protect the unused triangle.
 
 GEMMT, the `gemmt` extension of OpenBLAS and MKL, computes one triangle of

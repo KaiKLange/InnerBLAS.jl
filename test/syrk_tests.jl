@@ -220,11 +220,43 @@ end
     @test IB.syrk_workspace_size(Float64, 4, 100, alg) ==
           IB.gemm_workspace_size(Float64, 4, 4, 100, packed) > 0
     g = IB.BySize(IB.Unpacked{8,1,6,1}(), packed, t(6, 3, 3, 100), t(4, 2, 2, 0), one_)
-    @test (g.rank_k, g.rank_k_transposed) == (g.a_columns, g.a_rows)
+    @test (g.rank_k, g.rank_k_transposed, g.rank_k_small) == (g.a_columns, g.a_rows, g.a_rows)
+    @test alg.rank_k_small === alg.rank_k_transposed
+    # The drivers of syrk!, herk! and gemmt! take `rank_k_small` for op(A)
+    # transposed below `rank_k_small_rows`, `rank_k_transposed` from it; the
+    # workspace query covers all three thresholds.
+    small = IB.BySize(IB.Unpacked{8,1,6,1}(), packed, one_, one_, one_, w, w,
+                      t(typemax(Int), 0, 0, 0), t(4, 0, 0, 0), t(30, 0, 0, 0))
+    cut = IB.rank_k_small_rows(Float64)
+    @test IB.rank_k_packs(small, Tr, 4, 1) && !IB.rank_k_driver_packs(small, Float64, Tr, 4, 1)
+    @test IB.rank_k_driver_packs(small, Float64, Tr, 30, 1)
+    @test IB.rank_k_driver_packs(small, Float64, Tr, cut, 1)
+    @test !IB.rank_k_driver_packs(small, Float64, N, cut, 1)
+    @test IB.rank_k_driver_packs(small, BigFloat, Tr, 4, 1)
+    @test IB.syrk_workspace_size(Float64, 4, 100, small) > 0
+    loose = IB.BySize(IB.Unpacked{8,1,6,1}(), packed; a_columns=one_, a_rows=one_,
+                      both=one_, rank_k=t(typemax(Int), 0, 0, 0),
+                      rank_k_transposed=t(typemax(Int), 0, 0, 0), rank_k_small=t(2, 0, 0, 0))
+    @test IB.syrk_workspace_size(Float64, 2, 100, loose) > 0
+    @test IB.syrk_workspace_size(Float64, 1, 100, loose) == 0
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         d = IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0))
         e = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
-        @test (d.rank_k, d.rank_k_transposed) == (e.rank_k, e.rank_k_transposed)
+        @test (d.rank_k, d.rank_k_transposed, d.rank_k_small) ==
+              (e.rank_k, e.rank_k_transposed, e.rank_k_small)
+        # Around the default cut of the small triangles, with a workspace:
+        # the bits of gemm! on the triangle by either driver.
+        for n in (e.rank_k_small.rows - 1, e.rank_k_small.rows), k in (16, 300)
+            trans = T <: Complex ? 'C' : 'T'
+            A = test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
+            G = IB.gemm!(trans, 'N', 0.5, A, A, 0.0, copy(C0), d)
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, d))
+            C = T <: Complex ? IB.herk!('L', 'C', 0.5, A, 0.0, copy(C0), ws, d) :
+                IB.syrk!('L', 'T', 0.5, A, 0.0, copy(C0), ws, d)
+            @test all(bits_equal(C[i, j], i == j && T <: Complex ? complex(real(G[i, j])) :
+                                          G[i, j]) for j in 1:n for i in j:n)
+        end
     end
     @test_throws ArgumentError IB.syrk_workspace_size(Float64, -1, 3)
     # For a real type, 'C' is 'T', and herk! is syrk!.

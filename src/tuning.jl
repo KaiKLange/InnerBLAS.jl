@@ -199,7 +199,7 @@ type_entry(table, ::Type{ComplexF64}) = table.ComplexF64
 # `alg` with the thresholds of `trsm!` `(trsm, trsm_transposed)`.
 with_trsm(alg::BySize, (plain, transposed)) =
     BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, plain, transposed,
-           alg.rank_k, alg.rank_k_transposed)
+           alg.rank_k, alg.rank_k_transposed, alg.rank_k_small)
 
 """
     PROFILE_KC = 256
@@ -217,10 +217,12 @@ The [`PackThreshold`](@ref)s from which the [`BySize`](@ref) algorithms of
 `gemm!`, `syrk!` and `herk!` run their packed algorithm: of the default
 algorithm (`:default`) and of the profiles of each register file of
 [`GEMM_TILES`](@ref) ([`GemmProfile`](@ref)), for each BLAS type, as `(;
-a_columns, a_rows, both, rank_k, rank_k_transposed)`: one for each form of
-the unpacked driver of `gemm!` that the packed algorithm replaces, and those
-of `syrk!` and `herk!` for `op(A) = A` and transposed. They are the same on
-every machine and change the speed only.
+a_columns, a_rows, both, rank_k, rank_k_transposed, rank_k_small)`: one for
+each form of the unpacked driver of `gemm!` that the packed algorithm
+replaces, and those of `syrk!` and `herk!` for `op(A) = A`, for `op(A)`
+transposed and for `op(A)` transposed in a small triangle, whose unpacked
+driver takes one-vector column groups ([`BySize`](@ref)). They are the same
+on every machine and change the speed only.
 
 `a_columns` describes a stored A, `a_rows` a transposed A with stored B,
 and `both` two transposed operands. Row panels use the row-load block of the
@@ -273,47 +275,75 @@ the held-out shapes. The `rank_k_transposed` entries of the default
 Float32 and ComplexF64 and of the AVX-512 Float64 and ComplexF32 come from
 the same sweep for `op(A)` transposed and 63 other shapes of orders 12 to
 384, fitted together on an idle machine: the calls took at most 1.00 to
-1.39 times the faster driver. These tables are not measured by `measure_gemm_profile`.
+1.39 times the faster driver. The `rank_k_small` entries of the default
+Float32, ComplexF32 and ComplexF64 come from a sweep of `syrk!` and `herk!`
+with `op(A)` transposed of 6 to 80 rows and inner dimensions of 16 to 2048
+on both triangles, which compares the packed driver with the unpacked one of
+one-vector column groups: below the entries the unpacked driver took 0.44
+to 1.02 times the time of the packed one for Float32 of 16 to 47 rows, 0.77
+to 0.97 times for ComplexF32 of 32 to 44 rows and 0.63 to 0.86 times for
+ComplexF64 of 8 to 11 rows. At the entries it took 1.06 to 1.16 times as
+long for 48 Float32 rows and 0.96 to 1.07 times for 48 ComplexF32 and 12
+ComplexF64 rows, so the entries pack there although the unpacked driver
+also took 0.73 to 0.98 times as long for Float32 of 49 to 58 rows,
+ComplexF32 of 50 to 62 rows and ComplexF64 of 13 to 17 rows. The other
+`rank_k_small` entries are those of `rank_k_transposed`, which remains the
+threshold of the weighted products, whose other route forms the weighted
+copy of `op(A)`, and of the widened products, whose unpacked row panels
+convert each element of `op(A)` again for every tile. These tables are not
+measured by `measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(32, 12, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 24, 96^3),
-                        rank_k_transposed=t(16, 0, 0, 0)),
+                        rank_k_transposed=t(16, 0, 0, 0),
+                        rank_k_small=t(48, 0, 0, 0)),
                Float64=(a_columns=t(0, 6, 12, 96^3), a_rows=t(32, 24, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 12, 96^3),
-                        rank_k_transposed=t(48, 0, 6, 0)),
+                        rank_k_transposed=t(48, 0, 6, 0),
+                        rank_k_small=t(48, 0, 6, 0)),
                ComplexF32=(a_columns=t(24, 24, 12, 24^3), a_rows=t(32, 24, 12, 48^3),
                            both=t(32, 6, 0, 0), rank_k=t(24, 0, 8, 0),
-                           rank_k_transposed=t(32, 0, 3, 32^3)),
+                           rank_k_transposed=t(32, 0, 3, 32^3),
+                           rank_k_small=t(48, 0, 3, 32^3)),
                ComplexF64=(a_columns=t(32, 24, 0, 40^3), a_rows=t(8, 12, 8, 12^3),
                            both=t(48, 6, 0, 0), rank_k=t(24, 0, 6, 0),
-                           rank_k_transposed=t(8, 0, 0, 0)))
+                           rank_k_transposed=t(8, 0, 0, 0),
+                           rank_k_small=t(12, 0, 0, 0)))
 
     (default=default, avx2=default,
      avx512=(Float32=(a_columns=t(128, 6, 48, 192^3), a_rows=t(64, 0, 0, 0),
                       both=t(192, 64, 0, 0), rank_k=t(192, 0, 24, 160^3),
-                      rank_k_transposed=t(64, 0, 3, 0)),
+                      rank_k_transposed=t(64, 0, 3, 0),
+                      rank_k_small=t(64, 0, 3, 0)),
              Float64=(a_columns=t(96, 6, 24, 160^3), a_rows=t(32, 12, 0, 0),
                       both=t(256, 32, 0, 0), rank_k=t(192, 0, 12, 128^3),
-                      rank_k_transposed=t(48, 0, 0, 32^3)),
+                      rank_k_transposed=t(48, 0, 0, 32^3),
+                      rank_k_small=t(48, 0, 0, 32^3)),
              ComplexF32=(a_columns=t(96, 6, 12, 96^3), a_rows=t(28, 8, 0, 32^3),
                          both=t(32, 32, 0, 0), rank_k=t(64, 0, 0, 64^3),
-                         rank_k_transposed=t(32, 0, 0, 0)),
+                         rank_k_transposed=t(32, 0, 0, 0),
+                         rank_k_small=t(32, 0, 0, 0)),
              ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
                          both=t(128, 16, 0, 0), rank_k=t(128, 0, 8, 0),
-                         rank_k_transposed=t(32, 0, 0, 0))),
+                         rank_k_transposed=t(32, 0, 0, 0),
+                         rank_k_small=t(32, 0, 0, 0))),
      neon=(Float32=(a_columns=t(0, 0, 0, 192^3), a_rows=t(128, 32, 0, 0),
                      both=t(0, 48, 0, 8^3), rank_k=t(0, 0, 0, 384^3),
-                     rank_k_transposed=t(64, 0, 0, 96^3)),
+                     rank_k_transposed=t(64, 0, 0, 96^3),
+                     rank_k_small=t(64, 0, 0, 96^3)),
            Float64=(a_columns=t(0, 160, 0, 128^3), a_rows=t(32, 24, 2, 0),
                      both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 384^3),
-                     rank_k_transposed=t(128, 0, 12, 0)),
+                     rank_k_transposed=t(128, 0, 12, 0),
+                     rank_k_small=t(128, 0, 12, 0)),
            ComplexF32=(a_columns=t(0, 0, 0, 512^3), a_rows=t(48, 24, 0, 0),
                         both=t(0, 128, 0, 8^3), rank_k=t(0, 0, 0, 768^3),
-                        rank_k_transposed=t(256, 0, 0, 128^3)),
+                        rank_k_transposed=t(256, 0, 0, 128^3),
+                        rank_k_small=t(256, 0, 0, 128^3)),
            ComplexF64=(a_columns=t(24, 128, 0, 0), a_rows=t(24, 24, 0, 0),
                         both=t(0, 0, 0, 256^3), rank_k=t(0, 0, 0, 384^3),
-                        rank_k_transposed=t(160, 0, 4, 0))))
+                        rank_k_transposed=t(160, 0, 4, 0),
+                        rank_k_small=t(160, 0, 4, 0))))
 end
 
 # `BySize` of `unpacked` and `packed` with the thresholds `th`, an entry of
@@ -321,7 +351,7 @@ end
 default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
     BySize(unpacked, packed, th.a_columns, th.a_rows, th.both,
            TrsmThreshold(TRSM_PACK_THRESHOLD), TrsmThreshold(TRSM_PACK_THRESHOLD), th.rank_k,
-           th.rank_k_transposed)
+           th.rank_k_transposed, th.rank_k_small)
 
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one
@@ -517,7 +547,8 @@ gemm_row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
 """
     gemm_thresholds(T, register_file) -> NamedTuple
 
-The thresholds `(a_columns, a_rows, both, rank_k, rank_k_transposed)` of
+The thresholds `(a_columns, a_rows, both, rank_k, rank_k_transposed,
+rank_k_small)` of
 [`GEMM_THRESHOLDS`](@ref) for the element type `T`, one of the four BLAS
 types, and the register file `register_file`, or `:default` for the entry
 of the default algorithms. Another register file or element type raises an

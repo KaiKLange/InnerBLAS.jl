@@ -23,7 +23,7 @@
         g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
         w = IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD)
         @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both, w, w,
-                                     g.rank_k, g.rank_k_transposed)
+                                     g.rank_k, g.rank_k_transposed, g.rank_k_small)
         # trsm!: the left tile of the register file with the packed algorithm
         # of the profile on both sides, with the named NEON complex right tile.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
@@ -171,7 +171,7 @@ end
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, family)
         g = IB.type_entry(IB.GEMM_THRESHOLDS[family], T)
         @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both, p.bysize.rank_k,
-               p.bysize.rank_k_transposed) == values(g)
+               p.bysize.rank_k_transposed, p.bysize.rank_k_small) == values(g)
         th = IB.type_entry(IB.TRSM_THRESHOLDS[family], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
