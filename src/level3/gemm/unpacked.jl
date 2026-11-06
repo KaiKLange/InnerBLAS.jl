@@ -221,8 +221,8 @@ end
 # accumulators of the tile (`narrow_vectors`), then the tiles of one vector
 # for the rows left. On a Xeon W-2145, products of 64 to 1024 rows and 1 or
 # 2 columns took 0.5 to 0.8 times as long with AVX-512 code, and with AVX2
-# code (`-C haswell`) 0.67 to 0.82 times for 1 column and 0.94 to 1.04
-# times for 2. Tiles of 2 vectors by 3 columns, whose accumulators, vectors
+# code (`-C haswell`) 0.67 to 0.84 times for 1 column (1.00 for Float32
+# with 64 rows and an inner dimension of 256) and 0.94 to 1.05 times for 2. Tiles of 2 vectors by 3 columns, whose accumulators, vectors
 # of `A` and broadcasts take up to 704 bytes against the 512 of the tile,
 # took 1.03 to 1.23 times as long with AVX2 code, so 3 columns keep the
 # tiles of one vector. With the tiles of several vectors of the `:avx512`

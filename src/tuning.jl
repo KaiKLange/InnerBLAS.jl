@@ -254,7 +254,12 @@ come from a sweep of products with stored A and B of 64 to 4096 rows, 4 to
 the unpacked driver, and 71 squares and other products of 32 to 2048 with
 stored and transposed B, half of them held out: the calls took at most
 1.17 to 1.27 times the faster driver on the first set and at most 1.18 to 1.42 times on the
-held-out shapes. The `a_columns` entries of the default complex types come
+held-out shapes. Thin products of 2048 and 4096 rows, 6 to 32 columns and
+inner dimensions of 12 to 64 (0.5 to 2.6 MiB, beyond L2) pack in 62 of 104
+Float64 and 30 of 58 Float32 shapes, where the packed call took up to 1.81
+(Float64) and 1.60 (Float32) times the unpacked one, more than 1.10 times in
+28 and 14 of them; the AVX-512 profile took at most 1.10 times there. The
+`a_columns` entries of the default complex types come
 from a sweep of products with stored A and stored or transposed B of 16 to
 96 rows, 6 to 64 columns and inner dimensions of 6 to 128, and 60 other
 shapes of 5 to 160, held out: the calls took at most 1.09 (ComplexF64) and
