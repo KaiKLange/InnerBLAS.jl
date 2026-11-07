@@ -357,3 +357,47 @@ end
         @test isempty(allocations(IB.her2!, Char, T, V, Vector{T}, Matrix{T}, Vector{UInt8}))
     end
 end
+
+@testitem "syr!, her!, syr2!, her2!: operands whose components are not aligned" setup = [
+    TestUtils, SyrCases, TriangularCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(3109)
+    # Arrays one byte into their bytes have the generic layout: the Hermitian
+    # diagonal is made real without atomic stores, which need aligned
+    # addresses, and a vector of that layout is not copied into the
+    # workspace by address. The bits are those of the aligned arrays.
+    unaligned(v::AbstractArray{T}) where {T} = begin
+        bytes = zeros(UInt8, length(v) * sizeof(T) + 1)
+        u = reinterpret(T, view(bytes, 2:length(bytes)))
+        u = ndims(v) == 1 ? u : reshape(u, size(v))
+        copyto!(u, v)
+        u
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in syr_algorithms(T)
+        for n in (1, 5, 17), uplo in ('U', 'L')
+            x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+            A0 = symmetric_matrix(rng, T, uplo, n)
+            Au = unaligned(A0)
+            @test IB.layout(Au) isa IB.GenericLayout
+            for f in (IB.syr!, IB.her!)
+                α = syr_scalar(f, T)
+                expected = f(uplo, α, x, copy(A0), alg)
+                @test bits_equal(f(uplo, α, x, copyto!(Au, A0), alg), expected)
+            end
+            bytes = IB.syr_workspace_size(T, n, alg)
+            xs = view(repeat(x; inner=2), 1:2:(2n - 1))
+            yu = unaligned(y)
+            @test !IB.copies_vectors(alg, A0, xs, yu)
+            for f in (IB.syr2!, IB.her2!)
+                α = T <: Complex ? T(0.3 - 1.1im) : T(0.7)
+                expected = f(uplo, α, x, y, copy(A0), alg)
+                @test bits_equal(f(uplo, α, x, y, copyto!(Au, A0), alg), expected)
+                @test bits_equal(f(uplo, α, xs, yu, copy(A0), zeros(UInt8, bytes), alg),
+                                 expected)
+            end
+        end
+    end
+end

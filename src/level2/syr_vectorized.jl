@@ -58,8 +58,11 @@ end
 # by unordered atomic stores, which the compiler does not combine into
 # hardware scatters, and the real parts not written, so the bits are those of
 # `real_diagonal!`, whose stores of the diagonal the compiler turned into
-# gathers and scatters.
+# gathers and scatters. An atomic store needs an aligned address: a matrix
+# whose components are not aligned, or whose type has no storage layout,
+# takes `real_diagonal!`.
 @inline function hermitian_diagonal!(A::StridedMatrix{Complex{R}}, n::Int) where {R}
+    storage_layout(A) isa GenericLayout && return real_diagonal!(A, n)
     a = ColumnAddress(A)
     GC.@preserve A for i in 1:n
         unsafe_store!(Ptr{R}(pointer(a, i, i)) + sizeof(R), zero(R), :unordered)
@@ -73,11 +76,15 @@ end
 # load the copy with unit stride, with the bits of the call without one;
 # otherwise each column loads the strided elements of its rows again, which
 # on a Xeon W-2145 made Float32 `syr!` of order 127 to 176 take 3.5 times
-# its unit-stride time.
+# its unit-stride time. The copy reads a strided operand by atomic loads and
+# the columns read a unit-stride one by address, which need aligned
+# components: a call with a vector whose components are not aligned takes the
+# layout kernel, which reads that vector by indexing.
 @inline copies_vectors(alg::Algorithm, A::AbstractMatrix, xs::AbstractVector...) = false
 @inline copies_vectors(alg::Vectorized, A::StridedMatrix{T},
                        xs::StridedVector{T}...) where {T<:BlasFloat} =
-    storage_layout(A) isa UnitStride && any(x -> storage_layout(x) isa NonUnitStride, xs)
+    storage_layout(A) isa UnitStride && !any(x -> storage_layout(x) isa GenericLayout, xs) &&
+    any(x -> storage_layout(x) isa NonUnitStride, xs)
 # The address of the unit-stride copy of x, vector k of the workspace, or of
 # x itself if it has unit stride.
 @inline function copied_vector(x::StridedVector{T}, ws::Workspace, k::Int,
