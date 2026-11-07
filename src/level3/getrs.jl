@@ -93,20 +93,58 @@ function check_pivots(ipiv::AbstractVector, n::Int)
 end
 
 # Interchange row j of B with row ipiv[j] over all columns, for j in order.
+# Each column takes the moves of the whole order, as the row-by-row form
+# gives them, so the result is the same for every grouping of the columns.
+# A row by row pass strides by the leading dimension for every pivot, which
+# a cache holds only for a small `B`: a larger one is taken in groups of
+# columns of about `SWAP_GROUP_BYTES`, and one with columns of at least a
+# quarter of that column by column.
 function swap_pivot_rows!(B::AbstractMatrix, ipiv::AbstractVector, order)
-    m = size(B, 2)
+    n, m = size(B)
+    column = n * swap_element_bytes(eltype(B))
+    if column * m <= SWAP_GROUP_BYTES
+        swap_pivot_columns!(B, ipiv, order, 1, m)
+    elseif 4 * column >= SWAP_GROUP_BYTES
+        offset = firstindex(ipiv) - 1
+        @inbounds for c in 1:m, j in order
+            p = ipiv[j + offset]
+            p == j && continue
+            b = B[j, c]
+            B[j, c] = B[p, c]
+            B[p, c] = b
+        end
+    else
+        group = SWAP_GROUP_BYTES ÷ column
+        c0 = 1
+        while c0 <= m
+            c1 = min(c0 + group - 1, m)
+            swap_pivot_columns!(B, ipiv, order, c0, c1)
+            c0 = c1 + 1
+        end
+    end
+    return B
+end
+
+# The interchanges of `order` in the columns c0, ..., c1, row by row.
+@inline function swap_pivot_columns!(B::AbstractMatrix, ipiv::AbstractVector, order, c0::Int,
+                                     c1::Int)
     offset = firstindex(ipiv) - 1
     @inbounds for j in order
         p = ipiv[j + offset]
         p == j && continue
-        for c in 1:m
+        for c in c0:c1
             b = B[j, c]
             B[j, c] = B[p, c]
             B[p, c] = b
         end
     end
-    return B
+    return nothing
 end
+
+# The bytes of a group of columns of the interchanges: half of a 32 KiB L1
+# data cache. It changes the speed only.
+const SWAP_GROUP_BYTES = 16384
+swap_element_bytes(::Type{T}) where {T} = isbitstype(T) ? sizeof(T) : sizeof(Int)
 
 @noinline throw_pivot_type(kernel::Symbol, E::Type) =
     throw(ArgumentError("$kernel: ipiv has element type $E; the pivot indices are Int"))

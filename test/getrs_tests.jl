@@ -70,6 +70,50 @@ end
     end
 end
 
+@testitem "getrs!: interchanges by rows, by groups of columns and by columns" tags = [:structured] setup = [TestUtils, GetrsCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2803)
+    # The interchanges row by row over all columns, as LAPACK's laswp states
+    # them.
+    function swap_rows!(B, ipiv, order)
+        for j in order
+            p = ipiv[j]
+            p == j && continue
+            for c in axes(B, 2)
+                B[j, c], B[p, c] = B[p, c], B[j, c]
+            end
+        end
+        return B
+    end
+    # B of at most SWAP_GROUP_BYTES takes the rows at once, B with columns of
+    # at least a quarter of it the columns one by one, and the others groups
+    # of columns, the last one partial.
+    for (T, n, m) in ((Float64, 8, 3), (Float64, 40, 51), (Float32, 33, 200), (ComplexF64, 61, 47),
+                      (Float64, 512, 3), (ComplexF32, 600, 2), (Float64, 300, 7))
+        for _ in 1:2
+            ipiv = rand(rng, 1:n, n)
+            B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:m]
+            Bn = copy(B)
+            Bn[1, 1] = T(NaN)
+            for order in (1:n, n:-1:1, 3:2:n)
+                expected = swap_rows!(copy(Bn), ipiv, order)
+                @test bits_equal(IB.swap_pivot_rows!(copy(Bn), ipiv, order), expected)
+                Bv = view(fill(T(7), n + 3, 2m), 2:(n + 1), 1:2:(2m))
+                Bv .= Bn
+                @test bits_equal(collect(IB.swap_pivot_rows!(Bv, ipiv, order)), expected)
+            end
+            # The solves with these interchanges and the reference solves.
+            _, F, _ = lu_fixture(rng, T, n)
+            for trans in ('N', 'T')
+                expected = getrs_composed!(trans, F, ipiv, copy(B))
+                @test bits_equal(IB.getrs!(trans, F, ipiv, copy(B)), expected)
+            end
+        end
+    end
+end
+
 @testitem "getrs!: accuracy" tags = [:structured] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
