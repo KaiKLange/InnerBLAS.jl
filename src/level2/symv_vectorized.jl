@@ -621,12 +621,13 @@ end
 # the rows of a vector (upper) or after them (lower) is a block of rows of
 # the stored triangle, transposed in registers and conjugated for `hemv!`;
 # one on the other side is W columns of it; the diagonal block of a vector
-# is W columns loaded as vectors, transposed in registers and selected lane
-# by lane (`symv_diagonal_steps`). The columns left, fewer than W after the
-# last block, lie after the rows of every vector: W rows of each column above
-# the diagonal, and below it the rows of the last W rows of the stored
-# triangle, loaded as a block that overlaps the blocks before and transposed
-# in registers (`symv_leftover_steps`).
+# is W columns loaded as vectors of their stored lanes, transposed in
+# registers and selected lane by lane (`symv_diagonal_steps`). The columns
+# left, fewer than W after the last block, lie after the rows of every
+# vector: W rows of each column above the diagonal, and below it the rows of
+# the last W rows of the triangle, loaded as a block that overlaps the blocks
+# before, without its rows in the other triangle, and transposed in
+# registers (`symv_leftover_steps`).
 @noinline function symv_block_sums(::Val{W}, ::Val{V}, upper::Bool, herm,
                                    a::ColumnAddress{T}, x::AbstractVector, n::Int,
                                    r::Int) where {W,V,T}
@@ -693,20 +694,44 @@ end
 # The diagonal block of the vector of rows from rv: column c of the dense
 # block is column c of the stored triangle in the lanes on its side of the
 # diagonal and row c, conjugated for `hemv!`, in the others, and the diagonal
-# of `hemv!` is its real part with a zero imaginary part; the columns are
-# loaded as vectors and transposed in registers, and the elements of the other
-# triangle that they hold are not used.
+# of `hemv!` is its real part with a zero imaginary part. The columns are
+# loaded as vectors of their stored lanes, the others zero
+# (`stored_lanes_load`), and transposed in registers.
 # Not inlined: the block of each vector is taken once per call, and its code
 # in the loop of the blocks, inlined for each vector, made the Float64 calls
 # of order 128 to 256 on a Xeon W-2145 take up to 1.24 times as long.
 @noinline function symv_diagonal_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
                                        x::AbstractVector, t, rv::Int) where {W,T}
-    cols = ntuple(@inline(c -> column_load(Val(W), a, rv, rv + c - 1)), Val(W))
+    # A branch per triangle, so that the masks are constants.
+    cols = upper ?
+           ntuple(@inline(c -> stored_lanes_load(Val(W), a, rv, rv + c - 1, 1, c)), Val(W)) :
+           ntuple(@inline(c -> stored_lanes_load(Val(W), a, rv, rv + c - 1, c, W)), Val(W))
     rows = map(u -> hermitian_parts(herm, u), transposed_parts(Val(W), cols))
     I = sizeof(real(T)) == 4 ? Int32 : Int64
     s = upper ? one(I) : -one(I)
     key = Vec{W,I}(ntuple(@inline(l -> s * I(l)), Val(W)))
     return symv_diagonal_terms(t, cols, rows, key, s, is_herm(herm), x, rv)
+end
+# Rows r, ..., r + W - 1 of column i with only the lanes lo to hi loaded,
+# by a masked load, and the others zero, so that no element of the other
+# triangle is read. The lane indices have the width of the elements. On a
+# Xeon W-2145, against full loads of the diagonal blocks, which read the
+# other triangle, the default calls of order 3 to 255 took 0.99 to 1.11
+# times the time for Float32 (mean 1.05), 0.91 to 1.16 for Float64 (mean
+# 1.01) and 0.96 to 1.07 for the complex types; masks computed at run time
+# from 64-bit lane indices took up to 1.44.
+@inline function stored_lanes_load(::Val{W}, a::ColumnAddress{T}, r::Int, i::Int, lo::Int,
+                                   hi::Int) where {W,T<:Real}
+    I = sizeof(T) == 4 ? Int32 : Int64
+    k = Vec{W,I}(ntuple(I, Val(W)))
+    return vload(Vec{W,T}, pointer(a, r, i), (k >= I(lo)) & (k <= I(hi)))
+end
+@inline function stored_lanes_load(::Val{W}, a::ColumnAddress{Complex{F}}, r::Int, i::Int,
+                                   lo::Int, hi::Int) where {W,F}
+    I = sizeof(F) == 4 ? Int32 : Int64
+    k = Vec{2W,I}(ntuple(I, Val(2W)))
+    return deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, r, i)),
+                              (k >= I(2lo - 1)) & (k <= I(2hi))))
 end
 @inline transposed_parts(::Val{W}, cols::NTuple{W,Vec}) where {W} =
     transpose_square(Val(W), cols)
@@ -745,8 +770,8 @@ end
 # The columns jb, ..., n, fewer than W, which lie after the rows of every
 # vector of the block from r: above the diagonal W rows of each column, and
 # below it the rows jb, ..., n of the columns of the vector, taken from the
-# block of the last W rows transposed in registers, whose rows before jb are
-# not used.
+# block of the last W rows transposed in registers, whose rows before jb,
+# which can lie in the other triangle, are not loaded.
 @inline symv_leftover_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress,
                             x::AbstractVector, accs::NTuple{V,Any}, jb::Int, n::Int,
                             r::Int) where {W,V} =
@@ -766,7 +791,9 @@ end
 @noinline function symv_leftover_rows(::Val{W}, herm, a::ColumnAddress, x::AbstractVector,
                                       t, jb::Int, n::Int, rv::Int) where {W}
     p = n - W + 1
-    rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, p, rv))
+    lo = jb - p + 1
+    cols = ntuple(@inline(c -> stored_lanes_load(Val(W), a, p, rv + c - 1, lo, W)), Val(W))
+    rows = map(u -> hermitian_parts(herm, u), transposed_parts(Val(W), cols))
     return symv_rows_from(t, rows, x, p, jb)
 end
 # The steps of the rows p + l - 1 >= jb of a block of rows, in order.

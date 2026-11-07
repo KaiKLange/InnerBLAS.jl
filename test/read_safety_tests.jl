@@ -20,3 +20,15 @@ end
         @test_skip "guard pages require Linux or macOS"
     end
 end
+
+@testitem "guard pages: kernels with a triangle use only its elements" begin
+    if Sys.islinux() || Sys.isapple()
+        # The elements outside the triangle lie on inaccessible pages.
+        script = joinpath(@__DIR__, "support", "triangle_guard_checks.jl")
+        project = dirname(Base.active_project())
+        cmd = `$(Base.julia_cmd()) --startup-file=no --check-bounds=yes --project=$project $script`
+        @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
+    else
+        @test_skip "guard pages require Linux or macOS"
+    end
+end

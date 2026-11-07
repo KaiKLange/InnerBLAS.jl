@@ -1016,13 +1016,15 @@ run over the columns of the dense matrix in increasing order in registers and
 are stored at the end of the block: a block of W columns on the stored side of
 a vector of rows is W columns of `A`, one on the other side a block of rows
 transposed in registers, and the diagonal block of the vector is W columns
-loaded as vectors, transposed in registers and selected lane by lane, so each
-stored element is read twice. The blocks before and after the rows of a block
-run in loops of their own, without the call of the diagonal blocks. The
-columns after the last block of W lie after the rows of every vector: above
-the diagonal they are W rows of columns of `A`, and below it the rows of the
-last W rows of the triangle, loaded as a block that overlaps the blocks
-before and transposed in registers. The final stores use
+loaded as vectors by masked loads of their stored lanes, transposed in
+registers and selected lane by lane, so each stored element is read twice
+and no element of the other triangle is read. The blocks before and after
+the rows of a block run in loops of their own, without the call of the
+diagonal blocks. The columns after the last block of W lie after the rows of
+every vector: above the diagonal they are W rows of columns of `A`, and below
+it the rows of the last W rows of the triangle, loaded as a block that
+overlaps the blocks before, without its rows before those columns, and
+transposed in registers. The final stores use
 the vector forms of `finish`; remainder rows take vectors of halving width,
 each retaining increasing column order. The default algorithm of a BLAS type
 takes these blocks also with a workspace or with `y` as the accumulators up
