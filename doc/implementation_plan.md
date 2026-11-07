@@ -34,9 +34,7 @@ items are measured with the harness before and after the change.
   routes of the Fast congruences that every rule compiles. Pushes and
   manual CI triggers require explicit authorization under the repository
   Git policy.
-- Complete the ComplexF32 AVX-512 TRSM profile check on a host with more
-  memory; even one solve side leaves compiler GC pressure on the 8 GB M1.
-  Extend independently selectable sweep items to the rank-k and stride grids
+- Extend independently selectable sweep items to the rank-k and stride grids
   where their compilation memory warrants process isolation.
 
 ## Organization and derivative coverage
@@ -65,6 +63,12 @@ items are measured with the harness before and after the change.
   across its discontinuity.
 
 ## Measurements to repeat
+
+- Close the calibrated comparison gaps in the [M1 simplification audit](../bench/results/2026-11-07_m1_simplification/README.md):
+  two-caller Level 3 and the missing Level 1 type/caller pairs. Isolate real
+  SYMV, TRMM and the Float32 64×64 batch-4 Fast regression before changing
+  their schedules. The optional setup studies support persistent triangle
+  reuse but show no consistent weighted-row-shape gain on the tested M1 grid.
 
 - Extend the explicit Cholesky panel-width measurements to Float32/ComplexF32
   on the M1, additional layouts and concurrent callers before changing default
@@ -358,8 +362,7 @@ current baselines.
 - A static check that default and table tiles fit the register budget or are
   listed exceptions.
 - An automated check of local documentation links outside the Documenter site.
-- A shorter push suite: a pinned profile in the per-push `Tuned` items and
-  reduced tile grids on push, the full grids weekly.
+- Use a pinned profile in the remaining per-push `Tuned` items.
 
 ## Harness and CI
 
