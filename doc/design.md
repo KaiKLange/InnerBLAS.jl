@@ -1018,7 +1018,11 @@ two of its rank-one updates.
 
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
-the transposed path loads contiguous blocks and transposes them in registers.
+the transposed path loads contiguous blocks and transposes them in registers,
+and below the orders `TRSV_REFERENCE_ORDERS` (Float32 40, Float64 32,
+ComplexF32 24, ComplexF64 16) runs the loop of the reference kernel, whose
+scalar chains cost less there than the fixed work and the transposes of the
+blocks; the operations are the same.
 Both take `x` by its stride when `A` has unit stride: the transposed path
 loads and stores the elements of a strided `x` one at a time
 ([measurements](../bench/results/design_measurements.md#trsv)). The column

@@ -15,7 +15,8 @@
 # read and store a strided `x` one element at a time. `trsv!`
 # is the unpacked driver of `trsm!` on the left for one column
 # (`trsm_left!`): the operations of each element are those of the reference
-# kernel, and so are its bits.
+# kernel, and so are its bits. Below the orders of `TRSV_REFERENCE_ORDERS`
+# the loop of the reference kernel runs instead.
 #
 # `trmv!` with `op(A)` transposed: each element is the inner product of the
 # off-diagonal part of its column of `A`, conjugated for 'C', with the part of
@@ -55,9 +56,11 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
                                            ColumnAddress(A), vector_address(lay, x), n,
                                            eltype(x))
         end
-    elseif T <: BlasFloat && strided_vector_of(lay, A, x)
+    elseif T <: BlasFloat && strided_vector_of(lay, A, x) && n >= trsv_reference_order(T)
         # Blocks of one vector: see `TRANSPOSED_VECTORS`. A strided x is read
-        # and stored one element at a time.
+        # and stored one element at a time. Smaller orders take the loop of
+        # the reference kernel, which has the same operations
+        # (`TRSV_REFERENCE_ORDERS`).
         GC.@preserve A x trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1),
                                     flags.forward, tile_product(T, fa, NoTrans(), Val(false)),
                                     flags.unit, fa, tile_scalar(T, one(real(T))),
@@ -195,6 +198,22 @@ the number of simultaneous streams and register-transpose work. Block size
 changes speed only.
 """
 const TRANSPOSED_VECTORS = 1
+
+"""
+    TRSV_REFERENCE_ORDERS
+
+The orders below which the vectorized `trsv!` with `op(A)` transposed, for
+every `Vectorized{W,U}` and one BLAS element type, solves by the loop of the
+reference kernel instead of by the blocks of `TRANSPOSED_VECTORS`. Both
+have the operations of the reference kernel, so the order changes speed
+only. Below these orders the fixed cost of the blocks and their register
+transposes exceed the cost of the scalar chains; the values are the
+crossovers measured on AVX-512 (Xeon W-2145). They also apply to the one
+right-hand side of `trsm!` on the left and to the diagonal blocks of the
+`Fast` transposed solve, which call this kernel.
+"""
+const TRSV_REFERENCE_ORDERS = (Float32=40, Float64=32, ComplexF32=24, ComplexF64=16)
+@inline trsv_reference_order(::Type{T}) where {T} = type_entry(TRSV_REFERENCE_ORDERS, T)
 
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
 # the substitution, then single columns. Each unknown is rounded to the type

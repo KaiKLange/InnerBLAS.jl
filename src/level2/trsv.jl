@@ -26,7 +26,9 @@ written.
 
 The default for arrays of one BLAS type is [`Vectorized`](@ref), otherwise
 [`Reference`](@ref). Untransposed vectorized solves update groups of columns;
-transposed solves use register blocks while preserving substitution order.
+transposed solves use register blocks while preserving substitution order,
+and below small per-type orders the loop of the reference, with the same
+operations.
 A supplied workspace of [`trsv_workspace_size`](@ref) bytes can hold an aligned
 copy of a strided x for the column route. It must be exclusive to the call
 and must not alias A or x. Copying changes data access, not result bits.
