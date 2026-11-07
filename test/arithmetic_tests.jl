@@ -20,6 +20,63 @@
     @test IB.fma(big"2", big"3", big"4") == 10
 end
 
+@testitem "arithmetic: Float16 rounding without the runtime conversion" tags = [:other] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    # `float16_round_odd` rounds to Float32 to odd, then to Float16. It must
+    # give the bits of `Float16(x)`, the correctly rounded conversion, for
+    # every Float64 except the payload of a NaN.
+    same(a, b) = a === b || (isnan(a) && isnan(b))
+    rng = StableRNG(4711)
+    # Every Float16 value and both neighbors of each midpoint between
+    # adjacent values, at the distance of one Float64 ulp and of one Float32
+    # ulp, and the midpoint itself.
+    values = Float64[]
+    for u in 0x0000:0x7bff
+        h = reinterpret(Float16, u)
+        lo = Float64(h)
+        hi = Float64(nextfloat(h))
+        mid = (lo + hi) / 2
+        f = Float64(eps(Float32(mid)))
+        append!(values, (lo, mid, prevfloat(mid), nextfloat(mid), mid - f, mid + f,
+                         mid - f / 2, mid + f / 2, hi))
+    end
+    # The overflow threshold 65520, Float32 overflow, the subnormal range of
+    # both formats, and the special values.
+    append!(values, (65504.0, 65519.99999999999, 65520.0, 65520.00000000001,
+                     Float64(floatmax(Float32)), nextfloat(Float64(floatmax(Float32))),
+                     prevfloat(Inf), 1e300, 2.0^-24, 2.0^-25, nextfloat(2.0^-25),
+                     prevfloat(2.0^-25), 3 * 2.0^-26, 2.0^-149, 2.0^-150, 2.0^-151,
+                     1e-300, nextfloat(0.0), 0.0, Inf, NaN))
+    # Random bit patterns over the whole Float64 range and over the range
+    # that Float16 represents.
+    append!(values, reinterpret.(Float64, rand(rng, UInt64, 100_000)))
+    append!(values, ldexp.(1 .+ rand(rng, 100_000), rand(rng, -30:17, 100_000)))
+    append!(values, -values)
+    @test count(v -> !same(IB.float16_round_odd(v), Float16(v)), values) == 0
+    @test count(v -> !same(IB.float16_round(v), Float16(v)), values) == 0
+    # The fused Float16 operation against its definition: the Float64 fma
+    # rounded to Float16, for random bit patterns, values near rounding
+    # boundaries and every special value.
+    specials = Float16[0, -0.0, 1, -1, Inf, -Inf, NaN, floatmax(Float16), -floatmax(Float16),
+                       nextfloat(Float16(0)), -nextfloat(Float16(0)), floatmin(Float16),
+                       prevfloat(floatmin(Float16)), Float16(1.0009765625), Float16(2048)]
+    triples = vec(NTuple{3,Float16}[(a, b, c) for a in specials, b in specials, c in specials])
+    for _ in 1:200_000
+        push!(triples, Tuple(reinterpret.(Float16, rand(rng, UInt16, 3))))
+    end
+    for a in Float16.(1:2048), e in -14:15
+        c = Float16(ldexp(1.0, e))
+        for s in (c, -c, nextfloat(c), prevfloat(c))
+            push!(triples, (a, Float16(1.0009765625), s))
+        end
+    end
+    mismatches = count(triples) do (a, b, c)
+        !same(IB.fma(a, b, c), Float16(fma(Float64(a), Float64(b), Float64(c))))
+    end
+    @test mismatches == 0
+end
+
 @testitem "arithmetic: Boolean outputs reject before writes" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Bool, Complex{Bool})

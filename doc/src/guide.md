@@ -875,6 +875,15 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | `BFloat16` | after `using BFloat16s`, which supplies its conversions: the BLAS kernels with `Widened{Float32}(Reference())`, and the widened vectorized and tiled algorithms with `Widened{Float32}` |
 | mixed element types | reference paths in the promoted type |
 
+The reference paths of `Float16` and `ComplexF16` round every fused
+multiply-add once: they compute it in `Float64` and round the result to
+`Float16` with integer operations and the hardware conversion from
+`Float32`, without a call to a conversion routine, so the elementwise
+kernels such as `axpy!` vectorize. A reduction such as `dot` rounds its
+accumulator to `Float16` at every step, which bounds its speed; for long
+vectors `Widened{Float32}(Fast())` computes it in Float32 at the speed of
+the Float32 kernel.
+
 The kernels round a result to BFloat16 themselves, with integer arithmetic:
 to nearest even from Float32, and once, correctly, from Float64, keeping
 subnormal values. The conversions of BFloat16s.jl depend on the target and

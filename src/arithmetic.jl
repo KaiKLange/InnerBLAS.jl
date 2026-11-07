@@ -17,7 +17,7 @@ and gives `Inf` for some results below the overflow threshold. This method
 computes in `Float64` and rounds once more to `Float16`. The result is
 correctly rounded: the product is exact in `Float64`, and when the sum is not,
 the smaller term is too small to move the sum across a `Float16` rounding
-boundary.
+boundary. The final rounding is `float16_round`.
 """
 @inline fma(a, b, c) = Base.fma(a, b, c)
 @inline fma(a::Number, b::Number, c::Number) = fma(promote(a, b, c)...)
@@ -25,7 +25,41 @@ boundary.
 @inline fma(a::T, b::T, c::T) where {T<:Union{Float32,Float64}} =
     Core.Intrinsics.fma_float(a, b, c)
 @inline fma(a::Float16, b::Float16, c::Float16) =
-    Float16(fma(Float64(a), Float64(b), Float64(c)))
+    float16_round(fma(Float64(a), Float64(b), Float64(c)))
+
+"""
+    float16_round(x::Float64)
+
+`Float16(x)`, rounded to nearest with ties to even, computed in two steps
+without the conversion routine of the compiler runtime. On x86 without the
+AVX512-FP16 extension, LLVM converts `Float64` to `Float16` with a call to
+`__truncdfhf2`, which costs about 6 ns and stops vectorization. This
+function rounds `x` to odd at the 24 significant bits of `Float32`: it
+clears the 29 lower significand bits of `x` and sets the lowest kept bit
+when a cleared bit was set. The result converts to `Float32` exactly, and the
+hardware conversion from `Float32` rounds it to `Float16`. Rounding to odd
+with at least two more significand bits than the target gives the correctly
+rounded result of the second rounding: 24 bits against 11. Below the normal
+range of `Float32`, where the conversion to `Float32` rounds again, and above
+its range, every result is a signed zero or an infinity in `Float16` either
+way. A NaN stays a NaN, with an unspecified payload. On AArch64 the direct
+conversion is one instruction and is used instead.
+"""
+@inline function float16_round(x::Float64)
+    @static if Sys.ARCH === :aarch64
+        return Float16(x)
+    else
+        return float16_round_odd(x)
+    end
+end
+
+@inline function float16_round_odd(x::Float64)
+    low = (UInt64(1) << 29) - 1
+    u = reinterpret(UInt64, x)
+    # (u & low) + low carries into bit 29 exactly when a low bit is set.
+    sticky = ((u & low) + low) & (low + 1)
+    return Float16(Float32(reinterpret(Float64, (u | sticky) & ~low)))
+end
 
 """
     fma_dot(s, a, b)
