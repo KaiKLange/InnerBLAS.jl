@@ -2,14 +2,18 @@
 function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
-    m, n, k, T = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
-    ws === nothing || check_workspace(:gemm!, ws,
-        gemm_minimum_workspace(T, m, n, k, fast_tiles(alg, default_gemm(T), T)))
-    if gemm_dots(alg, fa, fb, T, m, n, k) &&
-       eltype(A) === T && eltype(B) === T && eltype(C) === T
-        fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
-                                               default_gemv(T))
-        unit_row(A) && return gemm_row_checked!(alpha, A, B, beta, C, default_gemv(T))
+    m, n, k, T, αT, βT = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
+    tiles = fast_tiles(alg, default_gemm(T), T)
+    ws === nothing || check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
+    if eltype(A) === T && eltype(B) === T && eltype(C) === T
+        if gemm_dots(alg, fa, fb, T, m, n, k)
+            fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
+                                                   default_gemv(T))
+            unit_row(A) && return gemm_row_checked!(alpha, A, B, beta, C, default_gemv(T))
+        end
+        # Arrays of one BLAS type take `tiles`, whose checks have run: the
+        # entry checks of `gemm_entry` without an algorithm and the workspace.
+        is_blas_type(T) && return gemm_run!(fa, fb, αT, A, B, βT, C, ws, tiles, m, n, k, T)
     end
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))

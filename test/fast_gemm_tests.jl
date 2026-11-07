@@ -37,6 +37,18 @@
                                        zeros(UInt8, bytes - 1), IB.Fast())
     @test iszero(C)
     compare_call('N', 'N', 1, A, B, 0, C, zeros(UInt8, bytes))
+    # Arrays of one BLAS type check the workspace once, before any write, for
+    # the default tiles and for a profile.
+    for T in (Float32, ComplexF64), alg in (IB.Fast(), IB.Fast(IB.gemm_profile(T, :avx512)))
+        X, Y, Z = ones(T, m, k), ones(T, k, n), zeros(T, m, n)
+        bytes = IB.gemm_workspace_size(T, m, n, k, alg)
+        @test bytes > 0
+        @test_throws ArgumentError IB.gemm!('N', 'N', 1, X, Y, 0, Z,
+                                           zeros(UInt8, bytes - 1), alg)
+        @test iszero(Z)
+        @test_throws DimensionMismatch IB.gemm!('N', 'N', 1, X, Y, 0, zeros(T, 2, 2),
+                                               zeros(UInt8, bytes), alg)
+    end
     for T in (Int, BigFloat)
         compare_call('N', 'N', 1, ones(T, 3, 4), ones(T, 4, 2), 0, zeros(T, 3, 2))
     end

@@ -111,6 +111,16 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
     m, n, k, T, αT, βT = gemm_entry(fa, fb, α, A, B, β, C, alg)
     requires_workspace(alg) && ws === nothing && throw_no_workspace(alg)
     ws === nothing || check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, alg))
+    return gemm_run!(fa, fb, αT, A, B, βT, C, ws, alg, m, n, k, T)
+end
+
+# The call after the checks of the entry point and of the workspace, with the
+# scalars converted to the compute type `T`: the quick paths and the kernel.
+# The `Fast` overload (`src/fast_level3.jl`) checks once and calls it.
+function gemm_run!(fa::OpFlag, fb::OpFlag, αT::Number, A::AbstractMatrix,
+                   B::AbstractMatrix, βT::Number, C::AbstractMatrix,
+                   ws::Union{Workspace,Nothing}, alg::Algorithm, m::Int, n::Int, k::Int,
+                   ::Type{T}) where {T}
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)
