@@ -159,7 +159,7 @@ end
 @inline function asum(x::AbstractVector, ::Fast)
     d = default_algorithm(asum, x)
     d isa Vectorized || return asum(x, d)
-    peel_size(asum, x) && return asum(x, fast_peeled(d, true))
+    peel_size(asum, x) && return asum(x, wide_peeled_asum(d))
     fast_asum_wide(x) && return asum(x, wide_asum(d))
     return masked_tail(d, x) ? asum(x, masked(d)) : asum(x, d)
 end

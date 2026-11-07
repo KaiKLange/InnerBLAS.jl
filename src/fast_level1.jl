@@ -357,12 +357,17 @@ fast_interleaved(::Type{T}) where {T<:Complex} =
     FAST_ASUM_WIDE_U = 4
 
 Operand size and accumulator count for the wider Fast absolute-sum loop.
-From `FAST_ASUM_WIDE_BYTES` to `PEEL_ASUM_BYTES`, unit-stride inputs use
-four accumulators through `Masked`. Larger inputs use `Peeled` with the
-default accumulator count. Each choice has an explicit reduction order.
+From `FAST_ASUM_WIDE_BYTES` on, unit-stride inputs use four accumulators:
+through `Masked` below `PEEL_ASUM_BYTES`, and through `Peeled` from there,
+which runs the loops of `Vectorized` with four accumulators on an aligned
+input. Four accumulators hide the latency of the additions while the input
+is in L1: on the Xeon they gain 8 to 18 percent over the default three at
+33 KiB, aligned or not, and are within noise from 40 KiB. Each choice has
+an explicit reduction order.
 """
 const FAST_ASUM_WIDE_BYTES = 4096
 const FAST_ASUM_WIDE_U = 4
 @inline fast_asum_wide(x::AbstractVector) =
     unit_length(x) * sizeof(eltype(x)) >= FAST_ASUM_WIDE_BYTES
 @inline wide_asum(::Vectorized{W}) where {W} = Masked{W,FAST_ASUM_WIDE_U}()
+@inline wide_peeled_asum(::Vectorized{W}) where {W} = Peeled{W,FAST_ASUM_WIDE_U}()

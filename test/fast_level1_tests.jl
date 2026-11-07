@@ -120,15 +120,20 @@ end
             args = f in (IB.asum, IB.nrm2) ? (x,) : (x, y)
             computed = f(args..., IB.Fast())
             # Below the threshold the masked tails (`Masked`) of the real dot
-            # products and of asum, which takes FAST_ASUM_WIDE_U accumulators
-            # there, and for an aligned operand the default bits. The complex
-            # dot products take `Interleaved` at every size.
+            # products and of asum, and for an aligned operand the default
+            # bits, except that asum takes FAST_ASUM_WIDE_U accumulators on
+            # both sides of its threshold. The complex dot products take
+            # `Interleaved` at every size.
+            Ua4 = IB.FAST_ASUM_WIDE_U
             plain = f === IB.nrm2 ? f(x) :
-                    f === IB.asum ? (n < t ? f(x, IB.Masked{Wa,IB.FAST_ASUM_WIDE_U}()) : f(x)) :
+                    f === IB.asum ? (n < t ? f(x, IB.Masked{Wa,Ua4}()) :
+                                     f(x, IB.Vectorized{Wa,Ua4}())) :
                     T <: Complex ? f(x, y, IB.fast_interleaved(T)) :
                     n < t ? f(x, y, IB.Masked{W,U}()) : f(x, y)
             (n < t || off == 0 || T <: Complex && length(args) == 2) &&
                 @test isequal(computed, plain)
+            # From its threshold, asum peels with FAST_ASUM_WIDE_U accumulators.
+            f === IB.asum && n >= t && @test isequal(computed, f(x, IB.Peeled{Wa,Ua4}()))
             D = IB.rounding_depth(f, IB.Fast(), T, n)
             μ = IB.underflow_weight(f, IB.Fast(), T, n)
             if f === IB.asum
@@ -228,14 +233,14 @@ end
     # The algorithm of the Fast entries: the default below W elements and at
     # multiples of W, and the complex dot products from FAST_INTERLEAVED_MIN
     # elements. Aligned operands from the sizes of `Peeled` take the bits of
-    # the default.
+    # the default, except for asum, which keeps FAST_ASUM_WIDE_U accumulators.
     function selected(f, x)
         T = eltype(x)
         n = length(x)
         if f === IB.asum
             d = IB.default_algorithm(IB.asum, x)
             W, U = typeof(d).parameters
-            IB.peel_size(IB.asum, x) && return d
+            IB.peel_size(IB.asum, x) && return IB.Peeled{W,IB.FAST_ASUM_WIDE_U}()
             n * sizeof(T) >= IB.FAST_ASUM_WIDE_BYTES && return IB.Masked{W,IB.FAST_ASUM_WIDE_U}()
             return n >= W && n % W != 0 ? IB.Masked{W,U}() : d
         end

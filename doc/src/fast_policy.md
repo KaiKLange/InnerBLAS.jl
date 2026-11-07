@@ -76,7 +76,7 @@ floating-point environment; a copy at another address can give different bits.
 | --- | --- |
 | Real dot products, ASUM, fused AXPY/DOT | Masked tails replace serial tails on eligible short inputs. |
 | Complex dot products | Interleaved components use two accumulator pairs from length seven; smaller inputs use the default. |
-| ASUM | Four accumulators from 4 KiB to the 32 KiB peeling cutoff. |
+| ASUM | Four accumulators from 4 KiB; from 32 KiB, peeling of eligible misaligned inputs with the same four accumulators. |
 | NRM2 and SUMSQ | Peeling from 32 KiB for eligible misaligned inputs. |
 | Dot products | Ordinary peeled routes use `PEEL_DOT_BYTES ÷ U` per operand with matching cache-line offsets; interleaved complex routes use their own cutoff. |
 | Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
