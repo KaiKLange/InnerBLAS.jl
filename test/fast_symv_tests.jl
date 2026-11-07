@@ -1,5 +1,6 @@
 # Tests of `symv!` and `hemv!` with `Fast` (src/level2/symv_fused.jl): the
-# selection of `FusedSymv` and its fallback to the default, determinism,
+# selection of `FusedSymv`, the default up to `FAST_SYMV_DEFAULT_ORDERS` and
+# the fallback to the default, determinism,
 # accuracy within the Fast bound against higher precision and the BLAS, the
 # other triangle and the imaginary diagonal not read, the sign of zero sums,
 # layouts, allocation and concurrent calls.
@@ -18,9 +19,14 @@
         @test fused isa IB.FusedSymv
         W = typeof(d).parameters[1]
         C = IB.SYMV_FUSED_COLUMNS
-        for n in [0:(3W + 1); (C * W - 1):(C * W + 1); random_sizes(rng, 3, 40, 200)],
+        orders = values(IB.type_entry(IB.FAST_SYMV_DEFAULT_ORDERS, T))
+        for n in [0:(3W + 1); (C * W - 1):(C * W + 1); random_sizes(rng, 3, 40, 200);
+                  orders...; (orders .+ 1)...],
             uplo in ('U', 'L'), f in (IB.symv!, IB.hemv!), (α, β) in symv_scalars(T)
             herm = f === IB.hemv! && T <: Complex
+            # The default up to the order of the type and triangle, the fused
+            # columns above it.
+            selected = n <= IB.fast_symv_default_order(T, IB.uplo_flag(uplo)) ? d : fused
             # The other triangle holds NaN and the diagonal of a complex
             # matrix a nonzero imaginary part, which hemv! must not read.
             A = symmetric_matrix(rng, T, uplo, n)
@@ -43,11 +49,15 @@
                 r = f(uplo, α, A, x, β, copy(y), args..., IB.Fast())
                 # The selection: the bits of the explicit algorithm, the same
                 # on every call.
-                @test bits_equal(r, f(uplo, α, A, x, β, copy(y), args..., fused))
+                @test bits_equal(r, f(uplo, α, A, x, β, copy(y), args..., selected))
                 @test bits_equal(r, f(uplo, α, A, x, β, copy(y), args..., IB.Fast()))
-                @test record!(worst, (T, f), error_ratio(r, exact, bound)) <= 1
-                @test record!(worst, (T, f, :BLAS),
-                              error_ratio(r, to_reference(library), library_bound(S, D, n, T))) <= 1
+                # The fused columns at every order, within the Fast bound.
+                for r in (r, f(uplo, α, A, x, β, copy(y), args..., fused))
+                    @test record!(worst, (T, f), error_ratio(r, exact, bound)) <= 1
+                    @test record!(worst, (T, f, :BLAS),
+                                  error_ratio(r, to_reference(library),
+                                              library_bound(S, D, n, T))) <= 1
+                end
             end
             # Without a place for the sums the call takes the default.
             if !iszero(β)
@@ -59,12 +69,12 @@
             n in (1, W - 1, W, W + 1, 2W + 3) || continue
             expected = f(uplo, α, A, x, β, copy(y), ws, IB.Fast())
             for (name, Av) in matrix_variants(A)
-                other = IB.layout(Av) isa IB.UnitStride ? fused : d
+                other = IB.layout(Av) isa IB.UnitStride ? selected : d
                 @test bits_equal(f(uplo, α, Av, x, β, copy(y), ws, IB.Fast()),
                                  f(uplo, α, Av, x, β, copy(y), ws, other))
             end
             for (_, xv) in vector_variants(x)
-                other = IB.layout(xv) isa IB.UnitStride ? fused : d
+                other = IB.layout(xv) isa IB.UnitStride ? selected : d
                 @test bits_equal(f(uplo, α, A, xv, β, copy(y), ws, IB.Fast()),
                                  f(uplo, α, A, xv, β, copy(y), ws, other))
             end

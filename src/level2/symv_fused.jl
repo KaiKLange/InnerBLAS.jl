@@ -20,7 +20,8 @@
 # default's sign. Only the order of these sums differs from the default, so
 # the bits depend on `W` and `C`.
 #
-# It runs for a BLAS element type with unit-stride `A` and `x` when the
+# `Fast` selects it above the orders of `FAST_SYMV_DEFAULT_ORDERS`. It runs
+# for a BLAS element type with unit-stride `A` and `x` when the
 # accumulators have a place: `y` itself for `β == 0`, a unit-stride `y` and
 # the compute type, or else the workspace. Other calls take the default.
 

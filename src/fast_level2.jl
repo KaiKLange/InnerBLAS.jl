@@ -19,8 +19,29 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,
     T = promote_type(eltype(A), eltype(x), eltype(y))
     ws === nothing || check_workspace(kernel, ws, symv_workspace_size(T, n, alg))
     f = herm === Val(true) ? hemv! : symv!
-    return symv_checked!(kernel, herm, uplo, alpha, A, x, beta, y, ws,
-                         fused_symv(default_algorithm(f, A, x, y), T))
+    d = default_algorithm(f, A, x, y)
+    alg = n <= fast_symv_default_order(T, uplo) ? d : fused_symv(d, T)
+    return symv_checked!(kernel, herm, uplo, alpha, A, x, beta, y, ws, alg)
+end
+
+"""
+    FAST_SYMV_DEFAULT_ORDERS
+
+The orders up to which `symv!` and `hemv!` with [`Fast`](@ref) keep the
+default algorithm for a BLAS element type, for the upper and the lower
+triangle; larger orders take `FusedSymv`. At these orders the default takes
+blocks of rows (`SYMV_ROW_ORDERS`), which cost less than the setup, the lane
+sums and the rows left of each pair of fused columns. The default has the
+reference depth, within the Fast bound. The values are the crossovers
+measured on AVX-512 (Xeon W-2145).
+"""
+const FAST_SYMV_DEFAULT_ORDERS = (Float32=(upper=64, lower=80), Float64=(upper=24, lower=24),
+                                  ComplexF32=(upper=64, lower=64),
+                                  ComplexF64=(upper=16, lower=16))
+@inline function fast_symv_default_order(::Type{T}, uplo::UpLo) where {T}
+    is_blas_type(T) || return 0
+    orders = type_entry(FAST_SYMV_DEFAULT_ORDERS, T)
+    return uplo isa Upper ? orders.upper : orders.lower
 end
 
 function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
