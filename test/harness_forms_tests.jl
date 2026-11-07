@@ -27,7 +27,7 @@ function suite_cases(name; quick, eltypes)
 end
 end
 
-@testitem "harness: strided and generic level 2 vectors" setup = [HarnessForms] begin
+@testitem "harness: strided and generic level 2 vectors" tags = [:other] setup = [HarnessForms] begin
     using StableRNGs, LinearAlgebra
     const H = HarnessForms
     BLAS.set_num_threads(1)
@@ -82,7 +82,7 @@ end
     @test ops.A == A && ops.x == H.stable_randn(rng, Float64, 4) && ops.x isa Vector
 end
 
-@testitem "harness: level 3 calls with and without workspace" setup = [HarnessForms] begin
+@testitem "harness: level 3 calls with and without workspace" tags = [:other, :allocation] setup = [HarnessForms] begin
     using StableRNGs, LinearAlgebra
     const H = HarnessForms
     BLAS.set_num_threads(1)
@@ -133,7 +133,7 @@ end
           InnerBLAS.trmm_workspace_size(Float64, 'L', 200, 8)
 end
 
-@testitem "harness: TRSM and extended level 2 suites" setup = [HarnessForms] begin
+@testitem "harness: TRSM and extended level 2 suites" tags = [:other] setup = [HarnessForms] begin
     const H = HarnessForms
     types = [Float32, ComplexF64]
     for quick in (true, false)
@@ -159,7 +159,7 @@ end
     end
 end
 
-@testitem "harness: working sets near a cache capacity" setup = [HarnessForms] begin
+@testitem "harness: working sets near a cache capacity" tags = [:other] setup = [HarnessForms] begin
     const H = HarnessForms
     levels = [Dict{String,Any}("name" => "L1", "bytes" => 2^15, "shared_by" => 1),
               Dict{String,Any}("name" => "L2", "bytes" => 2^20, "shared_by" => 1),

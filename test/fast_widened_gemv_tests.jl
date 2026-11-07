@@ -1,4 +1,4 @@
-@testitem "Widened Fast GEMV: selection, workspace and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast GEMV: selection, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, BFloat16s, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261026)
@@ -46,7 +46,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast GEMV precision" begin
+@testitem "Enzyme rules: widened Fast GEMV precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs, ForwardDiff
     const IB = InnerBLAS
     rng = StableRNG(20261027)

@@ -1,4 +1,4 @@
-@testitem "Fast QR pullback: explicit primal schedule and allocation" setup = [TestUtils] begin
+@testitem "Fast QR pullback: explicit primal schedule and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261025)

@@ -6,7 +6,7 @@
 # of `trsv!` from an order, give the bits of the reference on either side of
 # that order; allocation.
 
-@testitem "trsm!: one right-hand side has the bits of the reference" setup = [TestUtils] begin
+@testitem "trsm!: one right-hand side has the bits of the reference" tags = [:structured] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3901)
@@ -42,7 +42,7 @@
     end
 end
 
-@testitem "trsm!: two or more columns on the left have the bits of the reference" setup = [TestUtils] begin
+@testitem "trsm!: two or more columns on the left have the bits of the reference" tags = [:structured] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3902)
@@ -87,7 +87,7 @@ end
     end
 end
 
-@testitem "trsm!: one right-hand side does not allocate" setup = [TestUtils] begin
+@testitem "trsm!: one right-hand side does not allocate" tags = [:structured, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         M = Matrix{T}

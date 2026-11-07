@@ -1,4 +1,4 @@
-@testitem "Fast SYMM HEMM: selection and structural contracts" begin
+@testitem "Fast SYMM HEMM: selection and structural contracts" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261030)
@@ -56,7 +56,7 @@
     end
 end
 
-@testitem "Fast SYMM HEMM: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast SYMM HEMM: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64), f in (IB.symm!, IB.hemm!)
         for k in (0, 7, 257), alg in (IB.default_algorithm(f, T), IB.Reference())

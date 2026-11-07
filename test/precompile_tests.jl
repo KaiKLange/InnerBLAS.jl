@@ -1,4 +1,4 @@
-@testitem "precompiled kernels run without compiling" begin
+@testitem "precompiled kernels run without compiling" tags = [:other] begin
     include(joinpath(@__DIR__, "..", "src", "precompile", "workloads.jl"))
     const CW = CompilationWorkloads
     lines = ["using InnerBLAS", "compiled = String[]", "Base.cumulative_compile_timing(true)"]

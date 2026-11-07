@@ -27,7 +27,7 @@ end
 export params
 end
 
-@testitem "Vectorized: axpy! equals the reference bit for bit" setup = [
+@testitem "Vectorized: axpy! equals the reference bit for bit" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -54,7 +54,7 @@ end
 end
 
 @testitem "Vectorized: copy!, swap!, fill!, scal!, axpby! equal the reference \
-           bit for bit" setup = [TestUtils, VectorizedCases] begin
+           bit for bit" tags = [:other] setup = [TestUtils, VectorizedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(92)
@@ -98,7 +98,7 @@ end
     end
 end
 
-@testitem "Streaming: copy! and fill! equal the reference bit for bit" setup = [
+@testitem "Streaming: copy! and fill! equal the reference bit for bit" tags = [:other] setup = [
     TestUtils,
     VectorizedCases,
 ] begin
@@ -170,7 +170,7 @@ end
     @test_throws ArgumentError IB.ger!(1.0, e, e, zeros(0, 0), alg)
 end
 
-@testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
+@testitem "Vectorized: dot accuracy and layouts" tags = [:other] setup = [TestUtils, VectorizedCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -204,7 +204,7 @@ end
     report(worst, "Vectorized dot")
 end
 
-@testitem "Vectorized: the dot body computes in the type it is given" setup = [
+@testitem "Vectorized: the dot body computes in the type it is given" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -249,7 +249,7 @@ end
     end
 end
 
-@testitem "Vectorized: reductions follow their documented order" setup = [
+@testitem "Vectorized: reductions follow their documented order" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     # Scalar models of the orders stated at the top of dot_vectorized.jl,
@@ -363,7 +363,7 @@ end
     end
 end
 
-@testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [
+@testitem "Vectorized: asum accuracy and iamax equal to the reference" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -402,7 +402,7 @@ end
     report(worst, "Vectorized asum")
 end
 
-@testitem "Vectorized: rot! equals the reference bit for bit" setup = [
+@testitem "Vectorized: rot! equals the reference bit for bit" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -427,7 +427,7 @@ end
     end
 end
 
-@testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [
+@testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -475,7 +475,7 @@ end
     report(worst, "Vectorized nrm2")
 end
 
-@testitem "Vectorized: realigned loads of misaligned operands give the same bits, and allocation" setup = [
+@testitem "Vectorized: realigned loads of misaligned operands give the same bits, and allocation" tags = [:other, :allocation] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs
@@ -529,7 +529,7 @@ end
     end
 end
 
-@testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
+@testitem "Vectorized: depth, defaults and errors" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{8,4}()
     # n = 1000: 32 fmas per lane, 2 levels of accumulator tree, 3 of lane tree
@@ -612,7 +612,7 @@ end
                                         IB.Vectorized{2,1}())
 end
 
-@testitem "Vectorized: default kernels allocate nothing" setup = [TestUtils] begin
+@testitem "Vectorized: default kernels allocate nothing" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
@@ -624,7 +624,7 @@ end
     end
 end
 
-@testitem "Vectorized: the largest parameters compile and allocate nothing" setup = [
+@testitem "Vectorized: the largest parameters compile and allocate nothing" tags = [:other, :allocation] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs
@@ -670,7 +670,7 @@ end
 end
 
 @testitem "Vectorized: elementwise kernels with an aligned head equal the \
-           reference" setup = [TestUtils] begin
+           reference" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(97)
@@ -743,7 +743,7 @@ end
     @test !IB.takes_head(alg, IB.UnitStride(), v, k - 1)
 end
 
-@testitem "Vectorized: the elementwise steps compute in the type they are given" setup = [
+@testitem "Vectorized: the elementwise steps compute in the type they are given" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs, SIMD
@@ -814,7 +814,7 @@ end
     end
 end
 
-@testitem "Vectorized: the ger steps compute in the type they are given" setup = [
+@testitem "Vectorized: the ger steps compute in the type they are given" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -868,7 +868,7 @@ end
     end
 end
 
-@testitem "Vectorized: the gemv loops compute in the type they are given" setup = [
+@testitem "Vectorized: the gemv loops compute in the type they are given" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -936,7 +936,7 @@ end
     end
 end
 
-@testitem "Vectorized: the triangular column and dot forms take the compute type" setup = [
+@testitem "Vectorized: the triangular column and dot forms take the compute type" tags = [:other] setup = [
     TestUtils, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -973,7 +973,7 @@ end
     end
 end
 
-@testitem "Vectorized: the reductions compute in the type they are given" setup = [
+@testitem "Vectorized: the reductions compute in the type they are given" tags = [:other] setup = [
     TestUtils, VectorizedCases,
 ] begin
     using Random, StableRNGs
@@ -1016,7 +1016,7 @@ end
     end
 end
 
-@testitem "Vectorized, Streaming and BySize: byte-based and keyword constructors" begin
+@testitem "Vectorized, Streaming and BySize: byte-based and keyword constructors" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Float16, Float32, Float64, ComplexF32, ComplexF64)
         @test IB.Vectorized(T; unroll=2) === IB.Vectorized{IB.default_width(T),2}()

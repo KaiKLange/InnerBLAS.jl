@@ -1,4 +1,4 @@
-@testitem "Fast SYRK HERK: selection and structural contracts" begin
+@testitem "Fast SYRK HERK: selection and structural contracts" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261031)
@@ -68,7 +68,7 @@
                                        zeros(ComplexF64, 2, 2), IB.Fast())
 end
 
-@testitem "Fast SYRK HERK: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast SYRK HERK: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64), f in (IB.syrk!, IB.herk!)
         for (n, k) in ((0, 3), (7, 0), (7, 9), (65, 257)),
@@ -84,7 +84,7 @@ end
     end
 end
 
-@testitem "Fast SYRK HERK GEMMT: the triangle by inner products" setup = [TestUtils] begin
+@testitem "Fast SYRK HERK GEMMT: the triangle by inner products" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261105)

@@ -1,4 +1,4 @@
-@testitem "Fast congruences: selection and structure" begin
+@testitem "Fast congruences: selection and structure" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261108)
@@ -97,7 +97,7 @@
     end
 end
 
-@testitem "Fast congruences: bounds and allocation" setup = [TestUtils] begin
+@testitem "Fast congruences: bounds and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
@@ -126,7 +126,7 @@ end
     end
 end
 
-@testitem "Fast congruences: shape routes" setup = [TestUtils] begin
+@testitem "Fast congruences: shape routes" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261031)
@@ -405,7 +405,7 @@ function dense_symmetric(A, uplo, herm)
 end
 end
 
-@testitem "Fast congruences: small routes of real types and allocation" setup = [TestUtils, SmallCongruenceRoutes] begin
+@testitem "Fast congruences: small routes of real types and allocation" tags = [:other, :allocation] setup = [TestUtils, SmallCongruenceRoutes] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -437,7 +437,7 @@ end
     end
 end
 
-@testitem "Fast congruences: small routes of ComplexF32" setup = [TestUtils, SmallCongruenceRoutes] begin
+@testitem "Fast congruences: small routes of ComplexF32" tags = [:other] setup = [TestUtils, SmallCongruenceRoutes] begin
     using StableRNGs
     assert_fp_environment()
     rng = StableRNG(20261101)
@@ -447,7 +447,7 @@ end
     small_route_accuracy(rng, (ComplexF32,), h)
 end
 
-@testitem "Fast congruences: small routes of ComplexF64" setup = [TestUtils, SmallCongruenceRoutes] begin
+@testitem "Fast congruences: small routes of ComplexF64" tags = [:other] setup = [TestUtils, SmallCongruenceRoutes] begin
     using StableRNGs
     assert_fp_environment()
     rng = StableRNG(20261102)
@@ -457,7 +457,7 @@ end
     small_route_accuracy(rng, (ComplexF64,), h)
 end
 
-@testitem "Fast congruences: small routes of complex types and allocation" setup = [TestUtils] begin
+@testitem "Fast congruences: small routes of complex types and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     # The workspace query of every route is required.
     for (m, n) in ((2, 3), (8, 8), (20, 20), (40, 40))

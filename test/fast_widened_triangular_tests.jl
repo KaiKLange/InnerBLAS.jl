@@ -1,4 +1,4 @@
-@testitem "Widened Fast triangular vectors: workspace, structure and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast triangular vectors: workspace, structure and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261030)
@@ -48,7 +48,7 @@
     @test_throws ArgumentError IB.trsv_workspace_size(Float16, -1, alg)
 end
 
-@testitem "Enzyme rules: widened Fast triangular vector precision" begin
+@testitem "Enzyme rules: widened Fast triangular vector precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261031)

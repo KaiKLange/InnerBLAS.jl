@@ -52,7 +52,7 @@ function synthetic_calibration()
 end
 end
 
-@testitem "harness: arguments and record names" setup = [Harness] begin
+@testitem "harness: arguments and record names" tags = [:other] setup = [Harness] begin
     using .Harness
     d = Dict{String,Any}("quick" => false, "seconds" => 0.1, "rounds" => 30,
                          "eltypes" => ["Float64"], "out" => "x")
@@ -95,7 +95,7 @@ end
     end
 end
 
-@testitem "harness: performance model" setup = [Harness] begin
+@testitem "harness: performance model" tags = [:other] setup = [Harness] begin
     using .Harness
     m = Harness.Machine(Harness.synthetic_calibration())
     @test m.peak["Float64"][1] == 1e10 && m.t_min == 50e-9
@@ -148,7 +148,7 @@ end
     @test s.calls_per_second ≈ (2000 + 2000 / 3) / 2 && s.slowest_median == 2e-3
 end
 
-@testitem "harness: cases and counts" setup = [Harness] begin
+@testitem "harness: cases and counts" tags = [:other] setup = [Harness] begin
     using .Harness, Random, StableRNGs
     rng = StableRNG(70)
     c = Harness.Case(Harness.DotKernel(true), ComplexF64, 0, 5; stride=2, offset=1)
@@ -357,7 +357,7 @@ end
         Harness.Case(Harness.ComposedKernel(5), Float64, 16, 3), rng)
 end
 
-@testitem "harness: concurrent timing checks every worker" setup = [Harness] begin
+@testitem "harness: concurrent timing checks every worker" tags = [:other] setup = [Harness] begin
     using .Harness, Random, StableRNGs
     c = Harness.Case(Harness.DotKernel(true), Float64, 0, 8)
     make = () -> Harness.make_operands(c, StableRNG(17))
@@ -385,7 +385,7 @@ end
     end
 end
 
-@testitem "harness: backends and accuracy checks" setup = [Harness] begin
+@testitem "harness: backends and accuracy checks" tags = [:other] setup = [Harness] begin
     using .Harness, Random, StableRNGs, LinearAlgebra
     BLAS.set_num_threads(1)
     rng = StableRNG(71)
@@ -596,7 +596,7 @@ end
 ratios(records) = time_ratios(only(values(tables(records))).cases, "openblas")
 end
 
-@testitem "harness: report groups records by comparison" setup = [Report] begin
+@testitem "harness: report groups records by comparison" tags = [:other] setup = [Report] begin
     using .Report
     rec = Report.record
     # Two comparisons with time ratios 2 and 0.5 stay separate.
@@ -709,7 +709,7 @@ end
     @test Report.headline(row) == "1.5 GB/s – modeled 3.0 GB/s"
 end
 
-@testitem "harness: the cases of every suite have distinct keys and labels" setup = [
+@testitem "harness: the cases of every suite have distinct keys and labels" tags = [:other] setup = [
     Harness, Report,
 ] begin
     const H = Harness
@@ -746,7 +746,7 @@ end
     @test k.bytes == (15 + 2 * 15) * 8
 end
 
-@testitem "harness: calibration" setup = [Harness] begin
+@testitem "harness: calibration" tags = [:other] setup = [Harness] begin
     using .Harness, SIMD
     # The ring is a single cycle through every node, one node per cache line.
     next = Harness.chase_ring(16 * 128, 128)
@@ -808,7 +808,7 @@ end
     @test last(sizes) == max_bytes == 256 * 2^20
 end
 
-@testitem "harness: the scale stream keeps its values normal" setup = [Harness] begin
+@testitem "harness: the scale stream keeps its values normal" tags = [:other] setup = [Harness] begin
     # One calibration buffer serves every size, and its first elements take
     # about 10^6 passes of the scale stream; a factor 1/2 made them subnormal.
     a = collect(range(1.0, 2.0; length=64))
@@ -819,7 +819,7 @@ end
     @test a == -a0
 end
 
-@testitem "harness: GER batches own their outputs" setup = [Harness] begin
+@testitem "harness: GER batches own their outputs" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     c = Harness.Case(Harness.GerKernel(false), Float64, 7, 5)
     ops = Harness.make_operands(c, StableRNG(905))
@@ -832,7 +832,7 @@ end
     @test batch[1].A == ops.A0
 end
 
-@testitem "harness: round headlines and unsampled cache levels" setup = [Harness] begin
+@testitem "harness: round headlines and unsampled cache levels" tags = [:other] setup = [Harness] begin
     times = [1.0 9.0; 4.0 5.0]
     s = Harness.rounds_summary(times)
     @test s.seconds_min == 1.0 && s.slowest_min == 5.0
@@ -847,7 +847,7 @@ end
     @test isnan(v["L3"])
 end
 
-@testitem "harness: exact rank-k invariants and failed calibration" setup = [Harness] begin
+@testitem "harness: exact rank-k invariants and failed calibration" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     rng = StableRNG(919)
     backend = Harness.InnerBLASBackend()
@@ -880,7 +880,7 @@ end
     @test Harness.calibration_drift(before, after) == 0.5
 end
 
-@testitem "harness: case-derived timing protocol" setup = [Harness] begin
+@testitem "harness: case-derived timing protocol" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     for n in (0, 4, 100, 4096), k in (Harness.AxpyKernel(), Harness.GerKernel(false))
         c = Harness.Case(k, Float64, min(n, 7), n)
@@ -892,7 +892,7 @@ end
     end
 end
 
-@testitem "harness: invalid options and partial cache metadata" setup = [Harness] begin
+@testitem "harness: invalid options and partial cache metadata" tags = [:other] setup = [Harness] begin
     defaults = Dict("seconds" => 0.1, "rounds" => 3, "eltypes" => ["Float64"],
                     "input-seed" => 1, "drift" => 0.05)
     for args in (["--seconds=0"], ["--seconds=NaN"], ["--rounds=0"],
@@ -908,7 +908,7 @@ end
     end
 end
 
-@testitem "harness: empty library GEMV and stable complex draws" setup = [Harness] begin
+@testitem "harness: empty library GEMV and stable complex draws" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     b = Harness.OpenBLASBackend()
     for trans in ('N', 'T'), beta in (0.0, 0.5, 1.0)
@@ -924,14 +924,14 @@ end
     @test z == expected
 end
 
-@testitem "harness: calibration preserves the initiating failure" setup = [Harness] begin
+@testitem "harness: calibration preserves the initiating failure" tags = [:other] setup = [Harness] begin
     if Threads.nthreads() > 1
         @test_throws DivideError Harness.concurrent_fma_rate(Float64, 2, 0, 2;
                                                             vector_fmas=16)
     end
 end
 
-@testitem "harness: loaded code identity" setup = [Harness] begin
+@testitem "harness: loaded code identity" tags = [:other] setup = [Harness] begin
     @test Harness.image_target() isa String
     @test haskey(Harness.julia_settings(), "julia_cpu_target")
     @test Harness.julia_settings()["startup_file"] isa Bool
@@ -942,7 +942,7 @@ end
     @test occursin("MKL_ENABLE_INSTRUCTIONS=", Harness.backend_config(Harness.MKLBackend()))
 end
 
-@testitem "harness: probability terms count checked outputs" setup = [Harness] begin
+@testitem "harness: probability terms count checked outputs" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     H = Harness
     cases = ((H.Case(H.GerKernel(false), Float32, 3, 5; alpha=0.7), 30),
@@ -960,7 +960,7 @@ end
     end
 end
 
-@testitem "harness: small bandwidth sweeps and buffer limits" setup = [Harness] begin
+@testitem "harness: small bandwidth sweeps and buffer limits" tags = [:other] setup = [Harness] begin
     const H = Harness
     sizes = [4096, 8192]
     for callers in unique((1, min(2, Threads.nthreads())))
@@ -988,7 +988,7 @@ end
     end
 end
 
-@testitem "harness: every InnerBLAS case records its algorithm" setup = [Harness] begin
+@testitem "harness: every InnerBLAS case records its algorithm" tags = [:other] setup = [Harness] begin
     const H = Harness
     # Every kernel of every suite names an InnerBLAS function, whose default
     # algorithm the record states for each element type of the suites.
@@ -1016,7 +1016,7 @@ end
     @test H.algorithm_op("dot") === :dotc && H.algorithm_op("composed") === nothing
 end
 
-@testitem "harness: suite conjugation and product scalars" setup = [Harness] begin
+@testitem "harness: suite conjugation and product scalars" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs, LinearAlgebra
     const H = Harness
     BLAS.set_num_threads(1)
@@ -1069,7 +1069,7 @@ end
     end
 end
 
-@testitem "harness: frequency policy metadata and warnings" setup = [Harness] begin
+@testitem "harness: frequency policy metadata and warnings" tags = [:other] setup = [Harness] begin
     const H = Harness
     mktempdir() do root
         missing = H.cpufreq_settings(root)
@@ -1112,7 +1112,7 @@ end
     @test haskey(H.machine_settings(), "energy_performance_preference")
 end
 
-@testitem "harness: load snapshots and machine identity" setup = [Harness] begin
+@testitem "harness: load snapshots and machine identity" tags = [:other] setup = [Harness] begin
     const H = Harness
     snapshot = H.load_snapshot(; supported=true, read_load=() -> [0, 1, 2])
     @test snapshot["average_1_5_15_minutes"] == [0.0, 1.0, 2.0]
@@ -1152,7 +1152,7 @@ end
     @test H.TOML.parse(sprint(io -> H.TOML.print(io, record))) == record
 end
 
-@testitem "harness: shared reference types and scalar factors" setup = [Harness, TestUtils] begin
+@testitem "harness: shared reference types and scalar factors" tags = [:other] setup = [Harness, TestUtils] begin
     for T in (Float16, Float32, Float64, ComplexF32, ComplexF64)
         @test Harness.reference_type(T) === reference_type(T)
         for alpha in (0.5, 0.5 + 0.0im, 0.5 + 0.25im), beta in (0.0, 1.0 + 0.0im, 0.25im)
@@ -1168,7 +1168,7 @@ end
     @test blocked_reference('N', 'N', 1.0, zeros(2, 0), zeros(0, 3), -0.5, C, 4) == fill(-1.0, 2, 3)
 end
 
-@testitem "harness: persistent composed rounds" setup = [Harness] begin
+@testitem "harness: persistent composed rounds" tags = [:other] setup = [Harness] begin
     using StableRNGs
     H = Harness
     b = H.InnerBLASBackend()
@@ -1202,7 +1202,7 @@ end
     end
 end
 
-@testitem "harness: stream kernels preserve outputs and tails" setup = [Harness] begin
+@testitem "harness: stream kernels preserve outputs and tails" tags = [:other] setup = [Harness] begin
     const H = Harness
     x = Float64.(1:96)
     n = 64
@@ -1218,7 +1218,7 @@ end
     @test y == vcat(fill(0.25, n), fill(-3.0, 32))
 end
 
-@testitem "harness: real scaling of complex library operands" setup = [Harness] begin
+@testitem "harness: real scaling of complex library operands" tags = [:other] setup = [Harness] begin
     const H = Harness
     backend = H.OpenBLASBackend()
     for T in (ComplexF32, ComplexF64), step in (1, 2, -1, -2), alpha in (0.0, -2.0)
@@ -1241,7 +1241,7 @@ end
     end
 end
 
-@testitem "harness: unavailable cache discovery cannot qualify calibration" setup = [Harness] begin
+@testitem "harness: unavailable cache discovery cannot qualify calibration" tags = [:other] setup = [Harness] begin
     denied(name) = (; value=nothing, error="Operation not permitted")
     metadata = Harness.apple_cache_metadata(; probe=denied)
     @test !metadata["complete"] && isempty(metadata["levels"])

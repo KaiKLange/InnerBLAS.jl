@@ -1,4 +1,4 @@
-@testitem "layout of one array" begin
+@testitem "layout of one array" tags = [:other] begin
     const IB = InnerBLAS
     x = ones(10)
     @test IB.layout(x) === IB.UnitStride()
@@ -21,7 +21,7 @@
     @test IB.layout(a) !== IB.layout(b)
 end
 
-@testitem "common layout" begin
+@testitem "common layout" tags = [:other] begin
     const IB = InnerBLAS
     x = ones(8)
     y = ones(8)
@@ -37,7 +37,7 @@ end
     @test IB.layout(A, x, big.(y)) === IB.GenericLayout()
 end
 
-@testitem "storage layout" begin
+@testitem "storage layout" tags = [:other] begin
     const IB = InnerBLAS
     # The storage layout of a strided array with primitive components does not
     # depend on the arithmetic of the element type; `layout` keeps its gate.

@@ -1,4 +1,4 @@
-@testitem "Fast Sided: execution, workspace and allocation" setup = [TestUtils] begin
+@testitem "Fast Sided: execution, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261025)

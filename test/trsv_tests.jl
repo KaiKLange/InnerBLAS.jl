@@ -47,7 +47,7 @@ triangular_algorithms(::Type{T}) where {T} =
      IB.Vectorized{2,3}(), IB.Vectorized{4,3}())
 end
 
-@testitem "trsv!, trmv!: the reference orders" setup = [TestUtils, TriangularCases] begin
+@testitem "trsv!, trmv!: the reference orders" tags = [:other] setup = [TestUtils, TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -79,7 +79,7 @@ end
     end
 end
 
-@testitem "trsv!, trmv!: the bits of the reference kernels" setup = [TestUtils, TriangularCases] begin
+@testitem "trsv!, trmv!: the bits of the reference kernels" tags = [:other] setup = [TestUtils, TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -126,7 +126,7 @@ end
     end
 end
 
-@testitem "trsv!, trmv!: accuracy" setup = [TestUtils, TriangularCases] begin
+@testitem "trsv!, trmv!: accuracy" tags = [:other] setup = [TestUtils, TriangularCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -171,7 +171,7 @@ end
     report(worst, "trsv!, trmv!")
 end
 
-@testitem "trsv!, trmv!: layouts, quick paths and errors" setup = [TestUtils, TriangularCases] begin
+@testitem "trsv!, trmv!: layouts, quick paths and errors" tags = [:other] setup = [TestUtils, TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -249,7 +249,7 @@ end
     @test_throws ArgumentError IB.trsv!('L', 'N', 'N', [1 0; 0 1], [1, 2])
 end
 
-@testitem "trsv!, trmv!: a strided x copied into the workspace" setup = [TestUtils,
+@testitem "trsv!, trmv!: a strided x copied into the workspace" tags = [:other] setup = [TestUtils,
                                                                         TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -313,7 +313,7 @@ end
     @test IB.trsv_workspace_size(Float64, 5, IB.Reference()) == 0
 end
 
-@testitem "trsv!, trmv!: a strided x without a workspace in groups of columns" setup = [
+@testitem "trsv!, trmv!: a strided x without a workspace in groups of columns" tags = [:other] setup = [
     TestUtils, TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -344,7 +344,7 @@ end
     end
 end
 
-@testitem "trmv!: overlapping last vectors of the column form" setup = [TestUtils,
+@testitem "trmv!: overlapping last vectors of the column form" tags = [:other] setup = [TestUtils,
                                                                       TriangularCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -373,7 +373,7 @@ end
     end
 end
 
-@testitem "trsv!, trmv!: allocation and depth" setup = [TestUtils] begin
+@testitem "trsv!, trmv!: allocation and depth" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
         M, V = Matrix{T}, Vector{T}
@@ -391,7 +391,7 @@ end
     @test_throws ArgumentError IB.rounding_depth(IB.trmv!, IB.Reference(), Float64, -1)
 end
 
-@testitem "trmv!: positive-zero accumulation" setup = [TestUtils] begin
+@testitem "trmv!: positive-zero accumulation" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64), uplo in ('L', 'U'), trans in ('N', 'T', 'C'),

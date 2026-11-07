@@ -5,7 +5,7 @@
 # cycles on a Xeon W-2145. Opt-in with --codegen, as the other native-code
 # checks.
 
-@testitem "Codegen: GEMV, GER and batch kernels avoid gathers" tags = [:codegen] begin
+@testitem "Codegen: GEMV, GER and batch kernels avoid gathers" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     gathers(f, types) =

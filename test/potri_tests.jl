@@ -65,7 +65,7 @@ end
 potri_ws(::Type{T}, n, alg) where {T} = fill(0xff, IB.potri_workspace_size(T, n, alg))
 end
 
-@testitem "potri!: the stated order and the bits of the blocked form" setup = [
+@testitem "potri!: the stated order and the bits of the blocked form" tags = [:structured] setup = [
     TestUtils, PotriCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -122,7 +122,7 @@ end
     end
 end
 
-@testitem "potri!: a zero diagonal element" setup = [TestUtils, PotriCases] begin
+@testitem "potri!: a zero diagonal element" tags = [:structured] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2602)
@@ -140,7 +140,7 @@ end
     end
 end
 
-@testitem "potri!: accuracy" setup = [TestUtils, PotriCases] begin
+@testitem "potri!: accuracy" tags = [:structured] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -198,7 +198,7 @@ end
     report(worst, "potri!")
 end
 
-@testitem "potri!: quick paths, workspace and errors" setup = [TestUtils, PotriCases] begin
+@testitem "potri!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2604)
@@ -268,7 +268,7 @@ end
     end
 end
 
-@testitem "potri!: allocation, concurrent calls and depth" setup = [TestUtils, PotriCases] begin
+@testitem "potri!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2605)

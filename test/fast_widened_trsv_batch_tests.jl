@@ -1,4 +1,4 @@
-@testitem "Widened Fast triangular batches: column contract and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast triangular batches: column contract and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261101)
@@ -40,7 +40,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast triangular batch precision" begin
+@testitem "Enzyme rules: widened Fast triangular batch precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)

@@ -1,4 +1,4 @@
-@testitem "Fast product pullbacks: fallback, workspace and allocation" setup = [TestUtils] begin
+@testitem "Fast product pullbacks: fallback, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     fs = (IB.gemm_pullback_a!, IB.gemm_pullback_b!, IB.symm_pullback_a!,
           IB.symm_pullback_b!, IB.hemm_pullback_a!, IB.hemm_pullback_b!,

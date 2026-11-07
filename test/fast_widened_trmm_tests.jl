@@ -1,4 +1,4 @@
-@testitem "Widened Fast TRMM: workspace, structure and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast TRMM: workspace, structure and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261103)
@@ -60,7 +60,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast TRMM precision" begin
+@testitem "Enzyme rules: widened Fast TRMM precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261104)

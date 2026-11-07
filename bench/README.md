@@ -366,13 +366,16 @@ checked-integer items, and the remaining tests;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same complementary groups, so every default test item runs once;
-the item `test items: the CI groups select every item once` checks the filters.
+the metadata test checks that every item has exactly one domain tag.
+`--group=products` selects a domain and `--tag=allocation` selects an
+independent property. AD items carry `:ad`, including those outside the
+`Enzyme rules` naming convention.
 Native-code quality items are excluded and run explicitly as described in section 1.6.
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
 reuse and the package checks without forced bounds checks. A weekly and
-manual job runs the items whose names mention allocation with
+manual job runs the items tagged `:allocation` with
 `--check-bounds=auto` and four threads, against the package image that users
 load. Another weekly and manual job runs the parameter sweeps
 (`test_args=["--sweep"]`) with four threads in one worker process. The test runner prints the duration and the peak resident memory of the
@@ -599,7 +602,8 @@ protocol and limits.
 
 The core call descriptions in `src/precompile/workloads.jl` are shared by
 package-image construction, the fresh-process reuse test and the core Fast
-budget probes. The other budget probes are optional first-use measurements;
+budget probes. The optional first-use catalogue lives in
+`bench/compilation_probes.jl`, outside the package workload;
 `--kernels` selects measurements, not the package's compiled coverage.
 
 `budget.jl` records setup wall time and compilation, then first- and second-call
@@ -910,3 +914,37 @@ congruence forward probe also validates caller-owned shared intermediates,
 including triangle expansion on each call and separate setup storage. The retained
 inferred-code groups are not a decomposition of native package-image bytes.
 These probes measure compilation and allocations, not calibrated throughput.
+
+### 2.8 Optional setup APIs
+
+`bench/simplification_study.jl triangle Float64 0.03` compares ordinary packed
+TRSM, Fast TRSM and a persistent `PackedTriangle` over 1, 2, 4, 8 and 16
+solves, on both sides and with normal and transposed operands. The persistent
+variant includes packing once inside every timed sample. All variants receive
+caller-owned buffers; allocating those buffers is outside the interval, and
+persistent and scratch byte counts are recorded. Inputs are identical across
+variants and restored before each sample. Shared fixtures bound setup memory.
+
+`bench/simplification_study.jl row_shapes ComplexF32 0.03` compares the portable
+and NEON profiles with two measured profiles: micro-panel row selection and
+weighted complete-product row selection. Training shapes and weights, selected
+algorithms and setup times are retained. Timed shapes are held out. The public
+measurement can choose a different register tile on each run, so differences
+must be interpreted with the recorded algorithms, not attributed to row blocks
+alone. Neither study changes portable defaults.
+
+Both commands accept any of the four BLAS element types and use three shuffled
+passes, numerical and allocation checks, and full calibration before and after
+timing. Runs outside the drift gate are retained as disturbed evidence.
+
+For a serial overnight M1 run, use Python 3.11 or newer and an absolute Julia
+executable with `caffeinate -is python3 dev/run_m1_audit.py --julia /path/to/julia`.
+The runner precompiles, validates the affected kernels and rules, runs the
+optional setup studies, paired Fast probes and Level 1–3 library comparisons
+with one and two callers, then validates the extended sweeps. It saves command
+lines, exit status, durations, logs and record qualification in
+`doc/measurements/m1-simplification/status.json`. `--list` prints the commands;
+`--resume` skips successful commands only when the source identity is unchanged.
+A failed check, timeout or source change stops the queue. A completed process
+is distinct from qualified performance evidence: disturbed records remain
+listed with `qualified = false`. The runner neither commits nor pushes.

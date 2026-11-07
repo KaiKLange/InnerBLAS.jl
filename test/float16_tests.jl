@@ -27,7 +27,7 @@ const fused_triple = (Float16(244), Float16(126), reinterpret(Float16, 0x9138), 
                       Float16(30752))
 end
 
-@testitem "Float16: reference level 1" setup = [TestUtils, HalfCases] begin
+@testitem "Float16: reference level 1" tags = [:other] setup = [TestUtils, HalfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -141,7 +141,7 @@ end
     report(worst, "Float16 level 1")
 end
 
-@testitem "Float16: reference level 2" setup = [TestUtils, HalfCases, TriangularCases] begin
+@testitem "Float16: reference level 2" tags = [:other] setup = [TestUtils, HalfCases, TriangularCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -251,7 +251,7 @@ end
     report(worst, "Float16 level 2")
 end
 
-@testitem "Float16: reference level 3" setup = [TestUtils, HalfCases, TrsmCases] begin
+@testitem "Float16: reference level 3" tags = [:other] setup = [TestUtils, HalfCases, TrsmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -368,7 +368,7 @@ end
     report(worst, "Float16 level 3")
 end
 
-@testitem "Float16: the fused rounding on every reference path" setup = [TestUtils, HalfCases] begin
+@testitem "Float16: the fused rounding on every reference path" tags = [:other] setup = [TestUtils, HalfCases] begin
     using LinearAlgebra
     const IB = InnerBLAS
     # One product per kernel at the overflow threshold of a Float16

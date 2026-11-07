@@ -2,6 +2,22 @@
 # julia -t1 --project=bench bench/symv_focus.jl rows Float32 0.01
 include("level2_study.jl")
 
+# The element M[i, j] of the dense symmetric or Hermitian (`herm`) matrix from
+# the stored triangle, the diagonal of a Hermitian one its real part with a
+# zero imaginary part: the elements that the sums take, which the
+# measurement scripts read one at a time (bench/symv_focus.jl).
+@inline function dense_element(upper::Bool, herm, a::IB.ColumnAddress{T}, i::Int,
+                               j::Int) where {T}
+    if i == j
+        d = @inbounds(a[i, i])
+        return IB.is_herm(herm) ? T(complex(real(d), zero(real(d)))) : d
+    end
+    (i < j) == upper && return @inbounds(a[i, j])
+    e = @inbounds(a[j, i])
+    return IB.is_herm(herm) ? conj(e) : e
+end
+
+
 @inline function scalar_row_store!(accs::NTuple{V,Any}, alpha, beta, y, r) where {V}
     W = IB.lanes_of(first(accs))
     for v in 1:V, l in 1:W
@@ -33,7 +49,7 @@ end
         @inbounds for i in r:n
             s = zero(T)
             for j in 1:n
-                s = IB.fma_dot(s, IB.dense_element(upper, herm, a, i, j), x[j])
+                s = IB.fma_dot(s, dense_element(upper, herm, a, i, j), x[j])
             end
             y[i] = IB.finish(alpha, beta, s, IB.ElementLoad(y, i))
         end
@@ -86,7 +102,7 @@ end
             @inbounds for i in r:n
                 s = zero(T)
                 for j in 1:n
-                    s = IB.fma_dot(s, IB.dense_element(upper, herm, a, i, j), x[j])
+                    s = IB.fma_dot(s, dense_element(upper, herm, a, i, j), x[j])
                 end
                 y[i] = IB.finish(alpha, beta, s, IB.ElementLoad(y, i))
             end

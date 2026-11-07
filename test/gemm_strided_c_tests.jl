@@ -4,7 +4,7 @@
 # for every pair of flags, tile edges, scalars and layouts of `C`, with
 # β == 0 on a NaN-filled output; allocation.
 
-@testitem "gemm!: a C with strided rows has the bits of a contiguous C" setup = [TestUtils] begin
+@testitem "gemm!: a C with strided rows has the bits of a contiguous C" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3801)
@@ -54,7 +54,7 @@
     end
 end
 
-@testitem "gemm!: a C with strided rows does not allocate" setup = [TestUtils] begin
+@testitem "gemm!: a C with strided rows does not allocate" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         M = Matrix{T}

@@ -20,7 +20,7 @@ function product_algorithms(::Type{T}) where {T}
 end
 end
 
-@testitem "gemm!: exceptional product operands and output" setup = [TestUtils, ExceptionalProducts] begin
+@testitem "gemm!: exceptional product operands and output" tags = [:products] setup = [TestUtils, ExceptionalProducts] begin
     const IB = InnerBLAS
     assert_fp_environment()
     function check_case(ta, tb, alpha, A, B, beta, C0, alg::Alg) where {Alg}
@@ -59,7 +59,7 @@ end
     end
 end
 
-@testitem "syrk!, herk!: exceptional operands, triangles and diagonal" setup = [TestUtils, ExceptionalProducts] begin
+@testitem "syrk!, herk!: exceptional operands, triangles and diagonal" tags = [:products] setup = [TestUtils, ExceptionalProducts] begin
     const IB = InnerBLAS
     assert_fp_environment()
     function check_case(f::F, uplo, trans, alpha, A, beta, C0, alg::Alg) where {F,Alg}
@@ -100,7 +100,7 @@ end
     end
 end
 
-@testitem "ger!, geru!, gerc!: exceptional operands and output" setup = [TestUtils, ExceptionalProducts] begin
+@testitem "ger!, geru!, gerc!: exceptional operands and output" tags = [:other] setup = [TestUtils, ExceptionalProducts] begin
     const IB = InnerBLAS
     assert_fp_environment()
     function check_case(f::F, alpha, x, y, A) where {F}

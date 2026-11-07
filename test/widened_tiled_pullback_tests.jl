@@ -87,7 +87,7 @@ function pullback_cases(rng, randn_t, ::Type{T}) where {T}
 end
 end
 
-@testitem "pullbacks: widened tiled algorithms" setup = [TestUtils, WidenedPullbacks] begin
+@testitem "pullbacks: widened tiled algorithms" tags = [:other] setup = [TestUtils, WidenedPullbacks] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4901)
@@ -109,7 +109,7 @@ end
     end
 end
 
-@testitem "pullbacks: widened Fast takes the reference for mixed arrays" setup = [TestUtils] begin
+@testitem "pullbacks: widened Fast takes the reference for mixed arrays" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4902)
@@ -133,7 +133,7 @@ end
                                                    tiled)
 end
 
-@testitem "pullbacks: the factorizations reject the widened tiled algorithms" begin
+@testitem "pullbacks: the factorizations reject the widened tiled algorithms" tags = [:other] begin
     const IB = InnerBLAS
     tiled = IB.Widened{Float64}(IB.default_algorithm(IB.gemm!, Float64))
     F = Float32[2 0; 1 2]
@@ -143,7 +143,7 @@ end
     @test_throws ArgumentError IB.trtri_pullback_workspace_size(Float64, 2, tiled)
 end
 
-@testitem "Enzyme rules: widened tiled products in reverse" begin
+@testitem "Enzyme rules: widened tiled products in reverse" tags = [:enzyme, :ad] begin
     using Enzyme, StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(4903)
@@ -183,7 +183,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: widened tiled GEMM with mixed storage" begin
+@testitem "Enzyme rules: widened tiled GEMM with mixed storage" tags = [:enzyme, :ad] begin
     using Enzyme, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4911)

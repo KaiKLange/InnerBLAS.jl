@@ -12,7 +12,7 @@ function read_variants(A)
 end
 end
 
-@testitem "matrix kernels: negative and zero column strides, Float64 and ComplexF32" setup = [
+@testitem "matrix kernels: negative and zero column strides, Float64 and ComplexF32" tags = [:contracts] setup = [
     TestUtils, MatrixStrideCases,
 ] begin
     using Random, StableRNGs
@@ -98,9 +98,7 @@ end
 
 # The other two BLAS types compile the same kernels with other tiles; the
 # sweep tier runs them.
-@testitem "matrix kernels: negative and zero column strides, Float32 and ComplexF64" tags = [
-    :sweep,
-] setup = [TestUtils, MatrixStrideCases] begin
+@testitem "matrix kernels: negative and zero column strides, Float32 and ComplexF64" tags = [:sweep, :contracts] setup = [TestUtils, MatrixStrideCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

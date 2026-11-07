@@ -29,7 +29,8 @@ assert_fp_environment()
 # every tuning candidate tile, shipped profile and remaining element type and
 # spend most of their time compiling, run only with --sweep, as a weekly CI
 # job does. Remaining arguments filter names in the selected group. CI
-# partitions the correctness suite with complementary name filters.
+# partitions the suite with explicit domain tags (--group=products, for
+# example). --tag=allocation selects allocation checks independently of names.
 #
 # `--workers=N` runs the items in N worker processes, which compile in
 # parallel, of two threads each or the number in the environment variable
@@ -50,11 +51,21 @@ end
 
 codegen = "--codegen" in ARGS
 sweep = "--sweep" in ARGS
-group = codegen ? :codegen : sweep ? :sweep : nothing
+include("support/test_selection.jl")
+group = codegen ? :codegen : sweep ? :sweep : :default
+function selection_option(prefix)
+    values = filter(startswith(prefix), ARGS)
+    length(values) <= 1 || error("$prefix may appear only once")
+    return isempty(values) ? nothing : Symbol(last(split(only(values), '=')))
+end
+domain = selection_option("--group=")
+domain === nothing || domain in TestSelection.DOMAINS || error("unknown test group: $domain")
+required_tag = selection_option("--tag=")
 worker_args = filter(startswith("--workers="), ARGS)
 nworkers = isempty(worker_args) ? 0 : parse(Int, last(split(last(worker_args), '=')))
 nworkers >= 0 || throw(ArgumentError("--workers must be nonnegative, got $nworkers"))
-patterns = filter(a -> a ∉ ("--codegen", "--sweep") && !startswith(a, "--workers="), ARGS)
+patterns = filter(a -> a ∉ ("--codegen", "--sweep") &&
+                      !any(p -> startswith(a, p), ("--workers=", "--group=", "--tag=")), ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
 check_bounds = Base.JLOptions().check_bounds
 worker_init = quote
@@ -70,8 +81,7 @@ end
 worker_options = nworkers == 0 ? (;) : (; worker_init_expr=worker_init)
 seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers, worker_options...,
                                         name=name_filter) do item
-    tagged = :codegen in item.tags ? :codegen : :sweep in item.tags ? :sweep : nothing
-    return tagged === group
+    return TestSelection.selected(item.tags, group, domain, required_tag)
 end
 println("Test run: ", round(seconds / 60; digits=1), " min with ", nworkers,
         " workers; peak resident memory: ", Sys.maxrss() ÷ 2^20, " MiB")

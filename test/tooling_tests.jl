@@ -1,4 +1,4 @@
-@testitem "measurement source fingerprints" begin
+@testitem "measurement source fingerprints" tags = [:other] begin
     include(joinpath(@__DIR__, "..", "bench", "common.jl"))
     if Sys.which("git") === nothing
         @test_skip false # Fingerprint fixtures require the optional git executable.
@@ -68,7 +68,7 @@
     end
 end
 
-@testitem "assembly instruction counts" begin
+@testitem "assembly instruction counts" tags = [:other] begin
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     # Loads: a move from memory, and the memory source operand of an
     # arithmetic instruction; stores include the integer moves of AVX-512.
@@ -303,7 +303,7 @@ end
     end
 end
 
-@testitem "output hashes" begin
+@testitem "output hashes" tags = [:other] begin
     using SHA
     include(joinpath(@__DIR__, "..", "dev", "hash_outputs.jl"))
     # Every NaN hashes as one value; other bits, including the sign of zero,

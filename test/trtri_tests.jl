@@ -44,7 +44,7 @@ trtri_ws(::Type{T}, n, alg) where {T} = fill(0xff, IB.trtri_workspace_size(T, n,
 
 end
 
-@testitem "trtri!: the stated order and the bits of the blocked form" setup = [
+@testitem "trtri!: the stated order and the bits of the blocked form" tags = [:structured] setup = [
     TestUtils, TrtriCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -111,7 +111,7 @@ end
     end
 end
 
-@testitem "trtri!: infinite elements with a complex unit diagonal" setup = [
+@testitem "trtri!: infinite elements with a complex unit diagonal" tags = [:structured] setup = [
     TestUtils, TrtriCases,
 ] begin
     using StableRNGs
@@ -144,7 +144,7 @@ end
     end
 end
 
-@testitem "trtri!: a zero diagonal element" setup = [TestUtils, TrtriCases] begin
+@testitem "trtri!: a zero diagonal element" tags = [:structured] setup = [TestUtils, TrtriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2502)
@@ -172,7 +172,7 @@ end
     end
 end
 
-@testitem "trtri!: accuracy" setup = [TestUtils, TrtriCases] begin
+@testitem "trtri!: accuracy" tags = [:structured] setup = [TestUtils, TrtriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -226,7 +226,7 @@ end
     report(worst, "trtri!")
 end
 
-@testitem "trtri!: quick paths, workspace and errors" setup = [TestUtils, TrtriCases] begin
+@testitem "trtri!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, TrtriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2504)
@@ -308,7 +308,7 @@ end
     end
 end
 
-@testitem "trtri!: allocation, concurrent calls and depth" setup = [TestUtils, TrtriCases] begin
+@testitem "trtri!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, TrtriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2505)

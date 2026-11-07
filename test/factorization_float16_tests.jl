@@ -5,7 +5,7 @@
 # compositions of each kernel's tests, the rejection of vectorized and
 # widened inner algorithms, and allocation.
 
-@testitem "Float16: blocked QR with reference inner kernels" setup = [TestUtils, GeqrfCases] begin
+@testitem "Float16: blocked QR with reference inner kernels" tags = [:other] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3201)
@@ -32,7 +32,7 @@
     end
 end
 
-@testitem "Float16: blocked inverse of a triangle with reference inner kernels" setup = [
+@testitem "Float16: blocked inverse of a triangle with reference inner kernels" tags = [:other] setup = [
     TestUtils, TrtriCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -53,7 +53,7 @@ end
     end
 end
 
-@testitem "Float16: blocked inverse from a Cholesky factor with reference inner kernels" setup = [
+@testitem "Float16: blocked inverse from a Cholesky factor with reference inner kernels" tags = [:other] setup = [
     TestUtils, PotriCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -72,7 +72,7 @@ end
     end
 end
 
-@testitem "Float16: the Cholesky solve as two solves" setup = [TestUtils, PotrsCases] begin
+@testitem "Float16: the Cholesky solve as two solves" tags = [:other] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3204)
@@ -85,7 +85,7 @@ end
     end
 end
 
-@testitem "Float16: the LU solve as interchanges and two solves" setup = [TestUtils, GetrsCases] begin
+@testitem "Float16: the LU solve as interchanges and two solves" tags = [:other] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3205)
@@ -98,7 +98,7 @@ end
     end
 end
 
-@testitem "Float16: the factorizations reject vectorized and widened inner algorithms" setup = [
+@testitem "Float16: the factorizations reject vectorized and widened inner algorithms" tags = [:other] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra
@@ -144,7 +144,7 @@ end
     end
 end
 
-@testitem "Float16: allocation of the factorizations, inverses and solves" setup = [TestUtils] begin
+@testitem "Float16: allocation of the factorizations, inverses and solves" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float16, ComplexF16)
         M, V, P = Matrix{T}, Vector{T}, Vector{Int}

@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "paired_fast.jl"))
 end
 
-@testitem "harness: paired Fast study restores valid nonallocating calls" setup = [PairedFastHarness] begin
+@testitem "harness: paired Fast study restores valid nonallocating calls" tags = [:other, :allocation] setup = [PairedFastHarness] begin
     const H = PairedFastHarness
     pairs = H.paired_cases()
     orders = H.paired_orders(H.Xoshiro(701), length(pairs))

@@ -68,7 +68,7 @@ for (label, source) in (("before", baseline), ("after", repo))
     """
     load = TOML.parse(latency_fresh(source, depot, load_code))
     push!(rows, merge(Dict{String,Any}("source"=>label,"quantity"=>"load"),load))
-    for T in ("Float32", "Float64"), case in CompilationWorkloads.triangular_choice_probes(),
+    for T in ("Float32", "Float64"), case in CompilationProbes.triangular_choice_probes(),
         repeat in 1:3
         timing = TOML.parse(latency_fresh(source, depot, budget_first_call_code(T,case)))
         push!(rows, merge(Dict{String,Any}("source"=>label,"quantity"=>"first_call",

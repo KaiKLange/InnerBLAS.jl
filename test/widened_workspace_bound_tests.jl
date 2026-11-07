@@ -1,4 +1,4 @@
-@testitem "Widened TRSM workspace bounds require dimensions" begin
+@testitem "Widened TRSM workspace bounds require dimensions" tags = [:other] begin
     const IB = InnerBLAS
     p = IB.default_algorithm(IB.gemm!, Float64)
     ref = IB.Widened{Float64}(IB.Reference())
@@ -20,7 +20,7 @@
     end
 end
 
-@testitem "SYMM workspace minimum and widened bounds" begin
+@testitem "SYMM workspace minimum and widened bounds" tags = [:other] begin
     const IB = InnerBLAS
     never = IB.PackThreshold(typemax(Int), typemax(Int), typemax(Int), 0)
     custom = IB.BySize(IB.Unpacked{64,1,1,1}(),

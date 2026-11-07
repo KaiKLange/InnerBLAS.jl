@@ -44,7 +44,7 @@ for (fname, T) in ((:dsygst_, Float64), (:ssygst_, Float32), (:zhegst_, ComplexF
 end
 end
 
-@testitem "sygst!, hegst!: LAPACK and the bits of trsm! or trmm!" setup = [
+@testitem "sygst!, hegst!: LAPACK and the bits of trsm! or trmm!" tags = [:compositions] setup = [
     TestUtils, GeneralizedCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -105,7 +105,7 @@ end
     end
 end
 
-@testitem "sygst!, hegst!: Blocked is the reduction of LAPACK by blocks, and allocation" setup = [
+@testitem "sygst!, hegst!: Blocked is the reduction of LAPACK by blocks, and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils, GeneralizedCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -237,7 +237,7 @@ end
     end
 end
 
-@testitem "sygst!, hegst!: errors and allocation" setup = [TestUtils] begin
+@testitem "sygst!, hegst!: errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     # Blocked halves its blocks, which an integer type cannot hold: it
@@ -271,7 +271,7 @@ end
     end
 end
 
-@testitem "sygst!, hegst!: the reduced problem has the eigenvalues of the represented one" setup = [
+@testitem "sygst!, hegst!: the reduced problem has the eigenvalues of the represented one" tags = [:compositions] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs

@@ -2,7 +2,7 @@
 # bound is relative to the exact norm `r`, `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`,
 # with the depth and weight of the kernel.
 
-@testitem "nrm2: accuracy" setup = [TestUtils] begin
+@testitem "nrm2: accuracy" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -41,7 +41,7 @@
     report(worst, "nrm2")
 end
 
-@testitem "nrm2: large sizes" setup = [TestUtils] begin
+@testitem "nrm2: large sizes" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -62,7 +62,7 @@ end
     report(worst, "nrm2, large sizes")
 end
 
-@testitem "nrm2: extreme magnitudes" setup = [TestUtils] begin
+@testitem "nrm2: extreme magnitudes" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for R in (Float32, Float64), alg in (IB.Reference(), IB.Vectorized{2,1}(),
@@ -105,7 +105,7 @@ end
     end
 end
 
-@testitem "nrm2: block ends fit the index type" begin
+@testitem "nrm2: block ends fit the index type" tags = [:other] begin
     const IB = InnerBLAS
     for I in (Int32, Int64)
         # The default Float64 block on Int32 has B = 2^29 and step = 16:
@@ -122,7 +122,7 @@ end
     end
 end
 
-@testitem "nrm2: long vectors" setup = [TestUtils] begin
+@testitem "nrm2: long vectors" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Reference()
     # The medium accumulator would overflow without the moves: 1024 squares of
@@ -174,7 +174,7 @@ end
     @test Int32(1) << IB.max_shift(Int32) > 0
 end
 
-@testitem "nrm2: Float16 scaling" begin
+@testitem "nrm2: Float16 scaling" tags = [:other] begin
     const IB = InnerBLAS
     # Every finite nonnegative Float16 value, including the boundary between
     # medium and large components. Scaled squares must retain relative accuracy.
@@ -194,7 +194,7 @@ end
     @test IB.nrm2(fill(Float16(64), 16)) === Float16(256)
 end
 
-@testitem "nrm2: Inf and NaN" setup = [TestUtils] begin
+@testitem "nrm2: Inf and NaN" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     for R in (Float32, Float64)
         η = nextfloat(zero(R))
@@ -216,7 +216,7 @@ end
     end
 end
 
-@testitem "nrm2: zeros and the groups of medium lanes" setup = [TestUtils] begin
+@testitem "nrm2: zeros and the groups of medium lanes" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -289,7 +289,7 @@ end
     end
 end
 
-@testitem "nrm2: layouts, allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "nrm2: layouts, allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -309,7 +309,7 @@ end
     @test concurrent_results_match(_ -> IB.nrm2(x), () -> nothing, (x,))
 end
 
-@testitem "nrm2: sequential vector groups, and allocation" setup = [TestUtils] begin
+@testitem "nrm2: sequential vector groups, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -348,7 +348,7 @@ end
     @test_throws ArgumentError IB.asum([1.0], IB.Nrm2Sequential{8,2}())
 end
 
-@testitem "nrm2: constants and depth" begin
+@testitem "nrm2: constants and depth" tags = [:other] begin
     const IB = InnerBLAS
     @test IB.nrm2_constants(Float16) == Float16.((2.0^-7, 2.0^6, 2.0^12, 2.0^-13))
     @test IB.nrm2_constants(Float64) == (2.0^-511, 2.0^486, 2.0^537, 2.0^-538)
@@ -395,7 +395,7 @@ end
     @test IB.underflow_weight(IB.nrm2, IB.Vectorized{8,1}(), Float64, 10) == 1
 end
 
-@testitem "nrm2: norms just below floatmax are finite" setup = [TestUtils] begin
+@testitem "nrm2: norms just below floatmax are finite" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     # The rounding errors that the depth allows can carry a norm just below
     # floatmax above it in the final scaling; the result is then floatmax,

@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "trsm_callers.jl"))
 end
 
-@testitem "harness: TRSM caller views and candidate allocation" setup = [TrsmCallerHarness] begin
+@testitem "harness: TRSM caller views and candidate allocation" tags = [:other, :allocation] setup = [TrsmCallerHarness] begin
     const H = TrsmCallerHarness
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T'),
         layout in ("dense", "padded", "strided-a", "strided-b", "strided-ab")

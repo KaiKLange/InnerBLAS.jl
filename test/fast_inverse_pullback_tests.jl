@@ -1,4 +1,4 @@
-@testitem "Fast inverse pullbacks: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast inverse pullbacks: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float16, Float64, ComplexF64), n in (0, 1, 17, 65), u in ('u', 'l'),
         views in (false, true)

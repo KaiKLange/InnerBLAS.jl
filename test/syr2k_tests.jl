@@ -23,7 +23,7 @@ function composed_rank_2k!(herm, uplo, trans, α, A, B, β, C, ws, alg)
 end
 end
 
-@testitem "syr2k!, her2k!: the bits of two calls of gemmt!" setup = [TestUtils, RankKCases,
+@testitem "syr2k!, her2k!: the bits of two calls of gemmt!" tags = [:other] setup = [TestUtils, RankKCases,
                                                                      Rank2kCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -61,7 +61,7 @@ end
     end
 end
 
-@testitem "syr2k!, her2k!: accuracy" setup = [TestUtils, RankKCases, Rank2kCases] begin
+@testitem "syr2k!, her2k!: accuracy" tags = [:other] setup = [TestUtils, RankKCases, Rank2kCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -119,7 +119,7 @@ end
     report(worst, "syr2k!, her2k!")
 end
 
-@testitem "syr2k!, her2k!: layouts, quick paths and errors" setup = [TestUtils, Rank2kCases] begin
+@testitem "syr2k!, her2k!: layouts, quick paths and errors" tags = [:other] setup = [TestUtils, Rank2kCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -196,7 +196,7 @@ end
     @test C == fill(2.0, 3, 3)
 end
 
-@testitem "syr2k!, her2k!: allocation and depth" setup = [TestUtils] begin
+@testitem "syr2k!, her2k!: allocation and depth" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}

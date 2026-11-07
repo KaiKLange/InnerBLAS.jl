@@ -4,7 +4,7 @@
 # quick paths; the reuse of one packed operand by many calls and by
 # concurrent calls; the sizes, the errors and allocation.
 
-@testitem "gemm! with a packed B: the bits of the flag form" setup = [TestUtils] begin
+@testitem "gemm! with a packed B: the bits of the flag form" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3301)
@@ -50,7 +50,7 @@
     end
 end
 
-@testitem "gemm! with a packed B: reuse, concurrent calls, errors and allocation" setup = [
+@testitem "gemm! with a packed B: reuse, concurrent calls, errors and allocation" tags = [:products, :allocation] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs

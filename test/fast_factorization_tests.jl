@@ -1,4 +1,4 @@
-@testitem "Fast factorizations: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast factorizations: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261110)
@@ -65,7 +65,7 @@
     @test_throws ArgumentError IB.getrf!(ones(2, 2), zeros(Int32, 2), IB.Fast())
 end
 
-@testitem "Fast factorizations: getrf! by recursion" setup = [TestUtils] begin
+@testitem "Fast factorizations: getrf! by recursion" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

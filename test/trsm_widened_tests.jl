@@ -5,7 +5,7 @@
 # triangle, flag and diagonal, scalars and orders across the blocks, real and
 # complex storage; the workspace, the errors and allocation.
 
-@testitem "trsm!: widened solves have the bits of the widened reference" setup = [
+@testitem "trsm!: widened solves have the bits of the widened reference" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using BFloat16s
@@ -48,7 +48,7 @@
     end
 end
 
-@testitem "trsm!: widened solves check and do not allocate" setup = [TestUtils] begin
+@testitem "trsm!: widened solves check and do not allocate" tags = [:structured, :allocation] setup = [TestUtils] begin
     using BFloat16s
     using LinearAlgebra
     const IB = InnerBLAS

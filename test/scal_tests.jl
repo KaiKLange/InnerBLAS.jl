@@ -1,7 +1,7 @@
 # Tests of `scal!` with the Reference algorithm and the default algorithm,
 # which gives the same bits.
 
-@testitem "scal!: accuracy" setup = [TestUtils] begin
+@testitem "scal!: accuracy" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -30,7 +30,7 @@
     report(worst, "scal!")
 end
 
-@testitem "scal!: evaluation and layouts" setup = [TestUtils] begin
+@testitem "scal!: evaluation and layouts" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(71)
@@ -52,7 +52,7 @@ end
     @test IB.scal!(1 // 2, [1 // 3, 2]) == [1 // 6, 1]
 end
 
-@testitem "scal!: quick paths and exceptional values" setup = [TestUtils] begin
+@testitem "scal!: quick paths and exceptional values" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(72)
@@ -84,7 +84,7 @@ end
     @test bits_equal(IB.scal!(1 + 1e-10, x), Float32[NaN, 1])
 end
 
-@testitem "scal!: errors, allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "scal!: errors, allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     @test_throws ArgumentError IB.scal!(1.0im, zeros(2))

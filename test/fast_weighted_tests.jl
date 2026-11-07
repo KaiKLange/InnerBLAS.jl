@@ -1,4 +1,4 @@
-@testitem "Fast weighted products: selection and contracts" begin
+@testitem "Fast weighted products: selection and contracts" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261106)
@@ -62,7 +62,7 @@
                                         zeros(UInt8, 1 << 20), IB.Fast())
 end
 
-@testitem "Fast weighted products: bounds and allocation" setup = [TestUtils] begin
+@testitem "Fast weighted products: bounds and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         for (f, dims) in ((IB.gemmw!, (7, 9, 257)), (IB.syrkw!, (7, 257)), (IB.herkw!, (7, 257)))

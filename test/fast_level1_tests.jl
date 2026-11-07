@@ -1,4 +1,4 @@
-@testitem "Fast level 1: selection and layouts" setup = [TestUtils] begin
+@testitem "Fast level 1: selection and layouts" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, Int),
         n in (0:49..., 129), stride in (1, 2)
@@ -42,7 +42,7 @@
     @test IB.dot(BigFloat.(x), BigFloat.(y), IB.Fast()) == 32
 end
 
-@testitem "Fast level 1: bounds and validation" begin
+@testitem "Fast level 1: bounds and validation" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16), n in (0, 7, 129)
         for (f, scalars) in ((IB.dot, ()), (IB.dotc, ()), (IB.dotu, ()),
@@ -72,7 +72,7 @@ end
     @test IB.axpy_dot!(2, x, y, y, IB.Fast()) == IB.dot(y, y, IB.Fast())
 end
 
-@testitem "Fast level 1: allocation" setup = [TestUtils] begin
+@testitem "Fast level 1: allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         x, y = ones(T, 17), ones(T, 17)
@@ -87,7 +87,7 @@ end
     end
 end
 
-@testitem "Fast level 1: alignment peeling of the reductions" setup = [TestUtils] begin
+@testitem "Fast level 1: alignment peeling of the reductions" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -205,7 +205,7 @@ end
     end
 end
 
-@testitem "Fast level 1: allocation of the peeled paths" setup = [TestUtils] begin
+@testitem "Fast level 1: allocation of the peeled paths" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         x = view(ones(T, 8192), 2:8192)
@@ -220,7 +220,7 @@ end
     end
 end
 
-@testitem "Fast level 1: masked tails and interleaved complex dot products" setup = [TestUtils] begin
+@testitem "Fast level 1: masked tails and interleaved complex dot products" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -366,7 +366,7 @@ end
     end
 end
 
-@testitem "Fast level 1: lengths of views with a step range" setup = [TestUtils] begin
+@testitem "Fast level 1: lengths of views with a step range" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2383)

@@ -1,4 +1,4 @@
-@testitem "SIMD: reduction ordering and loop metadata" begin
+@testitem "SIMD: reduction ordering and loop metadata" tags = [:other] begin
     using InteractiveUtils, SIMD
     const IB = InnerBLAS
     function llvm(f, types; whole=false)

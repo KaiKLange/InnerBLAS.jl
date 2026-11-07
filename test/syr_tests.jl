@@ -17,7 +17,7 @@ syr_scalar(f, ::Type{T}) where {T} =
 stored_in(uplo, i, j) = i == j || (uplo == 'U') == (i < j)
 end
 
-@testitem "syr!, her!: the bits of ger! on the triangle" setup = [
+@testitem "syr!, her!: the bits of ger! on the triangle" tags = [:other] setup = [
     TestUtils, SyrCases, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -52,7 +52,7 @@ end
     end
 end
 
-@testitem "syr!, her!: accuracy" setup = [TestUtils, SyrCases, TriangularCases] begin
+@testitem "syr!, her!: accuracy" tags = [:other] setup = [TestUtils, SyrCases, TriangularCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -85,7 +85,7 @@ end
     report(worst, "syr!, her!")
 end
 
-@testitem "syr!, her!: quick paths, layouts and mixed element types" setup = [
+@testitem "syr!, her!: quick paths, layouts and mixed element types" tags = [:other] setup = [
     TestUtils, SyrCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -116,7 +116,7 @@ end
     end
 end
 
-@testitem "syr!, her!: errors before any write" setup = [TestUtils] begin
+@testitem "syr!, her!: errors before any write" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     x = randn(3)
@@ -144,7 +144,7 @@ end
           Float16.(IB.syr!('L', 0.5f0, Float32.(h), Float32.(H), IB.Reference()))
 end
 
-@testitem "syr!, her!: allocation, concurrent calls and depth" setup = [TestUtils, SyrCases] begin
+@testitem "syr!, her!: allocation, concurrent calls and depth" tags = [:other, :allocation] setup = [TestUtils, SyrCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2204)
@@ -171,7 +171,7 @@ end
           IB.default_algorithm(IB.ger!, zeros(Float32, 2), zeros(Float32, 2), zeros(Float32, 2, 2))
 end
 
-@testitem "syr2!, her2!: the bits of two rank-one updates on the triangle" setup = [
+@testitem "syr2!, her2!: the bits of two rank-one updates on the triangle" tags = [:other] setup = [
     TestUtils, SyrCases, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -205,7 +205,7 @@ end
     end
 end
 
-@testitem "syr2!, her2!: accuracy, quick paths, layouts, errors and allocation" setup = [
+@testitem "syr2!, her2!: accuracy, quick paths, layouts, errors and allocation" tags = [:other, :allocation] setup = [
     TestUtils, SyrCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -279,7 +279,7 @@ end
                                zeros(Float16, 2, 2)) === IB.Reference()
 end
 
-@testitem "syr!, her!, syr2!, her2!: strided vectors copied into the workspace" setup = [
+@testitem "syr!, her!, syr2!, her2!: strided vectors copied into the workspace" tags = [:other, :allocation] setup = [
     TestUtils, SyrCases, TriangularCases,
 ] begin
     using Random, StableRNGs
@@ -358,7 +358,7 @@ end
     end
 end
 
-@testitem "syr!, her!, syr2!, her2!: operands whose components are not aligned" setup = [
+@testitem "syr!, her!, syr2!, her2!: operands whose components are not aligned" tags = [:other] setup = [
     TestUtils, SyrCases, TriangularCases,
 ] begin
     using Random, StableRNGs

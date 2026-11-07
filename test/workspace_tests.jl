@@ -1,4 +1,4 @@
-@testitem "workspace: axes, alignment, exact size and guards" setup = [TestUtils] begin
+@testitem "workspace: axes, alignment, exact size and guards" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(903)
@@ -128,7 +128,7 @@
     @test IB.bytes_product(2^40, 2^20, 9) == c
 end
 
-@testitem "workspace: alpha == 0 reads neither operand" setup = [TestUtils] begin
+@testitem "workspace: alpha == 0 reads neither operand" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     # With α == 0, gemm! stores β*C and syrk! and herk! store β*C on the
     # triangle, with a real diagonal for herk!, without reading A or B;
@@ -191,7 +191,7 @@ end
     end
 end
 
-@testitem "workspace: the queries check the algorithm as the kernel does, and allocation" setup = [TestUtils] begin
+@testitem "workspace: the queries check the algorithm as the kernel does, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     ref = IB.Reference()
     V = IB.Vectorized{4,2}()
@@ -269,7 +269,7 @@ end
     @test isempty(allocations(IB.potrf_workspace_size, Type{Float64}, Int))
 end
 
-@testitem "workspace: Memory{UInt8} and its views, and allocation" setup = [TestUtils] begin
+@testitem "workspace: Memory{UInt8} and its views, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(905)
@@ -333,7 +333,7 @@ end
     end
 end
 
-@testitem "workspace: the queries without dimensions bound every call" setup = [TestUtils] begin
+@testitem "workspace: the queries without dimensions bound every call" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(907)
@@ -429,7 +429,7 @@ end
           IB.potri_workspace_size(Float16, 9, tuned_panel) == 0
 end
 
-@testitem "workspace: dimensions of every Integer type beyond Int" setup = [TestUtils] begin
+@testitem "workspace: dimensions of every Integer type beyond Int" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     # A dimension beyond typemax(Int) of any Integer type, here a BigInt
     # beyond Int128, an Int128 and a UInt64, gives a size in bytes or the

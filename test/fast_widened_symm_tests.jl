@@ -1,4 +1,4 @@
-@testitem "Widened Fast SYMM HEMM: structure, workspace and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast SYMM HEMM: structure, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261107)
@@ -76,7 +76,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast SYMM HEMM precision" begin
+@testitem "Enzyme rules: widened Fast SYMM HEMM precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261108)
@@ -107,7 +107,7 @@ end
     end
 end
 
-@testitem "Widened Fast SYMM HEMM: beta tangents and Float32 compute, and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast SYMM HEMM: beta tangents and Float32 compute, and allocation" tags = [:enzyme, :ad, :allocation] setup = [TestUtils] begin
     using Enzyme
     const IB = InnerBLAS
     for inner in (IB.Fast(), IB.Reference()), f in (IB.symm!, IB.hemm!),

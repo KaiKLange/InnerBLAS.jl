@@ -18,6 +18,13 @@ library, except as a test reference.
   remaining element types of the stride checks) are opt-in with
   `test_args=["--sweep"]` and run weekly on CI; run them after changing a
   tile, a driver or a profile.
+- CI domains use explicit test tags, selected with `--group=products`,
+  `--group=structured`, `--group=compositions`, `--group=enzyme`,
+  `--group=enzyme_factorizations`, `--group=contracts` or `--group=other`.
+  Every test item has exactly one domain tag. Allocation checks also carry
+  `:allocation`, including `@allocated` checks, and `--tag=allocation` selects
+  them independently of their names. Exhaustive tile, profile and guard-page
+  grids carry `:sweep`; bounded guard regressions remain in the default suite.
 - `test_args=["--workers=N"]` runs the items in N worker processes of two
   threads each (`RETESTITEMS_NWORKER_THREADS` sets another count), which
   compile in parallel: 8 on a 16-core machine with 128 GB, 2 on an M1

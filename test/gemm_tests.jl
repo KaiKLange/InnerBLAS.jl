@@ -30,7 +30,7 @@ tile_columns(alg::InnerBLAS.BySize) = tile_columns(alg.unpacked)
 tile_columns(::InnerBLAS.Algorithm) = 1
 end
 
-@testitem "gemm!: accuracy" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: accuracy" tags = [:products] setup = [TestUtils, GemmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -78,7 +78,7 @@ end
     report(worst, "gemm!")
 end
 
-@testitem "gemm!: tiles and edges" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: tiles and edges" tags = [:products] setup = [TestUtils, GemmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -108,7 +108,7 @@ end
     end
 end
 
-@testitem "gemm!: narrow tiles of more vectors" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: narrow tiles of more vectors" tags = [:products] setup = [TestUtils, GemmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -149,7 +149,7 @@ end
     end
 end
 
-@testitem "gemm!: the store of transpose(C) into the rows of C" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: the store of transpose(C) into the rows of C" tags = [:products] setup = [TestUtils, GemmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -184,7 +184,7 @@ end
     end
 end
 
-@testitem "gemm!, syrk!: blocks of steps from the rows of A" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!, syrk!: blocks of steps from the rows of A" tags = [:products] setup = [TestUtils, GemmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -229,7 +229,7 @@ end
     end
 end
 
-@testitem "gemm!: evaluation, layouts and wrapper form" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: evaluation, layouts and wrapper form" tags = [:products] setup = [TestUtils, GemmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -274,7 +274,7 @@ end
     end
 end
 
-@testitem "gemm!: quick paths and errors" setup = [TestUtils, GemmCases] begin
+@testitem "gemm!: quick paths and errors" tags = [:products] setup = [TestUtils, GemmCases] begin
     using LinearAlgebra
     const IB = InnerBLAS
     for T in (Float64, ComplexF32), alg in gemm_algorithms(T)
@@ -321,7 +321,7 @@ end
                                         IB.Unpacked{8,1,6,1}())
 end
 
-@testitem "gemm!: mixed element types" setup = [TestUtils] begin
+@testitem "gemm!: mixed element types" tags = [:products] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(103)
@@ -345,7 +345,7 @@ end
     @test IB.gemm!('T', 'N', 1.0, Bg, I2, 0.0, zeros(BigFloat, 2, 2)) == transpose(Bg)
 end
 
-@testitem "gemm!: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "gemm!: allocation and concurrent calls" tags = [:products, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -367,7 +367,7 @@ end
     @test concurrent_results_match(call, () -> fill(NaN, 40, 25), (A, B))
 end
 
-@testitem "gemm!: depth and underflow weight" begin
+@testitem "gemm!: depth and underflow weight" tags = [:products] begin
     const IB = InnerBLAS
     for alg in (IB.Reference(), IB.Unpacked{8,1,6,1}())
         @test IB.rounding_depth(IB.gemm!, alg, Float64, 0, 3, 5) == 0

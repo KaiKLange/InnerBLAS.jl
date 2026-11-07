@@ -1,4 +1,4 @@
-@testitem "Enzyme rules: Fast generalized reduction differentiation" begin
+@testitem "Enzyme rules: Fast generalized reduction differentiation" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261111)

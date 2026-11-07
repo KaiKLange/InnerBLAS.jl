@@ -110,7 +110,7 @@ function getrf_residual(::Type{R}, A, F, ipiv) where {R}
 end
 end
 
-@testitem "getrf!: the stated order and the bits of the blocked reference" setup = [
+@testitem "getrf!: the stated order and the bits of the blocked reference" tags = [:structured] setup = [
     TestUtils, GetrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -164,7 +164,7 @@ end
     end
 end
 
-@testitem "getrf!: zero and NaN pivots" setup = [TestUtils, GetrfCases] begin
+@testitem "getrf!: zero and NaN pivots" tags = [:structured] setup = [TestUtils, GetrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2502)
@@ -206,7 +206,7 @@ end
     end
 end
 
-@testitem "getrf!: accuracy" setup = [TestUtils, GetrfCases] begin
+@testitem "getrf!: accuracy" tags = [:structured] setup = [TestUtils, GetrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -251,7 +251,7 @@ end
     report(worst, "getrf!")
 end
 
-@testitem "getrf!: quick paths, workspace, errors and the tuned profile" setup = [
+@testitem "getrf!: quick paths, workspace, errors and the tuned profile" tags = [:structured] setup = [
     TestUtils, GetrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -324,7 +324,7 @@ end
     end
 end
 
-@testitem "getrf!: allocation, concurrent calls and depth" setup = [TestUtils, GetrfCases] begin
+@testitem "getrf!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, GetrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2505)
@@ -368,7 +368,7 @@ end
     @test IB.default_algorithm(IB.getrf!, zeros(BigFloat, 2, 2), zeros(Int, 2)) === IB.Reference()
 end
 
-@testitem "getrf!: the vectorized panel at the boundaries of its vectors" setup = [
+@testitem "getrf!: the vectorized panel at the boundaries of its vectors" tags = [:structured] setup = [
     TestUtils, GetrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

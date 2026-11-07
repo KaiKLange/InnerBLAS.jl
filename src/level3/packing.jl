@@ -13,8 +13,7 @@ The micro-panel layouts of the packed operands: `op(A)` by columns of `MR`
 rows of elements, `op(A)` by columns of `MR` rows of separate real and
 imaginary parts, which a complex type takes (`a_layout`), and `op(B)` by rows
 of `NR` columns. A micro-panel of `kb` steps holds `MR kb` or `NR kb`
-elements (`panel_elements`) in as many bytes of the element type
-(`panel_bytes`), as `components(layout)` components of real elements, `MR`
+elements (`panel_elements`), as `components(layout)` components of real elements, `MR`
 apart for the separate parts; the micro-panels of a packed block of `mb` rows
 or `nb` columns follow each other, the last one padded to a whole one
 (`block_elements`), so the micro-panel that starts at row `ir` or column `jr`
@@ -30,8 +29,6 @@ a_layout(::Type{T}) where {T<:Complex} = ASplit()
 components(::Union{AColumns,BRows}) = 1
 components(::ASplit) = 2
 @inline panel_elements(::PanelLayout, R::Integer, kb::Integer) = R * kb
-@inline panel_bytes(l::PanelLayout, ::Type{T}, R::Integer, kb::Integer) where {T} =
-    panel_elements(l, R, kb) * sizeof(T)
 @inline block_elements(l::PanelLayout, count::Integer, R::Integer, kb::Integer) =
     panel_elements(l, cld(count, R) * R, kb)
 @inline micro_panel_pointer(::PanelLayout, p::Ptr{T}, first::Int, kb::Int) where {T} =
@@ -42,22 +39,6 @@ components(::ASplit) = 2
     SplitPanel{F}(Ptr{F}(micro_panel_pointer(l, p, ir, kb)), MR)
 @inline micro_panel(l::BRows, p::Ptr{T}, jr::Int, NR::Int, kb::Int) where {T} =
     RowPanel{T}(micro_panel_pointer(l, p, jr, kb), NR)
-
-"""
-    packed_block_bytes(T, alg::Packed, m, n, k) -> (Int128, Int128)
-
-The bytes of the packed blocks of `op(A)` and `op(B)` for a product of `m × k`
-by `k × n` in the element type `T`: the elements of `packed_lengths` times
-the element size, as `Int128`. The buffers of a kernel's workspace are this
-list, and for `trsm!` the copy of the diagonal blocks after it, each at a
-64-byte boundary (`workspace_buffers`), so each buffer adds 63 bytes of slack
-to the workspace size.
-"""
-function packed_block_bytes(::Type{T}, alg::Packed, m::Integer, n::Integer,
-                            k::Integer) where {T}
-    la, lb = packed_lengths(alg, m, n, k)
-    return (la * sizeof(T), lb * sizeof(T))
-end
 
 """
     sat_mul(a, b) -> Int128

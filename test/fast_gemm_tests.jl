@@ -1,4 +1,4 @@
-@testitem "Fast GEMM: selection, layouts and contracts" begin
+@testitem "Fast GEMM: selection, layouts and contracts" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261029)
@@ -47,7 +47,7 @@
     @test_throws ArgumentError IB.gemm_workspace_size(Float64, -1, 2, 3, IB.Fast())
 end
 
-@testitem "Fast GEMM: output threshold" setup = [TestUtils] begin
+@testitem "Fast GEMM: output threshold" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261105)
@@ -89,7 +89,7 @@ end
     end
 end
 
-@testitem "Fast GEMM: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast GEMM: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         for (m, n, k) in ((0, 2, 3), (3, 4, 0), (7, 9, 11), (65, 67, 257))
@@ -108,7 +108,7 @@ end
     end
 end
 
-@testitem "Fast GEMM: inner products for small outputs with long inner dimensions" setup = [TestUtils] begin
+@testitem "Fast GEMM: inner products for small outputs with long inner dimensions" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     assert_fp_environment()

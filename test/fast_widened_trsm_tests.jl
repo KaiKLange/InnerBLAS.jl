@@ -1,4 +1,4 @@
-@testitem "Widened Fast TRSM: workspace, structure and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast TRSM: workspace, structure and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261105)
@@ -63,7 +63,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast TRSM precision" begin
+@testitem "Enzyme rules: widened Fast TRSM precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261106)
@@ -91,7 +91,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: sided TRSM retains selected precision" begin
+@testitem "Enzyme rules: sided TRSM retains selected precision" tags = [:enzyme, :ad] begin
     using Enzyme, LinearAlgebra
     const IB = InnerBLAS
     R = IB.Reference()
@@ -127,7 +127,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: widened tiled TRSM forward tangents" begin
+@testitem "Enzyme rules: widened tiled TRSM forward tangents" tags = [:enzyme, :ad] begin
     using Enzyme, LinearAlgebra
     const IB = InnerBLAS
     # The forward rule assembles and solves the tangent in the compute type,

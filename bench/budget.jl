@@ -41,8 +41,9 @@ const DEFAULTS = Dict{String,Any}("repeats" => 3, "image-threads" => 1,
                                   "out" => MEASUREMENT_DIR)
 
 include(joinpath(@__DIR__, "..", "src", "precompile", "workloads.jl"))
-const CALLS = CompilationWorkloads.budget_probes()
-matrix_budget_calls() = CompilationWorkloads.matrix_budget_calls()
+include("compilation_probes.jl")
+const CALLS = CompilationProbes.budget_probes()
+matrix_budget_calls() = CompilationProbes.matrix_budget_calls()
 
 function budget_first_call_code(T, case)
     _, call, setup = case
@@ -244,7 +245,7 @@ function main(args)
             timing = TOML.parse(run_fresh(code, depot))
             t1, t2 = timing["seconds_first"], timing["seconds_second"]
             push!(rows, merge(Dict{String,Any}("quantity" => "first_call", "kernel" => name,
-                "eltype" => T, "phase" => CompilationWorkloads.probe_phase(name)), timing))
+                "eltype" => T, "phase" => CompilationProbes.probe_phase(name)), timing))
             println(rpad("first call $name, $T:", 40), round(1e3 * t1; digits=2),
                     " ms, then ", round(1e6 * t2; digits=2), " µs")
         end

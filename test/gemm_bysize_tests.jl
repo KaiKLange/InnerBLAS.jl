@@ -4,7 +4,7 @@
 # packed driver by shape; the workspace size and its errors; the parameter
 # checks, depth and allocation.
 
-@testitem "gemm!: BySize gives the same bits with and without a workspace" setup = [
+@testitem "gemm!: BySize gives the same bits with and without a workspace" tags = [:products] setup = [
     TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -43,7 +43,7 @@
     end
 end
 
-@testitem "gemm!: BySize copies a small transposed A" setup = [TestUtils] begin
+@testitem "gemm!: BySize copies a small transposed A" tags = [:products] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(131)
@@ -82,7 +82,7 @@ end
     end
 end
 
-@testitem "gemm!: BySize chooses the packed driver by shape" setup = [TestUtils] begin
+@testitem "gemm!: BySize chooses the packed driver by shape" tags = [:products] setup = [TestUtils] begin
     using StableRNGs
     rng = StableRNG(131)
     const IB = InnerBLAS
@@ -181,7 +181,7 @@ end
                      IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), zeros(UInt8, bytes)))
 end
 
-@testitem "gemm!: BySize parameters, depth and allocation" setup = [TestUtils] begin
+@testitem "gemm!: BySize parameters, depth and allocation" tags = [:products, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(16, 10, 12)

@@ -4,7 +4,7 @@
 # `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, both triangles, every
 # flag, tile edges and scalars, with β == 0 on a NaN-filled output; allocation.
 
-@testitem "syrk!, herk!, gemmt!: a C with strided rows has the bits of a contiguous C" setup = [
+@testitem "syrk!, herk!, gemmt!: a C with strided rows has the bits of a contiguous C" tags = [:products] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -57,7 +57,7 @@
     end
 end
 
-@testitem "syrk!, herk!: a C with strided rows does not allocate" setup = [TestUtils] begin
+@testitem "syrk!, herk!: a C with strided rows does not allocate" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         M = Matrix{T}

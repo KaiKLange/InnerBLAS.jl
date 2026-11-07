@@ -36,7 +36,7 @@ function dots_oracle(ta, tb, α, A, B, β, C0, alg)
 end
 end
 
-@testitem "gemm!: Vectorized has the bits of the elements of gemv!" setup = [
+@testitem "gemm!: Vectorized has the bits of the elements of gemv!" tags = [:products] setup = [
     TestUtils, GemmDots,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -77,7 +77,7 @@ end
     end
 end
 
-@testitem "gemm!: Vectorized accuracy" setup = [TestUtils] begin
+@testitem "gemm!: Vectorized accuracy" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -108,7 +108,7 @@ end
     report(worst, "gemm! Vectorized")
 end
 
-@testitem "gemm!: Vectorized allocation and the factorizations that reject it" setup = [
+@testitem "gemm!: Vectorized allocation and the factorizations that reject it" tags = [:products, :allocation] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra

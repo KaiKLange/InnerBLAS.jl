@@ -1,4 +1,4 @@
-@testitem "Fast TRSM: selection and triangular contracts" begin
+@testitem "Fast TRSM: selection and triangular contracts" tags = [:other] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261103)
@@ -73,7 +73,7 @@
     @test_throws ArgumentError IB.trsm!('X', 'U', 'N', 'N', 1, A, B, IB.Fast())
 end
 
-@testitem "Fast TRSM: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast TRSM: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         for k in (0, 7, 257), alg in (IB.default_algorithm(IB.trsm!, T), IB.Reference())
@@ -89,7 +89,7 @@ end
     end
 end
 
-@testitem "Fast TRSM: blocks of the left side from an order" setup = [TestUtils, TriangularCases] begin
+@testitem "Fast TRSM: blocks of the left side from an order" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

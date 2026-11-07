@@ -24,7 +24,7 @@ PARAMS(::Type{ComplexF16}) = ((8, 2), (4, 1), (2, 3))
 widened_of(W, U) = InnerBLAS.Widened{Float32}(InnerBLAS.Vectorized{W,U}())
 end
 
-@testitem "arithmetic: Float16 storage with Float32 computation in dot" setup = [
+@testitem "arithmetic: Float16 storage with Float32 computation in dot" tags = [:other] setup = [
     TestUtils, HalfVectorized,
 ] begin
     using LinearAlgebra, Random, StableRNGs, BFloat16s
@@ -75,7 +75,7 @@ end
     @test IB.dot(Float16[], Float16[], widened_of(16, 4)) === 0.0f0
 end
 
-@testitem "arithmetic: Float16 storage with Float32 computation in gemv!" setup = [
+@testitem "arithmetic: Float16 storage with Float32 computation in gemv!" tags = [:other] setup = [
     TestUtils, HalfVectorized,
 ] begin
     using LinearAlgebra, Random, StableRNGs, BFloat16s
@@ -139,7 +139,7 @@ end
     report(worst, "widened vectorized gemv")
 end
 
-@testitem "arithmetic: the widened vectorized algorithm's checks and allocation" setup = [
+@testitem "arithmetic: the widened vectorized algorithm's checks and allocation" tags = [:other, :allocation] setup = [
     TestUtils, HalfVectorized,
 ] begin
     using LinearAlgebra, BFloat16s

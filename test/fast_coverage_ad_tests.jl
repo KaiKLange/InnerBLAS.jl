@@ -1,4 +1,4 @@
-@testitem "Fast coverage: widened derivative precision" begin
+@testitem "Fast coverage: widened derivative precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs, LinearAlgebra
     const IB=InnerBLAS
     rng=StableRNG(20261112)
@@ -53,7 +53,7 @@
     end
 end
 
-@testitem "Fast coverage: widened gemmw derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened gemmw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -68,7 +68,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened syrkw derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened syrkw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -83,7 +83,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened herkw derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened herkw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -98,7 +98,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened gemm3 derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened gemm3 derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -113,7 +113,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened sycong derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened sycong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -128,7 +128,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened hecong derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened hecong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -143,7 +143,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened sy2cong derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened sy2cong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -158,7 +158,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened he2cong derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened he2cong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -173,7 +173,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened pocong derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened pocong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -188,7 +188,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened Split derivatives" setup = [FastCoverageAD] begin
+@testitem "Fast coverage: widened Split derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -202,7 +202,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened sygst derivatives" begin
+@testitem "Fast coverage: widened sygst derivatives" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -216,7 +216,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened hegst derivatives" begin
+@testitem "Fast coverage: widened hegst derivatives" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -230,7 +230,7 @@ end
     end
 end
 
-@testitem "Fast coverage: wrapper QR derivatives" begin
+@testitem "Fast coverage: wrapper QR derivatives" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261113)
@@ -244,7 +244,7 @@ end
     end
 end
 
-@testitem "Fast coverage: widened chain derivative precision" begin
+@testitem "Fast coverage: widened chain derivative precision" tags = [:enzyme, :ad] begin
     using Enzyme
     const IB = InnerBLAS
     alg = IB.Widened{Float64}(IB.Fast())
@@ -257,7 +257,7 @@ end
     @test C[1]==dC[1]==1
 end
 
-@testitem "Fast coverage: widened batch derivatives and stored norms" begin
+@testitem "Fast coverage: widened batch derivatives and stored norms" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB=InnerBLAS
     rng=StableRNG(20261114)
@@ -281,7 +281,7 @@ end
     @test all(isapprox.(dX,Float32(inv(sqrt(2)))))
 end
 
-@testitem "Fast coverage: narrow active matrix derivatives" begin
+@testitem "Fast coverage: narrow active matrix derivatives" tags = [:enzyme, :ad] begin
     using Enzyme
     const IB=InnerBLAS
     alg=IB.Widened{Float64}(IB.Fast())

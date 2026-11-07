@@ -1,7 +1,7 @@
 # `gemv!` with 'T' or 'C' and `Fast`: the rows after the last vector of a
 # column as a masked head (`GEMV_HEAD_ROWS`).
 
-@testitem "Fast level 2: masked heads of gemv! with 'T' and 'C', and allocation" setup = [TestUtils] begin
+@testitem "Fast level 2: masked heads of gemv! with 'T' and 'C', and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

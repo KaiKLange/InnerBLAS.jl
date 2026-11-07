@@ -110,6 +110,26 @@ project(::Type{S}, x::Number) where {S} = convert(S, x)
 scalar_cotangent(x::Real, g::Number) = oftype(x, real(g))
 scalar_cotangent(x::Complex, g::Number) = oftype(x, g)
 inner(P::AbstractArray, Q::AbstractArray) = IB.dotc(vec(collect(P)), vec(collect(Q)))
+# Dense read-only operands need no ownership copies; wrappers keep the generic path.
+inner(P::Array, Q::Array) = IB.dotc(vec(P), vec(Q))
+
+function product_tape(overwritten, α, A, B, β, C)
+    keepA = overwritten[1] && (active_array(B) || α isa Active) ? copy(value(A)) : nothing
+    keepB = overwritten[2] && (active_array(A) || α isa Active) ? copy(value(B)) : nothing
+    Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
+    return (keepA, keepB, Cold)
+end
+saved_value(operand, saved) = saved === nothing ? value(operand) : saved
+function augmented_array_return(config, C, tape)
+    primal = needs_primal(config) ? C.val : nothing
+    shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
+    return AugmentedReturn(primal, shadow, tape)
+end
+function beta_cotangent(β, Cold, Cbar, T, rest)
+    β isa Active || return nothing
+    result = IB.dotc(vec(Cold), vec(Cbar), compute_policy(T, rest, Cold, Cbar)...)
+    return scalar_cotangent(β.val, result)
+end
 
 # The factorizations return the factored array with an integer status. The
 # shadow of that tuple holds the shadow of the array; the status has none.

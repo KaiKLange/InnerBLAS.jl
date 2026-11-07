@@ -14,7 +14,7 @@ end
 export rotations
 end
 
-@testitem "rot!: accuracy" setup = [TestUtils, RotScalars] begin
+@testitem "rot!: accuracy" tags = [:other] setup = [TestUtils, RotScalars] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -56,7 +56,7 @@ end
     report(worst, "rot!")
 end
 
-@testitem "rot!: evaluation, layouts and exceptional values" setup = [TestUtils,
+@testitem "rot!: evaluation, layouts and exceptional values" tags = [:other] setup = [TestUtils,
                                                                       RotScalars] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -107,7 +107,7 @@ end
     @test y ≈ [0.6 * 3 - 0.8 * 1, 0.6 * 4 - 0.8 * 2]
 end
 
-@testitem "rot!: errors, allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "rot!: errors, allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(118)
@@ -475,7 +475,7 @@ end
 
 end
 
-@testitem "rotg: identities, conventions and extreme magnitudes" setup = [TestUtils,
+@testitem "rotg: identities, conventions and extreme magnitudes" tags = [:other] setup = [TestUtils,
                                                                           RotgChecks] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -558,7 +558,7 @@ end
     @test IB.rotg(big(3.0), big(4.0)) == (big(3) / 5, big(4) / 5, 5)
 end
 
-@testitem "rotg: output accuracy across scaling branches" setup = [
+@testitem "rotg: output accuracy across scaling branches" tags = [:other] setup = [
     TestUtils, RotgChecks,
 ] begin
     using Random, StableRNGs
@@ -626,7 +626,7 @@ end
     report(worst, "rotg outputs")
 end
 
-@testitem "rotg: complex unscaled bound branches" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: complex unscaled bound branches" tags = [:other] setup = [TestUtils, RotgChecks] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for R in (Float32, Float64)
@@ -659,7 +659,7 @@ end
     end
 end
 
-@testitem "rotg: complex zero-input bounds" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: complex zero-input bounds" tags = [:other] setup = [TestUtils, RotgChecks] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for R in (Float16, Float32, Float64)
@@ -685,7 +685,7 @@ end
     end
 end
 
-@testitem "rotg: complex common-scale bounds" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: complex common-scale bounds" tags = [:other] setup = [TestUtils, RotgChecks] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for R in (Float16, Float32, Float64)
@@ -707,7 +707,7 @@ end
     end
 end
 
-@testitem "rotg: complex components above the upper scale" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: complex components above the upper scale" tags = [:other] setup = [TestUtils, RotgChecks] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for R in (Float16, Float32, Float64)
@@ -758,7 +758,7 @@ end
     end
 end
 
-@testitem "rotg: separate-scale and small-ratio bounds" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: separate-scale and small-ratio bounds" tags = [:other] setup = [TestUtils, RotgChecks] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -794,7 +794,7 @@ end
     end
 end
 
-@testitem "rotg: comparison with the library, errors and allocation" setup = [
+@testitem "rotg: comparison with the library, errors and allocation" tags = [:other, :allocation] setup = [
     TestUtils, RotgChecks,
 ] begin
     using LinearAlgebra, Random, StableRNGs

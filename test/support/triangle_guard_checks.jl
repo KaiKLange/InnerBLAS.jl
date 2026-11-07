@@ -8,7 +8,10 @@ const IB = InnerBLAS
 # terminates this process. Each result is compared with the call on an
 # ordinary matrix whose other triangle holds NaN.
 
-const TYPES = (Float32, Float64, ComplexF32, ComplexF64)
+const SWEEP = "--sweep" in ARGS
+const FAMILY = only(filter(a -> !startswith(a, "--"), ARGS))
+const ALL_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
+const TYPES = SWEEP ? ALL_TYPES : (Float64, ComplexF64)
 const PAGE = Int(ccall(:getpagesize, Cint, ()))
 fits(::Type{T}, n) where {T} = n * sizeof(T) <= PAGE
 
@@ -41,23 +44,27 @@ end
 const WORKSPACE = zeros(UInt8, 1 << 25)
 workspace(bytes) = view(WORKSPACE, 1:bytes)
 with_ws(f, ws, args...) = ws === nothing ? f(args...) : f(args..., ws)
-algorithms() = (nothing, IB.Fast())
+algorithms() = SWEEP ? (nothing, IB.Fast()) : (nothing,)
 call(f, alg, args...) = alg === nothing ? f(args...) : f(args..., alg)
 
 # Orders around the vector widths and the blocks of rows of the default
 # kernels, small enough for one page per column.
-level2_orders(::Type{T}) where {T} =
-    (W = 64 ÷ sizeof(T); filter(n -> fits(T, n), unique([0:(2W + 2); 4W - 1; 4W; 4W + 1;
-                                                          5W + 3; 6W + 1])))
-const LEVEL3_ORDERS = (1, 3, 8, 17, 33, 70, 130)
+function level2_orders(::Type{T}) where {T}
+    W = 64 ÷ sizeof(T)
+    orders = SWEEP ? [0:(2W + 2); 4W - 1; 4W; 4W + 1; 5W + 3; 6W + 1] :
+                    [0, 1, W - 1, W, W + 1, 4W + 1, 5W + 3]
+    return filter(n -> fits(T, n), unique(orders))
+end
+const LEVEL3_ORDERS = SWEEP ? (1, 3, 8, 17, 33, 70, 130) : (3, 17)
 
+if FAMILY in ("all", "symv")
 @testset "guard pages: symv! and hemv! read only the stored triangle" begin
-    for T in TYPES, n in level2_orders(T), uplo in ('U', 'L'),
+    for T in ALL_TYPES, n in level2_orders(T), uplo in ('U', 'L'),
         f in (T <: Complex ? (IB.symv!, IB.hemv!) : (IB.symv!,))
         A0 = triangle_values(T, n)
         x = T[(i % 5 - 2) / 4 for i in 1:n]
         y0 = T[(i % 3 - 1) / 2 for i in 1:n]
-        for β in (0.0, -1.5), alg in algorithms(), bytes in (nothing, 1 << 16)
+        for β in (0.0, -1.5), alg in (nothing, IB.Fast()), bytes in (nothing, 1 << 16)
             ws = bytes === nothing ? nothing : workspace(bytes)
             expected = with_ws((args...) -> call(f, alg, args...), ws, uplo, 0.5,
                                nan_outside(A0, uplo), x, β, copy(y0))
@@ -70,6 +77,9 @@ const LEVEL3_ORDERS = (1, 3, 8, 17, 33, 70, 130)
     end
 end
 
+end
+
+if FAMILY in ("all", "rank_updates")
 @testset "guard pages: rank-one and rank-two updates write only the triangle" begin
     for T in TYPES, n in level2_orders(T), uplo in ('U', 'L'),
         herm in (T <: Complex ? (false, true) : (false,))
@@ -93,6 +103,9 @@ end
     end
 end
 
+end
+
+if FAMILY in ("all", "triangular_vectors")
 @testset "guard pages: trmv! and trsv! read only the stored triangle" begin
     for T in TYPES, n in level2_orders(T), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
         diag in ('N', 'U'), f in (IB.trmv!, IB.trsv!)
@@ -113,6 +126,9 @@ end
     end
 end
 
+end
+
+if FAMILY in ("all", "structured_products")
 @testset "guard pages: trmm!, trsm!, symm! and hemm! read only the stored triangle" begin
     for T in TYPES, order in LEVEL3_ORDERS, side in ('L', 'R'), uplo in ('U', 'L')
         fits(T, order) || continue
@@ -144,6 +160,9 @@ end
     end
 end
 
+end
+
+if FAMILY in ("all", "rank_products")
 @testset "guard pages: rank-k products and gemmt! write only the triangle" begin
     for T in TYPES, n in LEVEL3_ORDERS, uplo in ('U', 'L')
         fits(T, n) || continue
@@ -181,6 +200,9 @@ end
     end
 end
 
+end
+
+if FAMILY in ("all", "factors")
 @testset "guard pages: factorizations and inverses use only the triangle" begin
     for T in TYPES, n in LEVEL3_ORDERS, uplo in ('U', 'L')
         fits(T, n) || continue
@@ -210,6 +232,9 @@ end
     end
 end
 
+end
+
+if FAMILY in ("all", "generalized")
 @testset "guard pages: sygst! and hegst! use only the triangles" begin
     for T in TYPES, n in LEVEL3_ORDERS, uplo in ('U', 'L')
         fits(T, n) || continue
@@ -229,4 +254,5 @@ end
             end
         end
     end
+end
 end

@@ -30,7 +30,7 @@ rank_k_algorithms(::Type{T}) where {T} =
      IB.gemm_profile(T, :neon).bysize)
 end
 
-@testitem "syrk!, herk!: the bits of gemm! on the triangle" setup = [TestUtils, RankKCases] begin
+@testitem "syrk!, herk!: the bits of gemm! on the triangle" tags = [:products] setup = [TestUtils, RankKCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -84,7 +84,7 @@ end
     end
 end
 
-@testitem "syrk!, herk!: accuracy" setup = [TestUtils, RankKCases] begin
+@testitem "syrk!, herk!: accuracy" tags = [:products] setup = [TestUtils, RankKCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -137,7 +137,7 @@ end
     report(worst, "syrk!, herk!")
 end
 
-@testitem "syrk!, herk!: layouts, quick paths and errors" setup = [TestUtils, RankKCases] begin
+@testitem "syrk!, herk!: layouts, quick paths and errors" tags = [:products] setup = [TestUtils, RankKCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -278,7 +278,7 @@ end
     @test IB.syrk!('U', 'N', 1, [1 2; 3 4], 0, zeros(Int, 2, 2)) == [5 11; 0 25]
 end
 
-@testitem "syrk!, herk!: allocation and depth" setup = [TestUtils] begin
+@testitem "syrk!, herk!: allocation and depth" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
@@ -303,7 +303,7 @@ end
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
 end
 
-@testitem "syrk!, herk!: every tuning candidate tile and row block" tags = [:sweep] setup = [
+@testitem "syrk!, herk!: every tuning candidate tile and row block" tags = [:sweep, :products] setup = [
     TestUtils, RankKCases,
 ] begin
     using Random, StableRNGs
@@ -375,7 +375,7 @@ end
     end
 end
 
-@testitem "syrk!, herk!: reduction blocks and crossing tiles" setup = [TestUtils, RankKCases] begin
+@testitem "syrk!, herk!: reduction blocks and crossing tiles" tags = [:products] setup = [TestUtils, RankKCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(941)
@@ -422,7 +422,7 @@ end
     @test iterate(blocks, typemax(Int)) === nothing
 end
 
-@testitem "syrk!, herk!: strided operands pack with a workspace of the packed blocks" setup = [
+@testitem "syrk!, herk!: strided operands pack with a workspace of the packed blocks" tags = [:products] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -442,7 +442,7 @@ end
     end
 end
 
-@testitem "syrk!, herk!, gemmt!: transposed op(A) by the tiles of one vector" setup = [
+@testitem "syrk!, herk!, gemmt!: transposed op(A) by the tiles of one vector" tags = [:products] setup = [
     TestUtils, RankKCases,
 ] begin
     using Random, StableRNGs
@@ -490,7 +490,7 @@ end
     end
 end
 
-@testitem "syrk!, herk!: columns a multiple of 1024 bytes apart pack with a workspace" setup = [
+@testitem "syrk!, herk!: columns a multiple of 1024 bytes apart pack with a workspace" tags = [:products] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs

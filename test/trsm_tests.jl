@@ -52,7 +52,7 @@ trsm_ws!(side, uplo, trans, diag, α, A, B, alg) =
 
 end
 
-@testitem "trsm!: the reference order" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: the reference order" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -103,7 +103,7 @@ end
     end
 end
 
-@testitem "trsm!: the bits of the reference kernel for every algorithm" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: the bits of the reference kernel for every algorithm" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -177,7 +177,7 @@ end
     end
 end
 
-@testitem "trsm!: accuracy" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: accuracy" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -227,7 +227,7 @@ end
     report(worst, "trsm!")
 end
 
-@testitem "trsm!: layouts, quick paths and errors" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: layouts, quick paths and errors" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -481,7 +481,7 @@ end
                                         IB.Unpacked{8,1,6,1}())
 end
 
-@testitem "trsm!: row-block parameters share solve arithmetic" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: row-block parameters share solve arithmetic" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -511,7 +511,7 @@ end
     end
 end
 
-@testitem "trsm!: allocation and depth" setup = [TestUtils] begin
+@testitem "trsm!: allocation and depth" tags = [:structured, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
@@ -537,7 +537,7 @@ end
     @test_throws ArgumentError IB.underflow_weight(IB.trsm!, IB.Reference(), Float64, 1.0im, 3)
 end
 
-@testitem "trsm!: packed remainder groups preserve panel strides" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: packed remainder groups preserve panel strides" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(932)
@@ -559,7 +559,7 @@ end
     end
 end
 
-@testitem "trsm!: narrow left solves use empty workspace" setup = [TestUtils] begin
+@testitem "trsm!: narrow left solves use empty workspace" tags = [:structured] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), flag in ('N', 'T', 'C')
         A = zeros(T, 257, 257)
@@ -572,7 +572,7 @@ end
     end
 end
 
-@testitem "trsm!: right remainder groups follow substitution order" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: right remainder groups follow substitution order" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(936)
@@ -586,7 +586,7 @@ end
     end
 end
 
-@testitem "trsm!: Packed workspace" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: Packed workspace" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     const IB = InnerBLAS
     alg = IB.Packed{8,2,6,1}(20, 10, 14)
     # The blocks of gemm! for an m × n product with the order of A as inner
@@ -623,7 +623,7 @@ end
     @test_throws ArgumentError IB.trsm_workspace_size(Float64, 'X', 1, 1, alg)
 end
 
-@testitem "trsm!: a strided A on the left packs with a workspace of the packed blocks" setup = [
+@testitem "trsm!: a strided A on the left packs with a workspace of the packed blocks" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -641,7 +641,7 @@ end
     end
 end
 
-@testitem "trsm!: a strided A on the right takes the tiles by its strides" setup = [
+@testitem "trsm!: a strided A on the right takes the tiles by its strides" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -672,7 +672,7 @@ end
     end
 end
 
-@testitem "trsm!: a strided B takes the tiles by its strides" setup = [TestUtils] begin
+@testitem "trsm!: a strided B takes the tiles by its strides" tags = [:structured] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2614)
@@ -705,7 +705,7 @@ end
     end
 end
 
-@testitem "trsm!: left remainder columns take the column form" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: left remainder columns take the column form" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261105)
@@ -745,7 +745,7 @@ end
     end
 end
 
-@testitem "trsm!: complex right tiles hold their rows in one wide vector" setup = [TestUtils,
+@testitem "trsm!: complex right tiles hold their rows in one wide vector" tags = [:structured] setup = [TestUtils,
                                                                                    TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -777,7 +777,7 @@ end
     end
 end
 
-@testitem "trsm!: the AVX-512 profile packs ComplexF32 transposed left solves" setup = [
+@testitem "trsm!: the AVX-512 profile packs ComplexF32 transposed left solves" tags = [:structured] setup = [
     TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS

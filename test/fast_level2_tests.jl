@@ -1,4 +1,4 @@
-@testitem "Fast level 2: selection, flags and workspace" begin
+@testitem "Fast level 2: selection, flags and workspace" tags = [:other] begin
     using LinearAlgebra
     const IB = InnerBLAS
     function compare_call(f, args)
@@ -63,7 +63,7 @@
     end
 end
 
-@testitem "Fast level 2: layouts, wrappers and validation" setup = [TestUtils] begin
+@testitem "Fast level 2: layouts, wrappers and validation" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     A = [i == j ? 4.0 : (i + j) / 128 for i in 1:7, j in 1:7]
@@ -121,7 +121,7 @@ end
     @test_throws ArgumentError IB.gemv_workspace_size(Float64, -1, 7, IB.Fast())
 end
 
-@testitem "Fast level 2: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast level 2: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         A, x, y = ones(T, 7, 7), ones(T, 7), ones(T, 7)
@@ -154,7 +154,7 @@ end
     end
 end
 
-@testitem "Fast level 2: alignment peeling of gemv! with 'T' and 'C', and allocation" setup = [TestUtils] begin
+@testitem "Fast level 2: alignment peeling of gemv! with 'T' and 'C', and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -227,7 +227,7 @@ end
                               typeof(IB.Fast())))
 end
 
-@testitem "Fast level 2: alignment peeling of trmv! with 'T' and 'C', and allocation" setup = [TestUtils] begin
+@testitem "Fast level 2: alignment peeling of trmv! with 'T' and 'C', and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

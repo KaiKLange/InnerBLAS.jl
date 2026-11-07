@@ -4,7 +4,7 @@
 # steps, of widened `gemm!` on the dense matrix for the structured products,
 # and the rejection of two storage types.
 
-@testitem "gemm!: widened tiled products take operands of the compute type" setup = [
+@testitem "gemm!: widened tiled products take operands of the compute type" tags = [:products] setup = [
     TestUtils, WidenedGemm,
 ] begin
     using BFloat16s
@@ -43,7 +43,7 @@
     end
 end
 
-@testitem "symm!, hemm!: widened tiled products take operands of the compute type" setup = [
+@testitem "symm!, hemm!: widened tiled products take operands of the compute type" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using BFloat16s
@@ -78,7 +78,7 @@ end
     end
 end
 
-@testitem "rank-k products: widened tiled products take operands of the compute type" setup = [
+@testitem "rank-k products: widened tiled products take operands of the compute type" tags = [:other] setup = [
     TestUtils,
 ] begin
     using BFloat16s

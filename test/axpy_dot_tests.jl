@@ -3,7 +3,7 @@
 # scalar and element type, with `z === y` and `z` aliasing `x`; the quick
 # path of α = 0; mixed types; the errors before any write and allocation.
 
-@testitem "axpy_dot!: the bits of axpy! followed by dotc" setup = [TestUtils] begin
+@testitem "axpy_dot!: the bits of axpy! followed by dotc" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3701)
@@ -42,7 +42,7 @@
     end
 end
 
-@testitem "axpy_dot!: aliases, quick paths and mixed types" setup = [TestUtils] begin
+@testitem "axpy_dot!: aliases, quick paths and mixed types" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3702)
@@ -101,7 +101,7 @@ end
     report(worst, "axpy_dot!")
 end
 
-@testitem "axpy_dot!: errors before any write and allocation" setup = [TestUtils] begin
+@testitem "axpy_dot!: errors before any write and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         x, y, z = ones(T, 4), ones(T, 4), ones(T, 4)

@@ -26,7 +26,7 @@ function dual_bound(S, D)
 end
 end
 
-@testitem "ForwardDiff: values and partials through the reference kernels" setup = [
+@testitem "ForwardDiff: values and partials through the reference kernels" tags = [:other] setup = [
     TestUtils, ForwardDiffCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -106,7 +106,7 @@ end
     end
 end
 
-@testitem "ForwardDiff: nested duals, solves and rejections" setup = [TestUtils, ForwardDiffCases] begin
+@testitem "ForwardDiff: nested duals, solves and rejections" tags = [:other] setup = [TestUtils, ForwardDiffCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(1802)
@@ -210,7 +210,7 @@ end
     @test IB.default_algorithm(IB.dotc, d, d) === R
 end
 
-@testitem "ForwardDiff: factorizations, inverses and solves" setup = [TestUtils, ForwardDiffCases] begin
+@testitem "ForwardDiff: factorizations, inverses and solves" tags = [:other] setup = [TestUtils, ForwardDiffCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(1803)
@@ -313,7 +313,7 @@ end
     @test info == 0 && bits_equal(tril(vals(vals(Fn))), tril(first(IB.potrf!('L', Float64.(M16)))))
 end
 
-@testitem "ForwardDiff: the branches of the factorizations read the value, and allocation" setup = [
+@testitem "ForwardDiff: the branches of the factorizations read the value, and allocation" tags = [:other, :allocation] setup = [
     TestUtils, ForwardDiffCases,
 ] begin
     using LinearAlgebra

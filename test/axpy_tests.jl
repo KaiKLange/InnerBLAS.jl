@@ -1,6 +1,6 @@
 # Tests of `axpy!` with the Reference and the default algorithm.
 
-@testitem "axpy!: accuracy" setup = [TestUtils] begin
+@testitem "axpy!: accuracy" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -30,7 +30,7 @@
     report(worst, "axpy!")
 end
 
-@testitem "axpy!: large sizes" setup = [TestUtils] begin
+@testitem "axpy!: large sizes" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -57,7 +57,7 @@ end
     report(worst, "axpy!, large sizes")
 end
 
-@testitem "axpy!: exceptional values" setup = [TestUtils] begin
+@testitem "axpy!: exceptional values" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -81,7 +81,7 @@ end
     end
 end
 
-@testitem "axpy!: evaluation and layouts" setup = [TestUtils] begin
+@testitem "axpy!: evaluation and layouts" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -114,7 +114,7 @@ end
     @test bits_equal(y, [3.0 + 2.0im, complex(Inf, 0.5)])
 end
 
-@testitem "axpy!: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "axpy!: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -132,7 +132,7 @@ end
     @test concurrent_results_match(call, () -> zeros(300), (x, y0))
 end
 
-@testitem "axpy!: depth and underflow weight" begin
+@testitem "axpy!: depth and underflow weight" tags = [:other] begin
     const IB = InnerBLAS
     alg = IB.Reference()
     @test IB.rounding_depth(IB.axpy!, alg, Float64, 0) == 0
@@ -143,7 +143,7 @@ end
     @test IB.underflow_weight(IB.axpy!, alg, ComplexF32, 3.0im, 5) >= 2 * sqrt(big(2))
 end
 
-@testitem "elementwise bounds: empty operations and scalar validation" begin
+@testitem "elementwise bounds: empty operations and scalar validation" tags = [:other] begin
     const IB = InnerBLAS
     for alg in (IB.Reference(), IB.Vectorized{4,2}()), T in (Float32, Float64, ComplexF32, ComplexF64)
         for f in (IB.axpy!, IB.scal!)

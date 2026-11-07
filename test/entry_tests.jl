@@ -2,7 +2,7 @@
 # kernel, so they are tested independently of the kernels; NaN-filled operands
 # show that a quick path reads nothing it must not read.
 
-@testitem "argument checks" begin
+@testitem "argument checks" tags = [:other] begin
     using LinearAlgebra
     const IB = InnerBLAS
     x = ones(3)
@@ -28,7 +28,7 @@
     @test_throws ArgumentError IB.Streaming{8,2}(big(typemax(Int)) + 1)
 end
 
-@testitem "gemv! rejects unsupported algorithms before quick paths" begin
+@testitem "gemv! rejects unsupported algorithms before quick paths" tags = [:other] begin
     using LinearAlgebra
     const IB = InnerBLAS
     struct OtherAlgorithm <: IB.Algorithm end
@@ -45,7 +45,7 @@ end
     end
 end
 
-@testitem "gemv! quick paths" setup = [TestUtils] begin
+@testitem "gemv! quick paths" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
@@ -89,7 +89,7 @@ end
     end
 end
 
-@testitem "level 1 quick paths" setup = [TestUtils] begin
+@testitem "level 1 quick paths" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, ComplexF64)
         @test IB.dotc(T[], T[]) === zero(T)
@@ -103,7 +103,7 @@ end
     end
 end
 
-@testitem "scale_output!: zero, scaling, one and allocation" setup = [TestUtils] begin
+@testitem "scale_output!: zero, scaling, one and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for alg in (IB.Reference(), IB.Vectorized{8,2}())
         y = nan_filled(Float64, 4)
@@ -122,7 +122,7 @@ end
     end
 end
 
-@testitem "kernels accept vectors whose length is not an Int" begin
+@testitem "kernels accept vectors whose length is not an Int" tags = [:other] begin
     # A range of Int128 or UInt64 values reports its length in its own type;
     # the entry points count in Int.
     const IB = InnerBLAS
@@ -139,7 +139,7 @@ end
     @test IB.gemv!('T', 1.0, ones(3, 2), r, 0.0, zeros(2)) == [6, 6]
 end
 
-@testitem "entry points set up no GC frame" begin
+@testitem "entry points set up no GC frame" tags = [:other] begin
     # An error message built inline makes every call set up a GC frame, which
     # costs several nanoseconds per call in the precompiled package; the
     # checks build their messages in `@noinline` functions instead. Each
@@ -182,7 +182,7 @@ end
     end
 end
 
-@testitem "checked matrix entries set up no GC frame" begin
+@testitem "checked matrix entries set up no GC frame" tags = [:other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     function has_frame(f, args)

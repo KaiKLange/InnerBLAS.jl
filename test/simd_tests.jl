@@ -45,7 +45,7 @@ function primitive_dotc(::Val{W}, x::Vector{Complex{R}}, y::Vector{Complex{R}}) 
 end
 end
 
-@testitem "SIMD: loads, stores and gathers" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: loads, stores and gathers" tags = [:other] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     rng = StableRNG(80)
@@ -64,7 +64,7 @@ end
     end
 end
 
-@testitem "SIMD: loads and stores convert the lanes to the compute type" setup = [
+@testitem "SIMD: loads and stores convert the lanes to the compute type" tags = [:other] setup = [
     SIMDCases, TestUtils,
 ] begin
     using Random, StableRNGs, SIMD
@@ -121,7 +121,7 @@ end
     end
 end
 
-@testitem "SIMD: strided vectors with unaligned components" setup = [TestUtils] begin
+@testitem "SIMD: strided vectors with unaligned components" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(82)
@@ -170,7 +170,7 @@ end
     @test IB.layout(A) === IB.GenericLayout()
 end
 
-@testitem "SIMD: strided addresses, and allocation" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: strided addresses, and allocation" tags = [:other, :allocation] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD, InteractiveUtils
     using AllocCheck: check_allocs
     const IB = InnerBLAS
@@ -211,7 +211,7 @@ end
                                Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
 end
 
-@testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: horizontal and accumulator reductions" tags = [:other] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     rng = StableRNG(81)
@@ -251,7 +251,7 @@ end
     end
 end
 
-@testitem "SIMD: split complex data" setup = [TestUtils, SIMDCases] begin
+@testitem "SIMD: split complex data" tags = [:other] setup = [TestUtils, SIMDCases] begin
     using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     rng = StableRNG(82)
@@ -284,7 +284,7 @@ end
     end
 end
 
-@testitem "SIMD: interleaved complex arithmetic" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: interleaved complex arithmetic" tags = [:other] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     assert_fp_environment()
@@ -316,7 +316,7 @@ end
     end
 end
 
-@testitem "SIMD: generated shuffles carry an inline hint" begin
+@testitem "SIMD: generated shuffles carry an inline hint" tags = [:other] begin
     using SIMD: Vec
     const IB = InnerBLAS
     # The shuffles are generated, so the hint is in each generated body; the
@@ -331,7 +331,7 @@ end
     end
 end
 
-@testitem "SIMD: tails of halving width" begin
+@testitem "SIMD: tails of halving width" tags = [:other] begin
     const IB = InnerBLAS
     width(::Val{w}) where {w} = w
     for W in (2, 4, 8, 16), start in (1, 5), r in 0:(W - 1)
@@ -346,7 +346,7 @@ end
     end
 end
 
-@testitem "SIMD: elementwise loops and raw components" setup = [TestUtils] begin
+@testitem "SIMD: elementwise loops and raw components" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     width(::Val{w}) where {w} = w
@@ -384,7 +384,7 @@ end
     end
 end
 
-@testitem "SIMD: primitive loop accuracy and allocation" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: primitive loop accuracy and allocation" tags = [:other, :allocation] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD
     using AllocCheck: check_allocs
     const IB = InnerBLAS
@@ -412,7 +412,7 @@ end
     end
 end
 
-@testitem "SIMD: default width" begin
+@testitem "SIMD: default width" tags = [:other] begin
     const IB = InnerBLAS
     @test IB.DEFAULT_VECTOR_BYTES == 64
     @test IB.default_width(Float64) == 8 && IB.default_width(ComplexF64) == 8
@@ -426,7 +426,7 @@ end
     @test (@inferred width_of(ComplexF64)) === Val(8)
 end
 
-@testitem "SIMD: stride-two loads touch only operand elements" begin
+@testitem "SIMD: stride-two loads touch only operand elements" tags = [:other] begin
     using InteractiveUtils, SIMD
     const IB = InnerBLAS
     load_lanes(p::Ptr{T}, ::Val{W}, ::Val{F}) where {T,W,F} =
@@ -444,7 +444,7 @@ end
     end
 end
 
-@testitem "SIMD: the tile stores convert to the storage type" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: the tile stores convert to the storage type" tags = [:other] setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     rng = StableRNG(83)

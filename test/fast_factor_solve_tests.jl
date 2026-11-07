@@ -1,4 +1,4 @@
-@testitem "Fast factor solves: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast factor solves: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261109)

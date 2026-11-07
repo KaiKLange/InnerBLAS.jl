@@ -1,4 +1,4 @@
-@testitem "Fast inverses: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast inverses: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261025)
@@ -49,7 +49,7 @@
     end
 end
 
-@testitem "Fast inverses: lower potri! with copied adjoints" setup = [TestUtils, PotriCases] begin
+@testitem "Fast inverses: lower potri! with copied adjoints" tags = [:other, :allocation] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

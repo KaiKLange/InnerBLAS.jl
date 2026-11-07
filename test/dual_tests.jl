@@ -61,7 +61,7 @@ tangent(A::AbstractArray) = tangent.(A)
 dual_randn(rng, dims...) = [TestDual(randn(rng), randn(rng)) for _ in CartesianIndices(dims)]
 end
 
-@testitem "dual: tangents propagate through the reference kernels" setup = [
+@testitem "dual: tangents propagate through the reference kernels" tags = [:other] setup = [
     TestUtils, DualType,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -179,7 +179,7 @@ end
     report(worst, "dual tangents")
 end
 
-@testitem "dual: rejections before any write" setup = [TestUtils, DualType] begin
+@testitem "dual: rejections before any write" tags = [:other] setup = [TestUtils, DualType] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(1702)

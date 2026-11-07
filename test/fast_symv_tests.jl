@@ -4,7 +4,7 @@
 # other triangle and the imaginary diagonal not read, the sign of zero sums,
 # layouts, allocation and concurrent calls.
 
-@testitem "Fast: symv! and hemv! sum the other triangle's products in lanes" setup = [
+@testitem "Fast: symv! and hemv! sum the other triangle's products in lanes" tags = [:other] setup = [
     TestUtils, SymvCases, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -76,7 +76,7 @@
     report(worst, "Fast symv!, hemv!")
 end
 
-@testitem "Fast: symv! and hemv! keep the sign of zero sums" setup = [TestUtils] begin
+@testitem "Fast: symv! and hemv! keep the sign of zero sums" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     # Products that are all -0.0 and outputs of -0.0: the sums start at
     # +0.0 as in the default, so the results have the default's signs.
@@ -93,7 +93,7 @@ end
     end
 end
 
-@testitem "Fast: symv! and hemv! allocation, concurrent calls and depth" setup = [
+@testitem "Fast: symv! and hemv! allocation, concurrent calls and depth" tags = [:other, :allocation] setup = [
     TestUtils,
 ] begin
     using StableRNGs

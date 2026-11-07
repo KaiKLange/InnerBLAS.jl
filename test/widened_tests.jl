@@ -20,7 +20,7 @@ wide(x::AbstractArray{T}) where {T} = wide(T).(x)
 wide(a::Number) = wide(typeof(a))(a)
 end
 
-@testitem "widened: the reference kernels on Float32 copies, bit for bit" setup = [
+@testitem "widened: the reference kernels on Float32 copies, bit for bit" tags = [:other] setup = [
     TestUtils, WidenedCases, TriangularCases, TrsmCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs, BFloat16s
@@ -104,7 +104,7 @@ end
     end
 end
 
-@testitem "widened: the bound of the compute type with the storage rounding" setup = [
+@testitem "widened: the bound of the compute type with the storage rounding" tags = [:other] setup = [
     TestUtils, WidenedCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -171,7 +171,7 @@ end
     report(worst, "widened")
 end
 
-@testitem "widened: the compute type, the rejections and the defaults, and allocation" setup = [
+@testitem "widened: the compute type, the rejections and the defaults, and allocation" tags = [:other, :allocation] setup = [
     TestUtils, WidenedCases,
 ] begin
     using LinearAlgebra, BFloat16s

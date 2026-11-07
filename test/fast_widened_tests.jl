@@ -1,4 +1,4 @@
-@testitem "Widened Fast dot: selection, accuracy and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast dot: selection, accuracy and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, BFloat16s
     const IB = InnerBLAS
     rng = StableRNG(20261025)
@@ -36,7 +36,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast dot precision" begin
+@testitem "Enzyme rules: widened Fast dot precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, ForwardDiff, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261026)

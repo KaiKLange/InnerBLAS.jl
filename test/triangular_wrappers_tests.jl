@@ -3,7 +3,7 @@
 # parent for every wrapper, parent operation and outer operation, the values
 # of LinearAlgebra, the conjugate-only error, workspace and allocation.
 
-@testitem "triangular wrappers: the bits of the flag form" setup = [TestUtils] begin
+@testitem "triangular wrappers: the bits of the flag form" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3101)
@@ -71,7 +71,7 @@
     end
 end
 
-@testitem "triangular wrappers: allocation and errors" setup = [TestUtils] begin
+@testitem "triangular wrappers: allocation and errors" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)

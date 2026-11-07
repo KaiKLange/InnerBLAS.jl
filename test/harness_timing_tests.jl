@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "run.jl"))
 end
 
-@testitem "harness: timing policies and summaries" setup = [TimingHarness] begin
+@testitem "harness: timing policies and summaries" tags = [:other] setup = [TimingHarness] begin
     using Random, StableRNGs
     const H = TimingHarness
     if H.HARNESS_SOURCE_STATE === nothing
@@ -32,7 +32,7 @@ end
     end
 end
 
-@testitem "harness: run-case checks and failed records" setup = [Harness, TimingHarness] begin
+@testitem "harness: run-case checks and failed records" tags = [:other] setup = [Harness, TimingHarness] begin
     const H = TimingHarness
     machine = H.Machine(Harness.synthetic_calibration())
     opts = merge(H.DEFAULTS, Dict("quick" => true))
@@ -67,7 +67,7 @@ end
     @test occursin("first failure", row["error"]) && !occursin('\n', row["error"])
 end
 
-@testitem "harness: command entry points load without running" begin
+@testitem "harness: command entry points load without running" tags = [:other] begin
     for name in ("calibrate.jl", "compare.jl", "sweep_defaults.jl")
         host = Core.eval(@__MODULE__, :(module $(gensym(:HarnessCommand)) end))
         Base.include(host, joinpath(@__DIR__, "..", "bench", name))

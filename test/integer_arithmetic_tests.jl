@@ -4,7 +4,7 @@
 # oracle in the order of the reference, the rejected types and kernels, and
 # allocation.
 
-@testitem "Checked, Saturating: the results of Reference without an overflow" setup = [
+@testitem "Checked, Saturating: the results of Reference without an overflow" tags = [:contracts] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra
@@ -83,7 +83,7 @@
     end
 end
 
-@testitem "Checked, Saturating: overflow in the order of the reference" setup = [TestUtils] begin
+@testitem "Checked, Saturating: overflow in the order of the reference" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5101)
@@ -186,7 +186,7 @@ end
     @test_throws InexactError IB.axpy!(-1, UInt8[5], UInt8[3], IB.Saturating())
 end
 
-@testitem "Checked, Saturating: the column order of gemm! and gemv! on every width" setup = [
+@testitem "Checked, Saturating: the column order of gemm! and gemv! on every width" tags = [:contracts] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs
@@ -230,7 +230,7 @@ end
     end
 end
 
-@testitem "Checked, Saturating: rejected types, kernels and allocation" setup = [TestUtils] begin
+@testitem "Checked, Saturating: rejected types, kernels and allocation" tags = [:contracts, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for alg in (IB.Checked(), IB.Saturating())
         @test_throws ArgumentError IB.dot([1.0], [2.0], alg)

@@ -17,7 +17,7 @@ function execute!(kernel, side, trans, alpha, A, B, prepared)
 end
 end
 
-@testitem "harness: triangular preparation restores inputs and owns workspace" setup = [PreparationHarness] begin
+@testitem "harness: triangular preparation restores inputs and owns workspace" tags = [:other, :allocation] setup = [PreparationHarness] begin
     const H = PreparationHarness
     H.BLAS.set_num_threads(1)
     for T in (Float32, Float64), side in ('L', 'R'), trans in ('N', 'T'), order in (9, 129),
@@ -65,7 +65,7 @@ end
     @test B == ones(3, 2)
 end
 
-@testitem "harness: preparation clocks surround top-level public calls" setup = [PreparationHarness] begin
+@testitem "harness: preparation clocks surround top-level public calls" tags = [:other] setup = [PreparationHarness] begin
     const H = PreparationHarness
     for T in (Float32, Float64), kernel in ("trsm", "trmm")
         code = H.profile_preparation_code(T, :neon, kernel)
@@ -77,7 +77,7 @@ end
     @test_throws ErrorException H.profile_preparation_code(Float64, :neon, "gemm")
 end
 
-@testitem "harness: exact right solve preparation reduces unused scratch" setup = [PreparationHarness] begin
+@testitem "harness: exact right solve preparation reduces unused scratch" tags = [:other] setup = [PreparationHarness] begin
     H=PreparationHarness
     IB=H.InnerBLAS
     for T in (Float64,ComplexF64), trans in ('N','T','C'), layout in (:dense,:padded,:rowstride)

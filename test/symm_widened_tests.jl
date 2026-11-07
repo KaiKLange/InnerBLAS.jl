@@ -3,7 +3,7 @@
 # stored triangle, for both sides and triangles, scalars and edges;
 # `BySize` with and without a workspace; the errors and allocation.
 
-@testitem "symm!, hemm!: widened packed products have the bits of widened gemm!" setup = [
+@testitem "symm!, hemm!: widened packed products have the bits of widened gemm!" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using BFloat16s
@@ -47,7 +47,7 @@
     end
 end
 
-@testitem "symm!, hemm!: widened packed products check and do not allocate" setup = [
+@testitem "symm!, hemm!: widened packed products check and do not allocate" tags = [:structured, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s

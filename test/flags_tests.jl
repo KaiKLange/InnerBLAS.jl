@@ -1,4 +1,4 @@
-@testitem "BLAS character flags" begin
+@testitem "BLAS character flags" tags = [:other] begin
     const IB = InnerBLAS
     for (c, T, flag) in (('N', Float64, IB.NoTrans()), ('n', ComplexF64, IB.NoTrans()),
                          ('T', Float64, IB.Trans()), ('t', ComplexF32, IB.Trans()),
@@ -22,7 +22,7 @@
     @test !IB.op_lower(true, IB.NoTrans()) && !IB.op_lower(false, IB.Trans())
 end
 
-@testitem "LinearAlgebra wrappers" begin
+@testitem "LinearAlgebra wrappers" tags = [:other] begin
     using LinearAlgebra
     const IB = InnerBLAS
     A = ones(3, 2)
@@ -45,7 +45,7 @@ end
     @test IB.unwrap_op(transpose(x)) === (IB.NoTrans(), transpose(x))
 end
 
-@testitem "op size and conjugation" begin
+@testitem "op size and conjugation" tags = [:other] begin
     const IB = InnerBLAS
     A = zeros(3, 2)
     @test IB.op_size(IB.NoTrans(), A) == (3, 2)

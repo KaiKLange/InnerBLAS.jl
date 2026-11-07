@@ -1,4 +1,4 @@
-@testitem "Widened Fast GEMV batch: column contract and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast GEMV batch: column contract and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261028)
@@ -42,7 +42,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast GEMV batch precision" begin
+@testitem "Enzyme rules: widened Fast GEMV batch precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261029)

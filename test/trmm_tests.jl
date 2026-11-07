@@ -64,7 +64,7 @@ triangular_algorithms(::Type{T}) where {T} =
      IB.Vectorized{2,3}(), IB.Reference())
 end
 
-@testitem "trmm!: the bits of trmv! on each column or row" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: the bits of trmv! on each column or row" tags = [:structured] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2701)
@@ -97,7 +97,7 @@ end
     end
 end
 
-@testitem "trmm!: accuracy" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: accuracy" tags = [:structured] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -131,7 +131,7 @@ end
     report(worst, "trmm!")
 end
 
-@testitem "trmm!: quick paths, mixed types and errors" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: quick paths, mixed types and errors" tags = [:structured] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2703)
@@ -219,7 +219,7 @@ end
           Matrix(B') * transpose(UnitUpperTriangular(A))
 end
 
-@testitem "trmm!: allocation, concurrent calls and depth" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2704)
@@ -250,7 +250,7 @@ end
           IB.Reference()
 end
 
-@testitem "trmm!: BySize gives the bits of the default, and allocation" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: BySize gives the bits of the default, and allocation" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2707)
@@ -294,7 +294,7 @@ end
                                         zeros(Float16, 2, 2), IB.default_gemm(Float64))
 end
 
-@testitem "trmm!: packed and with a workspace, and allocation" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: packed and with a workspace, and allocation" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2705)

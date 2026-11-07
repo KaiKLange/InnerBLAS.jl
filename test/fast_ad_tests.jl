@@ -1,4 +1,4 @@
-@testitem "Enzyme rules: Fast level 1 differentiation" begin
+@testitem "Enzyme rules: Fast level 1 differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261026)
@@ -25,7 +25,7 @@
                  (copy(y), Duplicated), (copy(x), Duplicated), (IB.Fast(), Const); rng)
 end
 
-@testitem "Enzyme rules: Fast level 2 differentiation" begin
+@testitem "Enzyme rules: Fast level 2 differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261027)
@@ -61,7 +61,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast batch differentiation" begin
+@testitem "Enzyme rules: Fast batch differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261028)
@@ -89,7 +89,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast GEMM differentiation" begin
+@testitem "Enzyme rules: Fast GEMM differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261029)
@@ -106,7 +106,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast SYMM HEMM differentiation" begin
+@testitem "Enzyme rules: Fast SYMM HEMM differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261030)
@@ -124,7 +124,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast SYRK HERK differentiation" begin
+@testitem "Enzyme rules: Fast SYRK HERK differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261031)
@@ -142,7 +142,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast SYR2K HER2K differentiation" begin
+@testitem "Enzyme rules: Fast SYR2K HER2K differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261101)
@@ -161,7 +161,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast GEMMT differentiation" begin
+@testitem "Enzyme rules: Fast GEMMT differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)
@@ -179,7 +179,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast TRSM differentiation" begin
+@testitem "Enzyme rules: Fast TRSM differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261103)
@@ -198,7 +198,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast TRMM differentiation" begin
+@testitem "Enzyme rules: Fast TRMM differentiation" tags = [:enzyme, :ad] begin
     using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261104)
@@ -227,7 +227,7 @@ end
                  (B, Duplicated), (IB.Fast(), Const); rng)
 end
 
-@testitem "Enzyme rules: Fast QR schedule and differentiation" begin
+@testitem "Enzyme rules: Fast QR schedule and differentiation" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     const Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
@@ -282,7 +282,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast weighted product differentiation" begin
+@testitem "Enzyme rules: Fast weighted product differentiation" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261106)
@@ -303,7 +303,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: Fast triple product differentiation" begin
+@testitem "Enzyme rules: Fast triple product differentiation" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261107)

@@ -1,7 +1,7 @@
 # Tests of `asum` and `iamax` with the Reference algorithm and the default
 # algorithm. `iamax` is exact, so every result is compared exactly.
 
-@testitem "asum: accuracy" setup = [TestUtils] begin
+@testitem "asum: accuracy" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -37,7 +37,7 @@
     report(worst, "asum")
 end
 
-@testitem "asum: layouts, exceptional values and generic types" setup = [TestUtils] begin
+@testitem "asum: layouts, exceptional values and generic types" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(101)
@@ -68,7 +68,7 @@ end
     @test IB.asum(ComplexF64[]) === 0.0
 end
 
-@testitem "iamax: first index of the largest key" setup = [TestUtils] begin
+@testitem "iamax: first index of the largest key" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(102)
@@ -98,7 +98,7 @@ end
     end
 end
 
-@testitem "iamax: NaN, Inf, ties of complex keys, layouts" setup = [TestUtils] begin
+@testitem "iamax: NaN, Inf, ties of complex keys, layouts" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(103)
@@ -144,7 +144,7 @@ end
     @test IB.iamax([2, -5, 5]) == 2
 end
 
-@testitem "iamax: chunks of the vectorized search" setup = [TestUtils] begin
+@testitem "iamax: chunks of the vectorized search" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(105)
@@ -185,7 +185,7 @@ end
     end
 end
 
-@testitem "iamax: the search loop at every short size and layout" setup = [TestUtils] begin
+@testitem "iamax: the search loop at every short size and layout" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(106)
@@ -248,7 +248,7 @@ end
     end
 end
 
-@testitem "iamax: two overlapping vectors below one iteration" setup = [TestUtils] begin
+@testitem "iamax: two overlapping vectors below one iteration" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(107)
@@ -297,7 +297,7 @@ end
     end
 end
 
-@testitem "asum, iamax: errors, allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "asum, iamax: errors, allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     v = view(zeros(4), Base.IdentityUnitRange(2:3))

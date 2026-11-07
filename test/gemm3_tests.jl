@@ -3,7 +3,7 @@
 # of the composition, the order query, the quick paths, the errors and
 # allocation.
 
-@testitem "gemm3!: the bits of two calls of gemm!, and accuracy" setup = [TestUtils] begin
+@testitem "gemm3!: the bits of two calls of gemm!, and accuracy" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -43,7 +43,7 @@
     report(worst, "gemm3!")
 end
 
-@testitem "gemm3!: order, quick paths, errors and allocation" setup = [TestUtils] begin
+@testitem "gemm3!: order, quick paths, errors and allocation" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     @test IB.gemm3_order(100, 10, 10, 1) == 'R'
     @test IB.gemm3_order(1, 10, 10, 100) == 'L'

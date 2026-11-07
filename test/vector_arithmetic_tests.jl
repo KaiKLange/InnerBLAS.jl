@@ -33,7 +33,7 @@ function lane_values(rng, ::Type{R}, ::Val{W}, n) where {R,W}
 end
 end
 
-@testitem "vector arithmetic: split scale and axpy follow the scalar orders" setup = [
+@testitem "vector arithmetic: split scale and axpy follow the scalar orders" tags = [:other] setup = [
     TestUtils, LaneCases,
 ] begin
     using Random, StableRNGs, SIMD
@@ -55,7 +55,7 @@ end
     end
 end
 
-@testitem "vector arithmetic: split and tile products follow fma_dot" setup = [
+@testitem "vector arithmetic: split and tile products follow fma_dot" tags = [:other] setup = [
     TestUtils, LaneCases,
 ] begin
     using Random, StableRNGs, SIMD
@@ -90,7 +90,7 @@ end
     end
 end
 
-@testitem "vector arithmetic: divide_parts follows divide" setup = [
+@testitem "vector arithmetic: divide_parts follows divide" tags = [:other] setup = [
     TestUtils, LaneCases,
 ] begin
     using Random, StableRNGs, SIMD

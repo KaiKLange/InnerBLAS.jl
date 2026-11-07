@@ -1,4 +1,4 @@
-@testitem "Fast batches: selection, layouts and validation" begin
+@testitem "Fast batches: selection, layouts and validation" tags = [:other] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261028)
@@ -62,7 +62,7 @@
     @test_throws DimensionMismatch IB.ger_batch!(1, X, X, zeros(5, 5, 2), IB.Fast())
 end
 
-@testitem "Fast batches: output row threshold" setup = [TestUtils] begin
+@testitem "Fast batches: output row threshold" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261105)
@@ -91,7 +91,7 @@ end
     end
 end
 
-@testitem "Fast batches: allocation" setup = [TestUtils] begin
+@testitem "Fast batches: allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         A, X, Y = ones(T, 7, 7, 3), ones(T, 7, 3), ones(T, 7, 3)
@@ -108,7 +108,7 @@ end
     end
 end
 
-@testitem "Fast batches: gemv_batch! as one gemm!" setup = [TestUtils] begin
+@testitem "Fast batches: gemv_batch! as one gemm!" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

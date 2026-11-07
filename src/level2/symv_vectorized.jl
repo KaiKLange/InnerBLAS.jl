@@ -600,21 +600,6 @@ end
 @inline lanes_of(::Vec{W}) where {W} = W
 @inline lanes_of(::Tuple{Vec{W},Vec{W}}) where {W} = W
 
-# The element M[i, j] of the dense symmetric or Hermitian (`herm`) matrix from
-# the stored triangle, the diagonal of a Hermitian one its real part with a
-# zero imaginary part: the elements that the sums take, which the
-# measurement scripts read one at a time (bench/symv_focus.jl).
-@inline function dense_element(upper::Bool, herm, a::ColumnAddress{T}, i::Int,
-                               j::Int) where {T}
-    if i == j
-        d = @inbounds(a[i, i])
-        return is_herm(herm) ? T(complex(real(d), zero(real(d)))) : d
-    end
-    (i < j) == upper && return @inbounds(a[i, j])
-    e = @inbounds(a[j, i])
-    return is_herm(herm) ? conj(e) : e
-end
-
 # The sums of the V vectors of W rows from row r over the columns of the
 # dense matrix: the columns in blocks of W, which are disjoint from the rows
 # of a vector or its diagonal block, then the columns left. A block before

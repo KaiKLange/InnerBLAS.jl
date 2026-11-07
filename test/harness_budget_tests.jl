@@ -12,7 +12,7 @@ const alias = make_closure
 end
 end
 
-@testitem "harness: budget workload selection" setup = [BudgetHarness] begin
+@testitem "harness: budget workload selection" tags = [:other] setup = [BudgetHarness] begin
     const B = BudgetHarness
     opts = B.parse_args(["--eltypes=Float64", "--kernels=^dot\$", "--repeats=1"],
                         String[], B.DEFAULTS)
@@ -32,12 +32,12 @@ end
     end
 end
 
-@testitem "harness: budget first-call boundaries" setup = [BudgetHarness] begin
+@testitem "harness: budget first-call boundaries" tags = [:other] setup = [BudgetHarness] begin
     const B = BudgetHarness
     cases = B.matrix_budget_calls()
     @test length(unique(first.(B.CALLS))) == length(B.CALLS)
     @test length(cases) == 20
-    for case in (cases..., B.CompilationWorkloads.triangular_choice_probes()...)
+    for case in (cases..., B.CompilationProbes.triangular_choice_probes()...)
         name, call, setup = case
         code = B.budget_first_call_code("Float64", case)
         @test Meta.parseall(code) isa Expr
@@ -49,7 +49,7 @@ end
     end
 end
 
-@testitem "harness: budget counts callable and external specializations" setup = [BudgetHarness] begin
+@testitem "harness: budget counts callable and external specializations" tags = [:other] setup = [BudgetHarness] begin
     const B = BudgetHarness
     const F = B.Fixture
     token = Base.invokelatest(F.Token, 3)
@@ -85,7 +85,7 @@ end
     @test ir["julia_version"] == string(VERSION)
 end
 
-@testitem "harness: package image section metadata" setup = [BudgetHarness] begin
+@testitem "harness: package image section metadata" tags = [:other] setup = [BudgetHarness] begin
     const B = BudgetHarness
     macho = "Segment __TEXT: 128\n\tSection __text: 96\nSegment __DATA: 64\n\tSection __bss: 32 (zerofill)\n"
     sysv = "section size addr\n.text 96 4096\n.bss 32 8192\nTotal 128\n"
@@ -111,7 +111,7 @@ end
     end
 end
 
-@testitem "harness: compilation catalogue and explicit limits" setup = [BudgetHarness] begin
+@testitem "harness: compilation catalogue and explicit limits" tags = [:other] setup = [BudgetHarness] begin
     const B = BudgetHarness
     const CW = B.CompilationWorkloads
     for T in CW.ELEMENT_TYPES
@@ -124,9 +124,9 @@ end
         @test Meta.parseall(CW.core_setup()) isa Expr
         @test Meta.parseall(CW.core_setup(;reuse=true)) isa Expr
     end
-    @test CW.probe_phase("profile resolution") == "profile_resolution"
-    @test CW.probe_phase("gemm! Tuned cold") == "selection_and_kernel"
-    @test CW.probe_phase("prepared profile gemm") == "kernel"
+    @test B.CompilationProbes.probe_phase("profile resolution") == "profile_resolution"
+    @test B.CompilationProbes.probe_phase("gemm! Tuned cold") == "selection_and_kernel"
+    @test B.CompilationProbes.probe_phase("prepared profile gemm") == "kernel"
     rows = [Dict("quantity"=>"image","bytes"=>2^20),
             Dict("quantity"=>"precompile","seconds"=>2.0),
             Dict("quantity"=>"load","seconds_min"=>0.2),

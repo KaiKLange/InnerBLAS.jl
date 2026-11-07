@@ -84,7 +84,7 @@ function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
     n = check_square(:trtri!, A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:trtri!, T)
-    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, A)
     ws === nothing && trtri_needs_workspace(alg) &&
@@ -158,7 +158,7 @@ with the checks of `trtri!`.
 """
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_workspace_size, :n => n)
-    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0

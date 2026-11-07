@@ -45,7 +45,7 @@
 #
 # The register type of the tile is the element type of its panels, which is
 # the compute type: a packed micro-panel holds the compute representation
-# (`packed_block_bytes`), and the unpacked drivers read their operands in
+# (the packed workspace size queries), and the unpacked drivers read their operands in
 # the element type of the arrays. The stores into `C` convert the lanes to
 # its element type when that differs from the register type (`lanes`), and
 # the loaders of `finish` convert the loaded lanes to the register type.

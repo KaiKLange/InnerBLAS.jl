@@ -129,14 +129,14 @@ function potrf_workspace_size(::Type{T}, alg::Algorithm=default_potrf(T)) where 
     return max(trsm_workspace_size(T, alg.solve), syrk_workspace_size(T, alg.update))
 end
 function getrf_workspace_size(::Type{T}, alg::Algorithm=default_getrf(T)) where {T}
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned(factorization_roles(getrf!, alg), T)
     alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trsm_side_bound(T, 'L', alg.solve), gemm_workspace_size(T, alg.update))
 end
 function trtri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
-    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0

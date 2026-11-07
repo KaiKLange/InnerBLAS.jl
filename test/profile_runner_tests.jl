@@ -1,4 +1,4 @@
-@testitem "profile sweeps: catalogue and bounded runner" begin
+@testitem "profile sweeps: catalogue and bounded runner" tags = [:other] begin
     include(joinpath(@__DIR__, "..", "dev", "run_profile_sweeps.jl"))
     catalogue_matches = read(joinpath(@__DIR__, "profile_edges_tests.jl"), String) ==
                         ProfileCatalogue.test_source()

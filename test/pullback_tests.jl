@@ -96,7 +96,7 @@ function trsm_pullback_expected(side, uplo, ta, diag, α, A, X, X̄0, β, Ā0, a
 end
 end
 
-@testitem "gemm_pullback_a!, gemm_pullback_b!: the gemm! calls and the cotangents" setup = [
+@testitem "gemm_pullback_a!, gemm_pullback_b!: the gemm! calls and the cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -141,7 +141,7 @@ end
     end
 end
 
-@testitem "gemm_pullback_a!, gemm_pullback_b!: α == 0 and empty products" setup = [
+@testitem "gemm_pullback_a!, gemm_pullback_b!: α == 0 and empty products" tags = [:compositions] setup = [
     TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -164,7 +164,7 @@ end
     end
 end
 
-@testitem "trsm_pullback!: the stated composition and the cotangents" setup = [
+@testitem "trsm_pullback!: the stated composition and the cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -215,7 +215,7 @@ end
     end
 end
 
-@testitem "trsm_pullback!: α == 0 reads neither A nor X" setup = [TestUtils, PullbackCases] begin
+@testitem "trsm_pullback!: α == 0 reads neither A nor X" tags = [:compositions] setup = [TestUtils, PullbackCases] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64), side in ('L', 'R'), uplo in ('U', 'L'), diag in ('N', 'U')
         A = fill(T(NaN), 4, 4)
@@ -232,7 +232,7 @@ end
     end
 end
 
-@testitem "gemm_pullback_a!, trsm_pullback!: reverse mode agrees with the tangents of duals" setup = [
+@testitem "gemm_pullback_a!, trsm_pullback!: reverse mode agrees with the tangents of duals" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using ForwardDiff: Dual, value, partials
@@ -276,7 +276,7 @@ end
     end
 end
 
-@testitem "gemm_pullback_a!, gemm_pullback_b!, trsm_pullback!: errors and allocation" setup = [
+@testitem "gemm_pullback_a!, gemm_pullback_b!, trsm_pullback!: errors and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -321,7 +321,7 @@ end
     end
 end
 
-@testitem "symm_pullback_a!, symm_pullback_b!, hemm_pullback_a!, hemm_pullback_b!: compositions and cotangents" setup = [
+@testitem "symm_pullback_a!, symm_pullback_b!, hemm_pullback_a!, hemm_pullback_b!: compositions and cotangents" tags = [:compositions] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -395,7 +395,7 @@ end
     end
 end
 
-@testitem "syrk_pullback!, herk_pullback!: compositions and cotangents" setup = [TestUtils] begin
+@testitem "syrk_pullback!, herk_pullback!: compositions and cotangents" tags = [:compositions] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5105)
@@ -457,7 +457,7 @@ end
     end
 end
 
-@testitem "symm_pullback_a!, syrk_pullback!: quick paths, errors and allocation" setup = [
+@testitem "symm_pullback_a!, syrk_pullback!: quick paths, errors and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -508,7 +508,7 @@ end
     end
 end
 
-@testitem "trmm_pullback!: the stated composition and the cotangents" setup = [
+@testitem "trmm_pullback!: the stated composition and the cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -579,7 +579,7 @@ end
     end
 end
 
-@testitem "trmm_pullback!: quick paths, errors and allocation" setup = [
+@testitem "trmm_pullback!: quick paths, errors and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils, PullbackCases,
 ] begin
     const IB = InnerBLAS
@@ -611,7 +611,7 @@ end
     end
 end
 
-@testitem "potrf_pullback!: the stated composition and the cotangent" setup = [
+@testitem "potrf_pullback!: the stated composition and the cotangent" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -672,7 +672,7 @@ end
     end
 end
 
-@testitem "potrf_pullback!: agreement with dual numbers, errors and allocation" setup = [
+@testitem "potrf_pullback!: agreement with dual numbers, errors and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils, PullbackCases,
 ] begin
     using ForwardDiff: Dual, partials
@@ -714,7 +714,7 @@ end
     end
 end
 
-@testitem "potrs_pullback!: the stated composition and the cotangents" setup = [
+@testitem "potrs_pullback!: the stated composition and the cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -772,7 +772,7 @@ end
     end
 end
 
-@testitem "potrs_pullback!: errors and allocation" setup = [TestUtils] begin
+@testitem "potrs_pullback!: errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     ws = zeros(UInt8, 1 << 16)
     F = [2.0 0 0; 1 2 0; 0 1 2]
@@ -789,7 +789,7 @@ end
     end
 end
 
-@testitem "getrf_pullback!: the stated composition and the cotangent" setup = [
+@testitem "getrf_pullback!: the stated composition and the cotangent" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -860,7 +860,7 @@ end
     end
 end
 
-@testitem "getrf_pullback!: agreement with dual numbers, errors and allocation" setup = [
+@testitem "getrf_pullback!: agreement with dual numbers, errors and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils,
 ] begin
     using ForwardDiff: Dual, partials
@@ -905,7 +905,7 @@ end
     end
 end
 
-@testitem "getrs_pullback!: the stated composition and the cotangents" setup = [
+@testitem "getrs_pullback!: the stated composition and the cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -972,7 +972,7 @@ end
     end
 end
 
-@testitem "getrs_pullback!: errors and allocation" setup = [TestUtils] begin
+@testitem "getrs_pullback!: errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     ws = zeros(UInt8, 1 << 16)
     F, ipiv = [2.0 1 0; 0.5 2 1; 0 0.5 2], [1, 2, 3]
@@ -994,7 +994,7 @@ end
     end
 end
 
-@testitem "potrf_pullback!, getrf_pullback!: reverse passes through the solves agree with duals" setup = [
+@testitem "potrf_pullback!, getrf_pullback!: reverse passes through the solves agree with duals" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using ForwardDiff: Dual, partials, value
@@ -1045,7 +1045,7 @@ end
     end
 end
 
-@testitem "trtri_pullback!, potri_pullback!: compositions and cotangents" setup = [
+@testitem "trtri_pullback!, potri_pullback!: compositions and cotangents" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -1122,7 +1122,7 @@ end
     end
 end
 
-@testitem "trtri_pullback!, potri_pullback!: errors and allocation" setup = [TestUtils] begin
+@testitem "trtri_pullback!, potri_pullback!: errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     ws = zeros(UInt8, 1 << 16)
     X̄ = ones(3, 3)
@@ -1144,7 +1144,7 @@ end
     end
 end
 
-@testitem "trsm_pullback!, trmm_pullback!: α == 0 on rectangular right sides and the compute type of the scaling" setup = [
+@testitem "trsm_pullback!, trmm_pullback!: α == 0 on rectangular right sides and the compute type of the scaling" tags = [:compositions] setup = [
     TestUtils, PullbackCases,
 ] begin
     const IB = InnerBLAS
@@ -1174,7 +1174,7 @@ end
     end
 end
 
-@testitem "compositions: a compute type that is not a bits type takes arrays of its own" setup = [
+@testitem "compositions: a compute type that is not a bits type takes arrays of its own" tags = [:compositions] setup = [
     TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -1217,7 +1217,7 @@ end
     end
 end
 
-@testitem "pullbacks: the cotangents of the scalars as the guide states them" setup = [
+@testitem "pullbacks: the cotangents of the scalars as the guide states them" tags = [:other] setup = [
     TestUtils,
 ] begin
     using ForwardDiff: Dual, partials, value
@@ -1260,7 +1260,7 @@ end
     end
 end
 
-@testitem "geqrf_pullback!: the stated composition and agreement with dual numbers" setup = [
+@testitem "geqrf_pullback!: the stated composition and agreement with dual numbers" tags = [:compositions] setup = [
     TestUtils,
 ] begin
     using ForwardDiff: Dual, partials
@@ -1476,7 +1476,7 @@ end
     end
 end
 
-@testitem "geqrf_pullback!: empty factors, errors and allocation" setup = [TestUtils] begin
+@testitem "geqrf_pullback!: empty factors, errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     ws = zeros(UInt8, 1 << 16)
     for (m, n) in ((0, 0), (0, 3), (3, 0))

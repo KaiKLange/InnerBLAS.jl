@@ -1,4 +1,4 @@
-@testitem "Fast factor pullbacks: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast factor pullbacks: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     strided(A) = view(repeat(A; inner=(2,2)), 1:2:2size(A, 1), 1:2:2size(A, 2))
     for T in (Float16, Float64, ComplexF64), n in (0, 2, 65), views in (false, true)

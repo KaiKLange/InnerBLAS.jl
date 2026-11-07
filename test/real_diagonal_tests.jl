@@ -1,4 +1,4 @@
-@testitem "herk!: the real diagonal of strided and generic matrices" setup = [TestUtils] begin
+@testitem "herk!: the real diagonal of strided and generic matrices" tags = [:products] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     # The strided method stores the imaginary parts only; every layout,
@@ -40,7 +40,7 @@
     @test all(abs(R[i, i] - real(expected[i, i])) < 1e-60 for i in 1:4)
 end
 
-@testitem "Codegen: the real diagonal avoids gathers and scatters" tags = [:codegen] begin
+@testitem "Codegen: the real diagonal avoids gathers and scatters" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     # A loop of whole complex elements a run-time stride apart compiles to

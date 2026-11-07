@@ -4,7 +4,7 @@
 # and the real diagonal of `herkw!`, the quick paths, the errors and
 # allocation.
 
-@testitem "gemmw!: the bits of the weighted copy and gemm!" setup = [TestUtils] begin
+@testitem "gemmw!: the bits of the weighted copy and gemm!" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4701)
@@ -36,7 +36,7 @@
     end
 end
 
-@testitem "syrkw!, herkw!: the bits of the weighted copy and gemmt!" setup = [TestUtils] begin
+@testitem "syrkw!, herkw!: the bits of the weighted copy and gemmt!" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4702)
@@ -86,7 +86,7 @@ end
     end
 end
 
-@testitem "gemmw!, syrkw!, herkw!: quick paths, errors and allocation" setup = [TestUtils] begin
+@testitem "gemmw!, syrkw!, herkw!: quick paths, errors and allocation" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         A, B, C, d = ones(T, 4, 3), ones(T, 3, 5), ones(T, 4, 5), ones(real(T), 3)
@@ -118,7 +118,7 @@ end
     @test_throws ArgumentError IB.syrkw_workspace_size(Float64, 2, -1)
 end
 
-@testitem "gemmw!, syrkw!: the weights take part in the promotion" setup = [TestUtils] begin
+@testitem "gemmw!, syrkw!: the weights take part in the promotion" tags = [:products] setup = [TestUtils] begin
     using ForwardDiff: Dual
     using LinearAlgebra
     const IB = InnerBLAS

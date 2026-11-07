@@ -20,7 +20,7 @@ symv_scalars(::Type{T}) where {T} =
     ((T(0.7), zero(T)), (T(0.7), one(T)), (T(-2.5), T(-0.5)))
 end
 
-@testitem "symv!, hemv!: the bits of gemv! on the dense matrix" setup = [
+@testitem "symv!, hemv!: the bits of gemv! on the dense matrix" tags = [:other] setup = [
     TestUtils, SymvCases, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -70,45 +70,47 @@ end
     end
 end
 
-@testitem "symv!, hemv!: accuracy" setup = [TestUtils, SymvCases, TriangularCases] begin
+@testitem "symv!, hemv!: accuracy" tags = [:other] setup = [TestUtils, SymvCases, TriangularCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(2302)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symv_algorithms(T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [1:9; random_sizes(rng, 2, 20, 150)], uplo in ('U', 'L'), f in (IB.symv!, IB.hemv!),
             (α, β) in symv_scalars(T)
             herm = f === IB.hemv! && T <: Complex
             A = symmetric_matrix(rng, T, uplo, n)
             x, y = test_randn(rng, T, n), test_randn(rng, T, n)
-            r = f(uplo, α, A, x, β, copy(y), alg)
             Mr = op_symmetric(reference_type(T), A, uplo, herm)
             exact = to_reference(α) .* (Mr * to_reference(x)) .+ to_reference(β) .* to_reference(y)
             S = abs(to_reference(α)) .* (abs.(Mr) * abs.(to_reference(x))) .+
                 abs(to_reference(β)) .* abs.(to_reference(y))
-            D = IB.rounding_depth(f, alg, T, n)
-            μ = IB.underflow_weight(f, alg, T, α, n)
-            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
-            @test record!(worst, (T, f, alg), error_ratio(r, exact, bound)) <= 1
             # The BLAS: symv! for every type, hemv! for the complex ones, on
             # the stored triangle with zeros elsewhere.
             Az = replace(A, T(NaN) => zero(T))
             library = herm ? BLAS.hemv!(uplo, T(α), Az, x, T(β), copy(y)) :
                       BLAS.symv!(uplo, T(α), Az, x, T(β), copy(y))
-            @test record!(worst, (T, f, alg, :BLAS),
-                          error_ratio(r, to_reference(library), library_bound(S, D, n, T))) <= 1
             # The wrappers of LinearAlgebra on the stored triangle.
             Wm = herm ? Hermitian(Az, Symbol(uplo)) : Symmetric(Az, Symbol(uplo))
             wrapped = mul!(copy(y), Wm, x, α, β)
-            @test record!(worst, (T, f, alg, :wrapper),
-                          error_ratio(r, to_reference(wrapped), library_bound(S, D, n, T))) <= 1
+            for alg in symv_algorithms(T)
+                r = f(uplo, α, A, x, β, copy(y), alg)
+                D = IB.rounding_depth(f, alg, T, n)
+                μ = IB.underflow_weight(f, alg, T, α, n)
+                bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+                @test record!(worst, (T, f, alg), error_ratio(r, exact, bound)) <= 1
+                @test record!(worst, (T, f, alg, :BLAS),
+                              error_ratio(r, to_reference(library), library_bound(S, D, n, T))) <= 1
+                @test record!(worst, (T, f, alg, :wrapper),
+                              error_ratio(r, to_reference(wrapped), library_bound(S, D, n, T))) <= 1
+            end
         end
     end
     report(worst, "symv!, hemv!")
 end
 
-@testitem "symv!, hemv!: quick paths, workspace, errors and mixed types" setup = [
+@testitem "symv!, hemv!: quick paths, workspace, errors and mixed types" tags = [:other] setup = [
     TestUtils, SymvCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -227,7 +229,7 @@ end
           Float16.(IB.symv!('L', 0.5f0, Float32.(h), Float32.(hx), 0.0f0, zeros(Float32, 3), IB.Reference()))
 end
 
-@testitem "symv!, hemv!: allocation, concurrent calls and depth" setup = [
+@testitem "symv!, hemv!: allocation, concurrent calls and depth" tags = [:other, :allocation] setup = [
     TestUtils, SymvCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -264,7 +266,7 @@ end
           IB.Reference()
 end
 
-@testitem "symv!, hemv!: independent stepped views do not allocate" setup = [TestUtils] begin
+@testitem "symv!, hemv!: independent stepped views do not allocate" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2311)

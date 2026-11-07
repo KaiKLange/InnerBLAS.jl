@@ -5,63 +5,17 @@
 # factor. The items are named "Enzyme rules: ..." and run in two CI groups
 # of their own, since compiling the rules dominates their time.
 
-@testitem "Enzyme rules: gemm! and trsm! agree with finite differences" setup = [TestUtils] begin
-    using Enzyme, EnzymeTestUtils
-    using LinearAlgebra, Random, StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(5201)
-    @test Base.get_extension(InnerBLAS, :InnerBLASEnzymeCoreExt) !== nothing
-    for T in (Float64, ComplexF64), (ta, tb) in (('N', 'N'), ('T', 'C'))
-        m, n, k = 3, 2, 4
-        A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
-        B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
-        C = test_randn(rng, T, m, n)
-        α, β = T <: Complex ? T(0.7 - 0.2im) : T(0.7), T(-0.4)
-        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Vectorized{2,2}()),
-            (Tα, TA, TB, Tβ) in ((Active, Duplicated, Duplicated, Active),
-                                 (Const, Duplicated, Const, Const))
-
-            test_reverse(IB.gemm!, Duplicated, (ta, Const), (tb, Const), (α, Tα), (A, TA),
-                         (B, TB), (β, Tβ), (C, Duplicated), (alg, Const); rng)
-        end
-        for (Tα, TA, TB, Tβ) in ((Duplicated, Duplicated, Duplicated, Duplicated),
-                                 (Const, Const, Duplicated, Const))
-            test_forward(IB.gemm!, Duplicated, (ta, Const), (tb, Const), (α, Tα), (A, TA),
-                         (B, TB), (β, Tβ), (C, Duplicated); rng)
-        end
-        # A real α with complex arrays has a real cotangent.
-        T <: Complex && test_reverse(IB.gemm!, Duplicated, (ta, Const), (tb, Const),
-                                     (0.5, Active), (A, Duplicated), (B, Const), (β, Const),
-                                     (C, Duplicated); rng)
-    end
-    # One array as A and B: the contributions of both roles add in its shadow.
-    gram!(α, A, β, C) = IB.gemm!('N', 'C', α, A, A, β, C)
-    for T in (Float64, ComplexF64)
-        A, C = test_randn(rng, T, 3, 4), test_randn(rng, T, 3, 3)
-        α, β = T <: Complex ? T(0.7 - 0.2im) : T(0.7), T(-0.4)
-        test_reverse(gram!, Duplicated, (α, Active), (A, Duplicated), (β, Active),
-                     (copy(C), Duplicated); rng)
-        test_forward(gram!, Duplicated, (α, Duplicated), (A, Duplicated), (β, Duplicated),
-                     (copy(C), Duplicated); rng)
-    end
-    for T in (Float64, ComplexF64), side in ('L', 'R'), (uplo, ta, diag) in (('U', 'N', 'N'),
-                                                                          ('L', 'T', 'U'),
-                                                                          ('U', 'C', 'N'))
-        m, n = 3, 2
-        q = side == 'L' ? m : n
-        A = test_randn(rng, T, q, q) + T(3)I
-        B = test_randn(rng, T, m, n)
-        α = T <: Complex ? T(0.8 + 0.3im) : T(0.8)
-        for (Tα, TA) in ((Active, Duplicated), (Const, Const))
-            test_reverse(IB.trsm!, Duplicated, (side, Const), (uplo, Const), (ta, Const),
-                         (diag, Const), (α, Tα), (A, TA), (B, Duplicated); rng)
-        end
-        test_forward(IB.trsm!, Duplicated, (side, Const), (uplo, Const), (ta, Const),
-                     (diag, Const), (α, Duplicated), (A, Duplicated), (B, Duplicated); rng)
-    end
+@testitem "Enzyme rules: gemm! and trsm! agree with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
+    include("support/check_enzyme_products.jl")
+    check_enzyme_products(; sweep=false)
 end
 
-@testitem "Enzyme rules: symm!, hemm!, syrk!, herk! and trmm! agree with finite differences" setup = [
+@testitem "Enzyme rules: gemm! and trsm! agree with finite differences sweep" tags = [:sweep, :enzyme, :ad] setup = [TestUtils] begin
+    include("support/check_enzyme_products.jl")
+    check_enzyme_products(; sweep=true)
+end
+
+@testitem "Enzyme rules: symm!, hemm!, syrk!, herk! and trmm! agree with finite differences" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -105,7 +59,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: potrf!, potrs!, getrf!, getrs!, trtri! and potri! agree with finite differences" setup = [
+@testitem "Enzyme rules: potrf!, potrs!, getrf!, getrs!, trtri! and potri! agree with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -170,7 +124,7 @@ end
     @test dA ≈ Matrix(1.0I, 3, 3)
 end
 
-@testitem "Enzyme rules: the vector and matrix–vector kernels agree with finite differences" setup = [
+@testitem "Enzyme rules: the vector and matrix–vector kernels agree with finite differences" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -215,7 +169,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: the products on a triangle and the remaining vector kernels" setup = [
+@testitem "Enzyme rules: the products on a triangle and the remaining vector kernels" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -261,7 +215,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: geqrf! agrees with finite differences" setup = [TestUtils] begin
+@testitem "Enzyme rules: geqrf! agrees with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -301,7 +255,7 @@ end
     @test bits_equal(dB, dR)
 end
 
-@testitem "Enzyme rules: axpy_dot! agrees with finite differences" setup = [TestUtils] begin
+@testitem "Enzyme rules: axpy_dot! agrees with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -324,7 +278,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: the batches agree with finite differences" setup = [TestUtils] begin
+@testitem "Enzyme rules: the batches agree with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -380,7 +334,7 @@ end
 # One case per kernel, to bound the compilation of the rules: the
 # symmetric kernels on real arrays and the Hermitian ones, whose real case is
 # the symmetric one, on complex arrays.
-@testitem "Enzyme rules: the real triple products agree with finite differences" setup = [
+@testitem "Enzyme rules: the real triple products agree with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -416,7 +370,7 @@ end
 
 # Separate kernels so each compiler integration check has its own timeout
 # and failure report. Each item checks forward and reverse finite differences.
-@testitem "Enzyme rules: complex triple gemm3! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple gemm3! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -440,7 +394,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: complex triple gemmw! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple gemmw! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -459,7 +413,7 @@ end
          rng)
 end
 
-@testitem "Enzyme rules: complex triple herkw! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple herkw! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -478,7 +432,7 @@ end
          (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: complex triple hecong! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple hecong! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -494,7 +448,7 @@ end
          (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: complex triple he2cong! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple he2cong! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -510,7 +464,7 @@ end
          (copy(C), Duplicated), (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: complex triple pocong! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple pocong! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -528,7 +482,7 @@ end
          (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: complex triple hegst! agrees with finite differences" setup = [
+@testitem "Enzyme rules: complex triple hegst! agrees with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -545,7 +499,7 @@ end
     both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: the wrapper forms agree with finite differences" setup = [
+@testitem "Enzyme rules: the wrapper forms agree with finite differences" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -580,7 +534,7 @@ end
                  (copy(Bm'), Duplicated); rng)
 end
 
-@testitem "Enzyme rules: several directions in one call agree with finite differences" setup = [
+@testitem "Enzyme rules: several directions in one call agree with finite differences" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -661,7 +615,7 @@ end
                                         Duplicated(zeros(4, 8), zeros(4, 8)))
 end
 
-@testitem "Enzyme rules: real inputs of complex calls, extreme norms and widened solves" setup = [
+@testitem "Enzyme rules: real inputs of complex calls, extreme norms and widened solves" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme
@@ -701,7 +655,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: compute-type solve tangents, real projections and norm ranges" setup = [
+@testitem "Enzyme rules: compute-type solve tangents, real projections and norm ranges" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme
@@ -785,7 +739,7 @@ end
     @test dx ≈ [1e300, 1e-100]
 end
 
-@testitem "Enzyme rules: widened triangular vector solves keep the tangent in the compute type" begin
+@testitem "Enzyme rules: widened triangular vector solves keep the tangent in the compute type" tags = [:enzyme, :ad] begin
     using Enzyme
     const IB = InnerBLAS
     # dx - op(dA) x = [2048, 2049] is not a Float16 value. The tangent
@@ -823,7 +777,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: β terms in the compute type of mixed native types" begin
+@testitem "Enzyme rules: β terms in the compute type of mixed native types" tags = [:enzyme, :ad] begin
     using Enzyme
     const IB = InnerBLAS
     # A Float32 operand makes Float32 the compute type of a Float16 output,
@@ -858,7 +812,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: strided views agree with contiguous arrays" setup = [TestUtils] begin
+@testitem "Enzyme rules: strided views agree with contiguous arrays" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS

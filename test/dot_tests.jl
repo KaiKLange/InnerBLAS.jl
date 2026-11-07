@@ -3,7 +3,7 @@
 # underflow weight, comparison with LinearAlgebra.BLAS, large sizes,
 # exceptional values, layouts, reproducibility, allocation and concurrent calls.
 
-@testitem "dot: accuracy" setup = [TestUtils] begin
+@testitem "dot: accuracy" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -35,7 +35,7 @@
     report(worst, "dot")
 end
 
-@testitem "dot: large sizes" setup = [TestUtils] begin
+@testitem "dot: large sizes" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -67,7 +67,7 @@ end
     report(worst, "dot, large sizes")
 end
 
-@testitem "dot: exceptional values" setup = [TestUtils] begin
+@testitem "dot: exceptional values" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -109,7 +109,7 @@ end
     end
 end
 
-@testitem "dot: subnormal products" setup = [TestUtils] begin
+@testitem "dot: subnormal products" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -133,7 +133,7 @@ end
     end
 end
 
-@testitem "dot: evaluation, layouts and mixed types" setup = [TestUtils] begin
+@testitem "dot: evaluation, layouts and mixed types" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -181,7 +181,7 @@ end
     @test IB.dotc([Int8(-128)], [complex(0.0, 1.0)]) === complex(0.0, -128.0)
 end
 
-@testitem "dot: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "dot: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -202,7 +202,7 @@ end
     @test concurrent_results_match(_ -> IB.dotu(x, y), () -> nothing, (x, y))
 end
 
-@testitem "dot: depth and underflow weight" begin
+@testitem "dot: depth and underflow weight" tags = [:other] begin
     const IB = InnerBLAS
     alg = IB.Reference()
     @test IB.rounding_depth(IB.dotc, alg, Float64, 10) == 10
@@ -213,7 +213,7 @@ end
     @test_throws ArgumentError IB.rounding_depth(IB.dotc, alg, Float64, -1)
 end
 
-@testitem "dot: empty inputs still validate the algorithm" begin
+@testitem "dot: empty inputs still validate the algorithm" tags = [:other] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{2,1}()
     for f in (IB.dot, IB.dotc, IB.dotu)
@@ -223,7 +223,7 @@ end
     end
 end
 
-@testitem "dot: real vectors of strides 2 and -2" setup = [TestUtils] begin
+@testitem "dot: real vectors of strides 2 and -2" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(37)

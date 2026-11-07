@@ -25,7 +25,7 @@ exact_wrapped(f, ::Type{T}, to_reference, args...) where {T} =
     wrap(T, f(map(a -> a isa AbstractArray || a isa Number ? to_reference(a) : a, args)...))
 end
 
-@testitem "integers: products and updates wrap in the promoted type" setup = [
+@testitem "integers: products and updates wrap in the promoted type" tags = [:other] setup = [
     TestUtils, IntegerCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -86,7 +86,7 @@ end
     end
 end
 
-@testitem "integers: iamax, nrm2, rotg and the rejections" setup = [TestUtils] begin
+@testitem "integers: iamax, nrm2, rotg and the rejections" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     # iamax runs the reference with the keys of the promoted type: the
@@ -122,7 +122,7 @@ end
     @test_throws ArgumentError IB.axpy!(Int32(1), Int32[1, 2], Int32[3, 4], IB.Vectorized{8,2}())
 end
 
-@testitem "integers: rational arithmetic raises after partial writes" setup = [TestUtils] begin
+@testitem "integers: rational arithmetic raises after partial writes" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     # Rational{Int} runs the reference with checked arithmetic: the errors of
     # the entry checks precede every write, and an OverflowError raised by

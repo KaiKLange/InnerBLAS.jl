@@ -1,4 +1,4 @@
-@testitem "Fast GEMMT: selection and triangle contracts" begin
+@testitem "Fast GEMMT: selection and triangle contracts" tags = [:other] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)
@@ -46,7 +46,7 @@
     @test_throws ArgumentError IB.gemmt!('X', 'N', 'N', 1, A, B, 0, C, IB.Fast())
 end
 
-@testitem "Fast GEMMT: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast GEMMT: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
         for (n, k) in ((0, 3), (7, 0), (7, 9), (65, 1025)),

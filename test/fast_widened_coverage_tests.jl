@@ -1,4 +1,4 @@
-@testitem "Widened Fast remaining vectors, triangle products and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast remaining vectors, triangle products and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261109)
@@ -90,7 +90,7 @@
     @test isempty(allocations(IB.gemmt!, Char, Char, Char, Float64, M, M, Float64, M, P))
 end
 
-@testitem "Widened Fast triangle query precision" begin
+@testitem "Widened Fast triangle query precision" tags = [:other] begin
     const IB = InnerBLAS
     alg=IB.Widened{Float64}(IB.Fast())
     for f in (IB.symv!,IB.hemv!,IB.syrk!,IB.herk!,IB.gemmt!,IB.syr2k!,IB.her2k!)

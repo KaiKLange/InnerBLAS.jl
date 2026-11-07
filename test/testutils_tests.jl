@@ -1,4 +1,4 @@
-@testitem "floating-point environment check" setup = [TestUtils] begin
+@testitem "floating-point environment check" tags = [:other] setup = [TestUtils] begin
     @test assert_fp_environment() === nothing
     @test InnerBLAS.check_environment() === nothing
     @test InnerBLAS.check_environment(threads=true) === nothing
@@ -23,7 +23,7 @@
     @test assert_fp_environment() === nothing
 end
 
-@testitem "precision and bounds" setup = [TestUtils] begin
+@testitem "precision and bounds" tags = [:other] setup = [TestUtils] begin
     @test reference_type(Float32) === Float64
     @test reference_type(Float64) === BigFloat
     @test reference_type(ComplexF32) === ComplexF64
@@ -60,7 +60,7 @@ end
     @test 3 * big(2.0)^-1075 <= b <= 3 * big(2.0)^-1074
 end
 
-@testitem "written FMA reference: Float16 fusion" setup = [TestUtils] begin
+@testitem "written FMA reference: Float16 fusion" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     rng = StableRNG(331)
     triples = [(Float16(244), Float16(126), reinterpret(Float16, 0x9138))]
@@ -91,7 +91,7 @@ end
     end
 end
 
-@testitem "error ratio and S" setup = [TestUtils] begin
+@testitem "error ratio and S" tags = [:other] setup = [TestUtils] begin
     @test error_ratio([1.0, 2.0], big.([1.0, 2.0]), big.([0.0, 0.0])) == 0.0
     @test error_ratio([1.0, 2.5], big.([1.0, 2.0]), big.([1.0, 1.0])) == 0.5
     @test error_ratio(1.0, big(2.0), big(0.0)) == Inf
@@ -107,7 +107,7 @@ end
     @test abs_matvec(transpose(A), x) == [7.0, 10.0]
 end
 
-@testitem "concurrent calls finish before returning or throwing" setup = [TestUtils] begin
+@testitem "concurrent calls finish before returning or throwing" tags = [:other] setup = [TestUtils] begin
     for fail_with_exception in (false, true)
         calls = Threads.Atomic{Int}(0)
         completed = Channel{Nothing}(1)
@@ -140,14 +140,14 @@ end
     end
 end
 
-@testitem "sizes" setup = [TestUtils] begin
+@testitem "sizes" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     @test sizes_upto(4, 2) == 0:24
     s = random_sizes(StableRNG(1), 5, 100, 200)
     @test length(s) == 5 && issorted(s) && all(in(100:200), s)
 end
 
-@testitem "layout variants" setup = [TestUtils] begin
+@testitem "layout variants" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2)
@@ -174,7 +174,7 @@ end
     @test pointer(v) == pointer(parent(v)) + sizeof(Float64)
 end
 
-@testitem "NaN and guarded buffers" setup = [TestUtils] begin
+@testitem "NaN and guarded buffers" tags = [:other] setup = [TestUtils] begin
     @test all(isnan, nan_filled(Float32, 3))
     z = nan_filled(ComplexF64, 2, 2)
     @test all(c -> isnan(real(c)) && isnan(imag(c)), z)
@@ -194,7 +194,7 @@ end
     @test_throws ArgumentError GuardedBuffer(8; offset=128)
 end
 
-@testitem "bitwise comparison" setup = [TestUtils] begin
+@testitem "bitwise comparison" tags = [:other] setup = [TestUtils] begin
     @test bits_equal(1.0, 1.0)
     @test !bits_equal(0.0, -0.0)
     @test !bits_equal(1.0, 1.0f0)
@@ -227,7 +227,7 @@ end
     @test bits_equal([a, n], [a, n])
 end
 
-@testitem "poison values and integer reference types" setup = [TestUtils] begin
+@testitem "poison values and integer reference types" tags = [:other] setup = [TestUtils] begin
     @test isnan(poison_value(Float16)) && poison_value(Float16) isa Float16
     @test poison_value(ComplexF32) === ComplexF32(NaN, NaN)
     @test poison_value(Int32) === typemin(Int32)
@@ -245,7 +245,7 @@ end
     @test to_reference(typemax(Int64)) isa BigInt
 end
 
-@testitem "storage bound" setup = [TestUtils] begin
+@testitem "storage bound" tags = [:other] setup = [TestUtils] begin
     # With the storage type equal to the compute type and no storage
     # rounding, the bound is the product bound.
     for T in (Float32, Float64, ComplexF32)
@@ -268,7 +268,7 @@ end
     @test_throws ArgumentError storage_bound(1.0, 4, 1, 0, Float32, Float16; roundings=-1)
 end
 
-@testitem "storage bound: propagated underflow" setup = [TestUtils] begin
+@testitem "storage bound: propagated underflow" tags = [:other] setup = [TestUtils] begin
     # Check the factors separately at S=0: a relative allowance cannot hide
     # a missing multiplier of either source of absolute error.
     for (C, T) in ((Float32, Float16), (ComplexF32, ComplexF16))
@@ -304,7 +304,7 @@ end
     end
 end
 
-@testitem "allocation check" setup = [TestUtils] begin
+@testitem "allocation check" tags = [:other, :allocation] setup = [TestUtils] begin
     function sum_loop(x)
         s = zero(eltype(x))
         @inbounds for i in eachindex(x)
@@ -316,7 +316,7 @@ end
     @test !isempty(allocations(n -> zeros(n), Int))
 end
 
-@testitem "concurrent calls" setup = [TestUtils] begin
+@testitem "concurrent calls" tags = [:other] setup = [TestUtils] begin
     x = collect(1.0:100.0)
     call(out) = (out .= 2 .* x; out)
     @test concurrent_results_match(call, () -> zeros(100), (x,))
@@ -326,7 +326,7 @@ end
     @test !concurrent_results_match(bad, () -> zeros(1), (shared,); ntasks=2, repeats=1)
 end
 
-@testitem "exceptional-value classes" setup = [TestUtils] begin
+@testitem "exceptional-value classes" tags = [:other] setup = [TestUtils] begin
     @test value_class(1.0) === :finite
     @test value_class(-Inf32) === :neginf
     @test value_class(Inf) === :posinf
@@ -352,7 +352,7 @@ end
               for A in chosen)
 end
 
-@testitem "report of error ratios" setup = [TestUtils] begin
+@testitem "report of error ratios" tags = [:other] setup = [TestUtils] begin
     w = WorstRatios()
     @test record!(w, ("dot", Float64), 0.25) == 0.25
     record!(w, ("dot", Float64), 0.125)

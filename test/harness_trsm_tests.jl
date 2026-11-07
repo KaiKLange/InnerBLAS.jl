@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "trsm_profiles.jl"))
 end
 
-@testitem "harness: TRSM residuals, flags, restoration and caller allocation" setup = [TrsmHarness] begin
+@testitem "harness: TRSM residuals, flags, restoration and caller allocation" tags = [:other, :allocation] setup = [TrsmHarness] begin
     const H = TrsmHarness
     H.BLAS.set_num_threads(1)
     for T in (Float64, ComplexF64), side in ('L', 'R'), uplo in ('L', 'U'),

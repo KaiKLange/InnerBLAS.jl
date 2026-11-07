@@ -1,4 +1,4 @@
-@testitem "Enzyme rules: structured triple chains: dense oracle and adjoint identity" begin
+@testitem "Enzyme rules: structured triple chains: dense oracle and adjoint identity" tags = [:enzyme, :ad] begin
     using EnzymeCore, LinearAlgebra, Random
     using EnzymeCore: Const, Duplicated
     const E = Base.get_extension(InnerBLAS, :InnerBLASEnzymeCoreExt)
@@ -71,7 +71,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened weighted chains retain compute precision" begin
+@testitem "Enzyme rules: widened weighted chains retain compute precision" tags = [:enzyme, :ad] begin
     using EnzymeCore
     using EnzymeCore: Const, Duplicated
     const IB = InnerBLAS
@@ -92,7 +92,7 @@ end
     end
 end
 
-@testitem "Enzyme rules: widened inverse chains and stored triangles" begin
+@testitem "Enzyme rules: widened inverse chains and stored triangles" tags = [:enzyme, :ad] begin
     using EnzymeCore, LinearAlgebra
     using EnzymeCore: Const, Duplicated
     const IB = InnerBLAS

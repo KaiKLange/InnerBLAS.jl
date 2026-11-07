@@ -4,7 +4,7 @@
 # `gemm!`; `β == 0` with a NaN-filled output; layouts, quick paths, mixed
 # element types and errors; allocation and the depth functions.
 
-@testitem "gemmt!: the bits of gemm! on the triangle" setup = [TestUtils, RankKCases] begin
+@testitem "gemmt!: the bits of gemm! on the triangle" tags = [:products] setup = [TestUtils, RankKCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -47,7 +47,7 @@
     end
 end
 
-@testitem "gemmt!: accuracy" setup = [TestUtils, RankKCases] begin
+@testitem "gemmt!: accuracy" tags = [:products] setup = [TestUtils, RankKCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -96,7 +96,7 @@ end
     report(worst, "gemmt!")
 end
 
-@testitem "gemmt!: layouts, quick paths, element types and errors" setup = [TestUtils] begin
+@testitem "gemmt!: layouts, quick paths, element types and errors" tags = [:products] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -178,7 +178,7 @@ end
     @test IB.gemmt_workspace_size(Float64, 100, 100) == IB.syrk_workspace_size(Float64, 100, 100)
 end
 
-@testitem "gemmt!: allocation and depth" setup = [TestUtils] begin
+@testitem "gemmt!: allocation and depth" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}

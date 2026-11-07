@@ -1,4 +1,4 @@
-@testitem "API contracts: API validation" begin
+@testitem "API contracts: API validation" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Union{Float32,Float64}, Union{Float64,ComplexF64})
         x, y, A, B, C = T[1.0, 2.0], T[3.0, 4.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0]
@@ -47,7 +47,7 @@
     end
 end
 
-@testitem "API contracts: retryable profile setup and threshold family" begin
+@testitem "API contracts: retryable profile setup and threshold family" tags = [:other] begin
     const IB = InnerBLAS
     slot = IB.ProfileSlot()
     calls = Ref(0)
@@ -99,7 +99,7 @@ end
     end
 end
 
-@testitem "API contracts: long register tuples and indexed slices" setup = [TestUtils] begin
+@testitem "API contracts: long register tuples and indexed slices" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(909)
@@ -135,7 +135,7 @@ end
     @test A[2, 1] == 7
 end
 
-@testitem "API contracts: explicit errors and public parameters" begin
+@testitem "API contracts: explicit errors and public parameters" tags = [:other] begin
     const IB = InnerBLAS
     struct NonFloatingReal <: Real
         value::Float64
@@ -232,7 +232,7 @@ end
     @test length(sprint(showerror, err)) < 100
 end
 
-@testitem "API contracts: wide TRSM tiles use bounded solve code" tags = [:sweep] setup = [
+@testitem "API contracts: wide TRSM tiles use bounded solve code" tags = [:sweep, :other, :allocation] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs
@@ -266,7 +266,7 @@ end
     end
 end
 
-@testitem "API contracts: storage roundings of widening algorithms" begin
+@testitem "API contracts: storage roundings of widening algorithms" tags = [:other] begin
     const IB = InnerBLAS
     W = IB.Widened{Float64}(IB.Reference())
     # A reduction returns the compute type; an update stores once.
@@ -287,7 +287,7 @@ end
     @test_throws ArgumentError IB.storage_roundings(IB.sycong!, W, 3, 4)
 end
 
-@testitem "API contracts: sided solve precision, queries and allocation" setup = [TestUtils] begin
+@testitem "API contracts: sided solve precision, queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     R = IB.Reference()
     W = IB.Widened{Float64}(R)
@@ -332,7 +332,7 @@ end
     @test_throws ArgumentError IB.trsm_workspace_size(Float32, alg)
 end
 
-@testitem "API contracts: factorizations without a workspace check only the solve side they use" setup = [
+@testitem "API contracts: factorizations without a workspace check only the solve side they use" tags = [:other] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs

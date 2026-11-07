@@ -1,4 +1,4 @@
-@testitem "matrix diagnostics name the public caller and algorithm" begin
+@testitem "matrix diagnostics name the public caller and algorithm" tags = [:contracts] begin
     const IB = InnerBLAS
     function message(call, kind=ArgumentError)
         err = try
@@ -38,7 +38,7 @@
                                                                                       IB.Packed{4,1,2,1}(4, 4, 4))))
 end
 
-@testitem "TRSM workspace diagnostics preserve caller dimensions" begin
+@testitem "TRSM workspace diagnostics preserve caller dimensions" tags = [:other] begin
     const IB = InnerBLAS
     function error_text(call)
         err = try

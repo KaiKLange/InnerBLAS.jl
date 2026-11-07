@@ -1,4 +1,4 @@
-@testitem "arithmetic: promoted Float16 and fused subnormals" begin
+@testitem "arithmetic: promoted Float16 and fused subnormals" tags = [:other] begin
     const IB = InnerBLAS
     a = Float16(244)
     b = Int8(126)
@@ -20,7 +20,7 @@
     @test IB.fma(big"2", big"3", big"4") == 10
 end
 
-@testitem "arithmetic: Boolean outputs reject before writes" begin
+@testitem "arithmetic: Boolean outputs reject before writes" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Bool, Complex{Bool})
         x = T[true, true]
@@ -47,7 +47,7 @@ end
     end
 end
 
-@testitem "rotg: finite inputs with overflowing norm" begin
+@testitem "rotg: finite inputs with overflowing norm" tags = [:other] begin
     for T in (Float16, Float32, Float64)
         for a in (floatmax(T), -floatmax(T)), b in (floatmax(T), -floatmax(T))
             c, s, r = InnerBLAS.rotg(a, b)
@@ -59,7 +59,7 @@ end
     end
 end
 
-@testitem "rotg: Float16 scaled rotations" begin
+@testitem "rotg: Float16 scaled rotations" tags = [:other] begin
     using Random, StableRNGs
     rng = StableRNG(917)
     eta = nextfloat(Float16(0))
@@ -83,7 +83,7 @@ end
     end
 end
 
-@testitem "arithmetic: accumulator tuple replacement" begin
+@testitem "arithmetic: accumulator tuple replacement" tags = [:other, :allocation] begin
     using SIMD
     const IB = InnerBLAS
     function check_replacement(::Val{N}, ::Type{T}) where {N,T}
@@ -104,7 +104,7 @@ end
     end
 end
 
-@testitem "arithmetic: exact zero, one and real tests" setup = [TestUtils] begin
+@testitem "arithmetic: exact zero, one and real tests" tags = [:other] setup = [TestUtils] begin
     # A number with a component beside its real part that is neither Real
     # nor Complex takes the generic test: zero of the difference from its
     # real part.

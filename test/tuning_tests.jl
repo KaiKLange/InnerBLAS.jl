@@ -3,7 +3,7 @@
 # of the reference kernel unpacked and those of the reference kernel on blocks
 # of `PROFILE_KC` steps packed.
 
-@testitem "gemm profiles: table" begin
+@testitem "gemm profiles: table" tags = [:products] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
         p = IB.gemm_profile(T, file)
@@ -73,7 +73,7 @@
     @test th.avx2 === th.neon === th.default
 end
 
-@testitem "gemm profiles: equivalent row-block candidates" begin
+@testitem "gemm profiles: equivalent row-block candidates" tags = [:products] begin
     const IB = InnerBLAS
     files = keys(IB.GEMM_TILES)
     # The AVX2 ComplexF64 profile can reuse the complete portable algorithm.
@@ -104,7 +104,7 @@ end
     @test IB.profile_row_steps(ComplexF32, (32, 2, 4, 1), files) == [2, 8]
 end
 
-@testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
+@testitem "gemm profiles: every profile gives the same bits" tags = [:products] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -136,7 +136,7 @@ end
     end
 end
 
-@testitem "gemm profiles: measured" begin
+@testitem "gemm profiles: measured" tags = [:products] begin
     const IB = InnerBLAS
     for (T, files) in ((Float64, (:avx2, :neon)), (ComplexF32, (:neon,)))
         p, seconds = IB.measure_gemm_profile(T; register_files=files, rounds=2)
@@ -200,7 +200,7 @@ end
     end
 end
 
-@testitem "gemm profiles: weighted row products" setup=[TestUtils] begin
+@testitem "gemm profiles: weighted row products" tags = [:products, :allocation] setup=[TestUtils] begin
     const IB = InnerBLAS
     shapes = [(3, 2, 5, 2.0), (16, 6, 64, 1.0)]
     @test IB.validate_row_shapes(shapes) == [(3, 2, 5, 1.0), (16, 6, 64, 0.5)]
@@ -233,7 +233,7 @@ end
     @test all(s -> isfinite(s) && s > 0, last.(seconds))
 end
 
-@testitem "gemm profiles: NEON complex triangular solves" setup=[TestUtils] begin
+@testitem "gemm profiles: NEON complex triangular solves" tags = [:products] setup=[TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(955)
@@ -256,7 +256,7 @@ end
     end
 end
 
-@testitem "the accessors of the tables" begin
+@testitem "the accessors of the tables" tags = [:other] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
         part = T <: Complex ? :complex : :real

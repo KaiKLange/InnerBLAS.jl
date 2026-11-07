@@ -35,22 +35,22 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Julia 1 - ubuntu-latest - 4 threads - ${{ matrix.group.name }}
+    name: Julia 1 - ubuntu-latest - 4 threads - ${{ matrix.group }}
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Separate runners bound compilation memory; the filters partition every name.
+    # Separate runners bound compilation memory; each item has one domain tag.
     strategy:
       fail-fast: false
       matrix:
         group:
-          - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
-          - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions)'}
-          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|complex triple)'}
-          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|complex triple))'}
-          - {name: contracts, filter: '^(contracts:|matrix |Tuned:|batch:|Checked, Saturating:)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions|Enzyme rules|.*_pullback|contracts:|matrix |Tuned:|batch:|Checked, Saturating:))'}
+          - products
+          - structured
+          - compositions
+          - enzyme_factorizations
+          - enzyme
+          - contracts
+          - other
     # The items run in one worker process with the thread count of the job,
     # which restarts when the memory in use exceeds 75 percent: in one
     # process the compiled code of a group exhausted the memory of the runner.
@@ -77,9 +77,9 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--workers=1 '${{ matrix.group.filter }}'"
+          test_args: "--workers=1 --group=${{ matrix.group }}"
   weekly-test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads - ${{ matrix.group.name }}
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads - ${{ matrix.group }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -94,13 +94,13 @@ jobs:
         version: ['1.13.0', '1']
         threads: [1, 4]
         group:
-          - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
-          - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions)'}
-          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|complex triple)'}
-          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|complex triple))'}
-          - {name: contracts, filter: '^(contracts:|matrix |Tuned:|batch:|Checked, Saturating:)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions|Enzyme rules|.*_pullback|contracts:|matrix |Tuned:|batch:|Checked, Saturating:))'}
+          - products
+          - structured
+          - compositions
+          - enzyme_factorizations
+          - enzyme
+          - contracts
+          - other
         exclude:
           - {version: '1', threads: 4}
     env:
@@ -121,7 +121,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--workers=1 '${{ matrix.group.filter }}'"
+          test_args: "--workers=1 --group=${{ matrix.group }}"
   harness:
     name: Harness smoke run - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -188,11 +188,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
-    # checks; the other jobs force them on. The items whose names mention
-    # allocation, as the name of every item that checks allocation does
-    # (test/item_names_tests.jl), run here against that image, in one worker
-    # process that restarts when the memory in use exceeds 75 percent: in one
-    # process their compiled code exhausted the memory of the runner.
+    # checks; the other jobs force them on. Explicit allocation tags include
+    # runtime @allocated checks as well as AllocCheck analysis. One worker
+    # bounds retained compilation memory.
     env:
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
@@ -208,7 +206,7 @@ jobs:
       - name: Test allocation with automatic bounds checks
         run: >-
           julia --startup-file=no --check-bounds=auto --project=.
-          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["--workers=1", "allocat"], julia_args=["--check-bounds=auto"])'
+          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["--workers=1", "--tag=allocation"], julia_args=["--check-bounds=auto"])'
   portable-arithmetic:
     name: Generic x86 arithmetic and automatic bounds
     runs-on: ubuntu-latest

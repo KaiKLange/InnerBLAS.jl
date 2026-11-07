@@ -41,7 +41,7 @@ end
 getrs_ws(::Type{T}, n, m, alg) where {T} = fill(0xff, IB.getrs_workspace_size(T, n, m, alg))
 end
 
-@testitem "getrs!: the bits of the composition" setup = [TestUtils, GetrsCases] begin
+@testitem "getrs!: the bits of the composition" tags = [:structured] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -70,7 +70,7 @@ end
     end
 end
 
-@testitem "getrs!: accuracy" setup = [TestUtils, GetrsCases] begin
+@testitem "getrs!: accuracy" tags = [:structured] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -133,7 +133,7 @@ end
     report(worst, "getrs!")
 end
 
-@testitem "getrs!: quick paths, workspace and errors" setup = [TestUtils, GetrsCases] begin
+@testitem "getrs!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2803)
@@ -187,7 +187,7 @@ end
     end
 end
 
-@testitem "getrs!: allocation, concurrent calls and depth" setup = [TestUtils, GetrsCases] begin
+@testitem "getrs!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2804)

@@ -12,7 +12,7 @@ end
 export scalar_pairs
 end
 
-@testitem "axpby!: accuracy" setup = [TestUtils, AxpbyScalars] begin
+@testitem "axpby!: accuracy" tags = [:other] setup = [TestUtils, AxpbyScalars] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -44,7 +44,7 @@ end
     report(worst, "axpby!")
 end
 
-@testitem "axpby!: evaluation and layouts" setup = [TestUtils, AxpbyScalars] begin
+@testitem "axpby!: evaluation and layouts" tags = [:other] setup = [TestUtils, AxpbyScalars] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(81)
@@ -74,7 +74,7 @@ end
     @test bits_equal(y, [2.5 + 1.0im, complex(Inf, 0.25)])
 end
 
-@testitem "axpby!: quick paths and exceptional values" setup = [TestUtils,
+@testitem "axpby!: quick paths and exceptional values" tags = [:other] setup = [TestUtils,
                                                                 AxpbyScalars] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -111,7 +111,7 @@ end
     end
 end
 
-@testitem "axpby!: errors, allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "axpby!: errors, allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     x = ones(4)

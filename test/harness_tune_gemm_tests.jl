@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "tune_gemm.jl"))
 end
 
-@testitem "harness: GEMM cache sweep validates candidates before measurement" setup = [GemmCacheSweepHarness] begin
+@testitem "harness: GEMM cache sweep validates candidates before measurement" tags = [:other] setup = [GemmCacheSweepHarness] begin
     const H = GemmCacheSweepHarness
     opts = H.tune_gemm_options(["Float64", "--quick"])
     variants = H.sweep_variants(Float64, opts)
@@ -33,7 +33,7 @@ end
     @test_throws ArgumentError H.sweep_algorithm(base, 16, 8, 16, "unknown")
 end
 
-@testitem "harness: GEMM cache sweep checks conjugation, blocks and private scratch" setup = [GemmCacheSweepHarness] begin
+@testitem "harness: GEMM cache sweep checks conjugation, blocks and private scratch" tags = [:other] setup = [GemmCacheSweepHarness] begin
     const H = GemmCacheSweepHarness
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         base = InnerBLAS.gemm_profile(T, :default).bysize

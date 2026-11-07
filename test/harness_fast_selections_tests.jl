@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "fast_selections.jl"))
 end
 
-@testitem "harness: explicit Fast selections restore valid nonallocating calls" setup = [FastSelectionsHarness] begin
+@testitem "harness: explicit Fast selections restore valid nonallocating calls" tags = [:other, :allocation] setup = [FastSelectionsHarness] begin
     const H = FastSelectionsHarness
     pairs = H.selection_pairs()
     @test length(pairs) == 14

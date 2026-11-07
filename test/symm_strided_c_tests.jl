@@ -3,7 +3,7 @@
 # elements one at a time from the tiles, with the bits of the same call on a
 # contiguous `C`; below the packing thresholds the reference loops do.
 
-@testitem "symm!, hemm!: a C with strided rows has the bits of a contiguous C" setup = [
+@testitem "symm!, hemm!: a C with strided rows has the bits of a contiguous C" tags = [:structured] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs

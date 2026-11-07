@@ -4,7 +4,7 @@
 # and orders, real and complex storage, strided operands; the other triangle
 # and a unit diagonal not read; the workspace, the errors and allocation.
 
-@testitem "trmm!: widened vectorized products have the bits of the vectorized product in the compute type" setup = [
+@testitem "trmm!: widened vectorized products have the bits of the vectorized product in the compute type" tags = [:structured] setup = [
     TestUtils, TrmmCases,
 ] begin
     using BFloat16s
@@ -37,7 +37,7 @@
     end
 end
 
-@testitem "trmm!: widened vectorized products check and do not allocate" setup = [
+@testitem "trmm!: widened vectorized products check and do not allocate" tags = [:structured, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s

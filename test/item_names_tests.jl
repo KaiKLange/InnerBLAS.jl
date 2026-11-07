@@ -1,68 +1,47 @@
-# The weekly CI job with automatic bounds checks selects the items whose
-# names contain "allocat" (.github/workflows/CI.yml), so every item that
-# checks allocation must say so in its name.
-
-@testitem "test items: every item that checks allocation names it" begin
-    dir = @__DIR__
-    unnamed = String[]
-    for file in sort(filter(endswith("_tests.jl"), readdir(dir)))
-        code = Meta.parseall(read(joinpath(dir, file), String); filename=file)
+@testitem "test metadata: domains, allocation and AD coverage" tags = [:other] begin
+    include("support/test_selection.jl")
+    function has_call(ex, names)
+        ex isa Expr || return false
+        direct = ex.head in (:call, :macrocall) && first(ex.args) in names
+        return direct || any(arg -> has_call(arg, names), ex.args)
+    end
+    function imports_ad(ex)
+        ex isa Expr || return false
+        if ex.head in (:using, :import)
+            return any(name -> occursin(Regex("\\b$name\\b"), string(ex)),
+                       ("Enzyme", "EnzymeCore", "EnzymeTestUtils"))
+        end
+        return any(imports_ad, ex.args)
+    end
+    for file in filter(endswith("_tests.jl"), readdir(@__DIR__))
+        code = Meta.parseall(read(joinpath(@__DIR__, file), String); filename=file)
         for ex in code.args
-            (ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@testitem")) ||
-                continue
+            ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@testitem") || continue
             name = ex.args[3]
-            checks = occursin(r"\b(allocations|check_allocs)\(", string(ex.args[end]))
-            checks && !occursin("allocat", name) && push!(unnamed, "$file: $name")
+            @test name isa String
+            options = filter(a -> a isa Expr && a.head === :(=) && a.args[1] === :tags, ex.args)
+            @test length(options) == 1
+            length(options) == 1 || error("missing tags: $file: $name")
+            tags = [q.value for q in only(options).args[2].args]
+            @test length(intersect(tags, TestSelection.DOMAINS)) == 1
+            @test !(:sweep in tags && :codegen in tags)
+            if has_call(ex.args[end], (:allocations, :check_allocs, Symbol("@allocated")))
+                @test :allocation in tags
+            end
+            if :ad in tags
+                @test !isempty(intersect(tags, (:enzyme, :enzyme_factorizations)))
+            end
+            imports_ad(ex.args[end]) && @test :ad in tags
         end
     end
-    @test isempty(unnamed)
-end
-
-# The push and weekly CI jobs split the suite into groups by name filters
-# (.github/workflows/CI.yml). Each item must fall in exactly one group, or a
-# job runs it twice or no job runs it. The Enzyme rules of the Cholesky and
-# LU factorizations and of the triple products in enzyme_tests.jl compile for
-# about half the time of all Enzyme items, so they form a group of their own
-# to keep each job within its time limit.
-@testitem "test items: the CI groups select every item once" begin
-    dir = @__DIR__
-    names = Tuple{String,String}[]
-    computed = String[]
-    for file in sort(filter(endswith("_tests.jl"), readdir(dir)))
-        code = Meta.parseall(read(joinpath(dir, file), String); filename=file)
-        for ex in code.args
-            (ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@testitem")) ||
-                continue
-            name = ex.args[3]
-            name isa String ? push!(names, (file, name)) : push!(computed, file)
-        end
+    workflow = read(joinpath(@__DIR__, "..", ".github", "workflows", "CI.yml"), String)
+    for domain in TestSelection.DOMAINS
+        @test count("          - $domain\n", workflow) == 2
     end
-    # A computed name cannot be checked here.
-    @test isempty(computed)
-    workflow = read(joinpath(dir, "..", ".github", "workflows", "CI.yml"), String)
-    jobs = split(workflow, r"^  (?=[\w-]+:\s*$)"m)
-    matrices = Vector{Vector{Tuple{String,Regex}}}()
-    for job in jobs
-        entries = [(String(m[1]), Regex(m[2]))
-                   for m in eachmatch(r"- \{name: ([\w-]+), filter: '([^']*)'\}", job)]
-        isempty(entries) || push!(matrices, entries)
-    end
-    # The push job and the weekly job.
-    @test length(matrices) == 2
-    @test all(m -> first.(m) == first.(matrices[1]) &&
-                   [r.pattern for (_, r) in m] == [r.pattern for (_, r) in matrices[1]],
-              matrices)
-    groups = matrices[1]
-    group_of(name) = [g for (g, r) in groups if occursin(r, name)]
-    @test isempty([(f, n) for (f, n) in names if length(group_of(n)) != 1])
-    # The Enzyme groups select exactly the Enzyme items, split as stated above.
-    heavy(f, n) = f == "enzyme_tests.jl" && occursin(r"potrf!|triple", n)
-    expected(f, n) = !startswith(n, "Enzyme rules") ? nothing :
-                     heavy(f, n) ? "enzyme-factorizations" : "enzyme"
-    misplaced = [(n, group_of(n)) for (f, n) in names
-                 if (expected(f, n) === nothing ?
-                     !isempty(intersect(group_of(n), ["enzyme", "enzyme-factorizations"])) :
-                     group_of(n) != [expected(f, n)])]
-    @test isempty(misplaced)
-    @test count(((f, n),) -> heavy(f, n), names) >= 9
+    @test !occursin("matrix.group.filter", workflow)
+    @test occursin("--tag=allocation", workflow)
+    @test TestSelection.selected([:other, :allocation], :default, :other, :allocation)
+    @test !TestSelection.selected([:sweep, :other], :default, nothing, nothing)
+    @test TestSelection.selected([:sweep, :other], :sweep, nothing, nothing)
+    @test !TestSelection.selected([:enzyme, :ad], :default, :other, nothing)
 end

@@ -2,14 +2,14 @@
 # once per process, and `Tuned()`, which gives the bits of the default call
 # for every level 3 kernel that accepts it.
 
-@testitem "Tuned: the profile is measured once per process" begin
+@testitem "Tuned: the profile is measured once per process" tags = [:contracts] begin
     # A fresh process guarantees that no earlier item initialized the profile.
     script = joinpath(@__DIR__, "support", "tuned_first_call.jl")
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
     @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
 end
 
-@testitem "Tuned: the bits of the default call" setup = [TestUtils] begin
+@testitem "Tuned: the bits of the default call" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -79,7 +79,7 @@ end
                                         IB.Tuned())
 end
 
-@testitem "Tuned: all BLAS types and level 3 flags" setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "Tuned: all BLAS types and level 3 flags" tags = [:contracts] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -143,7 +143,7 @@ end
     end
 end
 
-@testitem "Tuned: cached algorithms avoid repeated large boxes" setup = [TestUtils] begin
+@testitem "Tuned: cached algorithms avoid repeated large boxes" tags = [:contracts, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}
@@ -249,35 +249,35 @@ function check_tuned_congruence(::Type{T}, test_randn, bits_equal) where {T}
 end
 end
 
-@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float32" setup = [
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float32" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
     assert_fp_environment()
     check_tuned_congruence(Float32, test_randn, bits_equal)
 end
 
-@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float64" setup = [
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, Float64" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
     assert_fp_environment()
     check_tuned_congruence(Float64, test_randn, bits_equal)
 end
 
-@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF32" setup = [
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF32" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
     assert_fp_environment()
     check_tuned_congruence(ComplexF32, test_randn, bits_equal)
 end
 
-@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF64" setup = [
+@testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF64" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
     assert_fp_environment()
     check_tuned_congruence(ComplexF64, test_randn, bits_equal)
 end
 
-@testitem "Tuned: sycong! and hecong! with mixed element types and invalid arguments" setup = [
+@testitem "Tuned: sycong! and hecong! with mixed element types and invalid arguments" tags = [:contracts] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -296,7 +296,7 @@ end
                                           IB.Tuned())
 end
 
-@testitem "Tuned: sycong! and hecong! allocate nothing after resolution" setup = [TestUtils] begin
+@testitem "Tuned: sycong! and hecong! allocate nothing after resolution" tags = [:contracts, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}

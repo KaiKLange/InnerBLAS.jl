@@ -1,4 +1,4 @@
-@testitem "trsm!: default zero, subnormal and extreme diagonals" setup = [TestUtils] begin
+@testitem "trsm!: default zero, subnormal and extreme diagonals" tags = [:structured] setup = [TestUtils] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)

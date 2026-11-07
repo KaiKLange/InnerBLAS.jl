@@ -24,7 +24,7 @@ algorithms(::Type{T}) where {T} =
                                                         zeros(T, 0), zeros(T, 0)))
 end
 
-@testitem "gemv!: accuracy" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: accuracy" tags = [:other] setup = [TestUtils, GemvCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -67,7 +67,7 @@ end
     report(worst, "gemv!")
 end
 
-@testitem "gemv!: large sizes" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: large sizes" tags = [:other] setup = [TestUtils, GemvCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -95,7 +95,7 @@ end
     report(worst, "gemv!, large sizes")
 end
 
-@testitem "gemv!: exceptional values" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: exceptional values" tags = [:other] setup = [TestUtils, GemvCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -132,7 +132,7 @@ end
     end
 end
 
-@testitem "gemv!: subnormal products" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: subnormal products" tags = [:other] setup = [TestUtils, GemvCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -158,7 +158,7 @@ end
     end
 end
 
-@testitem "gemv!: evaluation, layouts and wrapper form" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: evaluation, layouts and wrapper form" tags = [:other] setup = [TestUtils, GemvCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -208,7 +208,7 @@ end
     end
 end
 
-@testitem "gemv!: Vectorized follows its documented order, and allocation" setup = [
+@testitem "gemv!: Vectorized follows its documented order, and allocation" tags = [:other, :allocation] setup = [
     TestUtils, GemvCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -310,7 +310,7 @@ end
     end
 end
 
-@testitem "gemv!: workspace, and allocation" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: workspace, and allocation" tags = [:other, :allocation] setup = [TestUtils, GemvCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -380,7 +380,7 @@ end
     end
 end
 
-@testitem "gemv!: mixed element types" setup = [TestUtils] begin
+@testitem "gemv!: mixed element types" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(63)
@@ -421,7 +421,7 @@ end
     end
 end
 
-@testitem "gemv!: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "gemv!: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -444,7 +444,7 @@ end
     @test concurrent_results_match(call, () -> fill(complex(NaN, NaN), 30), (A, x))
 end
 
-@testitem "gemv!: depth and underflow weight" begin
+@testitem "gemv!: depth and underflow weight" tags = [:other] begin
     const IB = InnerBLAS
     alg = IB.Reference()
     @test IB.rounding_depth(IB.gemv!, alg, Float64, 0, 5) == 0
@@ -470,7 +470,7 @@ end
           IB.underflow_weight(IB.gemv!, alg, Float64, -0.5, 3, 5)
 end
 
-@testitem "gemv!: beta == 0 stores a real result in a complex y as a conversion" begin
+@testitem "gemv!: beta == 0 stores a real result in a complex y as a conversion" tags = [:other] begin
     const IB = InnerBLAS
     # Real α, A and x with a complex y: the imaginary parts receive no
     # product and are +0.0, and the real parts are those of a real y, including
@@ -486,7 +486,7 @@ end
     end
 end
 
-@testitem "gemv!: independent matrix and vector layouts, and allocation" setup = [TestUtils] begin
+@testitem "gemv!: independent matrix and vector layouts, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(929)

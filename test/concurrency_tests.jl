@@ -1,4 +1,4 @@
-@testitem "matrix kernels: concurrent outputs and workspaces" setup = [TestUtils] begin
+@testitem "matrix kernels: concurrent outputs and workspaces" tags = [:contracts] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

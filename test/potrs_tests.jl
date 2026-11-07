@@ -26,7 +26,7 @@ end
 potrs_ws(::Type{T}, n, m, alg) where {T} = fill(0xff, IB.potrs_workspace_size(T, n, m, alg))
 end
 
-@testitem "potrs!: the bits of the composition" setup = [TestUtils, PotrsCases] begin
+@testitem "potrs!: the bits of the composition" tags = [:structured] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -49,7 +49,7 @@ end
     end
 end
 
-@testitem "potrs!: accuracy" setup = [TestUtils, PotrsCases] begin
+@testitem "potrs!: accuracy" tags = [:structured] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -108,7 +108,7 @@ end
     report(worst, "potrs!")
 end
 
-@testitem "potrs!: quick paths, workspace and errors" setup = [TestUtils, PotrsCases] begin
+@testitem "potrs!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2703)
@@ -158,7 +158,7 @@ end
     end
 end
 
-@testitem "potrs!: allocation, concurrent calls and depth" setup = [TestUtils, PotrsCases] begin
+@testitem "potrs!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2704)

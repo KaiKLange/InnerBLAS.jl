@@ -1,4 +1,4 @@
-@testitem "Split Fast: fallbacks, workspace and allocation" setup = [TestUtils] begin
+@testitem "Split Fast: fallbacks, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Split(IB.Fast())
     for T in (Float16, Float64, ComplexF64), S in (Float32, T),

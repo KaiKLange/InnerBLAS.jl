@@ -27,7 +27,7 @@ function blocks_reference(fa, fb, α, A, B, β, C, kc, ::Type{F}) where {F}
 end
 end
 
-@testitem "gemm!: widened packed products have the bits of the widened blocks" setup = [
+@testitem "gemm!: widened packed products have the bits of the widened blocks" tags = [:products] setup = [
     TestUtils, WidenedGemm,
 ] begin
     using BFloat16s
@@ -65,7 +65,7 @@ end
     end
 end
 
-@testitem "gemm!, syrk!: widened BySize packs strided operands with a workspace" setup = [
+@testitem "gemm!, syrk!: widened BySize packs strided operands with a workspace" tags = [:products] setup = [
     TestUtils, WidenedGemm,
 ] begin
     using Random, StableRNGs
@@ -113,7 +113,7 @@ end
     end
 end
 
-@testitem "gemm!: widened unpacked products have the bits of the widened reference, and allocation" setup = [
+@testitem "gemm!: widened unpacked products have the bits of the widened reference, and allocation" tags = [:products, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s
@@ -172,7 +172,7 @@ end
     @test isempty(allocations(IB.gemm!, Char, Char, Float32, M16, M32, Float32, M32, typeof(W)))
 end
 
-@testitem "gemm!: widened packed products within the bound of the stores" setup = [
+@testitem "gemm!: widened packed products within the bound of the stores" tags = [:products] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs
@@ -202,7 +202,7 @@ end
     report(worst, "widened packed gemm!")
 end
 
-@testitem "gemm!: widened packed products check before any write and do not allocate" setup = [
+@testitem "gemm!: widened packed products check before any write and do not allocate" tags = [:products, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s

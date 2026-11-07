@@ -1,4 +1,4 @@
-@testitem "Fast SYR2K HER2K: selection and structural contracts" begin
+@testitem "Fast SYR2K HER2K: selection and structural contracts" tags = [:other] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261101)
@@ -62,7 +62,7 @@
                                         1im, zeros(2, 2), IB.Fast())
 end
 
-@testitem "Fast SYR2K HER2K: accuracy queries and allocation" setup = [TestUtils] begin
+@testitem "Fast SYR2K HER2K: accuracy queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64), f in (IB.syr2k!, IB.her2k!)
         for (n, k) in ((0, 3), (7, 0), (7, 9), (65, 1025)),

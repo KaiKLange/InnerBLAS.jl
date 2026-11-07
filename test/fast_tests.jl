@@ -1,4 +1,4 @@
-@testitem "Fast: QR residuals, crossover and layouts" setup = [TestUtils, GeqrfCases] begin
+@testitem "Fast: QR residuals, crossover and layouts" tags = [:other] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261025)
@@ -37,7 +37,7 @@
     end
 end
 
-@testitem "Fast: TRMM flags, thresholds and layouts" setup = [TestUtils, TrmmCases] begin
+@testitem "Fast: TRMM flags, thresholds and layouts" tags = [:other] setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261026)
@@ -70,7 +70,7 @@ end
     end
 end
 
-@testitem "Fast: selected arithmetic and conservative bounds" setup = [TestUtils] begin
+@testitem "Fast: selected arithmetic and conservative bounds" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261027)
@@ -102,7 +102,7 @@ end
     end
 end
 
-@testitem "Fast: validation, fallback types and zero scalars" setup = [TestUtils] begin
+@testitem "Fast: validation, fallback types and zero scalars" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :trmm_unpacked_max,
                   :gemv_batch_rows, :gemm_dots_max)
@@ -148,7 +148,7 @@ end
     @test bits_equal(F, E) && bits_equal(tau, et)
 end
 
-@testitem "Fast: lowercase workspace flags" begin
+@testitem "Fast: lowercase workspace flags" tags = [:other] begin
     const IB = InnerBLAS
     alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4)
     m, n = 8, 5
@@ -163,7 +163,7 @@ end
     end
 end
 
-@testitem "Fast: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "Fast: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -181,7 +181,7 @@ end
     @test concurrent_results_match(call, () -> (; B=copy(B), ws=zeros(UInt8, bytes)), (A, B))
 end
 
-@testitem "Fast: complex transposed TRMM packs by default" setup = [TestUtils] begin
+@testitem "Fast: complex transposed TRMM packs by default" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261029)
@@ -197,7 +197,7 @@ end
     end
 end
 
-@testitem "Fast: the real transposed TRMM packing rule" setup = [TestUtils] begin
+@testitem "Fast: the real transposed TRMM packing rule" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261030)
@@ -237,7 +237,7 @@ end
     @test_throws ArgumentError IB.trmm!('L', 'L', 'T', 'N', 1im, ones(9, 9), ones(9, 13), alg)
 end
 
-@testitem "Fast: QR heads of the reflector products" setup = [TestUtils, GeqrfCases] begin
+@testitem "Fast: QR heads of the reflector products" tags = [:other, :allocation] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261105)

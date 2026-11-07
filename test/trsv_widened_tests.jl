@@ -6,7 +6,7 @@
 # triangle and a unit diagonal not read; the workspace, the errors and
 # allocation.
 
-@testitem "trsv!, trmv!: widened vectorized kernels in the compute type" setup = [
+@testitem "trsv!, trmv!: widened vectorized kernels in the compute type" tags = [:other] setup = [
     TestUtils, TriangularCases,
 ] begin
     using BFloat16s
@@ -48,7 +48,7 @@
     end
 end
 
-@testitem "trsv!, trmv!: widened vectorized kernels check and do not allocate" setup = [
+@testitem "trsv!, trmv!: widened vectorized kernels check and do not allocate" tags = [:other, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s

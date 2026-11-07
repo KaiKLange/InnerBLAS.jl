@@ -23,7 +23,7 @@ end
 op_dims(trans, m, n) = trans == 'N' ? (m, n) : (n, m)
 end
 
-@testitem "gemm!: Packed equals the reference by blocks" setup = [TestUtils, PackedCases] begin
+@testitem "gemm!: Packed equals the reference by blocks" tags = [:products] setup = [TestUtils, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -48,7 +48,7 @@ end
     end
 end
 
-@testitem "gemm!: Packed vector packing equals packing by elements" setup = [
+@testitem "gemm!: Packed vector packing equals packing by elements" tags = [:products] setup = [
     TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -103,7 +103,7 @@ end
     end
 end
 
-@testitem "gemm!: Packed accuracy, layouts and wrapper form" setup = [TestUtils,
+@testitem "gemm!: Packed accuracy, layouts and wrapper form" tags = [:products] setup = [TestUtils,
                                                                        PackedCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -147,7 +147,7 @@ end
     report(worst, "gemm! Packed")
 end
 
-@testitem "gemm!: Packed workspace" setup = [TestUtils, PackedCases] begin
+@testitem "gemm!: Packed workspace" tags = [:products] setup = [TestUtils, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(112)
@@ -231,7 +231,7 @@ end
     @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, An, Bn, 2.0, copy(C0), UInt8[], alg)
 end
 
-@testitem "gemm!: Packed parameters, depth, allocation and concurrent calls" setup = [
+@testitem "gemm!: Packed parameters, depth, allocation and concurrent calls" tags = [:products, :allocation] setup = [
     TestUtils, PackedCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

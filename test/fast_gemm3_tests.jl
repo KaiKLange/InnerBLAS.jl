@@ -1,4 +1,4 @@
-@testitem "Fast triple products: selection and contracts" begin
+@testitem "Fast triple products: selection and contracts" tags = [:other] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261107)
@@ -36,7 +36,7 @@
     end
 end
 
-@testitem "Fast triple products: bounds and allocation" setup = [TestUtils] begin
+@testitem "Fast triple products: bounds and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64), order in ('L', 'R')
         for alg in (IB.default_gemm(T), IB.Reference())
@@ -52,7 +52,7 @@ end
 end
 
 
-@testitem "Fast triple products: stepped-view dimension checks do not allocate" begin
+@testitem "Fast triple products: stepped-view dimension checks do not allocate" tags = [:other, :allocation] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261101)

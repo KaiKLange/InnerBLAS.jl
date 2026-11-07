@@ -1,4 +1,4 @@
-@testitem "Enzyme rules: widened GEMV beta cotangent precision" begin
+@testitem "Enzyme rules: widened GEMV beta cotangent precision" tags = [:enzyme, :ad] begin
     using Enzyme
     const IB = InnerBLAS
     for inner in (IB.Fast(), IB.Reference()), T in (Float32, ComplexF32)

@@ -3,7 +3,7 @@
 # the products on a triangle, and the cotangents of the solves with a
 # constant triangle.
 
-@testitem "Enzyme rules: Tuned in reverse and Packed in forward" setup = [TestUtils] begin
+@testitem "Enzyme rules: Tuned in reverse and Packed in forward" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme
     const IB = InnerBLAS
     A = [1.0 2.0 0.5; 3.0 4.0 -1.0; 5.0 -1.0 2.0]
@@ -47,7 +47,7 @@
     @test all(dC[i, j] ≈ E[i, j] for j in 1:3 for i in 1:j)
 end
 
-@testitem "Enzyme rules: real operands, mixed storage and constant triangles" setup = [
+@testitem "Enzyme rules: real operands, mixed storage and constant triangles" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin
     using Enzyme

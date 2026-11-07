@@ -1,3 +1,16 @@
+# Ignore unused roles only after checking their native-precision contract.
+factorization_roles(f, alg::Algorithm) = alg
+function factorization_roles(f, alg::Blocked)
+    if f === trtri!
+        check_native(:trtri!, alg.update)
+        return Blocked(alg.nb, Reference(), alg.solve, alg.panel; crossover=alg.crossover)
+    elseif f === getrf! || f === sygst! || f === hegst!
+        f === getrf! && check_native(:getrf!, alg.panel)
+        return Blocked(alg.nb, alg.update, alg.solve, Reference(); crossover=alg.crossover)
+    end
+    return alg
+end
+
 # Resolve each inner policy by its role before checks, workspace sizing or
 # execution. The caller's block size and crossover remain explicit.
 fast_inner(alg::Fast, f, ::Type{T}) where {T} = fast_tiles(alg, default_algorithm(f, T), T)
@@ -6,6 +19,7 @@ fast_inner(alg::Sided, f, ::Type{T}) where {T} =
     Sided(fast_inner(alg.left, f, T), fast_inner(alg.right, f, T))
 
 function resolve_factorization(f, alg::Blocked, ::Type{T}) where {T}
+    alg = factorization_roles(f, alg)
     update = fast_inner(alg.update, gemm!, T)
     solve = fast_inner(alg.solve, f === geqrf! ? trmm! :
                        f === hegst! || f === sygst! ? gemm! : trsm!, T)

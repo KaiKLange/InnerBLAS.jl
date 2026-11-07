@@ -238,7 +238,7 @@ function blocked_algorithms(::Type{T}) where {T}
 end
 end
 
-@testitem "geqrf!: the stated order and the bits of the composition" setup = [
+@testitem "geqrf!: the stated order and the bits of the composition" tags = [:structured] setup = [
     TestUtils, GeqrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -327,7 +327,7 @@ end
     end
 end
 
-@testitem "geqrf!: zero tails and real diagonals" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: zero tails and real diagonals" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2602)
@@ -362,7 +362,7 @@ end
     end
 end
 
-@testitem "geqrf!: infinite and overflowing columns" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: infinite and overflowing columns" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     const IB = InnerBLAS
     # An infinite element or an overflow of alpha - beta makes the scalar of
     # the reflector zero, and one alpha - beta can make it one; the
@@ -384,7 +384,7 @@ end
     end
 end
 
-@testitem "geqrf!: accuracy" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: accuracy" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -434,7 +434,7 @@ end
     report(worst, "geqrf!")
 end
 
-@testitem "geqrf!: quick paths, workspace and errors" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2604)
@@ -542,7 +542,7 @@ end
     end
 end
 
-@testitem "geqrf!: allocation, concurrent calls and depth" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2605)
@@ -582,7 +582,7 @@ end
           IB.Reference()
 end
 
-@testitem "geqrf!: exact residual and orthogonality certificates" setup = [TestUtils, GeqrfCases] begin
+@testitem "geqrf!: exact residual and orthogonality certificates" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float16, Float32, Float64, ComplexF16, ComplexF32, ComplexF64)
@@ -644,7 +644,7 @@ end
     @test c.orthogonality2 == 9 && c.defect == 3
 end
 
-@testitem "Codegen: geqrf! column reflections avoid gathers" tags = [:codegen] begin
+@testitem "Codegen: geqrf! column reflections avoid gathers" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     # The reflections of the unblocked QR read the row of the reflector, and

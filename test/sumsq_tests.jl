@@ -4,7 +4,7 @@
 # depth, also when the combinations move accumulators; the combination is
 # commutative and does not overflow; the errors and allocation.
 
-@testitem "sumsq: the norm of the sums gives the bits of nrm2" setup = [TestUtils] begin
+@testitem "sumsq: the norm of the sums gives the bits of nrm2" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3601)
@@ -40,7 +40,7 @@
           IB.default_algorithm(IB.sumsq, ComplexF32)
 end
 
-@testitem "sumsq: the norm of combined parts" setup = [TestUtils] begin
+@testitem "sumsq: the norm of combined parts" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -81,7 +81,7 @@ end
     @test IB.sumsq(a, a).depth == 13
 end
 
-@testitem "sumsq: commutative combination, errors and allocation" setup = [TestUtils] begin
+@testitem "sumsq: commutative combination, errors and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3603)

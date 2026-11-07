@@ -1,7 +1,7 @@
 # Tests of `copy!`, `swap!` and `fill!`, which are exact: every result is
 # compared bit for bit, for every layout and both algorithms.
 
-@testitem "copy!: exact copies" setup = [TestUtils] begin
+@testitem "copy!: exact copies" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(60)
@@ -38,7 +38,7 @@
     @test bits_equal(z, ComplexF64[1.5, -0.0])
 end
 
-@testitem "swap!: exact exchange" setup = [TestUtils] begin
+@testitem "swap!: exact exchange" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(61)
@@ -59,7 +59,7 @@ end
     end
 end
 
-@testitem "fill!: every element" setup = [TestUtils] begin
+@testitem "fill!: every element" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(62)
@@ -82,7 +82,7 @@ end
     @test bits_equal(IB.fill!(zeros(2), 3 + 0im), [3.0, 3.0])
 end
 
-@testitem "copy!, swap!, fill!: errors" setup = [TestUtils] begin
+@testitem "copy!, swap!, fill!: errors" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     @test_throws DimensionMismatch IB.copy!(zeros(3), zeros(4))
     @test_throws DimensionMismatch IB.swap!(zeros(3), zeros(4))
@@ -103,7 +103,7 @@ end
     @test_throws ArgumentError IB.swap!([1, 2], [3, 4], IB.Vectorized{2,1}())
 end
 
-@testitem "copy!, swap!, fill!: allocation and concurrent calls" setup = [TestUtils] begin
+@testitem "copy!, swap!, fill!: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)

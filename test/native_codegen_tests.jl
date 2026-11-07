@@ -2,7 +2,7 @@
 # Run these opt-in checks without forced bounds checks; see bench/README.md,
 # section 1.6.
 
-@testitem "Codegen: realigned dot loops" tags = [:codegen] begin
+@testitem "Codegen: realigned dot loops" tags = [:codegen, :other] begin
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     for T in (Float64, Float32)
@@ -18,7 +18,7 @@
     end
 end
 
-@testitem "Codegen: default kernels vectorize" tags = [:codegen] begin
+@testitem "Codegen: default kernels vectorize" tags = [:codegen, :other] begin
     using LinearAlgebra
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
@@ -240,7 +240,7 @@ end
     end
 end
 
-@testitem "Codegen: tiles, packers and triangular kernels" tags = [:codegen] begin
+@testitem "Codegen: tiles, packers and triangular kernels" tags = [:codegen, :other] begin
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
     # The main loop of each case of `tile_cases`: vector FMAs (vector stores
@@ -303,7 +303,7 @@ end
     end
 end
 
-@testitem "Codegen: strided reductions avoid gathers" tags = [:codegen] begin
+@testitem "Codegen: strided reductions avoid gathers" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     # The strided reductions load their lanes one at a time: no gather
@@ -319,7 +319,7 @@ end
     end
 end
 
-@testitem "Codegen: primitive loops vectorize" tags = [:codegen] setup = [SIMDCases] begin
+@testitem "Codegen: primitive loops vectorize" tags = [:codegen, :other] setup = [SIMDCases] begin
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     for (T, W) in ((Float64, 2), (Float64, 4), (Float64, 8), (Float32, 16))
         mktempdir() do dir

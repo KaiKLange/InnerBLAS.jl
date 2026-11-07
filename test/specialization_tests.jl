@@ -5,7 +5,7 @@
 # `driver_scalar` or `ScalarParts` canonicalization multiplies the
 # specializations and fails this item.
 
-@testitem "specializations: product drivers and tiles take canonical scalars" begin
+@testitem "specializations: product drivers and tiles take canonical scalars" tags = [:other] begin
     # The child runs every flag of gemm!, syrk!, herk! and trsm! with both
     # scalar kinds, with and without packing, for the four BLAS element
     # types, then lists the specializations of the drivers and tiles with

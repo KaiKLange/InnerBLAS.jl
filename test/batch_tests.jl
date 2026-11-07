@@ -2,7 +2,7 @@
 # for every flag, scalar, algorithm and layout, with empty batches and
 # problems; the quick paths; the errors before any write; allocation.
 
-@testitem "batch: the bits of the single calls" setup = [TestUtils] begin
+@testitem "batch: the bits of the single calls" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3501)
@@ -77,7 +77,7 @@
     end
 end
 
-@testitem "batch: pairs of columns give the bits of the single calls" setup = [TestUtils] begin
+@testitem "batch: pairs of columns give the bits of the single calls" tags = [:contracts] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3502)
@@ -128,7 +128,7 @@ end
     end
 end
 
-@testitem "batch: errors before any write and allocation" setup = [TestUtils] begin
+@testitem "batch: errors before any write and allocation" tags = [:contracts, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
@@ -175,7 +175,7 @@ end
           fill(Float16(5), 4, 2)
 end
 
-@testitem "batch: column norms give the bits of nrm2" setup = [TestUtils] begin
+@testitem "batch: column norms give the bits of nrm2" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3502)
@@ -217,7 +217,7 @@ end
           IB.Reference()
 end
 
-@testitem "batch: column norms check before any write and do not allocate" setup = [TestUtils] begin
+@testitem "batch: column norms check before any write and do not allocate" tags = [:contracts, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         X = ones(T, 5, 3)

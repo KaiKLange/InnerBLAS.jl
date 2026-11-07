@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "trmm_callers.jl"))
 end
 
-@testitem "harness: TRMM caller views own storage and validate every worker allocation" setup = [TrmmCallerHarness] begin
+@testitem "harness: TRMM caller views own storage and validate every worker allocation" tags = [:other, :allocation] setup = [TrmmCallerHarness] begin
     const H = TrmmCallerHarness
     for T in (Float32, Float64), layout in ("dense", "padded", "strided-a", "strided-b", "strided-ab")
         c = H.Case(H.TrmmKernel('L', 'U', 'T', 'N'), T, 191, 32; alpha=0.75)

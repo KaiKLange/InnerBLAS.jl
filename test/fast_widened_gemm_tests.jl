@@ -1,4 +1,4 @@
-@testitem "Widened Fast GEMM: selection, block rounding and allocation" setup = [TestUtils] begin
+@testitem "Widened Fast GEMM: selection, block rounding and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261101)
@@ -52,7 +52,7 @@
     end
 end
 
-@testitem "Enzyme rules: widened Fast GEMM precision" begin
+@testitem "Enzyme rules: widened Fast GEMM precision" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)

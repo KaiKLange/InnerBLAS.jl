@@ -2,7 +2,7 @@
 # triangle, NaN in the other, and a complex diagonal with a nonzero imaginary
 # part.
 
-@testitem "symmetric fixture: one triangle stored, the other NaN, the diagonal complex" setup = [
+@testitem "symmetric fixture: one triangle stored, the other NaN, the diagonal complex" tags = [:structured] setup = [
     TestUtils, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

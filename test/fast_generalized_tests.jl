@@ -1,4 +1,4 @@
-@testitem "Fast generalized reductions: contracts and allocation" setup = [TestUtils] begin
+@testitem "Fast generalized reductions: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261111)
@@ -45,7 +45,7 @@
     @test_throws ArgumentError IB.hegst!(0, 'U', ones(2, 2), ones(2, 2), zeros(UInt8, 4096), IB.Fast())
 end
 
-@testitem "Fast generalized reductions: the blocked reduction from HEGST_FAST_ORDER" setup = [
+@testitem "Fast generalized reductions: the blocked reduction from HEGST_FAST_ORDER" tags = [:other] setup = [
     TestUtils,
 ] begin
     using StableRNGs, LinearAlgebra

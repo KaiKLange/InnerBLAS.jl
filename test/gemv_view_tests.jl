@@ -1,4 +1,4 @@
-@testitem "gemv!: unit-stride views and reversed matrix columns" setup = [TestUtils] begin
+@testitem "gemv!: unit-stride views and reversed matrix columns" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -51,7 +51,7 @@
     end
 end
 
-@testitem "gemv!: all layouts through three explicit groups" setup = [TestUtils] begin
+@testitem "gemv!: all layouts through three explicit groups" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

@@ -49,14 +49,10 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                                               C::Annotation{<:AbstractMatrix},
                                               rest::Annotation...)
             ow = overwritten(config)
-            keepA = ow[5] && (active_array(B) || α isa Active) ? copy(value(A)) : nothing
-            keepB = ow[6] && (active_array(A) || α isa Active) ? copy(value(B)) : nothing
-            Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
+            tape = product_tape((ow[5], ow[6]), α, A, B, β, C)
             IB.$f(side.val, uplo.val, value(α), value(A), value(B), value(β), C.val,
                   map(value, rest)...)
-            primal = needs_primal(config) ? C.val : nothing
-            shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
-            return AugmentedReturn(primal, shadow, (keepA, keepB, Cold))
+            return augmented_array_return(config, C, tape)
         end
 
         function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
@@ -64,8 +60,8 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                                      α, A, B, β, C::Annotation{<:AbstractMatrix},
                                      rest::Annotation...)
             keepA, keepB, Cold = tape
-            Av = keepA === nothing ? value(A) : keepA
-            Bv = keepB === nothing ? value(B) : keepB
+            Av = saved_value(A, keepA)
+            Bv = saved_value(B, keepB)
             dα = α isa Active ? zero(α.val) : nothing
             dβ = β isa Active ? zero(β.val) : nothing
             C isa Duplicated || return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
@@ -85,10 +81,7 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                 P = IB.$f(sd, u, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
                 dα = scalar_cotangent(α.val, inner(P, C̄))
             end
-            if β isa Active
-                beta_inner = IB.dotc(vec(Cold), vec(C̄), compute_policy(T, rest, Cold, C̄)...)
-                dβ = scalar_cotangent(β.val, beta_inner)
-            end
+            dβ = beta_cotangent(β, Cold, C̄, T, rest)
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
             A isa Duplicated &&
                 pull_into!(Ā -> IB.$fa(sd, u, value(α), Bv, C̄, one(real(T)), Ā, ws, alg), T,

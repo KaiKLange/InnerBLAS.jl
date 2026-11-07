@@ -5,7 +5,7 @@
 # triangle by many calls and by concurrent calls; the sizes, the errors and
 # allocation.
 
-@testitem "trsm! with a packed triangle: the bits of the flag form" setup = [TestUtils] begin
+@testitem "trsm! with a packed triangle: the bits of the flag form" tags = [:structured] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3401)
@@ -57,7 +57,7 @@
     end
 end
 
-@testitem "trsm! with a packed triangle: reuse, concurrent calls, errors and allocation" setup = [
+@testitem "trsm! with a packed triangle: reuse, concurrent calls, errors and allocation" tags = [:structured, :allocation] setup = [
     TestUtils,
 ] begin
     using LinearAlgebra, Random, StableRNGs

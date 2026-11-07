@@ -78,7 +78,7 @@ end
 potrf_ws(::Type{T}, n, alg) where {T} = zeros(UInt8, IB.potrf_workspace_size(T, n, alg))
 end
 
-@testitem "potrf!: the stated order and the bits of the blocked reference" setup = [
+@testitem "potrf!: the stated order and the bits of the blocked reference" tags = [:structured] setup = [
     TestUtils, PotrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -123,7 +123,7 @@ end
     end
 end
 
-@testitem "potrf!: pivots that are not positive" setup = [TestUtils, PotrfCases] begin
+@testitem "potrf!: pivots that are not positive" tags = [:structured] setup = [TestUtils, PotrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2402)
@@ -179,7 +179,7 @@ end
     end
 end
 
-@testitem "potrf!: accuracy" setup = [TestUtils, PotrfCases] begin
+@testitem "potrf!: accuracy" tags = [:structured] setup = [TestUtils, PotrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -230,7 +230,7 @@ end
     report(worst, "potrf!")
 end
 
-@testitem "potrf!: quick paths, workspace, errors and the tuned profile" setup = [
+@testitem "potrf!: quick paths, workspace, errors and the tuned profile" tags = [:structured] setup = [
     TestUtils, PotrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -302,7 +302,7 @@ end
     end
 end
 
-@testitem "potrf!: allocation, concurrent calls and depth" setup = [TestUtils, PotrfCases] begin
+@testitem "potrf!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, PotrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2405)
@@ -343,7 +343,7 @@ end
     @test IB.default_algorithm(IB.potrf!, zeros(BigFloat, 2, 2)) === IB.Reference()
 end
 
-@testitem "potrf!: the vectorized panel at the boundaries of its vectors" setup = [
+@testitem "potrf!: the vectorized panel at the boundaries of its vectors" tags = [:structured] setup = [
     TestUtils, PotrfCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -384,7 +384,7 @@ end
     end
 end
 
-@testitem "potrf!: explicit panel widths preserve factors and failure state" setup = [TestUtils, PotrfCases] begin
+@testitem "potrf!: explicit panel widths preserve factors and failure state" tags = [:structured, :allocation] setup = [TestUtils, PotrfCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(81)

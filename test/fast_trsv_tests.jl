@@ -3,7 +3,7 @@
 # residual within the Fast bound and against the BLAS, around the block and
 # order boundaries, layouts, allocation and the depth.
 
-@testitem "Fast: trsv! with op(A) transposed solves by blocks" setup = [
+@testitem "Fast: trsv! with op(A) transposed solves by blocks" tags = [:other] setup = [
     TestUtils, TriangularCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -60,7 +60,7 @@
     report(worst, "Fast trsv!")
 end
 
-@testitem "Fast: trsv! blocks, allocation and depth" setup = [TestUtils] begin
+@testitem "Fast: trsv! blocks, allocation and depth" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     P = typeof(IB.Fast())
     n = IB.TRSV_FAST_ORDER + 1
@@ -80,7 +80,7 @@ end
           IB.rounding_depth(IB.trsv!, IB.Reference(), Float16, 200)
 end
 
-@testitem "Fast: narrow vectors for transposed trmv! and trsv! of 16 lanes" setup = [
+@testitem "Fast: narrow vectors for transposed trmv! and trsv! of 16 lanes" tags = [:other] setup = [
     TestUtils, TriangularCases,
 ] begin
     using LinearAlgebra, StableRNGs

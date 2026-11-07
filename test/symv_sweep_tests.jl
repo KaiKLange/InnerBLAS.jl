@@ -1,4 +1,4 @@
-@testitem "symv!, hemv!: row widths and every remainder" tags = [:sweep] setup = [
+@testitem "symv!, hemv!: row widths and every remainder" tags = [:sweep, :other] setup = [
     TestUtils, SymvCases, TriangularCases,
 ] begin
     using StableRNGs

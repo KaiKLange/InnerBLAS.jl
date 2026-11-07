@@ -44,24 +44,17 @@ function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(
                                       α, A, B, β, C::Annotation{<:AbstractMatrix},
                                       rest::Annotation...)
     ow = overwritten(config)
-    active_α, active_β = α isa Active, β isa Active
-    # A is read by the cotangents of B and α, B by those of A and α, and the
-    # C before the call by that of β.
-    keepA = ow[5] && (active_array(B) || active_α) ? copy(value(A)) : nothing
-    keepB = ow[6] && (active_array(A) || active_α) ? copy(value(B)) : nothing
-    Cold = active_β && C isa Duplicated ? copy(C.val) : nothing
+    tape = product_tape((ow[5], ow[6]), α, A, B, β, C)
     IB.gemm!(tA.val, tB.val, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
-    primal = needs_primal(config) ? C.val : nothing
-    shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
-    return AugmentedReturn(primal, shadow, (keepA, keepB, Cold))
+    return augmented_array_return(config, C, tape)
 end
 
 function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)}, dret, tape,
                              tA::Const{<:AbstractChar}, tB::Const{<:AbstractChar}, α, A, B, β,
                              C::Annotation{<:AbstractMatrix}, rest::Annotation...)
     keepA, keepB, Cold = tape
-    Av = keepA === nothing ? value(A) : keepA
-    Bv = keepB === nothing ? value(B) : keepB
+    Av = saved_value(A, keepA)
+    Bv = saved_value(B, keepB)
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
     C isa Duplicated || return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
@@ -88,10 +81,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
         P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
         dα = scalar_cotangent(α.val, inner(P, C̄))
     end
-    if β isa Active
-        beta_inner = IB.dotc(vec(Cold), vec(C̄), compute_policy(T, rest, Cold, C̄)...)
-        dβ = scalar_cotangent(β.val, beta_inner)
-    end
+    dβ = beta_cotangent(β, Cold, C̄, T, rest)
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
     A isa Duplicated &&
         pull_into!(Ā -> IB.gemm_pullback_a!(a, b, value(α), Bv, C̄, one(real(T)), Ā, ws, alg),

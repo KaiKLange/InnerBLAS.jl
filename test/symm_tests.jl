@@ -30,7 +30,7 @@ function dense_product(side, M, α, B, β, C, ws, alg)
 end
 end
 
-@testitem "symm!, hemm!: the bits of gemm! on the dense matrix" setup = [
+@testitem "symm!, hemm!: the bits of gemm! on the dense matrix" tags = [:structured] setup = [
     TestUtils, SymmCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -75,7 +75,7 @@ end
     end
 end
 
-@testitem "symm!, hemm!: the dense matrix of a small order" setup = [
+@testitem "symm!, hemm!: the dense matrix of a small order" tags = [:structured] setup = [
     TestUtils, SymmCases,
 ] begin
     using LinearAlgebra, StableRNGs
@@ -108,7 +108,7 @@ end
     end
 end
 
-@testitem "symm!, hemm!: accuracy" setup = [TestUtils, SymmCases] begin
+@testitem "symm!, hemm!: accuracy" tags = [:structured] setup = [TestUtils, SymmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -149,7 +149,7 @@ end
     report(worst, "symm!, hemm!")
 end
 
-@testitem "symm!, hemm!: quick paths, workspace, mixed types and errors" setup = [
+@testitem "symm!, hemm!: quick paths, workspace, mixed types and errors" tags = [:structured] setup = [
     TestUtils, SymmCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -240,7 +240,7 @@ end
                             IB.Reference()))
 end
 
-@testitem "symm!, hemm!: allocation, concurrent calls and depth" setup = [
+@testitem "symm!, hemm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [
     TestUtils, SymmCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

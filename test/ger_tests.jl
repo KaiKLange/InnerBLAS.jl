@@ -16,7 +16,7 @@ ger_scalars(::Type{T}) where {T} =
     T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
 end
 
-@testitem "ger!: accuracy" setup = [TestUtils, GerCases] begin
+@testitem "ger!: accuracy" tags = [:other] setup = [TestUtils, GerCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -53,7 +53,7 @@ end
     report(worst, "ger!")
 end
 
-@testitem "ger!: evaluation, layouts and quick paths" setup = [TestUtils, GerCases] begin
+@testitem "ger!: evaluation, layouts and quick paths" tags = [:other] setup = [TestUtils, GerCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -102,7 +102,7 @@ end
     @test bits_equal(IB.gerc!(1.5, x, y, copy(A)), IB.ger!(1.5, x, y, copy(A)))
 end
 
-@testitem "ger!: groups of columns" setup = [TestUtils, GerCases] begin
+@testitem "ger!: groups of columns" tags = [:other] setup = [TestUtils, GerCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -146,7 +146,7 @@ end
     end
 end
 
-@testitem "ger!: errors and mixed element types" setup = [TestUtils] begin
+@testitem "ger!: errors and mixed element types" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(82)
@@ -177,7 +177,7 @@ end
           [128.0im;;]
 end
 
-@testitem "ger!: allocation and concurrent calls" setup = [TestUtils, GerCases] begin
+@testitem "ger!: allocation and concurrent calls" tags = [:other, :allocation] setup = [TestUtils, GerCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -209,7 +209,7 @@ end
     @test concurrent_results_match(call, () -> copy(A0), (x, y))
 end
 
-@testitem "ger!: depth, underflow weight and defaults" begin
+@testitem "ger!: depth, underflow weight and defaults" tags = [:other] begin
     const IB = InnerBLAS
     for f in (IB.ger!, IB.geru!, IB.gerc!), alg in (IB.Reference(), IB.Vectorized{8,2}())
         @test IB.rounding_depth(f, alg, Float64, 0, 5) == 0
@@ -229,7 +229,7 @@ end
           IB.Reference()
 end
 
-@testitem "ger!: explicit parameters and layouts through three tiles" setup = [TestUtils, GerCases] begin
+@testitem "ger!: explicit parameters and layouts through three tiles" tags = [:other] setup = [TestUtils, GerCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -253,7 +253,7 @@ end
     end
 end
 
-@testitem "ger!: independent matrix and vector layouts" setup = [TestUtils, GerCases] begin
+@testitem "ger!: independent matrix and vector layouts" tags = [:other] setup = [TestUtils, GerCases] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

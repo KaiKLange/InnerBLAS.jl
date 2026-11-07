@@ -1,4 +1,4 @@
-@testitem "dot: explicit realigned widths, offsets and guard pages" begin
+@testitem "dot: explicit realigned widths, offsets and guard pages" tags = [:other, :guard] begin
     if Sys.islinux() || Sys.isapple()
         # Pointer boundary failures stay in the subprocess.
         script = joinpath(@__DIR__, "support", "realigned_dot_checks.jl")

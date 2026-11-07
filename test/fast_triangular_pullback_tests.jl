@@ -1,4 +1,4 @@
-@testitem "Fast triangular pullbacks: fallback, workspace and allocation" setup = [TestUtils] begin
+@testitem "Fast triangular pullbacks: fallback, workspace and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for (f, query) in ((IB.trsm_pullback!, IB.trsm_pullback_workspace_size),
                        (IB.trmm_pullback!, IB.trmm_pullback_workspace_size)),

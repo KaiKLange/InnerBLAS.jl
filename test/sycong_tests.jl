@@ -21,7 +21,7 @@ triangle_of(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(
                         for i in axes(C, 1), j in axes(C, 2)]
 end
 
-@testitem "sycong!, hecong!: the bits of symm! followed by gemmt!" setup = [
+@testitem "sycong!, hecong!: the bits of symm! followed by gemmt!" tags = [:compositions] setup = [
     TestUtils, CongruenceCases,
 ] begin
     using Random, StableRNGs
@@ -65,7 +65,7 @@ end
     end
 end
 
-@testitem "sycong!, hecong!: accuracy" setup = [TestUtils, CongruenceCases] begin
+@testitem "sycong!, hecong!: accuracy" tags = [:compositions] setup = [TestUtils, CongruenceCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -104,7 +104,7 @@ end
     report(worst, "congruence")
 end
 
-@testitem "sycong!, hecong!: quick paths, errors and allocation" setup = [TestUtils] begin
+@testitem "sycong!, hecong!: quick paths, errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         A, U, C = ones(T, 4, 4), ones(T, 4, 3), ones(T, 3, 3)
@@ -143,7 +143,7 @@ end
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
 
-@testitem "congruence!: the bits of the flag form of the wrappers, and allocation" setup = [TestUtils] begin
+@testitem "congruence!: the bits of the flag form of the wrappers, and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4603)
@@ -199,7 +199,7 @@ end
                               Symmetric{Float64,M}, Vb))
 end
 
-@testitem "pocong!: the bits of trsm! and herk!, accuracy and allocation" setup = [TestUtils] begin
+@testitem "pocong!: the bits of trsm! and herk!, accuracy and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -251,7 +251,7 @@ end
     @test isempty(allocations(IB.pocong!, Char, Char, Float64, M, M, Float64, M, V))
 end
 
-@testitem "sy2cong!, he2cong!: the bits of symm! followed by syr2k!, accuracy and allocation" setup = [
+@testitem "sy2cong!, he2cong!: the bits of symm! followed by syr2k!, accuracy and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils, CongruenceCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -318,7 +318,7 @@ end
                               MC, V))
 end
 
-@testitem "sycong!, hecong!: Split is trmm! and a rank-2k product, and allocation" setup = [
+@testitem "sycong!, hecong!: Split is trmm! and a rank-2k product, and allocation" tags = [:compositions, :allocation] setup = [
     TestUtils, CongruenceCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

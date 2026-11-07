@@ -2540,3 +2540,15 @@ the current system without its history.
   (2009).
 - R. Xu, F. G. Van Zee and R. A. van de Geijn, GEMMFIP: unifying GEMM in BLIS,
   arXiv:2302.08417 (2023).
+
+
+### Internal factorization roles
+
+The public `Blocked` value records all caller parameters. Execution discards
+roles that the selected kernel does not use: `getrf!`, `sygst!` and `hegst!`
+discard `panel`, and `trtri!` discards `update`. Native factorization validation
+still rejects widened arguments in those roles. Normalization precedes tuning
+and the internal execution boundary, so an ignored `Tuned()` argument does not
+start a measurement or multiply the internal algorithm types. Workspace and
+accuracy queries use the same normalization. Roles used by other factorizations
+retain their normal behavior.

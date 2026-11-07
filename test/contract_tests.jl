@@ -2,7 +2,7 @@
 # (`KernelContracts`): rules that hold for every public kernel, and a
 # meta-test that fails when a public kernel has no entry.
 
-@testitem "contracts: every public kernel has an entry" setup = [
+@testitem "contracts: every public kernel has an entry" tags = [:contracts] setup = [
     KernelContracts,
 ] begin
     const IB = InnerBLAS
@@ -40,7 +40,7 @@
     end
 end
 
-@testitem "contracts: abstract and union element types are rejected before any write" setup = [
+@testitem "contracts: abstract and union element types are rejected before any write" tags = [:contracts] setup = [
     KernelContracts, TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -60,7 +60,7 @@ end
     end
 end
 
-@testitem "contracts: offset axes are rejected before any write" setup = [
+@testitem "contracts: offset axes are rejected before any write" tags = [:contracts] setup = [
     KernelContracts, TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -78,7 +78,7 @@ end
     end
 end
 
-@testitem "contracts: the default algorithm has the documented family" setup = [
+@testitem "contracts: the default algorithm has the documented family" tags = [:contracts] setup = [
     KernelContracts,
 ] begin
     const IB = InnerBLAS
@@ -102,7 +102,7 @@ end
     end
 end
 
-@testitem "contracts: the default algorithm from element types alone" setup = [
+@testitem "contracts: the default algorithm from element types alone" tags = [:contracts] setup = [
     KernelContracts,
 ] begin
     const IB = InnerBLAS
@@ -134,7 +134,7 @@ end
     @test IB.gemm_profile(BigFloat, :default).bysize === IB.Reference()
 end
 
-@testitem "contracts: a workspace smaller than the query is rejected before any write" setup = [
+@testitem "contracts: a workspace smaller than the query is rejected before any write" tags = [:contracts] setup = [
     KernelContracts, TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -155,7 +155,7 @@ end
     end
 end
 
-@testitem "contracts: the support predicates of the families" begin
+@testitem "contracts: the support predicates of the families" tags = [:contracts] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16)
         @test IB.solve_supported(T) && IB.norm_supported(T) && IB.rotg_supported(T)
@@ -178,7 +178,7 @@ end
 # arrays of one type and size, the second replaced by the first, gives the bits
 # of the call with a copy, also with the queried workspace. The written arrays
 # are the output and those that the call changes.
-@testitem "contracts: read-only arrays may alias each other" setup = [
+@testitem "contracts: read-only arrays may alias each other" tags = [:contracts] setup = [
     KernelContracts, TestUtils,
 ] begin
     const IB = InnerBLAS
@@ -220,7 +220,7 @@ end
 
 # The same at sizes that take the tiles, the packed drivers and the split
 # congruence, with the default, a packed algorithm and Fast with a workspace.
-@testitem "contracts: read-only aliasing at tile and packed sizes" setup = [TestUtils] begin
+@testitem "contracts: read-only aliasing at tile and packed sizes" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)

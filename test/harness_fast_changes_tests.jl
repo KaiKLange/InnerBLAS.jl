@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "fast_changes.jl"))
 end
 
-@testitem "harness: changed Fast studies validate outputs and allocate nothing" setup = [FastChangesHarness] begin
+@testitem "harness: changed Fast studies validate outputs and allocate nothing" tags = [:other, :allocation] setup = [FastChangesHarness] begin
     const H=FastChangesHarness
     for T in (Float32,Float64,ComplexF32,ComplexF64)
         groups=(H.changed_symv(T;sizes=(7,)),

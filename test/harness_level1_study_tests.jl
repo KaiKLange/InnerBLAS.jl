@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "level1_study.jl"))
 end
 
-@testitem "harness: Level 1 peeling keeps a real scalar for complex operands" setup = [Level1StudyHarness] begin
+@testitem "harness: Level 1 peeling keeps a real scalar for complex operands" tags = [:other] setup = [Level1StudyHarness] begin
     const H = Level1StudyHarness
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         cases = H.peeling_cases(T; ops=(:axpy_dot,), byte_sizes=(1024,))
@@ -16,7 +16,7 @@ end
     end
 end
 
-@testitem "harness: cross-batch norm prototype preserves scaled and exceptional arithmetic" setup = [Level1StudyHarness] begin
+@testitem "harness: cross-batch norm prototype preserves scaled and exceptional arithmetic" tags = [:other] setup = [Level1StudyHarness] begin
     using Random
     const H = Level1StudyHarness
     rng = Xoshiro(410)
@@ -45,7 +45,7 @@ end
     @test_throws ArgumentError H.cross_batch!(zeros(3), zeros(65,3), Val(2))
 end
 
-@testitem "harness: Level 1 study restores mutable samples and retains results" setup = [Level1StudyHarness] begin
+@testitem "harness: Level 1 study restores mutable samples and retains results" tags = [:other] setup = [Level1StudyHarness] begin
     const H = Level1StudyHarness
     result, value, max_seen = let value = Ref(0), max_seen = Ref(0)
         f = () -> begin
@@ -62,7 +62,7 @@ end
     @test value[] == 1
 end
 
-@testitem "harness: Level 1 norm confirmation checks new remainder lengths" setup = [Level1StudyHarness] begin
+@testitem "harness: Level 1 norm confirmation checks new remainder lengths" tags = [:other] setup = [Level1StudyHarness] begin
     const H = Level1StudyHarness
     for c in H.norm_confirmation_cases(Float64)
         c.fields["n"] in (10, 24, 96) || continue

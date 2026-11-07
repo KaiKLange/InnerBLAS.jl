@@ -4,7 +4,7 @@
 # reference on the blocks; `herk!` makes the diagonal real; `BySize` gives
 # the same bits with and without a workspace; the errors and allocation.
 
-@testitem "syrk!, herk!, gemmt!: widened packed products have the bits of widened gemm!" setup = [
+@testitem "syrk!, herk!, gemmt!: widened packed products have the bits of widened gemm!" tags = [:products] setup = [
     TestUtils,
 ] begin
     using BFloat16s
@@ -84,7 +84,7 @@
     end
 end
 
-@testitem "syrk!, herk!, gemmt!: widened packed products check and do not allocate" setup = [
+@testitem "syrk!, herk!, gemmt!: widened packed products check and do not allocate" tags = [:products, :allocation] setup = [
     TestUtils,
 ] begin
     using BFloat16s

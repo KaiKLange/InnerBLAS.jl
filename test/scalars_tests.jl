@@ -3,7 +3,7 @@
 # element types. A kernel called with an unconverted scalar gives the same bits
 # as one called with the converted scalar.
 
-@testitem "scalar conversion" setup = [TestUtils] begin
+@testitem "scalar conversion" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     @test IB.compute_type(zeros(Float32, 2), zeros(Float64, 2)) === Float64
     @test IB.compute_type(zeros(3, 3), zeros(ComplexF32, 3), zeros(ComplexF64, 3)) ===
@@ -21,7 +21,7 @@
     @test_throws ArgumentError IB.check_output_type(:k, ComplexF64, zeros(1))
 end
 
-@testitem "entry points compute with converted scalars" setup = [TestUtils] begin
+@testitem "entry points compute with converted scalars" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20)
@@ -61,7 +61,7 @@ end
     @test bits_equal(y, y0)
 end
 
-@testitem "unsupported scalar and output types" setup = [TestUtils] begin
+@testitem "unsupported scalar and output types" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(21)
@@ -88,7 +88,7 @@ end
     @test occursin("gemv!", err.msg) && occursin("β", err.msg)
 end
 
-@testitem "scale_output! evaluation and allocation" setup = [TestUtils] begin
+@testitem "scale_output! evaluation and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     # A complex β on complex data uses the fixed fma form of `scale`.
     β = 0.3 - 0.7im
@@ -108,7 +108,7 @@ end
     end
 end
 
-@testitem "Vectorized update quick paths validate element types" setup = [TestUtils] begin
+@testitem "Vectorized update quick paths validate element types" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{4,1}()
     # A zero coefficient must not bypass the algorithm's type restrictions.
@@ -138,7 +138,7 @@ end
     end
 end
 
-@testitem "arrays with element types that are not concrete" setup = [TestUtils] begin
+@testitem "arrays with element types that are not concrete" tags = [:other] setup = [TestUtils] begin
     # The compute type, the accumulator type and the scalar conversion derive
     # from the element types, and Base gives `zero(Number) === 0`, so these
     # arrays would compute in Int. Every entry point raises an ArgumentError
@@ -208,7 +208,7 @@ end
     @test IB.nrm2(BigFloat[3, 4]) == 5
 end
 
-@testitem "the fma of the kernels rounds once" begin
+@testitem "the fma of the kernels rounds once" tags = [:other] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     # The correctly rounded Float16 value of the exact sum s, ties to even,
@@ -248,7 +248,7 @@ end
     @test IB.fma(0.1f0, 0.2f0, 0.3f0) === fma(0.1f0, 0.2f0, 0.3f0)
 end
 
-@testitem "outputs that cannot hold the compute type" begin
+@testitem "outputs that cannot hold the compute type" tags = [:other] begin
     const IB = InnerBLAS
     # Raised at entry: the kernels would otherwise raise an InexactError after
     # writing some elements, and rot! could leave a pair half rotated.
@@ -294,7 +294,7 @@ end
     @test_throws ArgumentError IB.check_result_type(:k, ComplexF64, zeros(1))
 end
 
-@testitem "rounding_depth and underflow_weight check their arguments" begin
+@testitem "rounding_depth and underflow_weight check their arguments" tags = [:other] begin
     const IB = InnerBLAS
     R = IB.Reference()
     N = IB.MAX_DEPTH_DIM

@@ -2,7 +2,7 @@
 # `GemmProfile` p take the selections and routes of `Fast()` with the tiles of
 # the profile, and give the bits of `Fast()`, whose kc every profile shares.
 
-@testitem "Fast profile: construction and resolution" setup = [TestUtils] begin
+@testitem "Fast profile: construction and resolution" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     fast = IB.Fast()
@@ -76,7 +76,7 @@
                      IB.trsm!('L', 'L', 'N', 'N', 1, L, copy(C), ws, fast))
 end
 
-@testitem "Fast profile: the bits and workspace of Fast()" setup = [TestUtils] begin
+@testitem "Fast profile: the bits and workspace of Fast()" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -215,7 +215,7 @@ end
     end
 end
 
-@testitem "Fast profile: congruence routes" setup = [TestUtils] begin
+@testitem "Fast profile: congruence routes" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -300,7 +300,7 @@ end
                      IB.sycong!('U', 'T', 'U', 1.0, A, U, 0.5, ones(3, 3), ws, IB.Fast()))
 end
 
-@testitem "Fast profile: no allocation through a function barrier" setup = [TestUtils] begin
+@testitem "Fast profile: no allocation through a function barrier" tags = [:other, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}
@@ -365,7 +365,7 @@ end
     foreach(check_allocations, (Float64, ComplexF32))
 end
 
-@testitem "Fast profile: derivative kernels select as Fast()" begin
+@testitem "Fast profile: derivative kernels select as Fast()" tags = [:enzyme, :ad] begin
     using EnzymeCore
     const IB = InnerBLAS
     const Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
