@@ -614,8 +614,9 @@ allocations. Replacements preserve the element type and validate the index.
 `src/precompile.jl` executes the catalogue in `src/precompile/workloads.jl`.
 The same catalogue drives fresh-process reuse tests and optional budget probes.
 Core coverage includes the four BLAS element types, selected default and Fast
-entries, selected views and bounded explicit triangular choices. Additional
-profiles, layouts and precision combinations can compile on first use.
+entries, selected views, bounded explicit triangular choices and one call of
+each main real composition. Additional profiles, layouts, precision
+combinations and the complex compositions can compile on first use.
 [Compilation and startup](src/compilation.md) describes the covered signatures
 and application preparation.
 

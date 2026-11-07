@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_v6"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_compositions_v7"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -48,6 +48,12 @@ function core_setup(; reuse=false)
         fast_trmm = InnerBLAS.Fast(trmm_pack_columns=32)
         wsm = zeros(UInt8,max(InnerBLAS.trmm_workspace_size(T,'L',520,40,fast_trmm),
                              InnerBLAS.trmm_workspace_size(T,'L',520,40,InnerBLAS.Fast())))
+        # One workspace for the compositions of order 64 and 96.
+        wsk = zeros(UInt8,max(InnerBLAS.sycong_workspace_size(T,'T',64,64),
+                              InnerBLAS.gemm3_workspace_size(T,'L',64,64,64,64),
+                              InnerBLAS.hegst_workspace_size(T,1,96),
+                              InnerBLAS.hegst_workspace_size(T,2,96),
+                              InnerBLAS.potrf_pullback_workspace_size(T,96)))
     end
     # Views as inner kernels of threaded code receive them: columns of a
     # matrix, a range of whole columns, and blocks.
@@ -191,6 +197,16 @@ function core_calls(T; fast=true)
     add("potrf!","'L',Sv,wsp")
     for tail in ("",",wsg"); add("getrf!","Gv,ipiv$tail"); end
     add("trmm!","'L','L','N','N',a,P,Q,wsm2")
+    # Compositions of real types, which call the Level 3 drivers on
+    # matrices in their byte workspace: without these entries, the first
+    # call of sycong! compiled for 31 s and the others for 4 to 8 s. The
+    # complex compositions would add about 80 MB per type.
+    if T <: Real
+        add("sycong!","'L','T','L',a,P,Q,a,R,wsk")
+        add("gemm3!","'L','N','N',a,P,Q,P,a,R,wsk")
+        for itype in (1,2); add("sygst!","$itype,'L',copy(S),S,wsk"); end
+        add("potrf_pullback!","'L',S,copy(S),wsk")
+    end
     # Level 1 calls on columns and rows of a matrix, and on a row or a
     # column with a Vector: without these entries, each first call compiled
     # for 0.05 to 0.6 s. Views by step ranges compile their own strided
