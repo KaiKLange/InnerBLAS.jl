@@ -17,12 +17,17 @@ outside the kernels; allocation-sensitive calls pass a resolved algorithm.
 - The [User guide](@ref) explains the conventions, the kernels by family,
   workspace, algorithms, profiles, reproducibility, element types, threaded
   use, the accuracy queries and the errors.
-- The reference pages hold the docstring of every public name: the
+- [Fast policy](fast_policy.md) describes schedule choices that permit
+  reassociation, and [Compilation and startup](compilation.md) explains setup
+  and first-call costs.
+- The reference pages collect the docstrings of public names: the
   [vector kernels](reference/level1.md), the
   [matrix–vector kernels](reference/level2.md), the
-  [matrix kernels](reference/level3.md), the
+  [matrix kernels](reference/level3.md),
+  [matrix compositions](reference/compositions.md), the
   [factorizations](reference/factorizations.md), the
-  [derivatives](reference/derivatives.md), the
+  [matrix derivatives](reference/derivatives.md),
+  [factorization derivatives](reference/factorization_derivatives.md), the
   [algorithms](reference/algorithms.md), the
   [profiles](reference/profiles.md) and the
   [accuracy queries](reference/accuracy.md).

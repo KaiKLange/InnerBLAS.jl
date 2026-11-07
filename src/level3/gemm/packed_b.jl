@@ -16,11 +16,15 @@
 """
     PackedB
 
-The operand `op(B)` of [`gemm!`](@ref), `k × n`, packed once by
-[`pack_b`](@ref) into bytes that the caller owns, for the algorithm
-[`Packed`](@ref) that it holds. [`gemm!`](@ref)`(transA, α, A, PB, β, C, ws)`
-reads it in place of `B`. It holds the bytes and the dimensions; its
-element type is that of `B`.
+Read-only packed snapshot of the `k × n` operand `op(B)` for repeated
+[`gemm!`](@ref) calls. Create it with [`pack_b`](@ref), then pass it to
+`gemm!(transA, α, A, PB, β, C, ws)` in place of `B` and its flag.
+
+The object retains its Packed algorithm, dimensions and caller-owned byte
+buffer; it does not retain the source matrix. Changes to B do not affect
+it. Keep the buffer unchanged while the snapshot is used. Multiple calling
+threads may share the snapshot when their outputs and workspaces are
+separate. Its element type is the storage type of B.
 """
 struct PackedB{T,P<:Packed,S<:Workspace}
     alg::P

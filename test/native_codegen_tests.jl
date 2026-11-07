@@ -243,26 +243,11 @@ end
 @testitem "Codegen: tiles, packers and triangular kernels" tags = [:codegen, :other] begin
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
-    # The main loop of each case of `tile_cases`: vector FMAs (vector stores
-    # for a packer), no scalar arithmetic, and at most the stack accesses
-    # that the listings of the host's architecture show. The x86-64
-    # allowances are the stack accesses of the listings of AVX-512 code on a
-    # Xeon W-2145: the transposed left tile of trsm! and the one-vector
-    # transposed tile of trsv! keep register transposes on the stack, the
-    # ComplexF32 packers of split parts and of B by rows spill their
-    # shuffles, and the ComplexF32 tile with A by rows keeps 2. Other
-    # architectures have no recorded listing yet: their items check the
-    # instructions and print the counts for a record.
-    # The loop of the transposed left tile of trsm! runs W steps of a block
-    # of W x W elements of op(A), transposed in registers (`transposed_rows`).
-    # With Julia 1.13.0 and 1.13.2 the Float32 loop reloads 11 row offsets of
-    # the block and 2 vectors (13 of its 347 instructions, beside 96 FMAs and
-    # 64 shuffles), the ComplexF32 loop spills parts of its transposes (24
-    # accesses with 1.13.2, 27 with 1.13.0), and the ComplexF64 loop reloads
-    # one offset with 1.13.2. On the Xeon the unpacked left solve of one
-    # group of 6 columns, of order 64 to 256, took 1.3 to 1.6 (Float32) and
-    # 1.15 to 1.3 (Float64) times as long with transpose(A) as with A, and
-    # 0.9 to 1.15 times for the complex types.
+    # Check vector arithmetic/stores and bound stack traffic in each main
+    # loop. The allowances are compiler/target baselines, not register-budget
+    # guarantees: register transposes, row addresses and complex shuffles can
+    # spill. Unknown targets report counts without borrowing x86 limits.
+    # Listing provenance and timings are in bench/results/prose_harness_notes.md.
     allowances = Dict((:x86_64, Float32, "trsm_tile_transposed") => 13,
                       (:x86_64, Float32, "trsv_tile_T") => 13,
                       (:x86_64, Float32, "trsv_tile_C") => 13,

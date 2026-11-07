@@ -1,4 +1,4 @@
-# ---- swap!, fill!, rot!, asum and iamax ----
+# Vector-update rules track overwritten inputs and project real scalar cotangents.
 
 EnzymeRules.inactive(::typeof(IB.iamax), args...) = nothing
 

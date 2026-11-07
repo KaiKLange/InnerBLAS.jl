@@ -64,12 +64,7 @@ and `syr2k!`. The other calls work in place on `A`, so each of their
 stores rounds to the element type of `A`, and the bits are those of the
 composition; `panel` is ignored. An integer compute type, which cannot hold
 the halves, raises an `ArgumentError` before any write. The depth adds those of the calls along
-the path of an element, including one `her2k!` per block before it. On a
-Xeon W-2145 at order 1024, `Blocked(64, d, d)` with `d` the default of
-`gemm!` takes 0.2 to 0.5 times as long as the default: for `Float64` 26 to
-27 ms with `itype == 1`, as long as OpenBLAS, and 32 to 38 ms with
-`itype == 2`, 1.8 times as long; for `ComplexF64` 1.7 to 1.8 times as long
-as OpenBLAS. Blocks of 32 and 128 columns take up to 15 percent longer.
+the path of an element, including one `her2k!` per earlier block.
 
 Raises an `ArgumentError` for an `itype` other than 1, 2 or 3, an invalid
 flag or algorithm, or a workspace of fewer bytes than the query, a

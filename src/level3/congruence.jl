@@ -2,113 +2,62 @@
     InnerBLAS.sycong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg]) -> C
     InnerBLAS.hecong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg]) -> C
 
-The congruence update of the triangle `uploC` of `C`, `'U'` or `'L'`:
-`α*U*A*transpose(U) + β*C` for `trans = 'N'` and
-`α*transpose(U)*A*U + β*C` for `trans = 'T'` with `sycong!`, where `A` is
-symmetric, also a complex symmetric `A`, and `α*U*A*adjoint(U) + β*C` for
-`'N'` and `α*adjoint(U)*A*U + β*C` for `trans = 'C'` with `hecong!`, where
-`A` is Hermitian. `A` is given by its triangle `uploA`, the other triangle
-not read and the imaginary part of the diagonal of a Hermitian `A` not
-read. `A` is `m × m`, `C` is `n × n`, and `U` is `n × m` for `'N'` and
-`m × n` otherwise; a real element type accepts `'T'` and `'C'` for both
-kernels, which are then one.
+Update the selected triangle of `C` by a symmetric or Hermitian congruence:
 
-Only the triangle `uploC` of `C` is computed and written, so the result is
-exactly symmetric or Hermitian as that triangle states it; `hecong!` takes
-a real `α` and `β`, and writes a real diagonal, ignoring the imaginary part
-of the diagonal of `C`. With `β == 0`, `C` is not read; with `α == 0` or
-`m == 0`, the triangle is `β*C` and `A` and `U` are not read.
+- `sycong!`: `α*U*A*transpose(U) + β*C` for `trans = 'N'`, or
+  `α*transpose(U)*A*U + β*C` for `'T'`.
+- `hecong!`: `α*U*A*adjoint(U) + β*C` for `'N'`, or
+  `α*adjoint(U)*A*U + β*C` for `'C'`.
 
-The update is the composition of two kernels with the algorithm `alg`: `Y
-= A*op(U)` (`'T'`/`'C'`) or `Y = U*A` (`'N'`) by [`symm!`](@ref) or
-[`hemm!`](@ref) into an `m × n` or `n × m` matrix `Y` of the compute type,
-and the triangle of `α*op(U)*Y + β*C` or `α*Y*op(U) + β*C` by
-[`gemmt!`](@ref), so each element has the bits of these two calls and the
-error bound of their depths added
-([`rounding_depth`](@ref)`(sycong!, alg, T, m, n)`). The products cost
-`2m²n + mn²` flops. The workspace `ws`, of at least
-[`sycong_workspace_size`](@ref)`(T, trans, m, n, alg)` bytes, holds the
-part of `Y` of up to 256 columns of `C` (rows for `'N'`) at a time, which
-the call computes and applies panel by panel with [`gemm!`](@ref) beside
-the triangle of the panel, with the same bits, and the workspace of the
-kernels; it is required, must be exclusive to the
-call and must not alias `A`, `U` or `C`. `alg` is an algorithm of `symm!`
-and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize`, `Fast()` or [`Tuned`](@ref)`()`, which stands for the
-`BySize` of the profile and gives the bits of the default (on a Xeon W-2145
-at `m = n` from 64 to 1024, 0.76 to 0.78 times the time of the default for
-`Float64`, 0.75 to 0.89 for `Float32` and 0.47 to 0.54 for `hecong!` on
-`ComplexF64`); it defaults to
-[`default_algorithm(sycong!, A, U, C)`](@ref default_algorithm), that of
-`gemm!`.
+`A` is `m × m`, `C` is `n × n`, and `U` is `n × m` for `'N'` or
+`m × n` otherwise. `uploA` and `uploC`, each `'U'` or `'L'`, select the
+stored triangles. The other triangles are not read or written. Symmetric
+updates support complex symmetric matrices. Real arrays accept both `'T'`
+and `'C'`, with the same result in both kernels.
 
-With `Fast()`, arrays of one BLAS element type and orders `m` and `n` of at
-most 64 take routes without the entry checks of the composed kernels. Two
-give the bits of the default: for both orders at most 2, the loops of the
-reference kernels of the composition on the triangle of `A`, and for a
-complex type with `n >= a` and `m >= b`, or `n >= c` and `m >= d`, the
-composition, with `(a, b, c, d)` of `(31, 44, 47, 24)` for `ComplexF32`
-with `trans = 'N'`, `(36, 40, 47, 31)` with `'T'` or `'C'`,
-`(47, 44, 64, 24)` for `ComplexF64` with `'N'` and `(31, 52, 47, 31)` with
-`'T'` or `'C'`. The other orders take tiles with other bits: the triangle of
-[`gemm3!`](@ref) with the order `'L'`, `(op(U)*A)*U` for `'T'` and `'C'`
-and `(U*A)*op(U)` for `'N'`, on the dense matrix of `A` with the default
-algorithm, bit for bit, with a real diagonal for `hecong!`. The tiles, of
-the vectors and columns of the unpacked default `gemm!`, read `A` from its
-triangle as the broadcast operand of the first product, from a dense copy for an `A` without
-unit-stride columns, and compute only the triangle of `C`. For a real type
-with `n` at most 3 and `m` at least 16, a column form of the tiles computes
-the transpose of the first product with `A` as the vector operand, read by
-its columns in the stored triangle and by blocks transposed in registers in
-the other, and then each element of the triangle of `C`, with the same
-operations and bits. The
-depth that [`rounding_depth`](@ref) returns for `Fast()` covers both
-products, and copies of operands without unit-stride columns exchange
-values only, so the bits do not depend on the layouts. Larger orders take
-the routes stated in [`Fast`](@ref), and other arrays the composition of the
-default algorithm. The workspace of the tiles holds, each at a 64-byte
-boundary, the product `op(U)*A` or `U*A` of `n × max(m, 6)` elements of the
-compute type, a copy of `op(U)` or `U` of `n × m`, the dense matrix of `A`
-of `m × max(m, 6)` and the triangle of a `C` without strided storage,
-`n × n`; that of the loops holds the intermediate, `m n` elements. On a
-Xeon W-2145 at 312 shapes with orders up to 64, these routes took 0.2 to
-1.0 times the time of the default algorithm and 0.4 to 1.1 times that of
-`gemm3!` on the dense matrix of `A`, more than `gemm3!` at 17 of them, by
-at most 1.11 times: complex types at orders 6 to 8, with `C` of order 1 to
-4 and `A` of order 32 to 64, and `ComplexF32` with `'C'` at `m = 64` and
-`n = 24`, and `Float32` with `'T'` and `A` of order 2 to 5 against `C` of
-order 16 to 64.
+Hermitian updates require real `α` and `β`, ignore imaginary diagonal
+parts of `A` and `C`, and write a real diagonal. With `β == 0`, `C` is
+not read. With `α == 0` or `m == 0`, scale the selected triangle by `β`
+without reading `A` or `U`.
 
-Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
-for an invalid flag, for arrays with offset axes or with element types that
-are not concrete, for a complex scalar with a nonzero imaginary part where
-the scalar is real, for a `C` that cannot hold values of the compute type,
-for an algorithm that the kernels do not accept, and for a workspace of
-fewer bytes than the query.
+The default composes [`symm!`](@ref) or [`hemm!`](@ref) with
+[`gemmt!`](@ref): first compute `Y = U*A` for `'N'` or `Y = A*U`
+otherwise, then apply the remaining factor into the selected triangle.
+The intermediate uses the compute type. Panels of at most 256 output
+columns (rows for `'N'`) limit its workspace; GEMM handles off-diagonal
+panels with the same arithmetic. The result has the bits of the composed
+calls, and their depths add in [`rounding_depth`](@ref). The work is
+`2m²n + mn²` floating-point operations.
 
-`alg = Split(inner)` ([`Split`](@ref)) is the explicit split form with
-other bits: `A = H + Hᴴ`, `H` the triangle `uploA` with its diagonal
-halved, `Y = H*U` (`X = U*H` for `'N'`) by [`trmm!`](@ref) on copies of
-`H` and `U` in the compute type in the workspace, and the triangle of
-`α*(op(U)*Y + op(Y)*U) + β*C` (`α*(X*op(U) + U*op(X)) + β*C`) by
-[`her2k!`](@ref) or [`syr2k!`](@ref) with `inner`, at `m²n + 2mn²` flops
-against `2m²n + mn²`. The halving is exact unless the half of a diagonal
-element is subnormal, where it rounds in the compute type: a widened
-`inner` halves in the wider type. An integer compute type, whose odd
-diagonal elements have no half, raises an `ArgumentError`. The depth is
-that of `trmm!` of order `m` and the rank-2k product with inner dimension
-`m`, in the bound of the composition, since `|H| + |H|ᴴ = |A|`; its
-workspace holds `H` and `Y`, `m² + mn` elements, and the packed blocks of
-`trmm!` and of the rank-2k product. On a Xeon W-2145 with the default of
-`gemm!` as `inner`, it takes 1.08 to 1.35 times as long as the composition
-for `Float64` and 1.05 to 1.33 times for `ComplexF64` at `m = n` from 128
-to 1024: the flops of `trmm!` take longer than those of the packed
-`symm!`. For a tall `U` it takes less time, and [`Fast`](@ref) selects it
-there.
+`alg` accepts Reference, Unpacked, Packed, BySize, Tuned, Fast, or the
+supported Widened forms of Reference and Fast. The default is that of
+[`gemm!`](@ref); Tuned uses the profile's BySize algorithm. [`Fast`](@ref)
+may choose direct register tiles for small orders, the ordinary composition,
+or the split form below. Direct tiles compute the triangle in the left
+association of [`gemm3!`](@ref), potentially changing the bits. Their bounds
+cover both products. Use the workspace query rather than assuming a layout
+or a particular Fast route.
 
-A compute type that is not a bits type, such as `BigFloat`, whose
-arithmetic allocates on every operation, keeps the intermediate in an array
-that the call allocates, since the byte workspace holds bits types only.
+[`Split`](@ref)`(inner)` writes `A = H + Hᴴ` (with transpose for a
+symmetric update), where `H` contains the stored triangle and half the
+diagonal. It computes `Y = H*U`, or `X = U*H` for `'N'`, with
+[`trmm!`](@ref), then combines the two terms with [`her2k!`](@ref) or
+[`syr2k!`](@ref). This explicit association uses `m²n + 2mn²` operations.
+Halving is exact unless the result is subnormal, when it rounds in the
+compute type; a widened algorithm halves in the wider type. Integer
+compute types are rejected because odd diagonal entries have no integer
+half. The error depth combines TRMM and rank-2k depths, using
+`|H| + |H|ᴴ = |A|`.
+
+The required byte workspace is given by [`sycong_workspace_size`](@ref)
+with the same type, orientation, dimensions and algorithm. It must be
+exclusive to the call and must not alias `A`, `U` or `C`. A non-bits
+compute type such as BigFloat uses an allocated intermediate array because
+its values cannot be stored in a byte workspace.
+
+Raises `DimensionMismatch` for incompatible dimensions, and `ArgumentError`
+for invalid flags, offset axes, nonconcrete element types, unsupported
+algorithms, invalid scalar or output types, or a short workspace.
 """
 function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
@@ -304,12 +253,9 @@ function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     return nothing
 end
 
-# The rows `rows` of column `j` of `S` into the matrix `W` of
-# `workspace_matrix`, converted to its element type. For a bits type the
-# stores go through the pointer of `W`, which does not alias `S`, so that the
-# loop is vectorized: on a Xeon W-2145 this copies the triangle of order 256
-# in 0.3 of the time of indexing with the diagonal in the loop. The caller
-# preserves the workspace.
+# Copy a column range of S into W, converting to W's compute type.
+# For bits types, pointer stores expose that W and S do not alias, allowing
+# vectorization. The caller must keep the backing workspace alive.
 @inline function copy_column!(W::AbstractMatrix{T}, S::AbstractMatrix, j::Int,
                               rows::AbstractUnitRange) where {T}
     if W isa Matrix

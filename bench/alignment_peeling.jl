@@ -17,13 +17,11 @@
 #     taskset -c 2 julia -t1 --project=bench bench/alignment_peeling.jl gemv
 #     taskset -c 2 julia -t1 --project=bench bench/alignment_peeling.jl trmv
 #
-# An optional second argument lists the element types, comma-separated, such
-# as `ComplexF32,ComplexF64`, and a third the rows `m` of `gemv` or the
-# orders of `trmv`. On a Skylake
-# Xeon, set `JULIA_LLVM_ARGS=-x86-branches-within-32B-boundaries`, so that the
-# loops compiled in the process do not depend on the placement of their jumps
-# (the JCC erratum); without it a loop took up to 1.2 times as long by its
-# placement alone.
+# The optional second argument lists comma-separated element types, such as
+# ComplexF32,ComplexF64; the third lists GEMV row counts or TRMV orders.
+# On targets affected by the JCC erratum, record whether the Julia process
+# uses JULIA_LLVM_ARGS=-x86-branches-within-32B-boundaries. Compare identical
+# compiler settings; see bench/results/2026-11-01_xeon_alignment_peeling.md.
 using InnerBLAS, Printf, Random
 const IB = InnerBLAS
 

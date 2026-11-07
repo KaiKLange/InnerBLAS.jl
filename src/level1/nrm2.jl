@@ -123,6 +123,8 @@ function sumsq(a::SumOfSquares{R}, b::SumOfSquares{R}) where {R}
     _, _, ssml, sbig = nrm2_constants(R)
     h = nrm2_lane_threshold(R, 2)
     ssml_inv = inv(ssml)
+    # Move both inputs before adding: either accumulator can be near its
+    # safe limit, even when their final combined norm is representable.
     as, am, ab = nrm2_move(a.small, a.medium, a.big, h, ssml_inv, sbig)
     bs, bm, bb = nrm2_move(b.small, b.medium, b.big, h, ssml_inv, sbig)
     return SumOfSquares{R}(as + bs, am + bm, ab + bb, max(a.depth, b.depth) + 3)

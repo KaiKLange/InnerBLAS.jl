@@ -1,70 +1,54 @@
 """
     InnerBLAS.potri!(uplo, A[, ws][, alg]) -> (A, info)
 
-Overwrite the triangle `uplo` of `A`, which holds the Cholesky factor of
-[`potrf!`](@ref), with that of the inverse of the factored matrix, the
-`potri` of LAPACK: for `'U'`, `A = U^H U` and the result is the upper
-triangle of `inv(U) inv(U)^H`; for `'L'`, `A = L L^H` and the result is the
-lower triangle of `inv(L)^H inv(L)`. The other triangle is not read or
-written, and the diagonal of the result is real. `info` is 0 when the
-inverse was computed, and otherwise the index of the first diagonal element
-of the factor that is exactly zero; `A` is then unchanged.
+Overwrite a Cholesky factor from [`potrf!`](@ref) with the selected
+triangle of the inverse of the factored matrix. For `uplo = 'U'`, form
+`inv(U)*inv(U)ᴴ`; for `'L'`, form `inv(L)ᴴ*inv(L)`. The other triangle is
+neither read nor written, and the output diagonal is real. A zero factor
+diagonal gives its first index as `info` and leaves A unchanged; otherwise
+`info == 0`. An empty matrix returns `(A, 0)`.
 
-The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types, and with the ForwardDiff
-extension real dual numbers of these, whose branches read their values. The
-result is the composition of [`trtri!`](@ref)`(uplo, 'N', A, alg)`, which
-gives the inverse `X` of the factor, and the product of `X` with its adjoint
-in the order of LAPACK's `lauum`, both in `T`. The reference product takes
-the columns `j` of the triangle in increasing order for `'U'`, and each
-element `i <= j` in increasing `i`, the diagonal last: the sum of
-`X[i, p] conj(X[j, p])` over `p >= j`, accumulated from zero with `fma_dot`
-in increasing `p`, the diagonal term first, and for the diagonal the real
-part of the sum. For `'L'` the order is the adjoint: the rows `i` in
-increasing order, and each element `j <= i` in increasing `j`, the diagonal
-last, the sum of `conj(X[p, i]) X[p, j]` over `p >= i`.
+The storage and compute type `T` must satisfy
+[`factorization_supported`](@ref): Float16, Float32, Float64, their complex
+types, or supported real ForwardDiff duals. Dual branches read primal values.
+Widening is unsupported.
 
-The blocked algorithm [`Blocked`](@ref)`(nb, update, solve, panel)` takes
-`trtri!` with the same algorithm and then the block columns of `nb`
-columns in increasing order: for `'U'`, the block column above the
-diagonal block is multiplied by the adjoint of the diagonal block of `X`
-from the right by [`trmm!`](@ref) with the algorithm `panel`, which may be
-a `BySize` or `Tuned()` as for `trtri!`, the diagonal
-block becomes the reference product of its block, and with the columns to
-the right of the block the product of their rows above the diagonal block
-with the adjoint of their rows of the block is added to the block column
-by [`gemm!`](@ref) with `β = 1` and the algorithm `update`, and the
-product of their rows of the block with its adjoint to the diagonal block
-by [`herk!`](@ref) with `β = 1` and `update`. `'L'` takes the adjoints of
-these operations on the rows beside the diagonal block. The bits are those
-of the composition with the stated inner algorithms: they depend on `nb`,
-on the reduction blocks of `update`, `kc` of a packed or by-size
-algorithm, and for `'L'` on `panel`, whose vectorized `trmm!` with the
-adjoint from the left accumulates in lanes; they do not depend on the
-tiles of `update` or on `solve`, which gives the bits of its reference.
+First apply [`trtri!`](@ref) with a nonunit diagonal to obtain `X`, the
+inverse factor. Reference then forms its triangular self-product in LAPACK
+LAUUM order. For the upper triangle, visit columns `j` in increasing order,
+then entries `i < j` and the diagonal last. Accumulate
+`X[i,p]*conj(X[j,p])` from zero for increasing `p >= j` with `fma_dot`.
+For the lower triangle, exchange rows and columns and accumulate
+`conj(X[p,i])*X[p,j]` for increasing `p >= i`. Keep only the real part
+of a diagonal sum.
 
-The bound is that of the theory, chapter "Factorizations, inverses and
-solves": a forward bound of the result from the residual of the inverse
-of `trtri!` and the error of the product, whose depth is
-[`rounding_depth`](@ref)`(potri!, alg, T, n)`. The workspace holds the
-buffers of the composed kernels, [`potri_workspace_size`](@ref) bytes; an
-inner algorithm that needs one, such as [`Packed`](@ref), raises an
-`ArgumentError` without it, where a [`Sided`](@ref) `solve` counts only its
-right side, the side of the solves of `trtri!`. An empty `A` returns
-`(A, 0)`. Raises a
-`DimensionMismatch` if `A` is not square, and an `ArgumentError` for an
-invalid `uplo`, for arrays with offset axes, for an unsupported element
-type, for an algorithm other than [`Reference`](@ref) or `Blocked`, for
-inner algorithms that the composed kernels do not accept, and for a
-workspace of fewer bytes than the query. `alg` defaults to
-[`default_algorithm(potri!, A)`](@ref default_algorithm), that of
-`trtri!`.
-[`Fast`](@ref) selects this default, retaining its singularity preflight,
-workspace requirements and arithmetic, except that for `'L'`, Float32 or
-Float64 and a workspace it multiplies by copied adjoints of the diagonal
-blocks, with other bits; with a profile it takes the profile's algorithms
-for `update` and `solve` and its `BySize` as `panel`, with the bits of
-`Fast()`.
+[`Blocked`](@ref)`(nb, update, solve, panel)` first uses that same algorithm
+for TRTRI. Its self-product visits blocks in increasing order. For an upper
+factor, multiply the block column above the diagonal by the diagonal
+block's adjoint with [`trmm!`](@ref) using `panel`, form the diagonal
+block's reference self-product, then add contributions from later columns
+with [`gemm!`](@ref) and [`herk!`](@ref) using `update`. The lower case
+uses the adjoint operations on block rows. A BySize or Tuned panel is
+accepted as in TRTRI.
+
+For reproducible inner algorithms, bits depend on `nb`, the update's
+reduction block size `kc`, and for the lower triangle the panel's
+vectorized TRMM reduction. Register tiles and the solve algorithm preserve
+their reference orders. The forward error bound combines the TRTRI residual
+with the self-product error; [`rounding_depth`](@ref) supplies its product
+depth. See the theory chapter on factorizations, inverses and solves.
+
+Size the optional byte workspace with [`potri_workspace_size`](@ref).
+An inner algorithm that requires workspace raises an error without it;
+only the right side of a Sided solve is used. The default is TRTRI's default
+algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
+but for lower Float32/Float64 factors with workspace it can copy diagonal
+adjoints and change the product association. A profile supplies its update,
+solve and BySize panel algorithms.
+
+Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
+invalid flags, offset axes, unsupported types or outer/inner algorithms,
+or a missing required or short supplied workspace.
 """
 function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm=default_algorithm(potri!, A))
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)
@@ -184,7 +168,7 @@ function lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
 end
 
 # The reference product of a diagonal block. For a matrix of a BLAS type with
-# unit-stride columns, by vectors with the same operations
+# columns with unit stride, by vectors with the same operations
 # (`lauum_upper_vectors!`, `lauum_lower_vectors!`); otherwise the scalar
 # reference.
 @inline function lauum_block!(lower::Bool, A::AbstractMatrix{T}, n::Int) where {T}
@@ -199,9 +183,8 @@ end
 # chains of `fma` that hide its latency. They change the speed and not the
 # bits.
 lauum_group(::Type{T}) where {T} = T <: Complex ? 4 : 8
-# The lanes and the rows of a group of the lower product, for every type. On
-# a Xeon W-2145 at order 64, groups of 4 rows took 1.4 times as long,
-# and vectors of 16 lanes of Float32 1.1 times.
+# Group independent rows of the lower product without changing each sum's
+# arithmetic order. The lane count and group size are shared by all types.
 const LAUUM_LOWER_ORDER = 8
 
 # The upper reference product by groups of G columns, each group by vectors
@@ -562,12 +545,11 @@ end
 """
     TransposedLauum(inner::Blocked)
 
-The algorithm of `potri!` with `'L'` that [`Fast`](@ref) selects for
-Float32 and Float64 with a workspace: `inner` with each diagonal block's
-adjoint copied into the workspace for the product of the block row before
-it. Internal. On a Xeon W-2145 with AVX-512 code the copy and the product
-took 0.17 to 0.40 times the time of the transposed product for blocks of 64
-columns; for ComplexF64 it took 1.13 to 1.28 times as long.
+Internal lower-triangle POTRI algorithm selected by Fast for Float32 and
+Float64 with a workspace. Copy each diagonal block's adjoint into the
+workspace before multiplying the preceding block row. The copied layout
+changes the product's association under Fast, while retaining `inner`'s
+factorization and workspace checks.
 """
 struct TransposedLauum{B<:Blocked} <: Algorithm
     inner::B

@@ -2,51 +2,41 @@
     InnerBLAS.symm!(side, uplo, α, A, B, β, C[, ws][, alg]) -> C
     InnerBLAS.hemm!(side, uplo, α, A, B, β, C[, ws][, alg]) -> C
 
-Overwrite `C` with `α*A*B + β*C` for `side == 'L'` or `α*B*A + β*C` for
-`side == 'R'`, where `A` is symmetric (`symm!`, the `symm` of the BLAS) or
-Hermitian (`hemm!`, the `hemm`) and given by its triangle `uplo`, `'U'` for
-the upper triangle and `'L'` for the lower one. `A` has the order of the
-rows (`'L'`) or the columns (`'R'`) of `B` and `C`, which are `m × n`. The
-other triangle is not read, and `hemm!` reads only the real part of the
-diagonal. `hemm!` for a real element type is `symm!`. `C` must not alias
-`A` or `B`, which may alias each other.
+Overwrite `C` with `α*A*B + β*C` for `side = 'L'` or `α*B*A + β*C`
+for `side = 'R'`. `A` is symmetric for `symm!`, including complex
+symmetric matrices, and Hermitian for `hemm!`.
 
-The product is [`gemm!`](@ref)`('N', 'N', α, M, B, β, C)` or
-`gemm!('N', 'N', α, B, M, β, C)` on the dense matrix `M` of the stored
-triangle in the compute type, whose other triangle is the transpose, or
-the conjugate transpose with a real diagonal for `hemm!`, each element
-converted to the compute type before it is conjugated, with the same
-algorithm, the
-same workspace and the same bits: `M` is a view of `A` that mirrors the
-stored triangle in its element access, which the drivers of `gemm!` read
-by indexing when they pack it, and the reference kernel of `gemm!` reads
-directly. The contract of `gemm!` holds in every other respect: the
-compute type, the scalars, `β == 0` without reading `C`, the empty and the
-zero quick paths, the tiles of the packed driver for a strided `C` whose
-rows are not contiguous, and the algorithms except
-[`Vectorized`](@ref), with [`Packed`](@ref) and the
-packed driver of [`BySize`](@ref) needing a workspace of
-[`symm_workspace_size`](@ref) bytes. The unpacked driver reads `M` through
-a panel that loads the stored triangle of `A` by vectors and the other
-triangle by elements, for an `A` with unit-stride columns, of the compute
-type or, for a widened algorithm, of its storage type with each element
-converted exactly, and runs the reference loops otherwise; the packed driver is the
-faster one at every size, so `BySize` with a workspace runs its packed
-algorithm at every size, with the same bits. For a small order, a `BySize`
-call with a workspace that also holds the dense matrix of `M`, as the
-query gives it, copies the stored triangle and its transpose into it and
-runs `gemm!` with the `BySize` on it, again with the same bits; this
-holds for an `A` of a BLAS type equal to the compute type with unit-stride
-columns.
+`uplo = 'U'` or `'L'` selects the stored triangle of `A`; the other
+triangle is not read. Hermitian diagonals are read as real. For real
+arrays, both kernels perform the same operation. `A` has the order of the
+rows of `B` on the left or its columns on the right; `B` and `C` have
+the same size. `C` must not alias either input, but `A` and `B` may alias.
 
-Raises a `DimensionMismatch` if `A` is not square of the order of the
-side or `B` and `C` differ in size, and an `ArgumentError` for an invalid
-`side` or `uplo`, for arrays with offset axes or with element types that
-are not concrete, for a complex scalar with a nonzero imaginary part when
-`T` is real, for a `C` that cannot hold values of `T`, for an algorithm
-that `gemm!` does not accept and for `Vectorized`, and for a workspace of
-fewer bytes than the query. `alg` defaults to [`default_algorithm(symm!, A, B, C)`](@ref
-default_algorithm), that of `gemm!`.
+The arithmetic is that of [`gemm!`](@ref) on the logical dense matrix
+represented by the stored triangle. Convert each stored element to the
+compute type before mirroring or conjugating it. GEMM's scalar conversion,
+`β == 0` no-read rule, zero and empty quick paths, and precision rules all
+apply. Reproducible algorithms give the same bits as that dense product;
+[`Fast`](@ref) retains its explicit allowance for reassociation.
+
+The default is GEMM's default algorithm. Supported algorithms are those of
+GEMM except Vectorized. Unpacked uses structured panels for operands with
+columns with unit stride, converting values during loads for a widened algorithm;
+other layouts use reference loops. Packed copies the logical matrix through
+structured packers. BySize uses packing whenever a workspace is supplied,
+with the same `kc` blocks as its unpacked path. For small supported inputs,
+it can first expand the triangle into a dense workspace matrix and apply
+ordinary BySize GEMM.
+
+Size the optional byte workspace with [`symm_workspace_size`](@ref).
+Packed requires it; a short workspace raises `ArgumentError` before output
+is written. The workspace must be exclusive to the call and must not alias
+any operand.
+
+Raises `DimensionMismatch` for incompatible dimensions, and `ArgumentError`
+for invalid flags, offset axes, nonconcrete element types, unsupported
+algorithms, a complex scalar with a nonzero imaginary part in a real
+computation, or an output type that cannot represent the result's kind.
 """
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix,
@@ -110,7 +100,7 @@ Base.@propagate_inbounds function Base.getindex(S::SymmetricView{T,H}, i::Int,
 end
 
 # The unpacked driver of gemm! on the view of a stored matrix of the compute
-# type with unit-stride columns, as the vector operand (`A`, side 'L') or
+# type with columns with unit stride, as the vector operand (`A`, side 'L') or
 # the broadcast operand (`B`, side 'R'): the tiles read the view through a
 # `SymmetricPanel`, which gives its values, on the blocks of `kc` steps of
 # the dense matrix, so the bits are those of the unpacked gemm! on it. Other
@@ -250,7 +240,7 @@ end
 # iteration, and for a row panel of `KB` steps per block, its blocks
 # transposed in registers, as `gemm_tile_accumulate` takes them. Not inlined,
 # so that each range compiles once per panel and form instead of once per
-# triangle in every tile: inlined, the ranges added 43 MB to the image.
+# triangle in every tile, limiting package-image size.
 @noinline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
                              accs::Tuple, a, b, p0::Int, p1::Int, rows) where {W,R,NR,KU}
     p = p0
@@ -304,7 +294,7 @@ end
 # Hermitian view, which conjugates; and the steps that cross the diagonal,
 # at most one fewer than the rows or columns of the micro-panel, packed one
 # element at a time through the view. A partial last micro-panel and a
-# stored matrix without unit-stride columns take the element-wise packer
+# stored matrix without unit stride down columns take the element-wise packer
 # of the view. Packing copies values, so the bits are those of the dense
 # matrix.
 mirror_flag(::SymmetricView{T,H}) where {T,H} = H ? ConjTrans() : Trans()
@@ -470,13 +460,10 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     return C
 end
 
-# The algorithm of a call with a workspace: the packed algorithm of a
-# `BySize`, plain or widened, and of the `BySize` of `Tuned`. The unpacked
-# driver reads the other triangle of the view one element at a time, while
-# the structured packers read both triangles by vectors; the two drivers of
-# `BySize` run the same blocks of `kc` steps, so the bits are those of
-# `BySize` without a workspace. At order 32 a Float64 product took 1.8 μs
-# packed, 4.4 μs unpacked and 48 μs in the reference loops.
+# A workspace lets BySize use structured packing, which reads both halves
+# of the logical matrix through vector loads from the stored triangle.
+# Packed and unpacked paths use identical kc blocks, so packing changes
+# access patterns without changing arithmetic association.
 symm_packed(alg::Algorithm, arrays...) = alg
 symm_packed(alg::BySize, arrays...) = alg.packed
 symm_packed(alg::Widened{F,<:BySize}, arrays...) where {F} = Widened{F}(alg.inner.packed)
@@ -484,21 +471,11 @@ symm_packed(::Tuned, ::Type{T}) where {T} = symm_packed(tuned_algorithm(T), T)
 symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
     symm_packed(tuned_algorithm(A, B, C), A, B, C)
 
-# The dense matrix of the view: for a plain `BySize`, or the `BySize` of
-# `Tuned`, a BLAS type, an `A` of the compute type with unit-stride columns
-# and an order of at most `SYMM_DENSE_PANELS` times the rows of the
-# micro-panel of the packed tile, 4 for a real type and 2 for a complex one,
-# whose dense matrix takes at most `SYMM_DENSE_BYTES`, the product is that
-# of `gemm!` with `BySize` on the dense matrix in the workspace, which gives
-# the bits of the packed driver: packing copies values. The packers of the
-# view take the steps of each micro-panel that cross the diagonal one
-# element at a time, all of them for an order of at most the rows of the
-# micro-panel, while the dense matrix takes blocks by vectors, and `BySize`
-# then chooses its driver by its thresholds. On a Xeon W-2145, with 64
-# columns of `B`, these orders took 0.34 to 0.95 times as long, the least
-# for the tiles of 32 and 64 rows of the AVX-512 profile; beyond them the
-# copy cost more than the steps across the diagonal, by up to a fifth, and
-# the default complex tiles of 4 and 8 rows gained nothing.
+# For a small structured operand, expand its stored triangle into a dense
+# workspace matrix before calling GEMM. This avoids scalar packing at every
+# diagonal crossing. The limits on panel count and bytes bound the copy;
+# BySize then selects the GEMM driver using its ordinary thresholds.
+# Copying values leaves the blocked arithmetic unchanged.
 const SYMM_DENSE_BYTES = 256 * 1024
 const SYMM_DENSE_PANELS = (real=4, complex=2)
 symm_dense_algorithm(alg::BySize, arrays...) = alg
@@ -669,7 +646,7 @@ do not reserve the dense copy. A widened `BySize`, including the one that
 `Widened{F}(Fast())` selects, and a widened `Packed` run the widened packed
 driver with a workspace. A widened `BySize` without a workspace and a
 widened `Unpacked` run the widened unpacked tiles, or the widened reference
-loops for a stored matrix without unit-stride columns, and
+loops for a stored matrix without unit stride down columns, and
 `Widened{F}(Reference())` runs the widened reference loops; the query
 gives 0 bytes for a widened `Unpacked` and for `Widened{F}(Reference())`.
 """

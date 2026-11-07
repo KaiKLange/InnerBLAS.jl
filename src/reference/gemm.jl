@@ -53,9 +53,7 @@ end
 # product and then the sum, which reads A along its columns (`scale_column!`,
 # `update_column!`). Wrapping arithmetic is exact modulo 2^n, so `Reference`
 # gives the bits of the order above; `Checked` and `Saturating` overflow and
-# saturate in this order. On a Xeon W-2145 `Reference` takes a tenth of the
-# time of the order above at orders 64 to 512, as long as the generic `mul!`
-# of LinearAlgebra.
+# saturate in this order.
 function gemm_kernel!(alg::Union{Reference,IntegerArithmetic}, ::Layout, ::NoTrans,
                       fb::OpFlag, α::Number, A::AbstractMatrix{<:Base.BitInteger},
                       B::AbstractMatrix{<:Base.BitInteger}, β::Number,

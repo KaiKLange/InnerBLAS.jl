@@ -32,6 +32,7 @@ function trsv_kernel!(alg::ReferenceAlgorithm, ::Layout, flags::TrsmFlags, fa::O
             a = op_widened(fa, R, A, i, p)
             t = fma_dot(t, -a, widen_to(R, x[p]))
         end
+        # Keep the unit-diagonal branch lazy: the diagonal may be inaccessible.
         x[i] = flags.unit ? t : divide(t, op_widened(fa, R, A, i, i))
     end
     return x

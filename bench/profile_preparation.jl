@@ -1,7 +1,7 @@
-# Caller-owned setup for the explicit triangular choices measured by the M1
-# harness. Include this file before application setup, prepare each caller's
-# exact arrays and flags, then pass its returned algorithm and workspace.
-# No host detection or process cache is used.
+# Benchmark setup helpers for caller-owned triangular algorithms and workspace.
+# Prepare each caller's exact arrays and flags before latency-sensitive work,
+# then reuse the returned algorithm and workspace for matching calls.
+# Profiles are explicit inputs; preparation does not detect the host.
 #
 # Usage: julia --project=bench bench/profile_preparation.jl Float64 neon output.toml
 using InnerBLAS
@@ -37,21 +37,18 @@ function prepared_trsm_algorithm(side, trans, A, B, profile)
 end
 
 """
-    prepare_trsm!(side, uplo, trans, diag, alpha, A, B; register_file)
+    prepare_trsm!(side, uplo, trans, diag, alpha, A, B;
+                  register_file, resolve_unpacked=false) -> (alg, ws)
 
-Resolve the named register file, allocate an exclusive workspace and warm the
-exact TRSM entry on `A` and `B`. Restore `B` before returning `(alg, ws)`,
-including when the warm call raises. Preparation allocates and compiles;
-call it before latency-sensitive work, once for each concurrent caller.
+Select the named register profile, allocate workspace and warm the exact TRSM
+call. Restore `B` after warming, including on error. Preparation allocates and
+may compile; run it once per concurrent caller before latency-sensitive work.
 
-The caller chooses `register_file` from measurements of its workload and the
-code target it runs. With `resolve_unpacked=true`, a right solve whose exact
-flags and B layout select the unpacked driver stores that explicit algorithm
-and allocates no byte scratch. Reprepare when dimensions, flags, storage types, layout
-or address alignment change; the choice is tied to this call, not a general profile.
-Left solves and packed selections retain the original profile.
-In the bounded M1 measurements, `:neon` improves real
-right solves. Other element types, flags and layouts require their own timings.
+With `resolve_unpacked=true`, a homogeneous right solve that selects the
+unpacked driver retains that algorithm and needs no byte workspace. Other
+calls retain the profile. Prepare again when dimensions, flags, storage types,
+layout or address alignment change. Choose a profile from measurements of the
+intended workload and code target; the helper does not tune it.
 """
 function prepare_trsm!(side, uplo, trans, diag, alpha, A, B; register_file::Symbol,
                        resolve_unpacked::Bool=false)
@@ -65,13 +62,13 @@ end
 """
     prepare_trmm!(side, uplo, trans, diag, alpha, A, B; policy=Fast(trmm_pack_columns=32))
 
-Allocate an exclusive workspace and warm the exact TRMM entry using
-the supplied `Fast` policy. Restore `B` before returning
-`(alg, ws)`, including when the warm call raises. Preparation allocates and
-compiles; run it once per caller before latency-sensitive work.
+Allocate workspace and warm the exact TRMM call with the supplied `Fast`
+policy. Restore `B` after warming, including on error, and return `(alg, ws)`.
+Preparation allocates and may compile; run it once per concurrent caller.
 
-The M1 measurements favor `trmm_pack_columns=32` for real left-transposed products
-with unit row strides. The value remains an explicit caller choice.
+The default 32-column threshold is an explicit benchmark candidate. Validate
+it for the intended shapes and layouts before using this helper in an
+application; see bench/results/2026-10-29_m1_policy.md for its provenance.
 """
 function prepare_trmm!(side, uplo, trans, diag, alpha, A, B;
                        policy::InnerBLAS.Fast=InnerBLAS.Fast(trmm_pack_columns=32))

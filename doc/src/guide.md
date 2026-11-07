@@ -49,6 +49,21 @@ factorizations below). The other kernels return a value.
 
 ## Conventions
 
+The following terms distinguish the choices that a call makes:
+
+| Term | Meaning |
+| --- | --- |
+| Algorithm | An explicit arithmetic schedule and its parameters, such as `Vectorized` or `Packed`. Reproducible algorithms fix the arithmetic order for their documented inputs. |
+| Profile | A collection of algorithms and parameters for a named register file or a measured workload. A profile is selected during setup and passed to kernels. |
+| Fast policy | An explicit permission to select among schedules and to change trailing bits. It retains the precision, access, numerical and structural contracts described in [Fast policy](fast_policy.md). |
+| Storage type / compute type | An array's element type / the type used for arithmetic. A store converts the result to the destination's storage type. `Widened` changes the compute type explicitly. |
+| Workspace / packed operand | Scratch memory written during a call / a reusable preprocessed input that later calls only read. Concurrent calls need separate workspaces but may share a packed operand. |
+| Register tile / row block / cache block | Outputs accumulated together in registers / rows loaded together within a tile / a larger operand region reused by the driver. These choices can affect access or arithmetic order; each algorithm states which. |
+| Unit stride | Adjacent stored elements. A matrix with unit first stride has contiguous columns; successive columns need not be adjacent. |
+| Caller / calling thread | The code invoking a kernel / the thread on which the invocation runs. Kernels do not start threads. |
+| Transpose / conjugate transpose | Exchange rows and columns / exchange rows and columns and conjugate the entries. They agree for real data. |
+
+
 **Flags.** Matrix kernels take the characters of the BLAS:
 
 | Flag | Values | Meaning |
@@ -247,8 +262,8 @@ data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
 `C` real. `syr2k!` and `her2k!` are two calls of `gemmt!`, whose workspace
 they take. The matrix kernels accept a workspace before the algorithm,
 required by the triple products, which hold their intermediate in it, and
-optional for the others; with a workspace, large products copy their
-operands into packed blocks, which is faster. With a workspace, the
+optional for the others. Workspace lets eligible products pack operand blocks
+for reuse. With a workspace, the
 vectorized `trmm!` packs the large products whose bits packing keeps, on
 the left with `op(A) = A` and on the right, and its widened form holds
 copies of `A` and `B` in it.
@@ -271,8 +286,9 @@ The pullbacks of reverse-mode differentiation map the cotangent of a
 kernel's result to the cotangents of its inputs. The cotangent `X̄` of an
 array `X` is defined for a real function `L` by
 `dL = real(sum(conj(X̄[i, j])*dX[i, j]))`, the convention of ChainRules.
-Each pullback is a composition of the kernels above with a stated order,
-so a gradient has the same bits on every machine.
+Each pullback composes kernels with an explicit algorithm. Reproducible
+algorithms give reproducible gradients under the same floating-point
+conditions as the primal; a pullback containing `Fast` permits reassociation.
 
 | Kernel | Pullback of | Operation |
 | --- | --- | --- |
@@ -344,36 +360,37 @@ matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `pocong!`, `sygst!`, `hegst!`) and the factorizations (`potrf!`,
 `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!`, `geqrf!`), in
 their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
-`trmv!`, `trsm!` and `trmm!`, so that Enzyme does not differentiate the vectorized code,
-which it cannot: for a kernel without a rule, Enzyme fails to compile the
-derivative or stops the process. `sumsq` and the calls that take the
-packed operands of `pack_b` and `pack_triangle` have no rules: their
-derivatives go through `nrm2` and the calls on the matrices, and a
-differentiated call on a packed operand raises an `ArgumentError`. `rotg` is scalar
-code, which Enzyme differentiates without a rule. `asum` takes the sign of
-each component as its derivative, zero at zero. The rules of the factorizations return the status with the
-factored array, and a caller may read either. The forward rules compute the tangents
-with the kernels, and the reverse rules the cotangents with the pullbacks
-above, including those of active scalars by the recipes above; with a
-constant triangle, the rules of `trsm!`, `trmm!`, `trsv!`, `trmv!` and
-`trsv_batch!` compute the cotangent of the right-hand side alone; those of
-the triple products apply the product rule with matrix products, diagonal
-weighting and triangular solves. They save diagonal vectors and triangular
-factors rather than dense diagonal matrices or explicit inverses, and share
-repeated factor snapshots within a call. Their arithmetic does not depend on
-the association of the primal call. The arrays
-are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
-`Active`, `Duplicated` or `BatchDuplicated`. An array in several read-only
-roles, such as one array as `V` and `U` of `gemm3!`, has one shadow: the
-forward rules take its tangent in each role, and the reverse rules add the
-cotangent of each role to it. A width above one, several directions in one
-call, calls the kernel once and computes the tangent or
-the cotangent of each direction with the rules of width one, so it costs
-one call and the derivatives of each direction. A call that no rule takes, such as one on a packed operand,
-raises an `ArgumentError`. A reverse rule copies the inputs that the
-call or a later write would overwrite before its pullback reads them, such
-as the `C` before the call when `β` is active, and allocates the workspaces
-of the pullbacks: that memory belongs to the rules, not to the kernels.
+`trmv!`, `trsm!` and `trmm!`. The rules differentiate each mathematical
+operation through supported kernels, rather than asking Enzyme to
+differentiate low-level SIMD code.
+
+`sumsq` and packed-operand calls have no rules. Differentiate a norm through
+`nrm2`, and products through their ordinary matrix forms. A differentiated
+packed-operand call raises `ArgumentError`. Scalar `rotg` is differentiated by
+Enzyme without a custom rule. The derivative of `asum` is the component sign,
+with zero at zero. Factorization rules return both the factored array and its
+status, and callers may use either.
+
+Forward rules compute tangents with kernels; reverse rules compute cotangents
+with the pullbacks above, including active scalar contributions. When the
+triangle is constant, triangular rules compute only the right-hand-side
+cotangent. Triple-product rules apply the product rule with matrix products,
+diagonal weighting and triangular solves. They retain diagonal vectors and
+triangular factors as structured data and share repeated factor snapshots
+within a call. Their derivative arithmetic has its own explicit association.
+
+Array activity can be `Const`, `Duplicated` or `BatchDuplicated`; scalar
+activity can also be `Active`. If one array appears in several read-only
+roles, it has one shadow: forward rules use that tangent in each role, and
+reverse rules add each role's cotangent to it. Batch activity evaluates the
+primal once, then computes each direction using the width-one derivative
+rules.
+
+A reverse rule saves inputs that the primal or later writes would overwrite
+before the pullback reads them. For example, active `β` needs the old output.
+Rules also allocate their pullback workspaces. These snapshots and workspaces
+belong to the derivative rule; the called kernels retain their allocation
+contract.
 
 Derivative rules separate the primal's compute precision from the algorithm
 used for derivative products. Supported explicit widening is retained, often
@@ -382,8 +399,7 @@ adapt the selected algorithm to their pullbacks; vector rules use default
 kernels or the explicit precision policy. QR reverse reconstructs the selected
 `Unblocked` or `Blocked` schedule, including workspace availability and the
 Fast crossover: a `Blocked` call without a workspace runs, and is
-differentiated as, the reference. Unresolved defects are tracked in
-`doc/implementation_plan.md`.
+differentiated as, the reference.
 
 ```@example guide
 A = rand(4, 3)
@@ -478,13 +494,11 @@ its triangle; this costs twice the multiplications of LAPACK's reduction.
 other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
 `update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
 
-The default `update` of `potrf!` and `getrf!` runs the portable register
-tile of the matrix products, which leaves wide vector registers partly
-unused, and the update takes most of the time from orders of a few hundred.
-Their bits do not depend on the tiles of `update` and `solve`, because `nb`
-does not exceed `kc`, so the algorithms of a profile tuned to the machine
-(see [Profiles tuned to a machine](@ref)) give the bits of the default call
-in less time:
+The default updates of `potrf!` and `getrf!` use a portable register tile.
+A profile supplies alternative tiles for the update and solve. With the default
+factorization block size, `nb <= kc`, so those tile choices preserve the
+arithmetic of each update and the bits of the default factorization. Resolve
+the profile during setup when these operations are repeated:
 
 ```julia
 p = IB.tuned_profile(Float64)     # measures once, at setup
@@ -493,16 +507,16 @@ ws = zeros(UInt8, IB.potrf_workspace_size(Float64, n, alg))
 IB.potrf!('L', A, ws, alg)        # the bits of IB.potrf!('L', A)
 ```
 
-On a Xeon W-2145 with AVX-512 code, `potrf!` took 0.75–0.9 of the time of
-the default call for real types and 0.54–0.69 for complex types at orders
-256 and 1024, and `getrf!` at order 512 took 0.92 of it for Float64 and
-0.67 for ComplexF64. `Blocked(DEFAULT_FACTORIZATION_NB, Tuned(), Tuned())`
-and `Fast(Tuned())` select the same algorithms but resolve the profile at
-each call and can allocate.
+`Blocked(DEFAULT_FACTORIZATION_NB, Tuned(), Tuned())` resolves the profile
+inside each call and can allocate. Pass a concrete `Blocked` value through a
+function boundary for allocation-sensitive work. `Fast(Tuned())` also uses the
+profile, with the additional schedule choices allowed by Fast.
+
 For `geqrf!` the default, `vectorized_geqrf(T)`, composes the vectorized
 `nrm2`, `gemv!` and `gerc!` column by column without a workspace;
-`blocked_geqrf(T)` is the faster explicit choice for large matrices, with
-other bits, and needs a workspace to run blocked:
+`blocked_geqrf(T)` groups reflector applications into matrix products. It
+needs workspace to run the blocked schedule and can produce different bits.
+Compare both schedules on the intended sizes when choosing between them:
 
 ```@example guide
 A = rand(300, 300)
@@ -515,10 +529,12 @@ nothing # hide
 
 ## Workspace
 
-A kernel never allocates scratch memory. Kernels that can use it take a
-workspace argument, a `Vector{UInt8}` or a `Memory{UInt8}`, or a contiguous
-view of either, and a companion function returns the number of bytes for
-given dimensions and algorithm:
+Kernels take scratch memory from the caller. A workspace is a `Vector{UInt8}`,
+a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
+the required byte count for the dimensions and algorithm. Compositions with a
+non-bits compute type, such as `BigFloat`, allocate typed intermediates because
+a byte workspace cannot hold those values; see [Element types](@ref).
+
 
 | Kernels | Query |
 | --- | --- |
@@ -546,8 +562,9 @@ given dimensions and algorithm:
 | `gemmw!` | `gemmw_workspace_size(T, m, n, k[, alg])` |
 | `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])` |
 
-`T` is the compute type. A query checks the algorithm as its kernel does for
-arrays of element type `T`, and raises the kernel's `ArgumentError` for one
+Pass the promoted array element type as `T`. Without widening this is the
+compute type; a `Widened` query derives its wider compute type from `T`.
+A query checks the algorithm as its kernel does for arrays of element type `T`, and raises the kernel's `ArgumentError` for one
 that the kernel rejects. The dimensions may have any `Integer` type;
 negative dimensions and a size above `typemax(Int)` bytes raise an
 `ArgumentError`. The queries of the blocked factorizations, of the LU and
@@ -563,7 +580,7 @@ minimum raises an
 workspace is written during the call and must not be shared with another
 active call or alias an operand.
 
-With the default algorithms a workspace changes the speed only: a call with
+With the default algorithms a workspace changes the implementation only: a call with
 the queried workspace gives the same bits as the call without one. Some
 explicit algorithms need a workspace, such as `Packed` and the blocked
 `geqrf!`; the docstring of each states what happens without one.
@@ -582,7 +599,7 @@ nothing # hide
 
 A query without dimensions, such as `gemm_workspace_size(T[, alg])`, returns
 a sufficient upper bound over all dimensions, so that one workspace per task serves
-every call: the packed algorithms copy blocks of a fixed size. The queries of
+every call covered by that query: the packed algorithms copy blocks of a fixed size. The queries of
 `gemm!`, `symm!`, `syrk!`, `gemmt!`, `trsm!`, `potrf!`, `getrf!`, `trtri!`,
 `potri!`, `potrs!` and `getrs!` have this form, except that of a widened
 tiled `trsm!`; those of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`,
@@ -667,106 +684,48 @@ the speed only.
 
 ### Fast policy
 
-[`Fast`](@ref) supports the public kernel families, their supported wrappers
-and direct pullbacks. It reuses existing implementations and generic fallbacks.
-Coverage does not imply a speedup for each call.
+Pass [`Fast`](@ref) when a call may use a different arithmetic schedule to
+improve performance. It supports the public kernel families, supported
+wrappers and direct pullbacks, with generic fallbacks. It preserves compute
+precision, robust arithmetic, exceptional values, zero-scalar access,
+structure, pivot rules and partial-output behavior. It permits trailing-bit
+differences across targets, layouts, operand addresses, workspaces and package
+versions, including inside a wrapper or composition.
 
-`Fast(gemv_batch_rows=r, gemm_dots_max=d)` controls two shape selections.
-Shared-matrix GEMV batches use GEMM only with at least `r` output rows;
-small-output GEMM uses inner products only when both output dimensions are
-at most `d`. The defaults are 0 and 32. A zero `gemm_dots_max` disables inner
-products for nonempty outputs. These values are explicit caller inputs, as
-are the TRMM packing thresholds. For the measured M1 cases, a minimum of 65
-batch output rows avoids the Float32 transposed regressions near order 64;
-an output maximum of 16 for ComplexF32 or 31 for Float64 avoids the measured
-larger-output GEMM regressions while retaining the smaller-output gains.
-Measure neighboring shapes, layouts and caller counts before using these
-values for another workload. The workspace and accuracy queries take the
-same policy as execution.
+The policy's fields control selection. For example,
+`Fast(gemv_batch_rows=r, gemm_dots_max=d)` sets the minimum output rows for
+converting an eligible GEMV batch to GEMM and the maximum output dimensions
+for GEMM's inner-product schedule. A zero `gemm_dots_max` disables that schedule
+for nonempty outputs. Other fields control QR and TRMM choices. Use the same
+policy for execution, workspace queries and accuracy queries.
 
-A profile changes the tiles of a Fast policy while retaining its threshold
-fields. Compare it with the same threshold fields when checking the stated
-bit equality of profiled and unprofiled calls; changing a shape threshold
-can select another arithmetic schedule.
+`Fast(p)` uses a concrete profile `p` in supported matrix roles.
+`Fast(Tuned())` obtains a cached measured profile and can allocate while
+resolving it. For repeated calls, resolve the profile during setup and pass
+`Fast(p)` through a function boundary. A profile changes register tiles and
+cache parameters; it does not replace the policy's threshold fields.
 
-| Family | Selection and constraints |
-| --- | --- |
-| Level 1, level 2 and serial batches | Existing defaults; batches resolve once outside the loop. `sumsq` uses the default norm schedule, and `nrm2_batch!` includes the output type in promotion. `asum`, `nrm2`, `sumsq`, the dot products, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'` peel the elements before the first multiple of 64 bytes of a misaligned unit-stride operand, so that the vector loads after them do not cross cache lines: `asum`, `nrm2` and `sumsq` from 32 KiB (`PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`), the dot products from `PEEL_DOT_BYTES ÷ U` per operand at the same offset (8 KiB for real types, 16 KiB for the complex types), `axpy_dot!` from `PEEL_AXPY_DOT_VECTORS` (128) vectors per operand at the same offset, and `gemv!` and `trmv!` for columns that all start at one offset, of `PEEL_GEMV_VECTORS` (16) vectors and more, `gemv!` in a matrix of `PEEL_GEMV_BYTES` (16 KiB) and more. The bits then depend on the address of the operand. Without such a head, `gemv!` with `'T'` or `'C'` of a unit-stride matrix takes the rows after the last vector of each column as a masked head when they are `GEMV_HEAD_ROWS` (4) or more, at every size, and a column of 4 to 15 rows as one masked vector of 16 lanes; the bits then differ from those of the default. `symv!` and `hemv!` with unit-stride `A` and `x` and a workspace, or `β == 0` and a unit-stride `y`, sum the products of each column with `x` in vector lanes, and `trsv!` with `'T'` or `'C'` and unit-stride operands solves from order 65 by blocks of 32 unknowns with the inner products of `gemv!`; both change the order of the sums, and on a Xeon W-2145 took 0.4 to 1.0 times the time of the default. `gemv_batch!` of at least 4 columns, with a near-square `op(A)`, a finite α and a real type, or ComplexF32 with `'T'` or `'C'`, runs as one `gemm!` (`GEMV_BATCH_GEMM_COLUMNS`) for at most 64 columns of `op(A)` with `'T'` and `'C'` (`GEMV_BATCH_GEMM_INNER`) and output columns under 256 bytes with `'N'` (`GEMV_BATCH_GEMM_N_BYTES`); the queries of `gemv!` cover its bound. `trmv!` and `trsv!` with `'T'` or `'C'` of Float32 and ComplexF32 take vectors of 8 lanes below orders 256 and 128 (`FAST_NARROW_ORDERS`). Below the sizes from which they peel, the real dot products, `asum` and `axpy_dot!` of unit-stride operands of at least one vector and a length that is not a multiple of the vector width add the elements after the last full vector as one vector with the other lanes zero in place of a serial tail, and `asum` takes four accumulators from 4 KiB (`FAST_ASUM_WIDE_BYTES`). The complex dot products of unit-stride operands from 7 elements (`FAST_INTERLEAVED_MIN`) accumulate the products of the interleaved components, with one fused multiply-add per product in place of two. |
-| GEMM, structured matrix products and TRSM | Existing defaults, including their packing, triangle access, substitution order and generic fallbacks. SYMM/HEMM pack at every size when eligible and workspace is supplied. `trsm!` from the left with `Fast`, a BLAS type, a workspace, an order from `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by blocks of 64 rows with `gemm!` updates, and from the right with `op(A)` transposed and 32 to a quarter of the order rows by blocks of 64 columns, which changes the order of the sums. `gemm!` with `op(A)` transposed, `op(B) = B`, an inner dimension from 256, at most 32 rows and columns of `C` and an `A` of at most 512 KiB computes each element as an inner product of the `Vectorized` `gemv!` (`GEMM_DOTS_INNER`), and so does `gemm!` with `op(A) = A` and `op(B) = B` for one row of `C` whose row of `A` has unit stride, as in a `1 × k` `Matrix`; `syrk!`, `herk!` and `gemmt!` with the transposed flags and shapes compute the elements of their triangle so, Float64 of more than 4 rows from 512 steps (`RANK_K_DOTS_FLOAT64`). `geqrf!` from 512 rows takes the alignment heads in the reflector products of its unblocked panel (`QR_PEEL_ROWS`). |
-| QR | With workspace and a BLAS element type, `blocked_geqrf(T)` with `qr_crossover`; without workspace, the unblocked default. |
-| TRMM | Eligible real transposed left products pack from order `trmm_pack_order` (16) with at least `min(trmm_pack_columns, max(16, order ÷ 16))` columns for an upper triangular `op(A)` and `min(trmm_pack_columns, max(32, order ÷ 8))` for a lower one (`trmm_pack_columns` is 128). Other real transposed left products, with or without a workspace, take register tiles with the bits of the reference order up to order 256 for an upper `op(A)` and 192 with at least 12 columns for a lower one. Complex transposed left products avoid packing within `trmm_unpacked_max`, which is 0 (off) by default. Other calls retain the default choice. |
-| Other factorizations, inverses and factor solves | Existing defaults; pivot, positivity, singularity and partial-output rules remain unchanged. `getrf!` of a BLAS type with at most 128 columns (64 for complex types) and at least as many rows factors by recursion (`RecursiveGetrf`), and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies by copied adjoints of the diagonal blocks (`TransposedLauum`); both change the order of the sums. |
-| Weighted, triple and congruence products; generalized reductions | Existing compositions, explicit GEMM3 association and panel boundaries. `sycong!` and `hecong!` with arrays of one BLAS type take, with both orders at most 64, the triangle of `gemm3!` with the order `'L'` and the dense matrix of `A`, bit for bit, by tiles that read the triangle of `A` and store only the triangle of `C`, with other bits than the default, except for both orders at most 2, which take the reference loops, and a complex type at shapes with both orders at least 24 and one at least 40, listed in the `sycong!` docstring, which takes the composition, both with the bits of the default; at larger orders the split form of `Split` for a tall basis and otherwise panels of 1024 columns of `C`. The thresholds are fixed and listed in the `Fast` and `sycong!` docstrings. `Split(Fast())` keeps the split-triangle composition. `hegst!` and `sygst!` with arrays of one BLAS type take, from order 96 (`HEGST_FAST_ORDER`), the blocked reduction `Blocked(64, d, d)` with the tiles `d` of the policy, which has other bits and about half the multiplications of the composition. |
-| Direct pullbacks | Existing derivative compositions. The QR pullback requires `primal_workspace=true` or `false` to reproduce the primal selection; factors and cotangents must have the same element type. |
-| Prepacking | `pack_b` and `pack_triangle` resolve once and store a concrete packed algorithm. Triangle packing takes `Val('L')` or `Val('R')`; its size query also accepts a character. Reuse calls take the packed operand without another Fast argument. |
-
-Use the policy in both execution and the matching workspace query. Queries
-cover the selected implementation and its fallback; a type-only query can
-reserve more than a mixed-type call uses. Accuracy queries conservatively
-cover the selected paths. Enzyme rules accept Fast and Tuned as the primal
-policy and resolve supported derivative algorithms separately; with Tuned
-the derivative kernels take the default algorithms, and with a Fast profile
-those of `Fast()`. Packing retains its
-native-type restrictions and has no Enzyme rules.
-
-`Fast(Tuned())` keeps these selections and routes and runs the measured
-profile of [`tuned_profile`](@ref) wherever `Fast()` runs the default tile
-of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
-the weighted and triple products, the congruences on their composition and
-split routes, the generalized reductions, the update and solve roles of
-the factorizations and inverses, the panels of the inverses and the update
-role of the blocked QR.
-Congruences with both orders at most 64 take the composition with the
-profile's tile instead of the small routes at the orders, most of them for
-complex types, where it was faster with a measured profile, and the small
-routes of `Fast()` at the others. Level 1 and 2 kernels, batches,
-prepacking, pullbacks, the derivative kernels of the Enzyme rules, widened
-policies and the `trmm!` role of the blocked QR select as `Fast()` does.
-The profiles share `kc` ([`PROFILE_KC`](@ref)), so the bits are those of
-`Fast()`, except those small congruences, which give the bits of the
-default call; the accuracy queries are those of `Fast()`, and the
-workspace queries take the profile's blocks and routes.
-`Fast(p)` takes a `GemmProfile` `p` of a BLAS element type instead, such
-as `tuned_profile(T)` obtained once, and resolves without dynamic dispatch
-(see the profiles section below). A profile whose `BySize` algorithms
-block `k` by another `kc` raises an `ArgumentError`.
-
-`Blocked` and QR's `Unblocked` accept Fast in supported inner roles. Each role
-resolves to its type-specific default before checking and sizing.
-A QR panel resolves to the unblocked default; an inverse panel resolves to
-the triangular default. The outer block size and crossover remain explicit;
-inner Fast threshold fields do not override them. `Sided` resolves the policy
-for each side of TRSM, including `Fast` and `Widened{F}(Fast())` sides and
-in supported compositions.
+The [Fast policy reference](fast_policy.md) describes the selection rules,
+profile restrictions, inner roles and prepacking. Performance depends on the
+workload and target; compare the selected policy with the default on the
+shapes, layouts and caller counts that matter to the application.
 
 ### Widened Fast policy
 
-`Widened{F}(Fast())` separates compute precision from algorithm selection.
-It selects compute-type vector or tiled implementations where supported,
-and widened reference implementations for other supported kernels and for
-mixed or generic operands. It does not add widening to `rotg`, primal
-factorizations or inverses, factor solves and their pullbacks, or QR
-pullbacks. Native factorization inner roles cannot widen.
+`Widened{F}(Fast())` chooses the compute type before selecting a schedule.
+Supported vector and matrix paths compute in that type; other supported calls
+use the widened reference. It does not add widening to scalar `rotg`, primal
+factorizations or inverses, factor solves and their pullbacks, or QR pullbacks.
 
-| Family | Precision and workspace |
-| --- | --- |
-| Dot products, GEMV and GEMV batches | Compute-type SIMD parameters for supported storage. Value reductions return the compute type; GEMV rounds each output once. |
-| TRSV and TRMV | SIMD with workspace, widened reference otherwise. `trsv_workspace_size` includes the compute-type vector copy. TRSV rounds each solved unknown before later unknowns use it. |
-| TRSV batches | Widened reference per column, with no workspace argument. |
-| TRMM | SIMD with compute-type copies of A and B in workspace, widened reference otherwise. Each output is stored once; native Fast packing thresholds do not apply. |
-| GEMM, SYMM/HEMM, rank-k, rank-2k and GEMMT | Compute-type matrix selection and block boundaries, also when some arrays already have the compute type. Storage rounding occurs per inner block, and rank-2k includes both products. Query [`storage_roundings`](@ref) for the conservative count. |
-| TRSM | Compute-type sided tiled solve with workspace, widened reference otherwise. Matrix copies require a dimensioned workspace query. Each solved unknown rounds to storage before later unknowns use it. |
-| TRMM and TRSM on arrays already in the compute type | The selection of `Fast()`, without compute-type copies. A workspace query for the compute type covers this selection and the widened one. |
-| Pullbacks of GEMM, SYMM/HEMM, SYRK/HERK, TRSM and TRMM | The widened tiled algorithm for arrays of one storage type, with intermediates in the compute type; the widened reference for other arrays. Their workspace queries bound both. |
-| Other supported kernels, compositions and pullbacks | Widened reference arithmetic, including `Split(Widened{F}(Fast()))`. Queries include compute-type intermediates. |
+Workspace may hold compute-type copies of operands or intermediates. Stores
+convert to the output's storage type. A triangular solve rounds each solved
+unknown before later unknowns use it; a blocked product can store each output
+more than once. Use [`storage_roundings`](@ref) with the selected algorithm to
+account for these conversions. Derivative rules retain explicit widening,
+and tangent or cotangent arrays round when stored.
 
-Derivative rules retain explicit widening in their products, reductions and
-scalar contributions. Narrow tangent and cotangent arrays round when stored.
-The forward rules of `trsm!`, `trsv!` and `trsv_batch!` form the
-right-hand side of the tangent solve and solve it in the compute type, and
-round the tangent to its storage type once.
-The supported algorithm combinations and layout restrictions are listed in
-[`Widened`](@ref) and the individual kernel docstrings.
+See [`Widened`](@ref) and [Fast policy](fast_policy.md) for the supported
+combinations, workspace requirements and layout restrictions.
 
 ```@example guide
 policy = IB.Fast()
@@ -788,9 +747,9 @@ crossover.
 
 For repeated symmetric or Hermitian matrix-vector products with nonzero
 `beta`, reuse a workspace from `symv_workspace_size(T, n, alg)` as well.
-That selects the column-accumulation path and avoids the extra matrix reads
-of the no-workspace path. These kernels use their existing algorithms;
-`Fast()` is not needed.
+That makes column accumulation available at the sizes where it is selected,
+avoiding the extra matrix reads of the row-block path. The default algorithms
+already support this workspace choice.
 
 `Vectorized(T; bytes, unroll)` and `Streaming(T; bytes, unroll, min_bytes)`
 give the lanes from the bytes of a vector for the element type `T`, and
@@ -822,9 +781,9 @@ nothing # hide
 ## Profiles tuned to a machine
 
 The defaults use one portable register tile on every machine, so that a
-default call gives the same bits everywhere. A profile supplies tiles and
-thresholds for a register file; it changes the speed and keeps the bits of
-the default, because all profiles share the inner block `kc = 256`:
+default call gives the same bits everywhere. The supplied profiles provide
+tiles and thresholds for named register files. Their `BySize` choices preserve
+the default arithmetic because they share its inner block `kc = 256`:
 
 ```@example guide
 p = IB.gemm_profile(Float64, :avx512)    # also :avx2 and :neon
@@ -928,9 +887,8 @@ determine the results. The compositions that keep an intermediate in their
 workspace, the congruences, the weighted and cross-basis products, the
 reductions of the generalized eigenproblem and most pullbacks, allocate
 arrays for it instead when the compute type is not a bits type, since the
-workspace is bytes; for `BigFloat` this costs little beside the allocation
-of every operation, and the workspace argument and its query stay the
-same.
+workspace holds bytes. The public workspace argument and query remain
+the same.
 
 The ForwardDiff extension propagates the partials of dual numbers in the
 order of the reference loops. A dual scalar whose partials the compute type
@@ -976,15 +934,12 @@ larger problem across tasks is up to the caller; for example, the rows of
 a product can be split into blocks, each computed by `gemm!` on views, and
 the bits of each element do not depend on the split.
 
-The package image precompiles a declared core set of default and Fast calls
-for the four BLAS types on `Vector` and `Matrix` arguments. It also covers
-Float32 and Float64 right-side TRSM with the explicit NEON profile and normal
-or transposed flags, real transposed left TRMM with a workspace and
-`Fast()` or `Fast(trmm_pack_columns=32)`, and some calls on views: columns
-and blocks of a matrix, and rows of a matrix for SYR, HER, SYR2, HER2, TRSV
-and TRMV with a workspace (see [Compilation and startup](compilation.md)). Other argument types and explicit
-algorithms can compile at their first call. Warm the exact entry during setup
-when first-call latency matters, and restore an in-place operand afterward:
+The package image covers a bounded set of default and Fast signatures,
+including selected views and explicit triangular algorithms. Other argument
+types and algorithms can compile at their first call; [Compilation and
+startup](compilation.md) describes the coverage. Warm the exact entry during
+setup when first-call latency matters, and restore an in-place operand
+afterward:
 
 ```@example guide
 function right_solve!(alg, ws, A, B)

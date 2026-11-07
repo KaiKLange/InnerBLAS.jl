@@ -4,7 +4,9 @@
 CurrentModule = InnerBLAS
 ```
 
-Kernels on vectors: copies, scaling and updates, plane rotations, and the reductions.
+Vector kernels copy or update elements, apply plane rotations, or reduce a
+vector to a value. Each entry states its scalar, aliasing and arithmetic-order
+contracts.
 
 ```@docs
 copy!

@@ -143,6 +143,9 @@ function qr_reverse_columns!(F::AbstractMatrix, tau::AbstractVector, τs::Abstra
     product = alg isa Unblocked ? alg.product : Reference()
     update = alg isa Unblocked ? alg.update : Reference()
     one_ = one(real(T))
+    # S reconstructs earlier primal states while G carries their cotangents.
+    # Reverse reflector order is essential: each step needs the state directly
+    # after that reflector, not the original input or the final factors.
     @inbounds for j in last:-1:first
         t = convert(T, tau[j])
         if iszero(t)

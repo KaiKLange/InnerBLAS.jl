@@ -4,7 +4,10 @@
 CurrentModule = InnerBLAS
 ```
 
-The algorithm types that select an implementation and carry its parameters, the default choice, and the fixed vector widths.
+Algorithms select arithmetic schedules and carry their parameters. These
+docstrings define the constructors, supported combinations and default vector
+widths. The [guide](../guide.md#algorithms) explains how to choose an algorithm;
+[Fast policy](../fast_policy.md) lists Fast's schedule selections.
 
 ```@docs
 Algorithm

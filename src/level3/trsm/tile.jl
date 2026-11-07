@@ -165,9 +165,8 @@ end
         $(Expr(:meta, :inline))
         trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
     end
-    # The columns of a row in chunks of 32 bytes: a division of 32 bytes has
-    # about half the latency of one of 64 bytes on a Xeon W-2145, and the rows
-    # of a vector are solved one after the other.
+    # Divide one solved row in 32-byte chunks. The next row depends on
+    # these quotients, so keep the divisions short.
     cw = min(NR, 32 ÷ sizeof(T))
     chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
     acc(q, s) = Symbol(:a_, q, :_, s)
@@ -248,8 +247,8 @@ end
         $(Expr(:meta, :inline))
         trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
     end
-    # Chunks of a power of two of columns: a complex division on a vector of
-    # 3 or 6 lanes took five times as long as on 4.
+    # Use power-of-two lane counts for complex division, padding the
+    # last group instead of generating an irregular vector width.
     cw = min(NR, 32 ÷ sizeof(F))
     chunks = UnitRange{Int}[]
     o = 0
@@ -551,12 +550,9 @@ end
     return accs
 end
 
-# A TransposedPanel tile over whole blocks of rows loads W steps of W rows and
-# transposes them in registers, then handles remaining steps individually.
-# Step order is unchanged. For tiles of several columns this took Float64
-# and Float32 left solves with op(A) transposed and no workspace from 1.3 to
-# 1.6 times the time of op(A) = A to about the same at orders 128 to 512 on
-# a Xeon W-2145, for 6.9 MB of package image.
+# Load W inner steps of W rows and transpose them in registers.
+# Handle remaining steps individually. This replaces strided scalar loads
+# without changing substitution order.
 @inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                       form::TileProduct, k::Int, a::TransposedRead, b,
                                       accs, ::Nothing) where {W,R,NR,KU}

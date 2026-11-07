@@ -28,8 +28,9 @@ end
 """
     InnerBLAS.dotu(x, y[, alg]) -> Number
 
-The unconjugated inner product `xᵀy = Σᵢ xᵢ yᵢ` of two vectors of equal
-length. Otherwise as [`dotc`](@ref).
+Return the unconjugated inner product `xᵀy = Σᵢ xᵢ yᵢ` of equal-length
+vectors. Read-only operands may alias. The result type, empty-input behavior,
+algorithm choices, and errors are those of [`dotc`](@ref); x is not conjugated.
 """
 function dotu(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotu, x, y))
@@ -43,8 +44,9 @@ end
 """
     InnerBLAS.dot(x, y[, alg]) -> Number
 
-The inner product `Σᵢ conj(xᵢ) yᵢ`, the same as [`dotc`](@ref) and as
-`LinearAlgebra.dot` for vectors of numbers: the first argument is conjugated.
+Return `Σᵢ conj(xᵢ) yᵢ`, with the first argument conjugated as in
+`LinearAlgebra.dot` for numeric vectors. This is an alias of [`dotc`](@ref),
+including its result type, aliasing rules, empty-input behavior, and errors.
 """
 dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y)) =
     dot_checked(:dot, x, y, alg)

@@ -41,14 +41,9 @@ struct FusedSymv{W,C} <: Algorithm end
 """
     SYMV_FUSED_COLUMNS = 2
 
-The columns that `symv!` and `hemv!` with `Fast` take at once, with the
-vectors of the default `gemv!` (src/level2/symv_fused.jl). The number changes
-the order of the sums and so the bits of `Fast`. On a Xeon W-2145 with
-AVX-512 code, 2 took the least time of 1, 2, 4 and 8 columns, or at most
-1.13 times the least, at orders 32 to 1024 for Float64 and Float32, and for
-the complex types up to order 256; 4 took 0.92 to 0.95 of its time at 512
-and 1024 for the complex types but 1.8 times as long for ComplexF32 at order
-32. Vectors of half the default width were slower from order 256.
+Columns processed together by the fused Fast SYMV/HEMV route, using the
+default GEMV vector width. Each stored column feeds both a row update and
+its own dot product. Changing the group size changes the reduction order.
 """
 const SYMV_FUSED_COLUMNS = 2
 
@@ -82,6 +77,8 @@ end
         xa = address(alay, x)
         ya = address(ylay, y)
         inplace = exact_zero(β) && ylay isa UnitStride && S === eltype(y)
+        # Reusing y is legal only for beta zero; otherwise its old values
+        # must survive until the final alpha/beta combination.
         acc = inplace ? ya : workspace_address(S, ws)
         foreach_vector(@inline((v, i) -> fill_step!(alay, v, zero(S), acc, i)),
                        Vectorized{W,1}(), n)

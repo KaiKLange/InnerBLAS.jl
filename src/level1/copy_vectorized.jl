@@ -87,8 +87,7 @@ copy_kernel!(alg::Streaming, lay::Layout, y::AbstractVector, x::AbstractVector, 
 function copy_kernel!(alg::Streaming, lay::UnitStride, y::AbstractVector,
                       x::AbstractVector, n::Int)
     h = stream_head(alg, y, n, 2)
-    # Below the threshold the loop of Vectorized, inlined: a call costs 1-4 ns
-    # per copy of a short vector.
+    # Keep the short-vector loop inline to avoid a call on the common path.
     h < n || return @inline copy_kernel!(loop_algorithm(alg), lay, y, x, n)
     check_vectorized(:copy!, y, x)
     check_vectorized_length(:copy!, n)
@@ -179,10 +178,8 @@ end
     return nothing
 end
 
-# One element; a non-unit-stride complex element as one store of a vector of
-# its two components, where the store of a `Complex` takes one per
-# component: a strided `fill!` of ComplexF64 took 0.52 to 0.68 of the time
-# on a Xeon W-2145.
+# Store a strided complex element as one vector of its two components.
+# This keeps the real and imaginary stores together without changing values.
 @inline function copy_element!(y, x, i::Int)
     @inbounds y[i] = x[i]
     return nothing

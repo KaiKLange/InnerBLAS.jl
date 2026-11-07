@@ -28,20 +28,12 @@
 # The underflow weight is that of the reference kernel: every fma can
 # underflow once, and additions in the subnormal range are exact.
 
-# The defaults: vectors of 64 bytes, four accumulators for a real type, two
-# for `ComplexF64` and one for `ComplexF32`. The rule: the accumulators and
-# the operands of one iteration take at most 384 bytes, three quarters of
-# the 512 bytes of vector registers of both 128-bit NEON and AVX2, leaving
-# room for temporaries. A real iteration holds 4 accumulators and 2 operands
-# of 64 bytes; a complex one with one accumulator 2 (real and imaginary
-# parts) and 4 operands. Two complex accumulators exceed the rule, and
-# timings decide the exception: for `ComplexF64`, `Vectorized{8,2}` is faster
-# than one accumulator in L1 and L2 on a Xeon W-2145 with AVX-512 code and on
-# an Apple M1, and close to it with AVX2 code, with 2 stack accesses in its
-# loop; for `ComplexF32` two accumulators are slower on the M1, so it keeps
-# one. On NEON the real default keeps 16 independent hardware
-# vector chains: two lanes for Float64 and four for Float32. The ComplexF32
-# default has four chains per part, each updated by two dependent fmas.
+# Defaults use 64-byte vectors: four accumulators for real types, two for
+# ComplexF64, and one for ComplexF32. The nominal budget is 384 bytes for
+# accumulators and operands, leaving room for temporaries in a 512-byte
+# register file. ComplexF64 is an explicit exception: two split accumulators
+# and two split operands exceed that budget. These values are portable inputs,
+# not a register count inferred from the host.
 function default_algorithm(::DotKernel, x::AbstractVector{T},
                            y::AbstractVector{T}) where {T<:BlasFloat}
     is_blas_type(T) || return Reference()

@@ -32,6 +32,8 @@ end
     @inbounds x.parent[x.rows[i], x.column] = value
     return x
 end
+# These internal slices expose local one-based axes; the retained selectors
+# translate each local index to the parent without composing index arrays.
 slice_rows(A, rows) = rows
 slice_rows(A, ::Colon) = Base.OneTo(size(A, 1))
 slice_cols(A, cols) = cols

@@ -48,7 +48,7 @@ trmm_diagonal_length(left::Bool) = left ? TRMM_DIAGONAL_LD * TRMM_DIAGONAL_ORDER
     TransposedA(a, fa)
 
 `op(A)` transposed, read from `A` in place at the address `a` of its
-unit-stride columns: element `(i, p)` of `op(A)` is `A[p, i]`, conjugated
+columns with unit stride: element `(i, p)` of `op(A)` is `A[p, i]`, conjugated
 for `fa = ConjTrans()`.
 """
 struct TransposedA{T,F<:OpFlag}
@@ -193,7 +193,7 @@ end
 
 # The rows pe, pe - 1, ..., ps of the columns jc, ..., jc + nb - 1 of B into
 # the micro-panels of `pack_b!`, the rows in that order: for a B of the
-# element type with unit-stride columns, by the transposes of `pack_b!` of
+# element type with columns with unit stride, by the transposes of `pack_b!` of
 # PW rows read in increasing order, whose rows are stored from the last, and
 # the steps after the last full transpose and a partial last micro-panel one
 # element at a time; otherwise by `pack_b!` on the view of the rows in that
@@ -790,15 +790,11 @@ end
 end
 
 
-# Whether the vectorized `trmm!` with a workspace runs the packed driver with
-# the blocks and the tile of the default `gemm!`, whose bits are those of the
-# vectorized algorithm for side 'R' and on the left for `op(A) = A` and, for
-# a complex type, every flag (`trmm_transposed_tiles`): for a BLAS type, on
-# the left for an order of A above `TRMM_DIAGONAL_ORDER`, and on
-# the right for an order above `TRMM_RIGHT_PACK_ORDER` and at least
-# `TRMM_RIGHT_PACK_ROWS` rows of B, or 32 rows for op(A) transposed, whose
-# columns the unpacked form reads along the rows of A. On a Xeon W-2145 the
-# unpacked form of the right side was faster for smaller B.
+# Use the packed driver only where it preserves the Vectorized arithmetic:
+# all right products, and left products with stored A or complex elements.
+# The size thresholds amortize packing over enough rows and inner steps.
+# Transposed right products use a lower row threshold because the unpacked
+# path must load across rows of A.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
                             n::Integer) where {T}
     T <: BlasFloat || return false
@@ -860,10 +856,9 @@ function trmm_update_tiles!(tile::RegisterTile{W,R}, a::TrmmOperand, b::ColumnAd
 end
 const TRMM_TILE_ROWS = 256
 
-# The steps of a block of the tiles without a workspace: as many columns of A
-# as span `TRMM_TILE_SPAN` bytes, a multiple of 16 from 16 to
-# `TRMM_DIAGONAL_ORDER`. On a Xeon W-2145, blocks of A whose columns spanned
-# 1 MiB or more at a power-of-two stride took up to twice as long.
+# Limit the columns of A visited by an unpacked row block to approximately
+# `TRMM_TILE_SPAN` bytes. Round the inner-step count to a multiple of 16,
+# bounded by 16 and `TRMM_DIAGONAL_ORDER`, to limit cache conflicts.
 trmm_tile_steps(A::AbstractMatrix{T}) where {T} =
     clamp(fld(TRMM_TILE_SPAN ÷ max(1, stride(A, 2) * sizeof(T)), 16) * 16, 16,
           TRMM_DIAGONAL_ORDER)

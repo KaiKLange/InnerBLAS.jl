@@ -33,6 +33,8 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
     n == 0 && return y
+    # Branch before loading operands: alpha zero excludes x, and beta zero
+    # excludes the old y even when either contains NaN or uninitialized data.
     if exact_zero(αT)
         scale_output!(alg, y, βT, n)
     elseif exact_zero(βT)

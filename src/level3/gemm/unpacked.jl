@@ -29,7 +29,7 @@
 # is more than one vector (`narrow_vectors`). The nine pairs of
 # flags of a complex type give nine forms and layouts.
 #
-# The four flag pairs of a real type, all with unit-stride columns:
+# The four flag pairs of a real type, all with columns with unit stride:
 # - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
 #   from the columns of `A`, and the elements of `op(B)` from the columns of
 #   `B` (`ColumnPanel`) or from its rows (`RowPanel`).
@@ -47,7 +47,7 @@
 # `transpose(C) = B*A`, makes the broadcast operand, of `A`, the first factor:
 # a complex product adds the two products of its imaginary part in the order
 # of the factors, so the swap keeps the order of the reference kernel. A
-# strided `C` whose rows are not contiguous, with unit-stride columns of `A`
+# strided `C` whose rows are not contiguous, with columns with unit stride of `A`
 # and `B`, takes the same tiles, which load and store its elements one at a
 # time (`OutputPanel`). Other layouts run the loops of the reference kernel,
 # with the same bits.
@@ -89,7 +89,7 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
     return nothing
 end
 
-# The blocks of `gemm_unpacked_blocks!` on unit-stride columns of `A` and `B`
+# The blocks of `gemm_unpacked_blocks!` on columns with unit stride of `A` and `B`
 # and the tile of `C` at `c`: a `ColumnPanel`, or a `ColumnAddress` for a `C`
 # whose rows are not contiguous, which the tiles store one element at a time.
 @inline function gemm_unpacked_panels!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB},
@@ -145,13 +145,9 @@ end
     return nothing
 end
 
-# The rows in blocks whose part of the vector operand, `kb` steps of them,
-# spans at most `GEMM_ROW_BLOCK_SPAN` bytes, a multiple of the tile's rows:
-# each block takes all the columns while its part stays in cache. The tiles
-# are independent within a block of steps, so the order changes the speed
-# only. For `op(A)` transposed, whose rows the tiles read from the columns
-# of `A`: on a Xeon W-2145 a Float64 product took 0.67 to 0.71 times as long
-# at orders 512 to 1024 and Float32 0.8 to 0.88 times.
+# Keep at most GEMM_ROW_BLOCK_SPAN bytes of the vector operand live across
+# all output columns. Round row blocks to whole register tiles. Tiles are
+# independent within an inner block, so this scheduling preserves results.
 @inline function gemm_row_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Type{T}, form,
                                   kb::Int, α, a, b, β, c, m::Int,
                                   n::Int) where {W,R,NR,KU,T}
@@ -170,13 +166,9 @@ end
 const GEMM_ROW_BLOCK_SPAN = 256 * 1024
 @inline row_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int) where {W,R,T} =
     max(R * W, fld(GEMM_ROW_BLOCK_SPAN ÷ (kb * sizeof(T)), R * W) * R * W)
-# The rows of the blocks of the same kind for `op(A) = A`, whose columns the
-# hardware streams: all the rows while the `kb` columns of `A` span less
-# than `GEMM_COLUMN_BLOCK_SPAN` bytes. On a Xeon W-2145, whose level 2 cache
-# holds 1 MiB, products whose columns of `A` spanned 1 MiB or more took 0.3
-# to 0.95 times as long with the blocks, such as Float64 2048 × 64 × 64 0.46
-# to 0.77 times and 2048 × 1024 × 128 0.43 times, and square products 0.83
-# to 1.07 times; spans of 512 KiB took up to 1.08 times as long.
+# Stored A streams by columns. Keep all rows together while its kb columns
+# fit GEMM_COLUMN_BLOCK_SPAN; otherwise use row blocks to reuse a smaller
+# part of A across output columns.
 @inline column_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int, m::Int) where {W,R,T} =
     m * kb * sizeof(T) < GEMM_COLUMN_BLOCK_SPAN ? m : row_block_rows(Val(W), Val(R), T, kb)
 const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
@@ -189,13 +181,9 @@ const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
 @inline tile_product(::Type{T}, fv::OpFlag, fu::OpFlag, ::Val{S}) where {T<:Complex,S} =
     TileProduct{fv isa ConjTrans,fu isa ConjTrans,S}()
 
-# Groups of NR columns, then the columns left: with `padded`, which states
-# that NR columns of `b` can be read from every group, by tiles of NR
-# columns that read the zeros of a padded micro-panel and store only those
-# columns (`gemm_rows_last!`), and otherwise by tiles of their number of
-# columns (`gemm_narrow!`). On a Xeon W-2145 the narrow tiles took 0.5 to
-# 0.95 times as long as tiles of NR columns ending at column n, such as
-# Float64 4096 × 8 × 8 0.6 times; the tiles change the speed only.
+# Process full NR-column groups, then the remainder. A padded micro-panel
+# permits full-width input loads, but only valid output columns may be stored.
+# Without padding, use a register tile of the exact remaining width.
 @inline function gemm_unpacked!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
                                 a, b, β, c, m::Int, n::Int,
                                 padded::Bool=false) where {W,R,NR,KU}
@@ -214,20 +202,11 @@ const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
     return nothing
 end
 
-# Process n < NR columns together with a tile of n columns. This reuses A
-# across columns and provides independent accumulator chains. With `A` by
-# columns of a real type and a tile of one vector, tiles of `NR ÷ w` vectors
-# by `w <= NARROW_TILE_COLUMNS` columns first, which keep the `NR`
-# accumulators of the tile (`narrow_vectors`), then the tiles of one vector
-# for the rows left. On a Xeon W-2145, products of 64 to 1024 rows and 1 or
-# 2 columns took 0.5 to 0.8 times as long with AVX-512 code, and with AVX2
-# code (`-C haswell`) 0.67 to 0.84 times for 1 column (1.00 for Float32
-# with 64 rows and an inner dimension of 256) and 0.94 to 1.05 times for 2. Tiles of 2 vectors by 3 columns, whose accumulators, vectors
-# of `A` and broadcasts take up to 704 bytes against the 512 of the tile,
-# took 1.03 to 1.23 times as long with AVX2 code, so 3 columns keep the
-# tiles of one vector. With the tiles of several vectors of the `:avx512`
-# profile the narrow tiles took up to 1.8 times as long. The tiles change
-# the speed only.
+# An exact-width tile shares A across the remaining n < NR columns.
+# For a real column panel with one vector per tile, narrow outputs can use
+# more row vectors while keeping the original accumulator count. Finish
+# remaining rows with one-vector tiles. Wider original tiles keep their row
+# shape to bound register pressure. Every sum keeps its arithmetic order.
 @inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, ::Val{Q}, form,
                               k::Int, α, a, b, β, c, m::Int, n::Int) where {W,R,w,KU,Q}
     if n == w || w == 1

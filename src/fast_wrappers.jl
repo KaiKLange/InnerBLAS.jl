@@ -5,6 +5,8 @@ function factorization_roles(f, alg::Blocked)
         check_native(:trtri!, alg.update)
         return Blocked(alg.nb, Reference(), alg.solve, alg.panel; crossover=alg.crossover)
     elseif f === getrf! || f === sygst! || f === hegst!
+        # GETRF checks native precision even for this unused role. Generalized
+        # reductions accept an arbitrary ignored panel and keep that contract.
         f === getrf! && check_native(:getrf!, alg.panel)
         return Blocked(alg.nb, alg.update, alg.solve, Reference(); crossover=alg.crossover)
     end
@@ -19,6 +21,8 @@ fast_inner(alg::Sided, f, ::Type{T}) where {T} =
     Sided(fast_inner(alg.left, f, T), fast_inner(alg.right, f, T))
 
 function resolve_factorization(f, alg::Blocked, ::Type{T}) where {T}
+    # Remove ignored roles before resolving policies, so an unused Tuned role
+    # cannot start a measurement or introduce another specialization.
     alg = factorization_roles(f, alg)
     update = fast_inner(alg.update, gemm!, T)
     solve = fast_inner(alg.solve, f === geqrf! ? trmm! :

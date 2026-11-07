@@ -1,4 +1,4 @@
-# ---- the QR factorization ----
+# QR derivatives follow the reflector representation, including its branch choices.
 
 # The tangent of the factors of geqrf! for the tangent dA of A, in place in
 # dA, and that of tau as a new vector: the column steps of geqrf! repeated

@@ -43,15 +43,10 @@ end
 """
     FAST_NARROW_ORDERS = (trmv = 256, trsv = 128)
 
-The orders below which `trmv!` and `trsv!` with `op(A)` transposed and `Fast`
-take vectors of 8 lanes for the types whose default has 16 (Float32 and
-ComplexF32): the inner products and the reductions of a column then cost
-half the lanes. On a Xeon W-2145 with AVX-512 code `trmv!` took 0.60 to 0.99
-times the time of the default below order 256 and 0.96 to 1.19 times from
-it, and `trsv!` took 0.67 to 0.95 times up to order 64 and, by blocks
-(`BlockedTrsv`), 0.85 to 0.97 times the time of blocks of 16 lanes at
-orders 96 and 127, and up to 1.09 times from order 160 for ComplexF32. The
-types with 8 lanes took up to 2.2 times as long with 4.
+Orders below which Fast transposed `trmv!` and `trsv!` use eight lanes for
+Float32 and ComplexF32, whose default width is sixteen. The narrower vectors
+reduce the work of each horizontal reduction. Other element types keep their
+default width.
 """
 const FAST_NARROW_ORDERS = (trmv=256, trsv=128)
 @inline fast_narrow_order(::typeof(trmv!)) = FAST_NARROW_ORDERS.trmv
@@ -198,37 +193,20 @@ end
     GEMV_BATCH_GEMM_INNER = 64
     GEMV_BATCH_GEMM_BYTES = (real=2^20, complex=3 * 2^19)
 
-The batch columns and the columns of `op(A)` from which `gemv_batch!` with
-`Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
-`n <= 2m` and `m <= 2n`, and `m >= alg.gemv_batch_rows`: for a real BLAS
-type with every `trans`, and for ComplexF32 with `'T'` or `'C'`; with
-`'N'` while a column of the output takes fewer than
-`GEMV_BATCH_GEMM_N_BYTES` bytes (63 rows of Float32, 31 of Float64), and
-with `'T'` or `'C'` for at most `GEMV_BATCH_GEMM_INNER` columns of `op(A)`,
-or for an `op(A)` of at least `GEMV_BATCH_GEMM_BYTES` bytes (1 MiB for the
-real types, 1.5 MiB for ComplexF32) with every `trans`.
-The default batch takes its columns in pairs that share the loads of `A`
-(`gemv_pair_kernel!`). On a Xeon W-2145 with AVX-512 code, at 4 and 16
-batch columns and 468 near-square `op(A)` from 16 to 192 inside these
-bounds, the product took 0.26 to 1.19 times the time of that batch
-(geometric mean 0.60; above 1.0 only for Float32 `'T'` with 4 columns and
-48 or 64 columns of `op(A)`). Outside them it took 0.66 to 1.57 times
-(geometric mean 1.01), most for rows of `'N'` that are a multiple of four
-vectors and from 112 columns of `op(A)` with `'T'` and `'C'`; these shapes
-keep the batch up to `GEMV_BATCH_GEMM_BYTES`. At 4 and 16 batch columns
-and square `op(A)` of orders 192 to 1024, with β of 0 and 0.5, the product
-took 0.19 to 1.08 times the time of the batch from 1 MiB for the real
-types (most in 0.2 to 0.7, the batch then reading `A` once per pair of
-columns or per column) and 0.70 to 0.95 times from 1.5 MiB for
-ComplexF32 with `'T'`, which took up to 1.38 times at 1 MiB; between
-512 KiB and 1 MiB it took 0.68 to 1.53 times.
-ComplexF64, and the complex types with `'N'`, took up to 2.7 times as long
-at order 128, and other shapes up to 1.7 times as long (`op(A)` of
-300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3); they keep the batch.
-So does a non-finite α: the product adds α times the
-sum of each block of the inner dimension, and an infinite α would turn a
-zero block sum into NaN where the batch gives an infinity. The accuracy
-queries of `gemv!` with `Fast` cover the bound of the product.
+Conditions for replacing a shared-matrix `gemv_batch!` by one `gemm!` under
+`Fast`. The matrix `op(A)` has shape `m × n` with `n >= 16`, `n <= 2m`,
+`m <= 2n`, and `m >= alg.gemv_batch_rows`; the batch has at least four columns.
+Eligible types are real BLAS types with any transpose flag, or ComplexF32
+with `'T'` or `'C'`.
+
+The route applies when the output column occupies fewer than 256 bytes for
+`'N'`, when `n <= 64` for `'T'` or `'C'`, or when `op(A)` occupies at least
+1 MiB for a real type or 1.5 MiB for ComplexF32. Other inputs retain the
+ordinary batch loop, which shares matrix loads between pairs of columns.
+
+`α` must be finite. GEMM scales each inner-block sum by `α`; an infinite `α`
+could turn a zero block sum into NaN when the batch would return an infinity.
+Fast GEMV accuracy queries cover both routes.
 """
 const GEMV_BATCH_GEMM_COLUMNS = 4
 const GEMV_BATCH_GEMM_ROWS = 16

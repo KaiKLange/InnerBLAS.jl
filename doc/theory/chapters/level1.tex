@@ -66,20 +66,24 @@ tail steps run). This is why the tests cover every $n$ from 0 to at least $3UW$
 \section{Dispatch on memory layout}
 \label{sec:dispatch}
 
-Vector loads require unit stride. A kernel therefore has several paths:
+Storage access depends on strides, element representation and component
+alignment. A kernel selects among these paths:
 \begin{itemize}
-  \item a \emph{fast path} for arrays with unit first stride and an element
-    type that the vector library supports, with vector loads and stores;
-  \item a \emph{strided path} for other strided arrays, which loads elements
-    one at a time (a \emph{gather}) and may still do the arithmetic in vectors;
-    an elementwise kernel can instead process one element per step, because
-    its elements do not depend on each other;
-  \item a \emph{generic path} for other arrays, which uses only indexing.
+  \item a \emph{unit-stride path} with vector loads and stores for supported,
+    component-aligned storage whose first stride is one;
+  \item a \emph{strided path} for supported, component-aligned storage with
+    another stride, which loads elements individually and may still perform
+    arithmetic in vectors;
+  \item a \emph{generic path} that uses indexing for other arrays, including
+    strided byte reinterpretations without component alignment.
 \end{itemize}
+An elementwise kernel may use scalar steps because its outputs are independent.
+A reduction must preserve its specified lane grouping even when loads are
+scalar.
 The stride of an array is not always known from its type: two views of the same
 type can have strides 1 and 2. The kernel therefore tests the strides once at
 entry and then calls a method specialized for the result. The test is outside
-the loops, and the loops of the fast path contain no stride tests. In compiler
+the loops, and the unit-stride loops contain no stride tests. In compiler
 terms, the loop-invariant test is \emph{hoisted} out of the loop and the loop
 is \emph{specialized} for each outcome.
 

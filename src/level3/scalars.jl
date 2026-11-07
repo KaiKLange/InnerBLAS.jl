@@ -6,13 +6,11 @@
 """
     ScalarParts(R, a)
 
-`α` or `β` of a complex tile: the parts of `a` in the real type `R` and
-whether `a` is complex. A real scalar multiplies each part once, and a complex
-one takes the operations of a complex product (`fma_axpy`, `scale`), so the
-kind changes the results. With the kind as a value, one compiled tile serves
-the four pairs of real and complex `α` and `β`: it chooses the store of the
-kinds once per tile (`gemm_tile_store!`). A branch per stored vector instead
-doubled the time of a tile with `kc = 16` on a Xeon W-2145.
+Store the real and imaginary parts of scalar `a` in real type `R`, plus
+whether `a` is complex. This distinction is part of the arithmetic contract:
+a real scalar scales each component once; a complex scalar uses the full
+complex product order. Store selection branches once per tile on this value,
+so one compiled tile handles all real/complex combinations of `α` and `β`.
 """
 struct ScalarParts{R<:AbstractFloat}
     re::R

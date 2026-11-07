@@ -3,27 +3,21 @@
 
 \section{What this document covers}
 
-This document explains the design of InnerBLAS, a pure-Julia library of dense
-linear-algebra kernels. The package implements vector reductions and
-updates, matrix--vector products, symmetric and Hermitian matrix--vector
-products, rank-one and rank-two updates, triangular vector solves and
-products, general matrix multiplication, symmetric and Hermitian products and
-rank-k updates, triangular matrix solves and products, the Cholesky, LU and
-QR factorizations, triangular inverses and solves with the factors. The API
-also includes serial batches, weighted and triple products, generalized
-reductions and derivative compositions. Their call contracts are listed in
-the user guide; this text develops the arithmetic and composition models.
-Every kernel runs on the thread that calls it and keeps no global mutable
-state. It allocates no memory when its element arithmetic does not allocate.
-For an element type whose
-arithmetic allocates, such as \code{BigFloat}, a kernel allocates what that
-arithmetic allocates and, in a composition, the arrays of its intermediates,
-and its results depend on the type's own settings,
-such as its precision; such types serve as higher-precision references in the
-tests. Callers control parallelism and
-provide any scratch memory. Independent calls can therefore run on separate
-threads without creating nested thread pools. The document also defines the
-correctness and performance checks for each kernel.
+This document derives the numerical and performance models behind InnerBLAS,
+a pure-Julia library of dense linear-algebra kernels. It covers vector and
+matrix operations, factorizations, inverses and factor solves, then extends
+their models to batches, weighted products, congruences and derivatives. The
+user guide defines how to call these operations; this text explains their
+arithmetic and the bounds used to check them.
+
+Each kernel runs on the calling thread and keeps no global mutable state.
+The caller supplies parallelism and scratch workspace. For element types
+whose arithmetic does not allocate, kernels allocate nothing. Types such as
+\code{BigFloat} allocate through their arithmetic and through typed
+intermediates that a byte workspace cannot hold. Their own precision and
+rounding settings also affect results. These types provide higher-precision
+references for tests without changing the allocation contract for native
+arithmetic.
 
 Three questions guide the design.
 \begin{enumerate}
@@ -51,7 +45,7 @@ kernels, matrix--vector kernels, and matrix multiplication with rank-$k$
 updates and triangular solves. \Cref{ch:factorizations} bounds the residuals
 of the factorizations, the triangular inverse and the solves that compose
 them. It also describes the Householder QR conventions and distinguishes
-its implemented test model from the bounds derived here.
+its dimension-only test model from the residual certificates derived here.
 \Cref{ch:reproducibility,ch:measurement,ch:testing} cover reproducible results,
 the measurement of speed and the design of tests.
 

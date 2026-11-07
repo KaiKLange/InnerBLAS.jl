@@ -51,6 +51,8 @@ multiplication is checked, so a count of extreme dimensions exceeds
 sum of a few capped terms does not overflow `Int128`.
 """
 @inline function bytes_product(a::Integer, b::Integer...)
+    # Queries need only distinguish representable byte counts from overflow.
+    # Capping before conversion also accepts dimensions wider than Int128.
     cap = Int128(1) << 63
     r = Int128(min(a, cap))
     for x in b
@@ -60,11 +62,9 @@ sum of a few capped terms does not overflow `Int128`.
     return r
 end
 
-# `Base.mul_with_overflow` for `Int128`. Two factors of magnitude at most 2^63
-# give a product of magnitude at most 2^126, which cannot overflow, so they
-# take a plain multiplication. The checked multiplication of Base for
-# `Int128` is a software routine of about 60 ns on a Xeon W-2145, which
-# dominated the workspace queries of small calls.
+# Multiply Int128 dimensions without overflow. Magnitudes at most 2^63
+# produce a magnitude at most 2^126, so this common case can use ordinary
+# multiplication. Larger operands require Base's checked multiplication.
 @inline function mul_with_overflow_128(x::Int128, y::Int128)
     c = Int128(1) << 63
     (-c <= x <= c && -c <= y <= c) && return (x * y, false)
@@ -79,6 +79,7 @@ be a power of two. The result is between `0` and `align - 1`.
 """
 function aligned_offset(p::UInt, align::Integer)
     ispow2(align) || throw(ArgumentError("alignment must be a power of two, got $align"))
+    # Unsigned wraparound computes the distance even at an aligned address.
     return Int((-p) & UInt(align - 1))
 end
 

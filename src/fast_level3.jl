@@ -20,33 +20,17 @@ end
     GEMM_DOTS_OUTPUT = 32
     GEMM_DOTS_BYTES = 524288
 
-The shapes for which `gemm!` with `Fast` computes each element of `C` as an
-inner product of `Vectorized` (`default_gemv(T)`): a BLAS type, `op(A)`
-transposed or conjugated and `op(B) = B`, whose rows and columns are both
-contiguous in memory, an inner dimension `k` of at least
-`GEMM_DOTS_INNER`, at most `alg.gemm_dots_max` rows and columns of `C`
-(`GEMM_DOTS_OUTPUT` by default), and
-an `A` of at most `GEMM_DOTS_BYTES`. Each element then runs `W` chains of
-fused multiply-adds where a register tile runs one. On a Xeon W-2145 with
-AVX-512 code this took 0.18 to 0.37 times the time of the default
-(geometric means by type and inner dimension from 256) on the shapes of the
-rule, and 0.21 to 0.36 with a worst case of 1.04 on 177 held-out shapes.
-Shorter inner dimensions lost up to 1.43 times from 64 outputs, an `A` of 1
-MiB up to 1.6 times, and other flags up to 10 times, where the strided
-loads of a row of `op(A)` or a column of `op(B)` bound the speed.
+Shape limits for the Fast GEMM route that computes output elements as SIMD
+inner products. For one BLAS element type, transposed or adjoint `A`, and
+untransposed `B`, the inner dimension must be at least `GEMM_DOTS_INNER`,
+both output dimensions at most `alg.gemm_dots_max`, and `A` at most
+`GEMM_DOTS_BYTES` bytes. Contiguous rows of `op(A)` and columns of `B` let
+each output use independent vector accumulation chains.
 
-With `op(A) = A` and `op(B) = B`, the same rule applies to one row of `C`
-when the elements of the row of `A` have unit stride, as in a `1 × k`
-`Matrix`: there the tile of the default runs one chain per element over a
-masked vector of rows. On the Xeon, products of 1 row and 1 to 32 columns
-took 0.07 to 0.32 times the time of the default (inner dimensions from
-256). Rows of `A` with another stride keep the default: 2 rows took 0.26 to
-0.9 times the time where complex or of at most 8 columns, but their kernels
-for the strided rows added 7.6 MB to the package image, and 2 real rows of
-16 or more columns took up to 1.1 times as long and 3 rows up to 2.1 times.
-
-The bits differ from those of the tiles; the accuracy queries of `Fast`
-bound both.
+The same route accepts untransposed `A` for a single output row when that
+row of `A` has unit stride, as in a `1 × k` matrix. Other layouts keep the
+matrix driver. SIMD inner products and register tiles use different
+accumulation orders; Fast accuracy queries cover both.
 """
 const GEMM_DOTS_INNER = 256
 const GEMM_DOTS_OUTPUT = 32
@@ -204,15 +188,6 @@ subtracted from the columns after it (before it, for a lower `op(A)`).
 A profile takes the same blocks with its tiles: the solves give the bits of
 the reference with every tile and the products the bits of the default, so
 the bits are those of `Fast()`.
-On a Xeon W-2145 with AVX-512 code this took 0.68 to 1.06 times the time of
-the solve without blocks (geometric means 0.82 to 0.91 by type) on held-out
-shapes of orders 512 to 2048 with the default tiles; with the tiles of a
-measured profile it took up to 1.23 times as long, and at orders 256 to 384
-and with 16 columns up to 1.8 times in some cases. From the right with
-`op(A)` transposed it took 0.35 to 1.00 times the time (geometric means 0.59
-to 0.86 by type) on held-out shapes of orders 512 to 2048 with the default
-tiles, and up to 1.36 times at single shapes with the tiles of a profile;
-with `op(A) = A` it took up to 1.29 times as long and keeps the solve.
 """
 const TRSM_FAST_BLOCK = 64
 const TRSM_FAST_ORDER = 512

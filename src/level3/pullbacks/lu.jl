@@ -85,6 +85,8 @@ function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractM
     tall = m >= n
     br, bc = tall ? (m - k, n) : (m, n - k)
     GC.@preserve ws begin
+        # W and V separate the upper and strictly lower cotangent terms.
+        # Save the rectangular tail in B before overwriting any part of F̄.
         W, rest1 = pullback_buffer(T, ws, k, k)
         V, rest2 = pullback_buffer(T, rest1, k, k)
         B, rest = pullback_buffer(T, rest2, br, bc)

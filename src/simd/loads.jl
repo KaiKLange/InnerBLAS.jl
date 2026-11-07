@@ -230,6 +230,8 @@ one element at a time.
 @inline function rget_partial(::UnitStride, ::Val{w}, x, i::Int, m::Int) where {w}
     V = raw_type(Val(w), eltype(x))
     N = length(V)
+    # A complex element occupies two lanes; mask both together so a partial
+    # load never reads either component beyond the logical element range.
     per = N ÷ w
     mask = Vec{N,Int}(ntuple(identity, Val(N))) <= per * m
     return GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i)), mask)

@@ -1,17 +1,12 @@
-# Enzyme rules for the vector, matrix-vector and matrix kernels, the batches,
-# the triple products, the Cholesky, LU and QR factorizations, their solves
-# and the triangular inverses (guide, "Derivatives"): the
-# forward rules compute the tangents with the kernels, and the reverse rules
-# the cotangents with the pullback kernels or, for the triple products, the
-# product rule, so Enzyme never differentiates the vectorized code. The
-# rules take the flag forms, and the wrapper forms of gemm!, gemv!, trsv!,
-# trmv!, trsm! and trmm!, with the scalars Const, Active (reverse) or
-# Duplicated (forward) and the arrays Const or Duplicated, for a width of
-# one; a width above one calls the kernel once and runs them per direction
-# for the tangents or the cotangents (enzyme/batch_directions.jl). They allocate their workspaces and the
-# copies of the inputs that the call overwrites or that a later write may
-# overwrite before the reverse pass; that memory belongs to the rules, above
-# the kernels.
+# Enzyme differentiates these kernels through explicit forward and reverse
+# rules, rather than through SIMD implementation details. Forward rules build
+# tangents with primal kernels; reverse rules use direct pullbacks or the
+# product rule for compositions.
+#
+# The rules support Const/Duplicated arrays and Const scalars, plus Duplicated
+# scalars in forward mode and Active scalars in reverse mode. Multiple
+# directions share one primal execution. Workspaces and saved input copies
+# belong to this extension; the underlying kernels remain nonallocating.
 
 module InnerBLASEnzymeCoreExt
 

@@ -86,6 +86,7 @@ function cached_profile!(measure, slot::ProfileSlot)
     profile === nothing || return profile::GemmProfile
     lock(slot.lock)
     try
+        # Another caller may have filled the slot while this caller waited.
         profile = @atomic :acquire slot.profile
         if profile === nothing
             profile = measure()::GemmProfile

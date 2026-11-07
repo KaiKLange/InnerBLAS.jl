@@ -1,14 +1,13 @@
 \chapter{Rounding-error analysis}
 \label{ch:error-analysis}
 
-This chapter bounds the difference between the result of a kernel and the exact
-result. The bounds serve two purposes. They show that a kernel is accurate, and
-they give the tolerance with which a test compares the kernel with a reference.
-A tolerance that is too small rejects correct kernels; one that is too large
-accepts wrong ones. The deterministic bounds below follow the structure of
-the kernel under stated range and rounding assumptions. Library comparisons
-and probabilistic estimates need additional assumptions; they are not
-unconditional correctness guarantees.
+A kernel's error is the difference between its computed and exact results.
+This chapter bounds that error from the arithmetic schedule, under stated
+range and rounding assumptions. The bounds describe the numerical guarantee
+and supply test tolerances: a tolerance below the bound can reject a correct
+result, while an unnecessarily large tolerance can hide a defect. Library
+comparisons and probabilistic estimates require additional assumptions, stated
+alongside those models.
 
 The analysis uses the standard model \eqref{eq:standard-model}, and in
 \cref{sec:underflow-bounds} the model with underflow

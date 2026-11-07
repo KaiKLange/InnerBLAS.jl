@@ -54,14 +54,10 @@
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
            (!aligned && packs(t.unaligned, m, n, k))
 end
-# On the left an order of A above kc packs B of a BLAS type that reaches the
-# threshold `large` of `t`. On the right it packs for B of at least 32 rows
-# and `TRSM_RIGHT_ORDER_ELEMENTS`: on the Xeon, packed right solves of B with
-# fewer rows or elements were slower than unpacked ones, and with this rule a
-# dense B runs close to the faster of the two in every measured shape.
-# Explicit thresholds remain alternatives, including for a caller that wants
-# such a solve packed, and B whose column stride is a large power of two
-# packs by the stride thresholds of `TRSM_THRESHOLDS`.
+# For orders above kc, pack a left solve once B reaches the `large`
+# threshold. A right solve also requires at least 32 rows and
+# TRSM_RIGHT_ORDER_ELEMENTS elements. Explicit thresholds can select other
+# crossovers; stride thresholds handle large power-of-two column spacing.
 @inline function trsm_large_order(alg::Packed, t::TrsmThreshold, ::Type{T}, left::Bool,
                                   m::Integer, n::Integer) where {T}
     left && return T <: BlasFloat && m > alg.kc && packs(t.large, m, n, m)
@@ -117,13 +113,9 @@ end
     end
     return nothing
 end
-# The tile that solves the diagonal blocks of a packed left solve of
-# `BySize`: that of its unpacked algorithm for a complex type, whose
-# divisions lengthen the chains of the row solves, and that of its packed
-# one otherwise. The tile changes the speed only. On a
-# Xeon W-2145 the left tile of the AVX-512 profile took 0.78 to 0.92 times
-# as long for ComplexF32 from order 256 and 0.9 to 1.0 times for
-# ComplexF64; for Float64 its 16 columns took up to 1.28 times as long.
+# For packed left solves, use the unpacked tile on complex diagonal
+# blocks to limit dependent division chains. Real blocks use the packed
+# tile. Both preserve the reference substitution order.
 @inline trsm_diagonal_tile(alg::BySize, ::Type{T}) where {T} =
     register_tile(T <: Complex ? alg.unpacked : alg.packed)
 
@@ -154,7 +146,7 @@ end
     return nothing
 end
 
-# Whether the packed driver runs on the layout: unit-stride columns of A and
+# Whether the packed driver runs on the layout: columns with unit stride of A and
 # B; on the left, of B alone, since the left driver reads A through the
 # copies of its diagonal blocks and the packing, which take any layout, and
 # solves and updates B in place; on the right, of B with a strided A, whose
@@ -162,14 +154,14 @@ end
 @inline packed_layout(lay::Layout, flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =
     lay isa UnitStride || (is_left(flags) && layout(B) isa UnitStride) ||
     strided_right(flags, A, B)
-# Whether `A` has unit-stride columns and `B` is strided without them: the
+# Whether `A` has columns with unit stride and `B` is strided without them: the
 # tiles of side 'L' solve the columns of `B` on the left, and its rows on the
 # right as the columns of `B^T`, loading and storing the unknowns one element
 # at a time.
 @inline strided_rows(A::AbstractMatrix, B::AbstractMatrix) =
     layout(A) isa UnitStride && layout(B) isa NonUnitStride
 # Whether a solve on the right has a strided A without unit stride and B with
-# unit-stride columns: the tiles of side 'R' read A by its strides.
+# columns with unit stride: the tiles of side 'R' read A by its strides.
 @inline strided_right(flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =
     !is_left(flags) && layout(A) isa NonUnitStride && layout(B) isa UnitStride
 # Whether `BySize` packs a left solve with an `A` without unit-stride

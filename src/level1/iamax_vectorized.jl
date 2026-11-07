@@ -123,9 +123,9 @@ function iamax_chunk(::Val{W}, ::Val{U}, ::Type{R}) where {W,U,R}
     return step * (Int(top) ÷ step)
 end
 
-# The index for chunks of `chunk` elements, a positive multiple of `U W` no
-# larger than `iamax_chunk`; `iamax` passes that, and the tests smaller ones,
-# for the combination of chunks without a vector of 2^31 elements.
+# Reduce bounded chunks so offsets fit the SIMD integer lanes. `chunk` must
+# be a positive multiple of U W no larger than iamax_chunk; reducing it keeps
+# the same first-maximum and first-NaN rules across chunk boundaries.
 function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
                 chunk::Int) where {W,U,S,T}
     R = real(S)
@@ -146,6 +146,7 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::In
                 isnan(iamax_key(widen_to(R, x[i]))) && return i
             end
         end
+        # A strict comparison retains the earlier chunk on an equal key.
         if m > best
             best = m
             k = j

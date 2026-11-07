@@ -1,0 +1,40 @@
+# Measurement reports
+
+Reports describe the source revision, workload and environment actually
+measured. Calibration failures are limits on timing claims, even when numerical
+and allocation checks pass. Reproduction commands and raw-record identifiers
+remain with each report.
+
+| Evidence | Scope |
+|:--|:--|
+| [M1 simplification audit, November 7](2026-11-07_m1_simplification/README.md) | Persistent triangle reuse, weighted row-shape tuning, paired Fast probes, library comparisons and compilation budgets; accepted and disturbed records retained |
+| [M1 performance changes, November 4](2026-11-04_m1_performance_fixes.md) | Explicit Fast shape controls, exact-bit SYMV/HEMV row-driver changes, cache-block screening and bounded real triangular image coverage; failed caller calibrations retained |
+| [M1 Fast choices, November 4](2026-11-04_m1_current.md) | Level 1/2 at the recorded revision and factorization screens, adjacent paired ratio intervals, calibration flags and shape-specific gains/regressions |
+| [x86 Level 1 and Level 2, November 3](2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
+| [M1 Level 1, November 3](2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
+| [M1 sycong screening, November 1](2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
+| [M1 summary, October 30](2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
+| [M1 baseline, October 24](2026-10-24_m1_performance.md) and [Fast policy](2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |
+| [Xeon Fast policy](2026-10-26_xeon_fast_policy.md) | Calibrated QR/TRMM comparisons on a Xeon W-2145 |
+| [M1 derivative chains](2026-10-29_m1_derivative_chains.md) | Rule-level timings and allocations for dense and structured chain representations |
+| [M1 compilation](2026-10-29_m1_compilation.md) and [first-use probes](2026-10-30_m1_choice_latency.md) | Image construction and cached-image first-use observations, with separate measurement boundaries |
+| [Design measurements](design_measurements.md) | Measurements behind the choices of `doc/design.md`, by its sections, mostly Xeon W-2145 without stored records; not current performance guarantees |
+| [Historical profile observations](historical_profile_observations.md) | Preserved measurements with incomplete source or calibration metadata; not current performance guarantees |
+
+Unresolved validation, experiments and implementation work are listed only in
+[the implementation plan](../../doc/implementation_plan.md).
+
+## Historical observations without complete records
+
+These notes preserve the provenance of comments and planning evidence moved
+out of the current documentation. Their timing and code-size observations
+are hypotheses for new measurements, not current performance guarantees.
+
+- [Planning observations](2026-11-07_plan_context.md)
+- [Core kernel observations](prose_core_notes.md)
+- [Matrix and derivative observations](prose_matrix_ad_notes.md)
+- [Manual observations](prose_manual_notes.md)
+- [Harness and test observations](prose_harness_notes.md)
+
+CI failures and local test runtimes are recorded separately in
+[the CI history](../../doc/history/ci_runtime_observations.md).

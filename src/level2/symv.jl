@@ -2,55 +2,35 @@
     InnerBLAS.symv!(uplo, α, A, x, β, y[, ws][, alg]) -> y
     InnerBLAS.hemv!(uplo, α, A, x, β, y[, ws][, alg]) -> y
 
-Overwrite `y` with `α*A*x + β*y` for a symmetric `A` given by its triangle
-`uplo`, the symmetric matrix-vector product of the BLAS `symv`, or for a
-Hermitian `A`, the product of `hemv`. `A` is `n × n` for `x` and `y` of
-length `n`; `y` must not alias `A` or `x`, which may alias each other.
-`uplo` is `'U'` for the upper triangle, `i <= j`, and `'L'` for the lower
-one. The other triangle is not read, and `hemv!` reads only the real part
-of the diagonal. `hemv!` with a real `A` is `symv!`, also for complex `x`
-or `y`.
+Overwrite `y` with `α*A*x + β*y`, using the symmetric matrix (`symv!`) or
+Hermitian matrix (`hemv!`) represented by triangle `uplo` of A. A must be
+`n × n` and both vectors length `n`. The output y must not alias A or x;
+read-only A and x may alias each other.
 
-The kernel computes in `T`, the promotion of the element types of `A`, `x`
-and `y`, with `α` and `β` converted as in [`gemv!`](@ref). Each element of
-`y` is the sum of the products of its row of the symmetric matrix with `x`
-over the columns in increasing order from zero, as the reference `gemv!`
-with `'N'` computes it on the dense matrix, and is then stored as
-`fma_axpy(α, s, scale(β, y[i]))`; the elements of the other triangle are
-read from the stored one, conjugated for `hemv!` after the conversion to
-the compute type, and the diagonal of `hemv!` with a complex `A` is its
-real part with a zero imaginary part, the complex number that the dense
-matrix holds, so that its product takes the zero terms of a complex
-product. The bits are
-those of `gemv!('N')` on the dense symmetric or Hermitian matrix for every
-explicit algorithm and layout.
+`uplo` is `'U'` for the upper triangle or `'L'` for the lower triangle.
+The other triangle is never read. HEMV reads only the real part of a complex
+diagonal; with real A it behaves as SYMV, including for complex vectors.
+Scalars and the compute type follow [`gemv!`](@ref).
 
-The vectorized algorithm takes the stored triangle column by column: the
-rows of a column above (`'U'`) or below (`'L'`) the diagonal update the
-accumulators of those rows as the column form of `gemv!` does, and the
-column's own element accumulates the products of the same rows one at a
-time. The accumulators are `y` itself when `β == 0`, `y` has unit stride
-and the element type of `y` is the compute type, and otherwise a workspace
-of [`symv_workspace_size`](@ref) bytes. Without one, an `A` of unit stride
-takes blocks of [`SYMV_ROW_VECTORS`](@ref) vectors of rows, whose sums run
-over the columns of the dense matrix in registers, and reads each stored
-element twice; other layouts run the reference loops. The default
-algorithm of a BLAS type takes these blocks also with `y` or a workspace as
-the accumulators up to the orders of [`SYMV_ROW_ORDERS`](@ref). Both give
-the same bits. With [`Fast`](@ref), one BLAS element type with unit-stride `A` and `x`
-takes the products of each column with `x` in the lanes of a vector per
-column, summed at the end of the column, when `y` or the workspace holds the
-accumulators, with other bits.
+Reference and vectorized algorithms accumulate each dense row in increasing
+column order. Their bits match `gemv!('N')` on the represented dense matrix,
+including conjugation and complex diagonal arithmetic. The vectorized column
+route reuses each stored entry for its two contributions; it keeps accumulators
+in y when beta is zero and y has unit stride and the compute type, or in
+workspace otherwise. A unit-stride matrix can also use register row blocks,
+which read stored entries twice but keep sums in registers. Both routes have
+the same accumulation order. [`Fast`](@ref) may use a fused column reduction
+with a different order.
 
-With `β == 0`, `y` is not read. An empty `A` returns `y` unchanged; with
-`α == 0` after conversion, `y` is scaled by `β` without reading `A` or `x`.
-Raises a `DimensionMismatch` if `A` is not square with the lengths of `x`
-and `y`, and an `ArgumentError` for an invalid `uplo`, for arrays with
-offset axes or with element types that are not concrete, for a complex
-scalar with a nonzero imaginary part when `T` is real, for a `y` that
-cannot hold values of `T`, and for a workspace of fewer bytes than the
-query. `alg` defaults to [`default_algorithm(symv!, A, x, y)`](@ref
-default_algorithm), that of `gemv!`.
+After scalar conversion, beta zero overwrites y without reading it, and alpha
+zero scales y without reading A or x. Empty matrices leave y unchanged.
+A supplied workspace must have at least [`symv_workspace_size`](@ref) bytes,
+be exclusive to the call, and not alias an operand.
+
+Raises `DimensionMismatch` for incompatible sizes, and `ArgumentError` for
+invalid flags, offset axes, non-concrete element types, unsupported scalar or
+output conversions, or insufficient workspace. The default algorithm is
+[`default_algorithm(symv!, A, x, y)`](@ref default_algorithm), matching GEMV.
 """
 function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, alg::Algorithm=default_algorithm(symv!, A, x, y))

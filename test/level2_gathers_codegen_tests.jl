@@ -1,9 +1,7 @@
-# Hardware gathers in the GEMV, GER and batch kernels. The kernels load the
-# lanes of strided operands and the scalar tails one element at a time with
-# unordered atomic loads, which LLVM does not combine into a gather: with
-# the microcode mitigation of gather data sampling, a gather took about 30
-# cycles on a Xeon W-2145. Opt-in with --codegen, as the other native-code
-# checks.
+# Check the intended scalar loads for strided lanes and tails in GEMV, GER
+# and batched kernels. Unordered atomic loads prevent LLVM from combining
+# them into hardware gathers. These target-dependent checks require --codegen;
+# timing observations are archived in bench/results/prose_harness_notes.md.
 
 @testitem "Codegen: GEMV, GER and batch kernels avoid gathers" tags = [:codegen, :other] begin
     using InteractiveUtils

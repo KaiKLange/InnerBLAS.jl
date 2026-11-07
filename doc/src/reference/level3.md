@@ -4,7 +4,10 @@
 CurrentModule = InnerBLAS
 ```
 
-Products of matrices, rank-k updates, and triangular products and solves with several right-hand sides.
+Matrix kernels form dense or structured products and apply or solve with a
+triangle. Packed operands hold reusable read-only input; workspace holds
+scratch memory for one active call. See [matrix compositions](compositions.md)
+for weighted products, triple products and congruences.
 
 ```@docs
 gemm!
@@ -15,23 +18,6 @@ packed_b_size
 symm!
 hemm!
 symm_workspace_size
-sycong!
-hecong!
-congruence!
-sycong_workspace_size
-pocong!
-pocong_workspace_size
-sy2cong!
-he2cong!
-sy2cong_workspace_size
-gemm3!
-gemm3_order
-gemm3_workspace_size
-gemmw!
-syrkw!
-herkw!
-gemmw_workspace_size
-syrkw_workspace_size
 gemmt!
 gemmt_workspace_size
 syrk!

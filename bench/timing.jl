@@ -43,8 +43,10 @@ end
 """
     time_case(backend, case, ops; seconds, quick) -> Timing
 
-Time one case with one caller. `seconds` is the time budget of Chairmarks; with
-`quick`, each case gets one sample of one evaluation.
+Measure one caller using the case's output-restoration policy. `seconds` is
+the Chairmarks time budget. `quick=true` requests one sample and is a harness
+smoke check, not a performance estimate. Returned times are per kernel call;
+restoration and output-copy allocation are outside the timed expression.
 """
 function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=false)
     kw = quick ? (; evals=1, samples=1) : (; seconds)
@@ -67,6 +69,8 @@ function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=fals
                                      (quick ? (; samples=1) : (; seconds))...)
         return summarize(bench, "restore", 1)
     end
+    # A short mutating call is timed as a batch of independent outputs.
+    # Reusing one output would measure a different numerical workload.
     copies = [with_output_copy(c, ops) for _ in 1:nb]
     setup = let c = c, copies = copies
         () -> (foreach(o -> restore!(c, o), copies); copies)

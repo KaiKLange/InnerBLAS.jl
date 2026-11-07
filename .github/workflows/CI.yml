@@ -51,9 +51,8 @@ jobs:
           - enzyme
           - contracts
           - other
-    # The items run in one worker process with the thread count of the job,
-    # which restarts when the memory in use exceeds 75 percent: in one
-    # process the compiled code of a group exhausted the memory of the runner.
+    # A restartable worker bounds retained compilation memory. It uses the
+    # job's thread count and restarts above the configured memory threshold.
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
@@ -83,10 +82,9 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    # The Linux runner is x86-64 with AVX2 or AVX-512. Each Julia version runs
-    # with one thread and with four, here or in the push job: with one thread
-    # the concurrency tests run their callers one after another, with four in
-    # parallel.
+    # One-thread jobs check serial execution of concurrency fixtures. Four
+    # threads exercise simultaneous callers; each kernel remains single-threaded.
+    # The latest four-thread configuration is covered by the push/PR job.
     strategy:
       fail-fast: false
       matrix:
@@ -127,11 +125,9 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Runs five of the eight harness suites at their smallest sizes, with one
-    # sample per case, a quick calibration, InnerBLAS and OpenBLAS, and one and
-    # two callers, measures the specialization budget, then prints the report.
-    # It checks that the harness works; its timings on shared runners support
-    # no performance claim.
+    # Smoke-test the five suites listed below with quick calibration, one
+    # sample per case, InnerBLAS/OpenBLAS and one/two callers. Also exercise
+    # compilation records and reporting. Shared-runner timings are diagnostics.
     env:
       OPENBLAS_NUM_THREADS: 1
     steps:

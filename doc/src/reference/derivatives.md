@@ -1,10 +1,15 @@
-# Derivatives
+# Matrix derivatives
 
 ```@meta
 CurrentModule = InnerBLAS
 ```
 
-The pullbacks of reverse-mode differentiation, which map the cotangent of a kernel's result to the cotangents of its inputs.
+A pullback maps a result cotangent to input cotangents. These entries define
+the in-place updates, required primal values, workspace and supported
+algorithms. The [guide](../guide.md#derivatives) explains the real inner-product
+convention and the Enzyme extension. Pullbacks of factorizations, inverses
+and factor solves are listed under
+[factorization derivatives](factorization_derivatives.md).
 
 ```@docs
 gemm_pullback_a!
@@ -22,18 +27,4 @@ herk_pullback!
 syrk_pullback_workspace_size
 trmm_pullback!
 trmm_pullback_workspace_size
-potrf_pullback!
-potrf_pullback_workspace_size
-potrs_pullback!
-potrs_pullback_workspace_size
-getrf_pullback!
-getrf_pullback_workspace_size
-getrs_pullback!
-getrs_pullback_workspace_size
-trtri_pullback!
-trtri_pullback_workspace_size
-potri_pullback!
-potri_pullback_workspace_size
-geqrf_pullback!
-geqrf_pullback_workspace_size
 ```

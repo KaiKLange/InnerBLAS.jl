@@ -5,8 +5,9 @@ A kernel is \emph{reproducible} if it returns bitwise identical results
 whenever it is called with the same input values and types and the same
 arithmetic schedule under the same floating-point environment. Explicit
 parameters select this schedule; a documented fallback, such as blocked QR
-without workspace, is also part of the selection. The sign and payload of
-arithmetic NaNs are unspecified; their classification is preserved. The
+without workspace, is also part of the selection. The explicit \code{Fast}
+policy permits other schedules and has the narrower guarantees stated below.
+The sign and payload of arithmetic NaNs are unspecified; their classification is preserved. The
 contract requires round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. For an element
 type with settings of its own, such as the precision and rounding mode of
@@ -135,8 +136,8 @@ code establish their cost on each target.
     Explicit shuffles and additions preserve this tree without permitting
     compiler reassociation. Instruction counts and latency depend on how the
     compiler maps the tree to the target's instructions.
-  \item \emph{No alignment peeling in reductions.} A vector load that crosses a cache-line
-    boundary is a split load. In a contiguous stream of 16-byte vectors with
+  \item \emph{Fixed lane grouping in reproducible reductions.} A vector load
+    that crosses a cache-line boundary is a split load. In a contiguous stream of 16-byte vectors with
     128-byte lines, at most one load in eight splits. With 64-byte vectors and
     64-byte lines, every unaligned load splits. The cost depends on the
     processor and on whether loads limit the kernel. Callers may align their
@@ -157,8 +158,8 @@ code establish their cost on each target.
     allow compile-time specialization. Fields of an immutable argument supply
     loop bounds without global lookups. Inspect the generated loop for
     repeated loads or branches that could have been moved outside it.
-  \item \emph{One thread per call.} A call has no internal thread scheduling
-    or synchronization. The caller supplies parallelism; concurrent calls
+  \item \emph{Execution on the calling thread.} A call has no internal thread
+    scheduling or synchronization. The caller supplies parallelism; concurrent calls
     can still compete for caches and memory bandwidth
     (\cref{sec:memory-hierarchy}).
   \item \emph{Fixed cache block $\kc$.} The caller can tune $\kc$, accepting

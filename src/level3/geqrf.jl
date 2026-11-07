@@ -1,90 +1,61 @@
 """
     InnerBLAS.geqrf!(A, tau[, ws][, alg]) -> (A, tau)
 
-Overwrite the `m × n` matrix `A` with its Householder QR factorization,
-the `geqrf` of LAPACK: `A = Q R` with `R` upper trapezoidal, stored on and
-above the diagonal, and `Q = H_1 H_2 ... H_k`, `k = min(m, n)`, the product
-of the reflectors `H_j = I - tau[j] v_j v_j^H`, where `v_j` has zeros above
-its row `j`, a one in row `j`, which is not stored, and its elements below
-in `A` below the diagonal of column `j`. `tau` has `k` elements of the
-element type of `A`.
+Overwrite the `m × n` matrix `A` with its Householder QR factorization
+`A = Q*R`. Store the upper trapezoidal `R` on and above the diagonal.
+Below it, column `j` stores the tail of reflector
+`H_j = I - tau[j]*v_j*v_jᴴ`; `v_j` has zeros above row `j` and an
+implicit one at row `j`. Then `Q = H_1*...*H_k`, where `k = min(m,n)`.
+`tau` has `k` elements of the same type as `A`.
 
-The element type `T` of `A` and `tau` must satisfy
-[`factorization_supported`](@ref) and have a norm: Float16, Float32, Float64
-and their complex types. Dual numbers are rejected, since [`nrm2`](@ref) has
-no contract for them. The factorization is computed in `T` in the stated
-order, column by column. For column `j` with `alpha = A[j, j]` and `xnorm`
-the [`nrm2`](@ref) of the column below the diagonal: if `xnorm` is zero and
-`alpha` is real, `tau[j] = 0` and the column is unchanged; otherwise
+Float16, Float32, Float64 and their complex types are supported. Dual
+numbers are rejected because [`nrm2`](@ref) has no contract for them. All
+arithmetic uses the element type `T`.
+
+The reference algorithm constructs reflectors in column order. For
+`alpha = A[j,j]` and the tail norm `xnorm`, a zero tail with real `alpha`
+gives `tau[j] = 0` and leaves the column unchanged. Otherwise set
 `beta = -copysign(hypot(real(alpha), imag(alpha), xnorm), real(alpha))`
-(`hypot(alpha, xnorm)` for a real type), `tau[j] = (beta - alpha) / beta`,
-with the real and the imaginary part divided separately for a complex
-type, the column below the diagonal is scaled by `divide(1, alpha - beta)`
-with [`scal!`](@ref), and `A[j, j] = beta`. The columns to the right then
-take `H_j^H`: for each column `c`, the product `w = conj(A[j, c])`, the
-term of the leading one, plus the sum over the rows below the diagonal of
-`conj(A[i, c]) v_i` accumulated from zero with `fma_dot` and added as one
-term, the store of the reference [`gemv!`](@ref) with `'C'`, `α = 1` and
-`β = 1`; then `A[j, c] = fma_axpy(-conj(tau[j]), conj(w), A[j, c])` for the
-leading one and `A[i, c] = fma_axpy(-conj(tau[j]), scale(conj(w), v_i),
-A[i, c])` below it, the elements of the reference [`gerc!`](@ref). A
-column whose tail is empty takes the leading terms only. No column is
-rescaled against underflow, unlike LAPACK's `larfg`. A tiny nonzero tail can
-therefore overflow `divide(1, alpha - beta)` even when the input and its
-norm are finite. Accuracy bounds require finite factors; the QR
-`rounding_depth` and `underflow_weight` values are empirical test budgets,
-not proved bounds for every panel and block schedule.
+(omit `imag(alpha)` for real types), `tau[j] = (beta-alpha)/beta`, scale
+the tail by `divide(1, alpha-beta)`, and store `beta` on the diagonal.
+Complex division by real `beta` operates on the two components separately.
 
-[`Unblocked`](@ref)`(norm, product, update)` composes `nrm2` with the
-algorithm `norm`, `scal!` and `gerc!` with `update`, and `gemv!('C')` with
-`product`, column by column without a workspace: each column to the right
-of a reflector takes its product `w`, the element that `gemv!('C')` with
-`product` computes, and then its update by the elements of `gerc!`, while
-it is in cache. The scaling of the reflector multiplies every
-element, as the reference does, without the quick paths of `scal!` for a
-scalar of zero or one. With reference inner algorithms the bits are those
-of the reference; the vectorized `nrm2` and `gemv!('C')` accumulate in
-lanes, so their bits differ, and the inner algorithms are stated inputs.
-[`vectorized_geqrf`](@ref)`(T)` is the vectorized composition and the
-default.
+Each later column takes `H_jᴴ`: compute its product with `v_j` in the
+reference [`gemv!`](@ref) `'C'` order, with the implicit leading one as
+a separate term, then apply the reference [`gerc!`](@ref) update. Empty
+tails take only the leading term. Reflectors are not rescaled against
+underflow: a tiny nonzero tail can overflow `divide(1, alpha-beta)` even
+with finite input and norm. Accuracy bounds require finite factors. QR's
+`rounding_depth` and `underflow_weight` are empirical test budgets, not
+proved bounds for every panel and block schedule.
 
-[`Blocked`](@ref)`(nb, update, solve, panel)` factors the columns by blocks
-of `nb`: the panel of a block with the algorithm `panel`, an `Unblocked`
-or the reference; the triangular factor `T` of the block's reflectors,
-the `larft` of LAPACK, by `gemv!('C')` with the panel's `product` and
-`trmv!` with `solve`, with the leading one of each reflector as a
-separate term; and the application of the block to the columns to its
-right, the `larfb` of LAPACK, by `trmm!` with `solve` and `gemm!` with
-`update` on views of `A`, with `T` and the products `W` in the workspace.
-The bits are those of this composition with the stated inner algorithms,
-which differ from the reference by the association of the blocks for
-more than `nb` columns. For `n <= m`, `nb` at least `n` gives the bits of
-the panel alone. For `n > m` the columns beyond `m` take the application
-of the last block for every `nb`, so their bits can differ from those of
-the panel even when one block covers all the columns. Without a workspace
-the reference runs, so its bits depend on the workspace, and it is an
-explicit choice: [`blocked_geqrf`](@ref)`(T)` gives the blocks of
-[`DEFAULT_QR_NB`](@ref) columns with the vectorized panel and the
-crossover [`DEFAULT_QR_CROSSOVER`](@ref). With a crossover `nx`, once at
-most `nx` reflectors remain the panel factors the whole trailing matrix,
-whose bits are then those of the panel on it, as in LAPACK's `geqrf`.
+[`Unblocked`](@ref)`(norm, product, update)` composes `nrm2`, `gemv!('C')`
+and the scaling/rank-one updates with those algorithms, without workspace.
+It applies each reflector product and update while the affected columns are
+in cache. Reflector scaling multiplies every element, including for a scale
+of zero or one. Reference inner algorithms reproduce the reference bits;
+vectorized norm and product reductions use their stated lane association.
+[`vectorized_geqrf`](@ref)`(T)` is the default for BLAS types; other supported
+types use Reference. The default result does not depend on a workspace.
 
-[`Fast`](@ref) explicitly selects the blocked algorithm with workspace
-and the default without it, with its stated
-crossover and bounds covering both paths.
+[`Blocked`](@ref)`(nb, update, solve, panel)` factors panels with Reference
+or Unblocked, forms the triangular reflector factor with the panel's product
+algorithm and TRMV using `solve`, then updates the trailing matrix with TRMM
+using `solve` and GEMM using `update`. Its workspace holds the reflector
+factor and intermediate products. The block association changes the bits.
+For `n <= m`, one block gives the panel's bits. For `n > m`, columns beyond
+`m` still receive a block application and can differ even with one block.
+Without a workspace, explicit Blocked uses Reference.
 
-An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
-not have `min(m, n)` elements, and an `ArgumentError` for an unsupported
-element type, for a `tau` of another element type than `A`, for an
-algorithm other than [`Reference`](@ref), `Unblocked`, `Blocked` or `Fast`, for an
-inner algorithm that its kernel does not accept, and for a workspace of
-fewer bytes than the query. `alg` defaults to [`default_algorithm(geqrf!,
-A, tau)`](@ref default_algorithm), `vectorized_geqrf(T)` for the BLAS types
-and the reference otherwise, which use no workspace, so the bits of a
-default call do not depend on one. On a Xeon W-2145 the default takes 0.5
-to 0.7 times as long as LAPACK at orders 16 to 128 and 1.2 to 4.4 times at
-256 to 1024; `blocked_geqrf(T)` with a workspace takes 0.5 to 1.1 times for
-Float64 and 0.5 to 1.5 times for ComplexF64.
+[`blocked_geqrf`](@ref)`(T)` selects `DEFAULT_QR_NB`, a vectorized panel
+and `DEFAULT_QR_CROSSOVER`. When at most `crossover` reflectors remain, the
+panel handles the entire trailing matrix. [`Fast`](@ref) selects blocked
+QR with workspace and the default without it; its bounds cover both paths.
+
+An empty matrix returns `(A, tau)`. Size the workspace with
+[`geqrf_workspace_size`](@ref). Raises `DimensionMismatch` for an incorrect
+`tau` length, and `ArgumentError` for unsupported or unequal element types,
+unsupported outer or inner algorithms, or a short workspace.
 """
 function geqrf!(A::AbstractMatrix, tau::AbstractVector,
                 alg::Algorithm=default_algorithm(geqrf!, A, tau))
@@ -213,20 +184,18 @@ function geqrf_kernel! end
 """
     DEFAULT_QR_NB
 
-The block width of [`blocked_geqrf`](@ref), 32 columns on every machine.
-On a Xeon W-2145 32 columns took 0.85 times the time of 16 at order 1024
-for Float64 and 0.87 for ComplexF64, and up to 1.06 times at orders 192
-to 256 for Float64.
+Block width of [`blocked_geqrf`](@ref): 32 reflector columns on every
+machine. This is an explicit association choice; changing it can change
+factorization bits. Pass a different `nb` to `Blocked` when needed.
 """
 const DEFAULT_QR_NB = 32
 
 """
     DEFAULT_QR_CROSSOVER
 
-The crossover of [`blocked_geqrf`](@ref), 64 reflectors on every machine:
-the trailing matrix of at most 64 reflectors, and every matrix of at most
-64 rows or columns, is factored by the unblocked panel. On a Xeon W-2145
-it took 0.72 to 0.97 times the time without a crossover at orders 32 to
-128 (Float64 and ComplexF64), and the same from order 192.
+Unblocked crossover of [`blocked_geqrf`](@ref): 64 remaining reflectors
+on every machine. At or below this count, the panel algorithm factors the
+whole trailing matrix. A matrix with at most 64 rows or columns therefore
+uses only the panel algorithm.
 """
 const DEFAULT_QR_CROSSOVER = 64

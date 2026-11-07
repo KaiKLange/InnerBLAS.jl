@@ -28,11 +28,9 @@
 # (`nrm2_constants` checks this). `a_big` needs no move: it overflows only if
 # the norm exceeds `floatmax`.
 #
-# The moves are checked once per block, not once per component, and a move
-# scales the selected accumulator or zero (`nrm2_move`). The compiler may
-# evaluate a rare branch for every component and select the result; scaling
-# an unselected small `a_med` by `s_big²` would give a subnormal product, which
-# x86 processors handle in microcode, about a hundred cycles.
+# Check transfers once per block. A transfer scales the selected accumulator
+# or zero (`nrm2_move`), so speculative evaluation cannot scale an unselected
+# small value into a costly subnormal intermediate.
 #
 # Rounding depth. With m real components (m = n for a real and 2n for a
 # complex type), `D = m + 5 + t` bounds the relative error as `γ(D) r`, where

@@ -1,21 +1,13 @@
-# ---- widths above one ----
+# Multiple derivative directions share one primal result and independent shadows.
 
-# A call with several directions, BatchDuplicated arrays and a width above
-# one, runs the rules of width one (the methods below take untyped
-# arguments, so that every rule of width one is more specific) and calls
-# the kernel once:
-# - forward, the rule of width one per direction: the first direction runs
-#   the primal call; before each other direction the arrays of the call are
-#   restored, so that the rule reads the inputs of the call, and its primal
-#   call (`primal_call`) copies the arrays that the first direction left
-#   and returns its result instead of running the kernel again;
-# - reverse, the augmented primal of width one once, whose tape depends on
-#   which arguments are active, the same for every direction, and the
-#   reverse rule of width one per direction with that tape.
-# The shadows of the directions form the batch. On a Xeon W-2145, gemm! of
-# order 256 at width 4 takes 7.2 ms forward and 5.8 ms reverse, where four
-# calls of width one take 7.7 and 7.5 ms; the arrays that the call writes
-# are copied twice per direction after the first.
+# BatchDuplicated directions share one primal execution and the width-one
+# rules. Their untyped fallback signatures keep width-one methods more specific.
+#
+# Forward mode restores the original arrays before each later direction, then
+# substitutes the first direction's saved primal outputs instead of running
+# the primal again. Reverse mode builds one tape, since activity is shared
+# by all directions, and applies the width-one reverse rule to each shadow.
+# Arrays written by the call are copied twice for each later forward direction.
 single_annotation(a::BatchDuplicated, k::Int) = Duplicated(a.val, a.dval[k])
 single_annotation(a::BatchDuplicatedNoNeed, k::Int) = DuplicatedNoNeed(a.val, a.dval[k])
 single_annotation(a::Annotation, ::Int) = a

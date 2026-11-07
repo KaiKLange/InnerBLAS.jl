@@ -1,4 +1,4 @@
-# ---- the symmetric and Hermitian matrix-vector kernels ----
+# Structured vector derivatives read only the stored triangle and project its diagonal.
 
 # The diagonal of a complex matrix made real; a real matrix is unchanged.
 function real_diagonal!(M::AbstractMatrix)

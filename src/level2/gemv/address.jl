@@ -13,8 +13,8 @@ Base.eltype(::Type{GemvMatrix{L,A}}) where {L,A} = eltype(A)
     aget(A.layout, V, A.data, i, j)
 @inline function asget(lay::Layout, ::Type{Vec{w,R}}, A::GemvMatrix,
                        i::Int, j::Int) where {w,R}
-    # Two-component loads avoid the measured ComplexF64 regression when the
-    # vector loop gathers. This choice changes loads, not arithmetic order.
+    # Load each ComplexF64 element as its two adjacent components when the
+    # vector loop gathers. This changes data access, not accumulation order.
     loadlay = R === Float64 && A.layout isa UnitStride && !(lay isa UnitStride) ?
         NonUnitStride() : A.layout
     return asget(loadlay, Vec{w,R}, A.data, i, j)

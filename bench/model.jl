@@ -6,14 +6,12 @@
 """
     Machine
 
-The quantities of a calibration record that the model uses: the FMA peak in
-flops per second per caller, by real element type and caller count; the data
-caches; the bandwidth in bytes per second per caller, by caller count, level
-and kind (`STREAM_KINDS`: `"sum"`, `"copy"`, `"update"`, `"scale"`,
-`"fill"`); the points of the bandwidth sweep, pairs of a working-set size in
-bytes and a bandwidth in bytes per second, by caller count and kind, sorted by
-size; and `t_min`, the threshold of the
-latency-bound class in seconds.
+Calibration inputs for the performance model: measured FMA throughput, cache
+capacities, bandwidth summaries and working-set sweeps, and the latency floor
+`t_min`. Rates are per caller in FLOP/s or bytes/s; sizes are bytes and times
+are seconds. FMA rates are keyed by real element type and caller count.
+Bandwidth rates additionally distinguish read, copy, update, scale and fill
+patterns. These are achieved rates, not verified hardware limits.
 """
 struct Machine
     peak::Dict{String,Dict{Int,Float64}}
@@ -85,16 +83,12 @@ end
 """
     placement_sensitive(machine, class, footprint, callers) -> Bool
 
-Whether a row of performance class `class` is bandwidth-bound and has a warm
-working set of `footprint` bytes between 3/4 and 3/2 of the capacity of a
-cache level after the first, divided among the callers that share it. Such a
-level is physically indexed: whether the working set fits depends on the
-physical pages that the operands receive, which change with each allocation.
-On the Xeon W-2145, level 1 rows with a footprint of 1 MiB, the capacity of
-its L2, took up to 1.9 times longer in one pass than in the other, for every
-library, while rows of 2 MiB agreed within 5%. Compute-bound and
-latency-bound rows are not marked: their time does not follow the level that
-holds the working set, and the evidence covers bandwidth-bound rows only.
+Flag a bandwidth-bound case whose warm footprint lies within 3/4 to 3/2 of
+a cache capacity after L1, divided among callers sharing that cache. Physical
+page placement can change cache conflicts near these boundaries. The report
+excludes flagged cases from aggregate ratios. This conservative heuristic
+neither tests the cache indexing scheme nor proves stability outside the band;
+its motivating observations are in bench/results/prose_harness_notes.md.
 """
 function placement_sensitive(m::Machine, class::AbstractString, footprint::Real,
                              callers::Integer)
@@ -115,11 +109,10 @@ The roofline time `max(F/π, Q/B)` of a case with `flops` nominal flops and
 `realtype` per caller, and `B` the bandwidth of kind `kind` that the
 calibration measured for a working set of `footprint` bytes
 (`bandwidth_at`), or, without a sweep, the bandwidth of the level that holds
-it. A working set slightly larger than a cache is still served partly from
-that cache, which the sweep measures and the value of the next level does
-not: on a Xeon W-2145, cases just above the L2 capacity ran up to five times
-faster than the L3 value. `level` is the level that holds the working set.
-Caller counts without a calibration use the nearest calibrated count below.
+it. Interpolation captures partial cache reuse near capacity boundaries that
+a single per-level value would miss. `level` labels the estimated holding
+level; it does not describe every access. An unmeasured caller count uses the
+nearest calibrated count below it, or the smallest count if none is below.
 """
 function roofline(m::Machine; flops::Real, bytes::Real, footprint::Real,
                   realtype::AbstractString, kind::AbstractString, callers::Integer)

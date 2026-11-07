@@ -98,6 +98,8 @@ end
             s = lower ? fma_dot(s, A[j, p], conj(A[j, p])) : fma_dot(s, conj(A[p, j]), A[p, j])
         end
         d = fma(-one(R), real(s), real(A[j, j]))
+        # Test before the pivot store so failure preserves the unfactored
+        # diagonal and reports the first nonpositive or NaN pivot.
         branch_value(d) > 0 || return j
         pivot = T(sqrt(d))
         A[j, j] = pivot

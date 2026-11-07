@@ -71,15 +71,10 @@ end
 end
 @inline hermitian_diagonal!(A::AbstractMatrix, n::Int) = real_diagonal!(A, n)
 
-# With a workspace, a strided vector operand of the element type of a
-# unit-stride A is copied into it once (`workspace_vector`) and the columns
-# load the copy with unit stride, with the bits of the call without one;
-# otherwise each column loads the strided elements of its rows again, which
-# on a Xeon W-2145 made Float32 `syr!` of order 127 to 176 take 3.5 times
-# its unit-stride time. The copy reads a strided operand by atomic loads and
-# the columns read a unit-stride one by address, which need aligned
-# components: a call with a vector whose components are not aligned takes the
-# layout kernel, which reads that vector by indexing.
+# Copy a strided vector into aligned workspace once when A has unit stride
+# and both share the compute type. Every column can then reuse contiguous
+# loads without changing the arithmetic. Component alignment is required by
+# the address loads; unaligned components use the indexing-based layout path.
 @inline copies_vectors(alg::Algorithm, A::AbstractMatrix, xs::AbstractVector...) = false
 @inline copies_vectors(alg::Vectorized, A::StridedMatrix{T},
                        xs::StridedVector{T}...) where {T<:BlasFloat} =

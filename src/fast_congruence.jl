@@ -41,40 +41,27 @@ for (P, wrap) in ((Fast{Tuned}, identity), (Split{Fast{Tuned}}, Split))
     end
 end
 
-# The columns of C, or its rows for `trans = 'N'`, per panel of the Fast
-# composition, in place of `CONGRUENCE_PANEL`. `symm!` and `hemm!` pack A
-# once per panel: on a Xeon W-2145, panels of 1024 took 0.82 to 1.03 of the
-# time of panels of 256 for real types and 0.92 to 1.06 for complex types from
-# n = 1024 to 2048, the larger ratios for m below n/4.
+# Panel width of the Fast congruence composition, in columns of C (rows for
+# `trans = 'N'`). Each panel repacks A, so a wider panel reduces repeated
+# packing at the cost of a larger intermediate workspace.
 const FAST_CONGRUENCE_PANEL = 1024
 
 # The largest order of A and of C for which `sycong!` and `hecong!` with
 # Fast take a small route of `congruence_fast_route`.
 const CONGRUENCE_FAST_ORDER = 64
 
-# The largest orders of the scalar loops of the small routes. On a Xeon
-# W-2145, the loops took 0.6 times the time of `gemm3!` at order 2 and up to
-# 1.1 times at order 3, where the tiles take less.
+# Largest orders handled by scalar loops in the small congruence routes.
 const CONGRUENCE_DIRECT_ORDER = 2
 
-# The largest order of C and the least order of A of the column form of a
-# real type (`src/level3/congruence_tiles.jl`). On a Xeon W-2145, for C of
-# order 1 to 3, it took 0.48 to 1.03 times the time of the tiles for A of
-# order 16 to 64 and up to 2.7 times for A of order 4 to 15
-# (`bench/congruence_small_routes.jl`): its vectors hold rows of A, of
-# which a small A has few.
+# The real column route requires a small C and enough rows of A to fill its
+# vectors. These constants bound those two orders independently.
 const CONGRUENCE_COLUMN_ORDER = 3
 const CONGRUENCE_COLUMN_LEAST_ORDER = 16
 
-# The orders from which a complex type takes the composition in place of the
-# tiles: `(a, b, c, d)` for C of order `n >= a` and A of order `m >= b`, or
-# `n >= c` and `m >= d`. The packed products of the composition split the
-# complex operands into their parts once, where the tiles split them at each
-# step, and C of odd order leaves a part of a vector in each column of the
-# tiles. On a Xeon W-2145, over orders m of A from 8 to 64 and n of C from 16
-# to 64 (`bench/congruence_small_routes.jl`), the route of these rules took at
-# most 1.05 times the time of the faster of the two at all but 14 of 864
-# shapes and at most 1.10 times at all of them.
+# A complex congruence uses the composition when `(n >= a && m >= b)` or
+# `(n >= c && m >= d)`, for orders m of A and n of C. Packing splits complex
+# operands into real and imaginary parts once; direct tiles split them again
+# at each step and can leave partial vectors in each output column.
 congruence_complex_orders(::Type{ComplexF32}, left::Bool) =
     left ? (36, 40, 47, 31) : (31, 44, 47, 24)
 congruence_complex_orders(::Type{ComplexF64}, left::Bool) =
@@ -84,19 +71,9 @@ function congruence_complex_composition(::Type{T}, left::Bool, m::Int, n::Int) w
     return (n >= a && m >= b) || (n >= c && m >= d)
 end
 
-# The orders from which `Fast` with a profile takes the composition with the
-# profile's tile in place of the tiles of the small routes, whose bits it then
-# gives instead of those of `Fast()`. A measured profile runs the packed
-# products of the composition faster than the default tile does, most for
-# complex types, where the tiles also leave a part of a vector in each column
-# for C of an order that is not a multiple of 8. On a Xeon W-2145
-# (`bench/congruence_small_routes.jl` with `profile`), over orders m of A
-# from 8 to 64 and n of C from 4 to 64, with the profile measured there, the
-# composition took 0.45 to 1.07 times the time of the tiles at the selected
-# complex shapes, and 1.14 at one, and the tiles at most 1.15 times that of
-# the composition at the others; for Float64 the composition took 0.77 to
-# 0.99 times at the selected shapes and the tiles at most 1.06 times at the
-# others, and for Float32 the tiles took less at every shape.
+# Profile-specific cutoffs for replacing small congruence tiles with the
+# composition. The composition uses the profile's register tile and follows
+# the default accumulation order; the small tiled route can give other bits.
 congruence_profile_composition(::Type{Float32}, left::Bool, m::Int, n::Int) = false
 congruence_profile_composition(::Type{Float64}, left::Bool, m::Int, n::Int) =
     left ? (m >= 48 && n >= 48 && m + n >= 112) : (n >= 48 && m >= 40)
@@ -131,13 +108,10 @@ fast_profiled(::Fast) = true
 #   A, which they read from its triangle, and only the triangle of C.
 # With `profiled`, for `Fast` with a profile, the orders that
 # `congruence_profile_composition` selects also take `:composition`.
-# Larger orders take `:composition`, in panels of `FAST_CONGRUENCE_PANEL`, or
-# for a tall basis `:split`, the split form of `Split` with the default of
-# `gemm!`, whose bits it has. The split form costs `m²n + 2mn²` flops against
-# `2m²n + mn²`, but its `trmm!` takes longer per flop than `symm!`, more so
-# for `U` on the left and a real type. The thresholds come from Float32,
-# Float64, ComplexF32 and ComplexF64 on a Xeon W-2145 with AVX-512 code
-# (`bench/congruence_routes.jl`) and are the same on every machine.
+# Larger orders use `:composition` with `FAST_CONGRUENCE_PANEL`, or `:split`
+# for a tall basis. The split form uses `m²n + 2mn²` flops, compared with
+# `2m²n + mn²` for the composition, but the triangular and symmetric kernels
+# have different data reuse. Explicit cutoffs select the route on every target.
 function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int,
                                profiled::Bool=false) where {T}
     if max(m, n) <= CONGRUENCE_FAST_ORDER
@@ -311,10 +285,8 @@ function tiled_congruence!(::Unpacked{W,R,NR,KU}, ::Val{H}, left::Bool, upper::B
         s = dense ? congruence_dense!(Val(H), upperA, A, dp, cols, m) :
             ColumnPanel{T}(first_address(A), stride(A, 2))
         if T <: Complex && 2n <= W
-            # At most half a vector of rows: tiles of half the width. On a
-            # Xeon W-2145, ComplexF32 products Y of 4 × 32 and 4 × 64 took 0.7
-            # times as long and ComplexF64 of 2 × 32 0.64 times; real types
-            # gained less than 0.1 or lost.
+            # Use half-width tiles when a complex output has at most half a vector of
+            # rows, so unused lanes do not consume a full register tile.
             congruence_product!(Val(W ÷ 2), Val(NR), Val(H), upperA, dense, y, v, s, n, m)
         else
             congruence_product!(Val(W), Val(NR), Val(H), upperA, dense, y, v, s, n, m)
@@ -527,18 +499,11 @@ pocong_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     HEGST_FAST_ORDER = 96
     HEGST_FAST_BLOCK = 64
 
-The orders from which `hegst!` and `sygst!` with `Fast`, of arrays of one
-BLAS element type, take the blocked reduction of LAPACK,
-`Blocked(HEGST_FAST_BLOCK, d, d)` with `d` the tiles of the policy
-(`fast_tiles`), in place of the composition of two solves or products on
-the full matrix, which does twice its multiplications. On a Xeon W-2145 the
-blocked reduction took, at order 96, 0.79 to 0.91 times as long as the
-composition for Float64 (0.68 to 0.84 with the tiles of the `:avx512`
-profile), 0.84 to 0.86 for ComplexF64, 0.72 to 0.81 for Float32 and 0.87 to
-0.94 for ComplexF32, at order 128 0.68 to 0.91, and 0.29 to 0.55 times at
-order 1024 (`hegst!`); at order 80 it took 0.82 to 1.04 times as long, and
-from order 64 the blocks are the composition itself. The bits are those of
-the blocked reduction, whose depth the Fast queries include.
+Minimum order and block size for Fast generalized symmetric or Hermitian
+reduction on arrays of one BLAS element type. The selected algorithm is
+`Blocked(HEGST_FAST_BLOCK, d, d)`, with `d` supplied by the Fast profile.
+It avoids forming the full two-product composition and has its own
+accumulation order. Fast accuracy queries include the blocked reduction.
 """
 const HEGST_FAST_ORDER = 96
 const HEGST_FAST_BLOCK = 64

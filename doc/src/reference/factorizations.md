@@ -4,7 +4,10 @@
 CurrentModule = InnerBLAS
 ```
 
-The Cholesky, LU and QR factorizations and the inverses and solves in the layout of LAPACK, their workspace queries and their blocked algorithms.
+These operations store Cholesky, LU and QR factors in LAPACK-compatible
+layouts. The entries also cover inverses, factor solves, generalized reductions,
+workspace queries and explicit blocked algorithms. Each operation defines its
+status and partial-output behavior.
 
 ```@docs
 potrf!

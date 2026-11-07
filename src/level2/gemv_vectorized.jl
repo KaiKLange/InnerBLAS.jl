@@ -31,17 +31,11 @@
 # y))`, with `-0.0` for `β == 0`. Each element again collects its terms in
 # the order of the columns from zero and is then stored as by the blocks,
 # so the bits are the same. The form reads `A` as `U` contiguous streams,
-# which the hardware prefetches across pages; the blocks read a piece of
-# `U W` rows per column at the stride of the leading dimension, one page
-# per column for a large leading dimension, which on a Xeon W-2145 ran at
-# half the memory bandwidth of the column form for a 4096 × 4096 Float64
-# matrix and no faster in the caches from `GEMV_COLUMNS_BYTES`. A matrix of
-# few columns is different: its pieces form as many sequential streams as
-# columns, which the hardware prefetches, and the column form streams `y`
-# once per group of `U` columns, half of the traffic of `A` for `U = 4`; a
-# 262144 × 8 Float64 matrix in memory ran at 22.9 GB/s in blocks and 16.5
-# in columns, and 262144 × 32 at 11.5 and 13.7. With `β != 0` and no
-# workspace the blocks apply at every size.
+# that support sequential access across pages. Register blocking instead reads
+# a short piece at each leading-dimension stride. With few matrix columns,
+# those pieces already form a small number of streams, and the column form
+# adds repeated accumulator traffic. With β != 0 and no workspace, the
+# register-blocked form applies at every size.
 #
 # `'T'` and `'C'`, the dot form: a group of `U` columns is read together,
 # each with one vector accumulator, so that each loaded vector of `x` serves
@@ -61,17 +55,11 @@
 # `k` products of a row can each underflow once and are multiplied by `α`
 # later, and the additions of the trees are exact in the subnormal range.
 #
-# The defaults follow the rule of `dot`: the accumulators, the operands and
-# the broadcasts live in one step of the loop take at most 384 bytes, six
-# vectors of 64 bytes. A real type takes `U = 4`: the `'N'` form holds 4
-# accumulators, the vector of `A` of the row vector in hand and one
-# broadcast, and the `'T'` form 4 accumulators, one vector of `x` and one of
-# `A`. A complex type holds two vectors per accumulator and per operand, so
-# `U = 1` fills the rule; `U = 2` is the exception that timings decide: it
-# is faster than `U = 1` in L1 and L2 on a Xeon W-2145 with AVX-512 code and
-# on an Apple M1 for both precisions and all three forms, at a small cost on
-# matrices of 16 rows and fewer. With AVX2 code the `'N'` loop has no stack
-# access and the `'T'` loop 4 to 6.
+# The real default uses U = 4: four accumulators, one vector of A, and either
+# a broadcast (`'N'`) or a vector of x (`'T'`/`'C'`) fit the nominal 384-byte
+# budget. Complex arithmetic needs separate vectors for both components;
+# U = 2 is an explicit exception to that budget. Default widths and groups
+# remain fixed inputs on every target.
 default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
     default_gemv(T)

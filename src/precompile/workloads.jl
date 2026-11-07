@@ -67,7 +67,8 @@ function core_setup(; reuse=false)
     """
 end
 
-# Workspace queries are measured before fixture construction in the reuse test.
+# Keep workspace queries separate from fixture construction so callers can
+# inspect or precompile the query without allocating kernel operands.
 function queries()
     return ["InnerBLAS.$f($args)" for (f,args) in (
         ("gemv_workspace_size", "T,8,8"), ("gemm_workspace_size", "T,64,64,64"),
@@ -207,8 +208,8 @@ function core_calls(T; fast=true)
             add(f,"$args,InnerBLAS.Fast()")
         end
         if T <: Real
-            # A bounded set of explicit choices measured by the M1 harness.
-            # Parameters are caller inputs on every target; no target is queried.
+            # Precompile a bounded set of explicit policy choices. Parameters remain
+            # caller inputs on every target; no target is queried.
             for trans in ('N','T')
                 add("trsm!","'R','L','$trans','N',a,F,H,wsneon,neon_trsm")
             end
@@ -230,7 +231,7 @@ zero_calls() = ["InnerBLAS.$f($args)" for (f,args) in (
     ("scal!","z,x"),("axpby!","a,x,z,y"),("axpby!","z,x,b,y"),
     ("gemv!","'N',z,A,x,b,y"),("gemm!","'N','N',z,A,A,b,C"))]
 
-# Keep fixture copies outside the measured/compiled kernel calls.
+# Reset fixtures outside the kernel call so setup is not part of its workload.
 function prepared_call(call)
     prep = String[]
     for (source,target) in (("S","factor_input"),("Y","rhs_input"))

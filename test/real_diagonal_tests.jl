@@ -43,9 +43,9 @@ end
 @testitem "Codegen: the real diagonal avoids gathers and scatters" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
-    # A loop of whole complex elements a run-time stride apart compiles to
-    # gathers and scatters with AVX-512, about 30 cycles each on a Xeon
-    # W-2145; the strided method stores one imaginary part at a time.
+    # Store imaginary diagonal components individually. Loading and storing
+    # whole complex values at a dynamic stride can introduce gathers/scatters
+    # and unnecessarily touch the real components.
     for T in (ComplexF32, ComplexF64),
         M in (Matrix{T}, SubArray{T,2,Matrix{T},Tuple{UnitRange{Int},UnitRange{Int}},false},
               SubArray{T,2,Matrix{T},Tuple{StepRange{Int,Int},StepRange{Int,Int}},false})

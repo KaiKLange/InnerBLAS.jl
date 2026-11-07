@@ -4,7 +4,11 @@
 CurrentModule = InnerBLAS
 ```
 
-Parameters tuned to a register file or measured on the host. A profile changes the speed and keeps the bits of the default.
+Profiles collect explicit algorithms for a named register file or a measured
+workload. The supplied profiles share the default inner block size, so their
+`BySize` products preserve the default arithmetic. Resolve a concrete profile
+during setup for repeated, allocation-sensitive calls; `Tuned()` is a
+convenience entry that can allocate during resolution.
 
 ```@docs
 GemmProfile

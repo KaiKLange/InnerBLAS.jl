@@ -34,7 +34,7 @@
 # transpose them in registers. For both transposed, the driver computes the
 # other triangle of `transpose(C) = op(B)ᵀ op(A)ᵀ`, stored into rows of `C`.
 # Complex HERK conjugates the appropriate factor. A strided `C` whose rows are
-# not contiguous, with unit-stride columns of `A` and `B`, takes the same
+# not contiguous, with columns with unit stride of `A` and `B`, takes the same
 # tiles, which load and store its elements one at a time (`OutputPanel`);
 # other layouts run the loops of the reference kernel on the same blocks.
 #
@@ -65,19 +65,11 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
     end
     return nothing
 end
-# Whether an n × n product with inner dimension k and the flag fa of op(A)
-# takes the packed algorithm of `alg` when the call has a workspace: by the
-# threshold of the flag (`rank_k_packs`, which the weighted and widened
-# products take), and for the drivers of `syrk!`, `herk!` and `gemmt!` by
-# `rank_k_small` for a transposed op(A), op(B) = B and fewer than
-# `rank_k_small_rows` rows of the element type T, whose unpacked triangle
-# takes one-vector column groups (`rank_k_driver_packs`). With both flags
-# transposed, the unpacked driver computes transpose(C) from the columns of
-# B with whole tiles, and the threshold stays `rank_k_transposed`: on the
-# Xeon W-2145, `gemmt!` so with the cuts of `rank_k_small` took up to 1.11
-# times as long (Float32 of 32 rows, ComplexF32 of 44 to 47 rows).
-# `rank_k_packs_some`: whether some of them does, the products that need a
-# workspace.
+# Select packing by operand orientation and the rank-k thresholds.
+# Small transposed-A products with stored B use the threshold matched to
+# their one-vector column groups. With both operands transposed, the driver
+# computes transpose(C) with whole tiles and uses rank_k_transposed.
+# `rank_k_packs_some` combines these cases for workspace sizing.
 @inline rank_k_packs(alg::BySize, fa::OpFlag, n::Integer, k::Integer) =
     packs(fa isa NoTrans ? alg.rank_k : alg.rank_k_transposed, n, n, k)
 @inline function rank_k_driver_packs(alg::BySize, ::Type{T}, fa::OpFlag, fb::OpFlag,
@@ -90,21 +82,10 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
     packs(alg.rank_k_small, n, n, k)
 
-# Whether a product with `op(A) = A` whose columns lie a multiple of
-# `RANK_K_CONFLICT_BYTES` apart takes the packed algorithm when the workspace
-# holds its packed blocks: from `rank_k_conflict_rows` rows and 32 steps,
-# below the threshold `rank_k`. Each tile of the unpacked driver reads one
-# column of `A` per step, and such columns fall into at most 4 of the 64
-# sets of a cache of 32 KiB and 8 ways, so the reads of a block of steps
-# evict each other; the packed blocks are contiguous. On a Xeon W-2145,
-# `syrk!` and `herk!` with `'N'` at leading dimensions of 256, 512 and 1024
-# took 0.46 to 0.94 times as long packed from these orders (Float64 of 32
-# rows and Float32 with 32 steps at a leading dimension of 256, 0.97 to
-# 1.03), and 1.5 to 1.9 times
-# as long unpacked as with a leading dimension 8 elements longer; fewer rows
-# took up to 1.84 times as long packed. A call of `potrf!` on a matrix of
-# such an order runs its trailing updates so. The bits are those of either
-# driver.
+# Pack stored-A products at large power-of-two column strides once they
+# reach the conflict-size threshold. Unpacked tiles revisit many columns,
+# which can map to the same cache sets; contiguous packed blocks avoid that
+# spacing. Both drivers use the same reduction blocks and give the same bits.
 const RANK_K_CONFLICT_BYTES = 1024
 @inline function packs_conflicting(alg::BySize, ws::Workspace, fa::OpFlag,
                                    A::AbstractMatrix{T}, n::Int, k::Int) where {T}
@@ -147,7 +128,7 @@ end
     return nothing
 end
 
-# The blocks of `rank_k_blocks!` on unit-stride columns of `A` and `B` and
+# The blocks of `rank_k_blocks!` on columns with unit stride of `A` and `B` and
 # the triangle of `C` at `c`: a `ColumnPanel`, or a `ColumnAddress` for a `C`
 # whose rows are not contiguous, which the tiles store one element at a time.
 @inline function rank_k_panels!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB}, kc::Int,
@@ -218,12 +199,8 @@ end
     return nothing
 end
 
-# The orders below which a row panel (`op(A)` transposed) takes the tiles of
-# one vector on all of the triangle, per compute type. On a Xeon W-2145,
-# `syrk!` and `herk!` with `op(A)` transposed, without packing, took 0.4 to
-# 0.95 times as long below these orders with the default tiles and those of
-# the `:avx512` profile, and up to 1.09 times as long from them (Float64
-# from 48 rows, the lower triangle at 64 steps).
+# Below these type-specific orders, transposed row panels use one-vector
+# tiles throughout the output triangle, limiting work on unused rows.
 @inline rank_k_small_rows(::Type{Float64}) = 40
 @inline rank_k_small_rows(::Type{ComplexF64}) = 64
 @inline rank_k_small_rows(::Type{<:Union{Float32,ComplexF32}}) = 128
@@ -287,15 +264,9 @@ end
     return nothing
 end
 # Choose multi-column tiles only when enough rows are useful. Column panels
-# mask missing lanes; row panels load all W lanes, so very short row panels
-# with few steps `k` use the one-column path instead. Its tiles of one
-# column run one chain of `fma` per element, one tile after another, which
-# bounds them by latency for more steps: on a Xeon W-2145, real triangles of
-# 3 to 8 rows took 0.27 to 0.76 times as long by the tiles of one vector
-# from 64 steps, and 1.15 to 1.24 times as long at 16 steps; of 2 rows, 0.57
-# to 0.76 times from 512 steps and 0.82 to 1.08 at 64. Complex triangles of
-# 3 and 4 rows with 16 complex lanes took 0.67 to 0.83 times as long from
-# 64 steps; of 2 rows, up to 1.7 times.
+# mask missing lanes, but row panels load all W lanes. Very short row panels
+# with few inner steps use one-column tiles to avoid excess work; longer
+# reductions use independent columns to overlap accumulator dependencies.
 @inline small_tiles(::ColumnPanel, n::Int, W::Int, k::Int) = n > 1
 @inline small_tiles(a::ConvertedPanel, n::Int, W::Int, k::Int) = small_tiles(a.panel, n, W, k)
 @inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int, k::Int) =

@@ -1,4 +1,4 @@
-# ---- the triple products ----
+# Composition derivatives retain structured factors and apply the product rule.
 
 # The triple products update a region of C, all of it or a triangle, with
 # α P + β C, where P is a sum of chains: products of up to four factors,

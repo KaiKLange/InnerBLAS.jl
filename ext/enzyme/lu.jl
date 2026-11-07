@@ -1,4 +1,4 @@
-# ---- the LU factorization and its solve ----
+# LU derivatives hold the recorded pivot permutation fixed within each rule.
 
 # The rows of M interchanged as ipiv records, in order (P M), or in the
 # reverse order (Pᵀ M).

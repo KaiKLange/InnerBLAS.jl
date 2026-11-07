@@ -2,56 +2,43 @@
     InnerBLAS.gemv!(trans, α, A, x, β, y[, ws][, alg]) -> y
     InnerBLAS.gemv!(α, opA, x, β, y[, ws][, alg]) -> y
 
-Overwrite `y` with `α*op(A)*x + β*y`.
+Overwrite y with `α*op(A)*x + β*y`. The output length and input length must
+match the rows and columns of `op(A)`; y must not alias A or x.
 
-In the first form `trans` is a BLAS character: `'N'` for `op(A) = A`, `'T'` for
-`transpose(A)`, `'C'` for `adjoint(A)`; lowercase letters are accepted. In the
-second form `opA` is `A`, `transpose(A)` or `adjoint(A)` as a `LinearAlgebra`
-wrapper. Applying the character form to the unwrapped matrix with the
-corresponding flag gives the same operations as the wrapper form. Passing a
-wrapper as `A` to the character form instead composes the two operations.
+`trans` is `'N'`, `'T'`, or `'C'` for A, its transpose, or its adjoint;
+lowercase flags are accepted. The wrapper form accepts A, `transpose(A)`,
+or `adjoint(A)` and has the same operations as the corresponding character
+form. A wrapper passed as A to the character form composes both operations.
+Conjugation without transposition is unsupported for complex A.
 
-The kernel computes in `T`, the promotion of the element types of `A`, `x` and
-`y`. `α` and `β` are each converted to `real(T)` if real and to `T` otherwise,
-and the kernel computes with the converted values; a real scalar therefore
-stays real, and a complex kernel skips the products with its imaginary part.
+The compute type T is the promotion of the array element types, unless
+[`Widened`](@ref) requests another type. Real scalars convert to `real(T)`
+and complex scalars to T. After conversion, beta zero overwrites y without
+reading it. Alpha zero or an empty inner dimension scales y by beta without
+reading A or x, including `m × 0` matrices. Empty y is neither read nor written.
 
-With `β == 0` after conversion, `y` is written without being read, so NaN or
-uninitialized values in `y` do not propagate. If `op(A)` has no columns or
-`α == 0`, the result is `β*y` and `A` and `x` are not read. This includes
-`op(A)` of size `m × 0`, where the reference BLAS would leave `y` unscaled.
-If `y` is empty, nothing is read or written. `y` must not alias `A` or `x`.
+[`Vectorized`](@ref)`{W,U}` with untransposed A keeps U vectors of W row
+accumulators in registers, preserving Reference's increasing-column order.
+Transposed or adjoint A uses groups of U dot products, each with the order of
+`dotu` or `dotc` using `Vectorized{W,1}()`, followed by the reference store.
+Unit-stride A uses vector loads independently of x and y's strides; other
+matrix layouts load lanes individually.
 
-Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError` for
-an invalid `trans`, for arrays with offset axes or with element types that are
-not concrete, for conjugation without transposition (`transpose(adjoint(A))` of
-a complex `A`), for a complex scalar with a nonzero imaginary part when `T` is
-real, and for a `y` that cannot hold values of `T` (`check_result_type`): a real
-`y` for a complex `T`, or an integer or rational `y` for floating-point data.
-`alg` defaults to [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
+For unit-stride A, x, and y, an untransposed matrix of at least 1 MiB and
+32 columns can use a column route when beta is zero or workspace is supplied.
+It holds accumulators in y or workspace and preserves the register route's
+bits. [`Streaming`](@ref)`{W,U}(min_bytes)` selects this route from `min_bytes`
+without a column-count minimum and allows any stride of x. [`Fast`](@ref) can
+select a different reduction order for transposed calls.
 
-With [`Vectorized{W,U}`](@ref Vectorized), `op(A) = A` is computed in the axpy
-form with register blocks of `U` vectors of `W` rows of `y`, which gives the
-bits of the reference kernel for every element, and `transpose(A)` or
-`adjoint(A)` in the dot form with groups of `U` columns, which gives for each
-element the inner product of its column with `x` as `dotu` for transpose
-and `dotc` for adjoint compute it with
-`Vectorized{W,1}`, followed by the store of the reference kernel. For
-unit-stride `A`, `x` and `y`, a matrix of at least 1 MiB and 32 columns uses
-the column form when `β == 0` or a workspace is supplied. The column form
-visits each matrix column once and retains its accumulators in `y` for
-`β == 0`, or in `ws` otherwise. It gives the same bits as the
-register-blocked form. A unit-stride `A` is loaded by vectors whatever the
-strides of `x` and `y` (ComplexF64 in two-component pieces when the vector
-loop gathers); other matrix layouts load elements individually into the same
-lanes.
+A supplied workspace is a one-based byte vector with unit stride and at least
+[`gemv_workspace_size`](@ref) bytes. It must be exclusive to the call and not
+alias an operand. Invalid workspace is rejected before output is written.
 
-[`Streaming{W,U}`](@ref Streaming)`(min_bytes)` uses the same column form
-from `min_bytes`, without a minimum column count; it requires unit-stride `A`
-and `y`, accepts any stride of `x`, and has the same workspace condition. A supplied workspace is a one-based, unit-stride
-byte vector of at least [`gemv_workspace_size`](@ref) bytes. It must be
-exclusive to the call and must not alias `A`, `x` or `y`. An invalid workspace
-raises an `ArgumentError` before output is written.
+Raises `DimensionMismatch` for incompatible sizes and `ArgumentError` for
+invalid flags, offset axes, non-concrete element types, unsupported conjugation,
+or scalar and output types that cannot represent the compute result. The
+default is [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,

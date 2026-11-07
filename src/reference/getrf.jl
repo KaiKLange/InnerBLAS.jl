@@ -92,6 +92,8 @@ end
         p == j || swap_rows!(A, j, p, n)
         pivot = A[j, j]
         if iszero(branch_value(pivot))
+            # Continue factoring after a zero pivot, but retain its first index
+            # and leave this column unscaled for the documented partial output.
             info == 0 && (info = j)
         else
             for i in (j + 1):m

@@ -29,10 +29,9 @@ function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
     return (x, y)
 end
 
-# The checks and the kernel call of rot!, returning nothing: when the call to
-# a method that returns the tuple (x, y) is not inlined, as for a complex c
-# and s with real data on Julia 1.13, the caller roots the tuple in a GC
-# frame on every call.
+# Keep validation and mutation separate from constructing the public return
+# tuple. An out-of-line call can then return nothing without rooting a tuple
+# in a GC frame for every rotation.
 function rot_checked!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
                       alg::Algorithm)
     check_arrays(:rot!, x, y)

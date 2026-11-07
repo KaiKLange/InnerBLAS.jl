@@ -758,12 +758,10 @@ end
 """
     restore_output!(y, y0)
 
-Copy `y0` to `y` and read `y` once. `copyto!` of dense arrays calls the C
-library's `memmove`, which writes a copy above its non-temporal threshold
-(6 MiB with glibc on the Xeon W-2145) around the caches; the timed call would
-then read its output from memory although the case is warm. Reading the
-copy brings it back into the caches as far as it fits, as a copy with
-ordinary stores would leave it.
+Restore `y` from `y0`, then read every restored element to prepare a warm
+case. A dense copy can use a library routine with non-temporal stores;
+reading afterward brings the working set into cache as far as it fits.
+Both restoration and this read occur outside the timed kernel call.
 """
 function restore_output!(y::AbstractArray, y0::AbstractArray)
     copyto!(y, y0)

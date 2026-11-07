@@ -124,14 +124,11 @@ end
     return nothing
 end
 
-# A whole tile reuses the broadcast loads of B across its vectors. Real tiles
-# of several vectors and complex tiles of two take it when the rows reach its
-# last vector; the Float64 tile of four vectors of the AVX-512 profile then
-# took 4 to 12 percent less time on a Xeon W-2145. Tiles with fewer rows,
-# which would compute mostly padding, and complex tiles of more vectors, for
-# which an M1 sweep found the padded work and register pressure costly, use
-# one-vector pieces. Packed rows are padded, so input loads need no mask;
-# triangle masks still restrict output access.
+# A whole tile shares B's broadcast loads across its row vectors. Use it
+# when the output reaches the last vector of a supported real or two-vector
+# complex tile. Otherwise use one-vector pieces to limit padding and register
+# pressure. Packed input loads need no mask; output masks must still protect
+# the unstored triangle.
 @inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                         lower::Bool, form, kb::Int, α, ap, bp, β,
                                         c::Union{ColumnPanel,ColumnAddress}, i0::Int,

@@ -52,8 +52,8 @@ end
 """
     stored_element(uplo, unit, i, j) -> Bool
 
-Whether the element `(i, j)` of a triangle `uplo` is stored: in the triangle,
-and off the diagonal if `unit`, whose diagonal is not stored.
+Return whether `(i, j)` belongs to the stored triangle. A unit diagonal is
+implicit and excluded from accessible storage.
 """
 stored_element(uplo::Char, unit::Bool, i::Int, j::Int) =
     (uplo == 'U' ? i < j : i > j) || (i == j && !unit)
@@ -64,9 +64,9 @@ stored_element(uplo::Char, unit::Bool, i::Int, j::Int) =
 Call `f` with an `n × n` view whose stored elements, the triangle `uplo` of
 `values` without the diagonal if `unit`, lie on accessible pages, and whose
 other elements lie on inaccessible ones, so that a read or write of any of
-them terminates the process. Each column is one page apart from the next,
-less one element, so that the boundary of the triangle in every column is a
-page boundary; `n * sizeof(T)` must not exceed the page size. With
+them terminates the process. Column starts are two pages minus one element
+apart, placing each triangle boundary on a page boundary. The column length
+`n * sizeof(T)` must not exceed one page. With
 `writable=false` the stored elements are read-only during the callback. The
 callback may read only the stored elements (`stored_element`); the mapping
 is released when it returns or throws.

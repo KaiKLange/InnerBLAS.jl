@@ -37,6 +37,8 @@ other than one or the number of array arguments raises an `ArgumentError`;
 """
 function default_algorithm(kernel, T::Type, Ts::Type...)
     kinds = array_kinds(kernel)
+    # Empty operands exercise ordinary dispatch without allocating matrices
+    # or reading data; pivots and real-valued outputs keep their own types.
     types = isempty(Ts) ? map(k -> kind_type(k, T), kinds) : (T, Ts...)
     length(types) == length(kinds) || throw_default_types(kernel, length(kinds), length(types))
     return default_algorithm(kernel, map(no_elements, kinds, types)...)

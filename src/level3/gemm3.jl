@@ -56,6 +56,8 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
         return C
     end
     GC.@preserve ws begin
+        # Form the intermediate without α or β. Apply both scalars only in
+        # the final product, keeping the chosen association explicit.
         o, z = one(real(T)), zero(real(T))
         if left
             Y, rest = gemm3_buffers(T, ws, m, q)
@@ -108,8 +110,9 @@ end
 
 The order of [`gemm3!`](@ref) with fewer multiplications for `op(V)` of
 size `m × p`, `A` of size `p × q` and `op(U)` of size `q × n`: `'L'` when
-`m q (p + n) <= p n (q + m)` and `'R'` otherwise. The result depends only
-on the dimensions, so a call with it gives the same bits on every machine.
+`m q (p + n) <= p n (q + m)` and `'R'` otherwise. The choice depends only
+on the dimensions. Cross-machine bitwise reproducibility also requires a
+reproducible algorithm; Fast retains its explicit exception.
 Negative dimensions raise an `ArgumentError`.
 """
 function gemm3_order(m::Integer, p::Integer, q::Integer, n::Integer)

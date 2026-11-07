@@ -1,9 +1,7 @@
-# The algorithm of a call: the last argument when it is one, and the
-# default otherwise; the derivative kernels run with it. `Tuned()` stands
-# for a schedule of the primal call that the pullbacks do not take: the
-# derivative kernels run the default, which computes in the same type. For
-# the same reason they run `Fast` with a profile as `Fast()` with its
-# thresholds.
+# Derivative kernels preserve the primal compute type. They use an explicit
+# algorithm argument when supported, but resolve Tuned to the default because
+# a profile describes the primal schedule. Fast keeps its thresholds while
+# dropping the profile for derivative compositions.
 derivative_algorithm(default, rest::Tuple{}) = default
 function derivative_algorithm(default, rest::Tuple)
     alg = last(rest).val
@@ -22,10 +20,9 @@ precision_algorithm_value(alg::IB.Split) = precision_algorithm_value(alg.inner)
 precision_algorithm_value(::IB.Algorithm) = IB.Reference()
 precision_policy(rest::Tuple) = precision_algorithm(rest) isa IB.Widened ?
                                (precision_algorithm(rest),) : ()
-# The policy of a derivative kernel on `arrays` that computes in the primal
-# compute type T: that of `precision_policy`, or the reference widened to T
-# when the arrays alone give a narrower type, as the shadow of a narrow
-# output does for a wider operand.
+# Keep derivative arithmetic in the primal compute type T, even when the
+# available arrays are narrower shadows. Use the precision policy directly
+# when it resolves to T; otherwise widen Reference explicitly.
 function compute_policy(::Type{T}, rest::Tuple, arrays::AbstractArray...) where {T}
     p = precision_policy(rest)
     IB.compute_type(isempty(p) ? IB.Reference() : only(p), arrays...) === T && return p
@@ -45,17 +42,15 @@ function scalar_tangent!(f, arrays::Tuple, rest::Tuple, scalar, old, tangent)
     return tangent
 end
 
-# The algorithm of the derivative products of a widened primal in the compute
-# type T: the widened reference for a widened reference primal, and otherwise
-# `Widened{real(T)}(Fast())`, which takes the tiled or vectorized kernels of
-# the compute type for operands of one storage type.
+# A widened Reference primal keeps Reference derivatives. Other widened
+# primals use Fast in the same compute type, allowing tiled derivatives when
+# their operands share a storage type.
 widened_derivative(::IB.Widened{<:AbstractFloat,IB.Reference}, ::Type{T}) where {T} =
     IB.Widened{real(T)}(IB.Reference())
 widened_derivative(::IB.Widened, ::Type{T}) where {T} = IB.Widened{real(T)}(IB.Fast())
 
-# The workspace argument of the tangent calls of a forward rule: a new
-# workspace of `bytes()` bytes when the algorithm of the call requires one,
-# and none otherwise.
+# Allocate tangent workspace only when the derivative algorithm requires
+# it. This storage belongs to the Enzyme rule, not to a kernel call.
 tangent_workspace(alg, bytes) = IB.requires_workspace(alg) ? (zeros(UInt8, bytes()),) : ()
 
 @noinline throw_no_rule(f) =
@@ -87,10 +82,9 @@ function scale_matrix!(::Type{T}, s::Number, X::AbstractMatrix) where {T}
     end
     return X
 end
-# Run the pullback kernel `f!`, which accumulates the cotangent of the shadow
-# S in the compute type T: into S itself, or, for a real S of a complex
-# computation, into a complex zero array whose real part S then takes, the
-# projection of the cotangent onto the real input space.
+# Accumulate in the primal compute type. For a real input of a complex
+# computation, first build a complex cotangent and project its real part onto
+# the input's shadow; converting each intermediate early would lose terms.
 function pull_into!(f!, ::Type{T}, S::AbstractArray) where {T}
     if eltype(S) <: Real && T <: Complex
         G = zeros(T, size(S))
@@ -113,18 +107,24 @@ inner(P::AbstractArray, Q::AbstractArray) = IB.dotc(vec(collect(P)), vec(collect
 # Dense read-only operands need no ownership copies; wrappers keep the generic path.
 inner(P::Array, Q::Array) = IB.dotc(vec(P), vec(Q))
 
+# Save only values needed by a later reverse pass. `overwritten` also covers
+# writes after this call, so an input can need a snapshot even though GEMM
+# itself only reads it. The old output is needed only for an active β.
 function product_tape(overwritten, α, A, B, β, C)
     keepA = overwritten[1] && (active_array(B) || α isa Active) ? copy(value(A)) : nothing
     keepB = overwritten[2] && (active_array(A) || α isa Active) ? copy(value(B)) : nothing
     Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
     return (keepA, keepB, Cold)
 end
+# A missing snapshot means Enzyme guarantees the original value is still valid.
 saved_value(operand, saved) = saved === nothing ? value(operand) : saved
 function augmented_array_return(config, C, tape)
     primal = needs_primal(config) ? C.val : nothing
     shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
     return AugmentedReturn(primal, shadow, tape)
 end
+# Consume the output cotangent before a reverse rule rescales it for the
+# pre-call output. Scalar projection happens after the compute-type dot.
 function beta_cotangent(β, Cold, Cbar, T, rest)
     β isa Active || return nothing
     result = IB.dotc(vec(Cold), vec(Cbar), compute_policy(T, rest, Cold, Cbar)...)
@@ -149,8 +149,9 @@ function augmented_factor_return(config, A::Annotation, rest::Tuple, tape)
     return AugmentedReturn(primal, shadow, tape)
 end
 is_lower(u) = u == 'L' || u == 'l'
-# op(A) op(B) by gemm! into a new matrix, so that the tangents of the rules
-# have the bits of the package's kernels on every machine.
+# Build an independent product in the requested compute type. Derivative
+# compositions use the same explicit arithmetic contracts as primal kernels;
+# Fast remains an exception to cross-machine bitwise reproducibility.
 function ibmul(fa::Char, A::AbstractMatrix, fb::Char, B::AbstractMatrix)
     T = promote_type(eltype(A), eltype(B))
     m = fa == 'N' ? size(A, 1) : size(A, 2)

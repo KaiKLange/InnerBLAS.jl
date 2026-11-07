@@ -9,40 +9,26 @@ println("CPU name: ", Sys.CPU_NAME)
 include("support/fp_environment.jl")
 using .FPEnvironment: assert_fp_environment
 
-# The kernels are compared with LinearAlgebra.BLAS as well as with their
-# reference implementations run in higher precision. The BLAS thread count is
-# fixed at one so that the library result is computed on one thread: a thread
-# count changes how floating-point reductions associate. The items run in this
-# process, so the setting here holds for all of them. The concurrency tests run
-# their callers in parallel only when Julia starts with more than one thread.
-# The accuracy tests log the largest ratio of error to bound per kernel and
-# element type; ReTestItems prints the logs of an item that fails, and every
-# item's logs with the environment variable RETESTITEMS_LOGS=eager.
+# Fix the reference library to one thread so its reduction order does not
+# depend on the Julia caller count. Worker initialization repeats this setting.
+# Concurrency items need multiple Julia threads; each kernel still runs on its
+# calling thread. RETESTITEMS_LOGS=eager prints logs for passing items as well
+# as failures, including the recorded error-to-bound ratios.
 BLAS.set_num_threads(1)
 assert_fp_environment()
 
-# Arguments select test items by name: each is a regular expression, and
-# `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
-# "gemv" or "SIMD". Code-generation quality checks run only with --codegen;
-# numerical, allocation and arithmetic-order checks run by default. The
-# parameter sweeps, which repeat the checks of the default algorithms for
-# every tuning candidate tile, shipped profile and remaining element type and
-# spend most of their time compiling, run only with --sweep, as a weekly CI
-# job does. Remaining arguments filter names in the selected group. CI
-# partitions the suite with explicit domain tags (--group=products, for
-# example). --tag=allocation selects allocation checks independently of names.
+# Name arguments are regular expressions combined with OR. Domain tags
+# (--group=products) and optional tags (--tag=allocation) further restrict the
+# selected tier: default, --sweep, or --codegen. Sweeps compile every tuning
+# candidate, profile and extended layout case; codegen checks depend on target.
 #
-# `--workers=N` runs the items in N worker processes, which compile in
-# parallel, of two threads each or the number in the environment variable
-# RETESTITEMS_NWORKER_THREADS; the default, 0, runs them serially in this
-# process, as a profile or a timing needs. Each worker compiles the
-# specializations of its own items, so the memory of the run grows with N.
-# A worker starts with the bounds-check setting of this process, which the
-# initialization asserts, and with one BLAS thread. CI runs one worker per
-# job with the thread count of the job, which ReTestItems restarts when the
-# memory in use exceeds the fraction in RETESTITEMS_MEMORY_THRESHOLD.
-# Pkg.test prepares the dependencies for both this parent and its children.
-# Isolated profile items always run serially, one fresh process per item.
+# --workers=N uses N independent processes, each with two threads unless
+# RETESTITEMS_NWORKER_THREADS overrides it. More workers consume more memory.
+# The default of zero runs serially in this process and is suitable for
+# profiling test costs. Children inherit bounds checks and use one BLAS thread;
+# ReTestItems can restart them at RETESTITEMS_MEMORY_THRESHOLD.
+# --isolate-profiles instead gives each selected profile item a fresh process.
+# Pkg.test supplies the test dependencies to both parent and child processes.
 if "--isolate-profiles" in ARGS
     "--sweep" in ARGS || error("--isolate-profiles requires --sweep")
     include(joinpath(@__DIR__, "..", "dev", "run_profile_sweeps.jl"))

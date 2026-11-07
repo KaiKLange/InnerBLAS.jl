@@ -67,6 +67,8 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
  records.append(summary)
  for x in r['rows']:rows.append(dict(x,run_id=r['run_id'],suite=r['suite'],eltype=r.get('eltype',x.get('eltype','')),calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],above_t_min=resolved(x,r)))
  print(r['suite'],r['run_id'][:8],len(r['rows']),round(100*r['calibration_drift'],2),'CALIBRATION FLAG' if r['disturbed'] else 'CALIBRATION OK')
+ # Pair within a recorded pass/block; observations from different sessions
+ # are not interchangeable replicates even when their case fields match.
  groups=collections.defaultdict(lambda:collections.defaultdict(dict))
  paired=r['suite'] in ('paired-fast','fast-selections') or r['suite'].startswith('audit-')
  replication='block' if paired else 'pass'

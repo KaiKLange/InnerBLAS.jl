@@ -158,8 +158,10 @@ The required coverage includes contiguous arrays, non-unit strides,
 views offset by one element so that the data does not start on an aligned
 address, and every transpose and conjugation variant. The fast path, the
 strided path and the generic path (\cref{sec:dispatch}) are each reached by at
-least one case. The implementation plan lists gaps in the shared
-cross-kernel fixtures and exhaustive parameter sweeps.
+least one case. A bounded default suite retains these access and arithmetic
+contracts. Exhaustive parameter combinations belong in a separate sweep;
+changing a tile, driver or profile requires that sweep as well as the affected
+default checks.
 
 \section{Exact checks}
 
@@ -188,10 +190,11 @@ Some properties are exact and are checked exactly.
     workspace, give the same bits as a call made alone and leave the shared
     inputs unchanged (\cref{ch:reproducibility}). Fast paths use their stated
     numerical and structural checks rather than a portable bit-identity promise.
-  \item \textbf{Allocation.} A static check proves that the compiled kernel
-    contains no allocation, for the element types whose arithmetic does not
-    allocate. Arithmetic on \code{BigFloat} allocates in any implementation,
-    so the higher-precision references are excluded from this check.
+  \item \textbf{Allocation.} Static allocation checks cover each public kernel
+    on element types whose arithmetic does not allocate. Targeted warmed-call
+    checks cover allocation-sensitive entry and workspace behavior. Arithmetic
+    on \code{BigFloat} allocates, so higher-precision references are outside
+    this zero-allocation contract.
 \end{itemize}
 
 \section*{Exercises}

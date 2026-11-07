@@ -137,6 +137,8 @@ end
 # takes the real part of the diagonal, so its diagonal counts as crossing.
 @inline function panel_region(a::SymmetricPanel{T}, u0::Int, W::Int, v::Int) where {T}
     last = u0 + W - 1
+    # A Hermitian diagonal needs its imaginary part discarded, so even a
+    # single diagonal lane must use the crossing path.
     strict = T <: Complex && a.herm
     if a.upper
         (strict ? last < v : last <= v) && return 1

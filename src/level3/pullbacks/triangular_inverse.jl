@@ -58,6 +58,8 @@ function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatr
     u, d = lower ? 'L' : 'U', unit ? 'U' : 'N'
     p = triangular_product_algorithm(alg, T)
     GC.@preserve ws begin
+        # Ignore cotangents outside the stored triangle and on an implicit
+        # diagonal: those input degrees of freedom were never read or written.
         W, _ = pullback_buffer(T, ws, n, n)
         @inbounds for j in 1:n, i in 1:n
             stored = (lower ? i >= j : i <= j) && !(unit && i == j)

@@ -43,9 +43,8 @@ function asum_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     return vasum(Val(W), Val(U), lay, S, x, n)
 end
 
-# ASUM uses unaligned loads for misaligned operands. Reconstructing aligned
-# vectors needs extra shuffles and does not provide a consistent gain across
-# the measured x86 and AArch64 targets.
+# Misaligned ASUM operands use unaligned loads. Unlike `Realigned`, this
+# path needs no shuffles to reconstruct each logical vector.
 function vasum(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T},
                n::Int) where {W,U,S,T}
     V = raw_type(Val(W), S)

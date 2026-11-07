@@ -21,11 +21,15 @@
 """
     PackedTriangle
 
-The triangle `op(A)` of [`trsm!`](@ref), of order `k`, packed once by
-[`pack_triangle`](@ref) into bytes that the caller owns, for a side, a
-triangle, an operation, a diagonal and the algorithm [`Packed`](@ref) that
-it holds. [`trsm!`](@ref)`(α, PA, B, ws)` reads it in place of `A` and the
-flags.
+Read-only packed snapshot of a triangular operand for repeated
+[`trsm!`](@ref) calls. Create it with [`pack_triangle`](@ref), then call
+`trsm!(α, PA, B, ws)`. The snapshot fixes the side, stored triangle,
+operation, diagonal convention and Packed algorithm used at packing time.
+
+The object owns a reference to the caller's byte buffer, not to the source
+matrix. Later changes to the source do not affect it. Keep the buffer
+unchanged while it is used. Multiple calling threads may share the snapshot
+when each call has its own output and workspace.
 """
 struct PackedTriangle{T,P<:Packed,S<:Workspace}
     alg::P
@@ -161,7 +165,7 @@ address.
 
 With [`Fast`](@ref), pass `Val('L')` or `Val('R')` for `side`. It selects
 the existing packed default for that side and stores the concrete algorithm
-in the plan. The typed side avoids boxing two different plan types. A
+in the packed operand. The typed side keeps the return type concrete. A
 character side with Fast raises an `ArgumentError`; an explicit `Packed`
 algorithm retains the character-side interface. The size query with Fast
 accepts either a character side or the corresponding `Val`.
@@ -267,7 +271,7 @@ algorithm of `trsm!` gives the bits of its reference. `α == 0` sets `B` to
 zero without reading it or `PA`. `B` must have the element type `T` of `PA`;
 `α` is converted as in `trsm!`. The workspace holds the blocks of `X` and
 `B` of the solve, [`trsm_workspace_size`](@ref)`(PA, n)` bytes, and must be
-exclusive to the call; `PA` is only read. A `B` without unit-stride columns
+exclusive to the call; `PA` is only read. A `B` without unit stride down columns
 takes the loops of the reference kernel, reading `PA` element by element.
 
 Raises a `DimensionMismatch` unless `B` has `k` rows (side `'L'`) or
@@ -456,7 +460,7 @@ end
     return unsafe_load(A.p, base + s * R0 + lane + 1)
 end
 
-# The solve of a `B` of another layout than unit-stride columns with the
+# The solve of a `B` without unit stride down columns with the
 # packed triangle: the operations of the reference kernel for every element
 # in the order of its terms, by blocks of unknowns in the order of the
 # substitution, whose regions start at offsets that follow each other. `B`

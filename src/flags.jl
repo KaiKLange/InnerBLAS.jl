@@ -157,15 +157,11 @@ end
 @inline triangle_rows(::Lower, j::Int, n::Int) = j:n
 @inline triangle_rows(lower::Bool, j::Int, n::Int) = lower ? (j:n) : (1:j)
 
-# The real diagonal of a complex Hermitian update (`herk!`, `her!`): the
-# kernels compute the real part of a diagonal element with the operations
-# of the reference kernel and also an imaginary part, which is replaced by
-# zero. For a strided matrix only the imaginary parts are stored, one at a
-# time: the loop of loads and stores of whole elements, whose addresses lie
-# a run-time stride apart, compiles to gathers and scatters with AVX-512,
-# which cost about 30 cycles each under the microcode of a Xeon W-2145.
-# The method takes the IEEE types only: the elements of other complex types,
-# such as `Complex{BigFloat}`, are not stored inline as two real parts.
+# A Hermitian diagonal is real. Preserve the computed real part and replace
+# only the imaginary part by zero. Component stores avoid loading and storing
+# the whole complex diagonal through strided gathers and scatters.
+# This representation is valid only for inline IEEE complex elements;
+# `Complex{BigFloat}` and other representations use ordinary indexing.
 function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
     @inbounds for i in 1:n
         C[i, i] = complex(real(C[i, i]), zero(real(T)))

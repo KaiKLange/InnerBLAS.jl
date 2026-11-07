@@ -17,11 +17,9 @@
 #
 # The default is the default of `dotc` (`default_algorithm(axpy_dot!, ...)`),
 # so that the default call gives the bits of `axpy!` followed by `dotc` with
-# their defaults. On a Xeon W-2145 with AVX-512 code, the fused default took
-# 75 to 85 percent of the time of the two calls for real and ComplexF32
-# vectors from 64 to 10^6 elements, and 80 to 98 percent for ComplexF64; the
-# loop holds `U` accumulators, three operands and the broadcasts of `α`,
-# more than the nominal 384 bytes for the real defaults with `U = 4`.
+# their defaults. The fused loop holds U accumulators, three operands and
+# broadcasts of α; the real default with U = 4 exceeds the nominal 384-byte
+# register budget. This is an explicit exception to the sizing heuristic.
 
 function axpy_dot_kernel!(::Vectorized{W,U}, lay::Layout, same::Val,
                           flag::Union{Trans,ConjTrans}, α::Number, x::AbstractVector,

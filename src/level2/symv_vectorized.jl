@@ -121,8 +121,7 @@ sums of their own elements run as independent chains, each in its order,
 held in the lanes of a vector with the rows read in blocks transposed in
 registers, and the columns update the other elements together. A width `W`
 of the algorithm above 8 takes 8. Their number changes the speed and not the
-bits: on a Xeon W-2145, groups of 8 columns with vectors of 16 lanes, which
-read the sums one element at a time, took 4 to 5 times as long for Float32.
+bits.
 """
 const SYMV_COLUMNS = Val(8)
 @inline symv_lanes(::Val{W}) where {W} = Val(min(W, 8))
@@ -240,10 +239,7 @@ unit-stride columns: the rows that both groups take run in one pass, whose
 two chains of sums are independent, so that the latency of one chain does
 not bound the pass. The operations of each element and their order are those
 of the two groups one after the other, so the bound changes the speed and not
-the bits. On a Xeon W-2145 with AVX-512 code the pairs took 0.81 to 0.95
-times as long at orders 32 to 512 for Float32 and 0.90 to 0.97 for Float64
-up to order 384, and 0.98 to 1.07 times from 2 MiB, where the matrix streams
-from the L3 cache.
+the bits.
 """
 const SYMV_PAIR_BYTES = 2^21
 @inline symv_pairs(::Val{W}, ::Val{C}, ::Type{S}, A::GemvMatrix) where {W,C,S} = false
@@ -446,10 +442,8 @@ end
     ntuple(@inline(l -> Vec{W,S}(widen_to(S, @inbounds(x[i + l - 1])))), Val(W))
 @inline row_lanes(::Type{Vec{W,S}}, a::ColumnAddress{S}, i::Int, j::Int) where {W,S} =
     Vec{W,S}(ntuple(@inline(c -> unordered_part(a, i, j + c - 1, 0)), Val(W)))
-# Component k (0 the real part, 1 the imaginary part) of `a[i, j]` by an
-# unordered atomic load: the elements of a row are a stride apart, and the
-# compiler combines plain loads of them into a hardware gather, which took
-# about 30 cycles per vector on a Xeon W-2145.
+# Read component k (0 real, 1 imaginary) through an unordered atomic load.
+# This prevents strided row accesses from being combined into a hardware gather.
 @inline unordered_part(a::ColumnAddress{T}, i::Int, j::Int, k::Int) where {T} =
     unsafe_load(Ptr{real(T)}(pointer(a, i, j)) + k * sizeof(real(T)), :unordered)
 
@@ -464,12 +458,9 @@ end
                                                                               j + c - 1))),
                                        xi)), Val(C))
 end
-# The element `A[i, j]` of a row; for a real unit-stride column address by an
-# unordered load (`unordered_part`), as the compiler combines the plain loads
-# of the C elements of a row into a hardware gather. On a Xeon W-2145 that
-# took Float64 `symv!` 'L' with a workspace of orders 67 to 255 0.87 to 0.97
-# times its time, and Float32 and the upper triangle 0.99 to 1.01; complex
-# types keep plain loads, which with unordered loads measured 0.96 to 1.05.
+# Read a dense row element. Real unit-stride column addresses use unordered
+# loads to keep independent row accesses out of a hardware gather; complex
+# addresses retain their component load path.
 @inline row_element(A::GemvMatrix, i::Int, j::Int) = @inbounds A[i, j]
 @inline row_element(A::GemvMatrix{UnitStride,ColumnAddress{T}}, i::Int,
                     j::Int) where {T<:Real} = unordered_part(A.data, i, j, 0)
@@ -500,8 +491,8 @@ rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:N
 # `finish` does, so every element receives the operations of the column
 # form. The sums take the conjugation of `hemv!` as a run-time flag and do
 # not depend on the scalars, so that one method serves every call of an
-# element type: as a type parameter the conjugation took 0.85 to 0.92 times
-# as long for the complex types on the Xeon, for twice their code.
+# element type. Keeping conjugation as a value avoids separate large method
+# specializations for symmetric and Hermitian products.
 @noinline function symv_row_blocks!(::Vectorized{W}, upper::Bool, herm::Val, α::Number,
                                     A::AbstractMatrix{T}, x::AbstractVector, β::Number,
                                     y::AbstractVector, n::Int) where {W,T}
@@ -555,16 +546,7 @@ BLAS type, with an `A` of unit stride, takes the blocks of rows of
 accumulators of the column form, for the upper and the lower triangle. The
 blocks of rows load W elements per vector of the default width, where the
 column form takes 8 lanes, and have no fixed work per group of columns;
-both forms give the same bits. On a Xeon W-2145 with AVX-512 code, with
-`β == 0`, the blocks of rows took 0.34 to 0.98 times the time of the column
-form up to these orders (Float32 upper 0.42 to 0.95 up to 320, lower 0.50 to
-0.96 up to 192; Float64 upper 0.34 to 0.92 up to 160, lower 0.35 to 0.98 up
-to 64; ComplexF32 0.45 to 0.77 up to 448; ComplexF64 0.47 to 0.96 up to
-224), and 0.94 to 1.23 times above them up to 512 KiB for the real types
-(Float32 lower 1.05 at 255, upper 1.05 at 362; Float64 upper 0.94 to 1.14
-from 176, lower 1.01 to 1.23 from 96). With β ≠ 0, ComplexF32 took 0.96 to
-1.13 times at orders 512 to 724, and ComplexF64 0.98 to 1.45 times at
-orders 256 to 724 except 0.86 to 0.90 at order 362.
+both forms give the same bits.
 """
 const SYMV_ROW_ORDERS = (Float32=(upper=320, lower=192), Float64=(upper=160, lower=64),
                          ComplexF32=(upper=448, lower=448),
@@ -617,11 +599,9 @@ end
                                    a::ColumnAddress{T}, x::AbstractVector, n::Int,
                                    r::Int) where {W,V,T}
     accs = ntuple(_ -> zero_parts(Val(W), T), Val(V))
-    # The blocks before the rows of the block, those of its rows with the
-    # diagonal blocks, and those after them: r - 1 is a multiple of W, and
-    # the loops before and after the rows hold no call, which in the loop of
-    # every block made the Float64 calls of order 128 to 256 on a Xeon W-2145
-    # take up to 1.37 times as long.
+    # Split the columns into those before, across, and after this row block.
+    # Since r - 1 is a multiple of W, only the middle section touches a diagonal
+    # block; the outer loops can use their simpler load paths without a call.
     jb = 1
     while jb < r
         accs = symv_side_steps(Val(W), upper, herm, a, x, accs, jb, r)
@@ -682,9 +662,8 @@ end
 # of `hemv!` is its real part with a zero imaginary part. The columns are
 # loaded as vectors of their stored lanes, the others zero
 # (`stored_lanes_load`), and transposed in registers.
-# Not inlined: the block of each vector is taken once per call, and its code
-# in the loop of the blocks, inlined for each vector, made the Float64 calls
-# of order 128 to 256 on a Xeon W-2145 take up to 1.24 times as long.
+# Keep this diagonal reconstruction out of line: each vector needs it once,
+# and duplicating it in every block would enlarge the main loop.
 @noinline function symv_diagonal_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
                                        x::AbstractVector, t, rv::Int) where {W,T}
     # A branch per triangle, so that the masks are constants.
@@ -697,14 +676,9 @@ end
     key = Vec{W,I}(ntuple(@inline(l -> s * I(l)), Val(W)))
     return symv_diagonal_terms(t, cols, rows, key, s, is_herm(herm), x, rv)
 end
-# Rows r, ..., r + W - 1 of column i with only the lanes lo to hi loaded,
-# by a masked load, and the others zero, so that no element of the other
-# triangle is read. The lane indices have the width of the elements. On a
-# Xeon W-2145, against full loads of the diagonal blocks, which read the
-# other triangle, the default calls of order 3 to 255 took 0.99 to 1.11
-# times the time for Float32 (mean 1.05), 0.91 to 1.16 for Float64 (mean
-# 1.01) and 0.96 to 1.07 for the complex types; masks computed at run time
-# from 64-bit lane indices took up to 1.44.
+# Load rows r through r + W - 1 of column i only in lanes lo:hi; zero the
+# others. The mask enforces the no-read contract for the unstored triangle.
+# Use element-width lane indices so the mask matches the vector representation.
 @inline function stored_lanes_load(::Val{W}, a::ColumnAddress{T}, r::Int, i::Int, lo::Int,
                                    hi::Int) where {W,T<:Real}
     I = sizeof(T) == 4 ? Int32 : Int64

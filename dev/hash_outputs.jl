@@ -23,10 +23,9 @@
 #
 # Each case is a runner function with its arguments, not a closure, so that
 # the cases of one kernel share the specializations of their argument types.
-# The run is dominated by the compilation of those specializations, about
-# seven minutes for the whole grid on one core; processes with disjoint
-# patterns, such as `'^gemv'` and `'^trsm'`, run on several cores, and the
-# lines of their outputs compare case by case.
+# Disjoint name patterns, such as '^gemv' and '^trsm', can split compilation
+# across processes. Compare their output lines by case name; the final digest
+# depends on which cases each process selected.
 
 using InnerBLAS
 using LinearAlgebra

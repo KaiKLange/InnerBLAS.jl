@@ -1,0 +1,195 @@
+# [Fast policy](@id fast-policy)
+
+```@meta
+CurrentModule = InnerBLAS
+```
+
+[`Fast`](@ref) chooses algorithms from the call's explicit policy, dimensions,
+element types, layout, and available workspace. It permits reassociation and
+trailing-bit differences across targets, layouts, operand addresses, workspace
+choices, and package versions. Its choices preserve compute precision, robust
+arithmetic, exceptional values, zero-scalar access rules, structure, pivot rules,
+and partial output on failure. Integer overflow and dual-number branch rules
+remain unchanged. A performance choice is not a speed guarantee.
+
+This page describes the current implementation. The individual kernel docstrings
+specify argument and output contracts. Historical timings belong in
+`bench/results/`; the harness is documented in `bench/README.md`.
+
+## Profiles and setup
+
+`Fast()` uses portable defaults. `Fast(p)` uses the matrix register tiles and
+blocks of a [`GemmProfile`](@ref). Its GEMM algorithm and both TRSM sides must be
+[`BySize`](@ref) algorithms with `kc = PROFILE_KC`; other profiles raise
+`ArgumentError`. A profile built for one BLAS type can be used with another,
+although its tiles need not suit that other type. Profiles for generic element
+types contain `Reference()` and are not accepted by Fast.
+
+`Fast(Tuned())` resolves [`tuned_profile`](@ref) on first use for each compute
+type. The process cache and dynamic dispatch can allocate. Code requiring
+allocation-free calls should construct `alg = Fast(tuned_profile(T))` during
+setup and pass it across a function barrier to a worker specialized on its type.
+Factorizations, inverses, QR, TRMM with workspace, and the basic congruences
+resolve this profile once before choosing their internal route.
+
+Profiles apply to matrix products and triangular solves, including their roles
+inside factor solves, weighted and triple products, congruences, generalized
+reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
+algorithm when the packing rule selects it. Profiles do not change level 1 or 2
+selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
+kernels, widened Fast selection, or QR's vectorized solve role.
+
+Current accepted profiles preserve the arithmetic of the corresponding
+`Fast()` call except for small congruences: a profile can select the default
+composition in place of a small tiled route. This current implementation fact
+does not strengthen the Fast reproducibility contract.
+
+## Workspace and composed algorithms
+
+Use the same Fast policy in a call and its workspace query. The query covers
+all selected paths and generic or mixed-type fallbacks; a particular call may
+use fewer bytes. GEMM and SYMM queries also include documented optional copies.
+A supplied workspace must meet the mandatory minimum even if the selected path
+does not use all of it. Accuracy queries bound every selected accumulation order.
+
+Inner Fast roles in [`Blocked`](@ref), QR's [`Unblocked`](@ref), and
+[`Sided`](@ref) resolve before validation and workspace sizing. The outer
+algorithm's block sizes and crossovers remain explicit; inner Fast threshold
+fields do not replace them. [`Split`](@ref) keeps its split-triangle composition.
+
+`pack_b` and `pack_triangle` resolve Fast once and store a concrete packed
+algorithm. Reuse calls take the packed operand without another Fast argument.
+Fast triangle packing requires `Val('L')` or `Val('R')`; its size query also
+accepts a character side. Packing retains its native-type restrictions and has
+no Enzyme rules. Direct pullbacks select their supported derivative compositions.
+The QR pullback requires `primal_workspace=true` or `false` to match the primal
+call and requires factors and cotangents of one element type.
+
+## Vector and matrix-vector routes
+
+Eligible unit-stride reductions can peel a head up to the next 64-byte boundary.
+Peeling changes which elements share a lane, so results can depend on operand
+addresses. The same array gives the same bits on repeated calls in a fixed
+floating-point environment; a copy at another address can give different bits.
+
+| Family | Current selection |
+| --- | --- |
+| Real dot products, ASUM, fused AXPY/DOT | Masked tails replace serial tails on eligible short inputs. |
+| Complex dot products | Interleaved components use two accumulator pairs from length seven; smaller inputs use the default. |
+| ASUM | Four accumulators from 4 KiB to the 32 KiB peeling cutoff. |
+| NRM2 and SUMSQ | Peeling from 32 KiB for eligible misaligned inputs. |
+| Dot products | Ordinary peeled routes use `PEEL_DOT_BYTES ÷ U` per operand with matching cache-line offsets; interleaved complex routes use their own cutoff. |
+| Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
+| Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
+| SYMV and HEMV | With unit-stride A and x, a compatible output for beta zero or workspace holds accumulators while two stored columns feed fused updates and dot products. |
+| Transposed TRSV | Above order 64, eligible calls solve blocks of 32 unknowns and update preceding contributions through GEMV. |
+| Transposed TRMV and TRSV | Float32 and ComplexF32 use eight lanes below orders 256 and 128 respectively. Eligible larger TRMV calls can peel their column heads. |
+
+The fused SYMV/HEMV and blocked TRSV reduction orders depend on vector width
+and group or block size. Other inputs retain their ordinary fallback.
+
+A shared-matrix GEMV batch can become one GEMM when the batch has at least four
+columns, the output has at least `gemv_batch_rows` rows, and `op(A)` of shape
+`m × n` has `n >= 16` and is near square (`n <= 2m` and `m <= 2n`).
+This applies to real BLAS
+types with any transpose flag and to ComplexF32 with `'T'` or `'C'`. It also
+requires one of these conditions:
+
+- for `'N'`, an output column occupies fewer than 256 bytes;
+- for `'T'` or `'C'`, `n <= 64`;
+- the matrix occupies at least 1 MiB for real types or 1.5 MiB for ComplexF32.
+
+Alpha must be finite: scaling a zero GEMM block sum by an infinite alpha could
+create a NaN absent from the ordinary batch. Other batches use the ordinary
+pair-of-columns loop. The threshold fields let callers retain that loop where
+measurements favor it.
+
+## Matrix products and triangular kernels
+
+GEMM can use SIMD inner products when A is transposed, B is untransposed,
+the inner dimension is at least 256, both output dimensions are at most
+`gemm_dots_max` (32 by default), and A occupies at most 512 KiB. The same route
+accepts untransposed A for one output row whose A row has unit stride.
+Transposed SYRK, HERK, and GEMMT have corresponding triangle routes; Float64
+triangles with more than four rows require at least 512 inner steps. Setting
+`gemm_dots_max=0` disables the nonempty small-output GEMM route.
+
+Left TRMM with transposed, unit-stride real operands of one BLAS type packs
+when workspace is supplied, its order `m >= trmm_pack_order`, and its output
+column count reaches:
+
+- `min(trmm_pack_columns, max(16, m ÷ 16))` for upper triangular `op(A)`;
+- `min(trmm_pack_columns, max(32, m ÷ 8))` for lower triangular `op(A)`.
+
+Without this packing choice, real transposed left TRMM uses GEMM register tiles
+through order 256 for an upper `op(A)`, or through order 192 with at least
+twelve output columns for a lower one. These tiles use reference accumulation
+order. Complex transposed left TRMM can skip packing when both output dimensions
+are at most `trmm_unpacked_max`; its default zero disables that preference for
+nonempty outputs. Other calls retain their selected triangular algorithm.
+The workspace query covers every transpose and triangle flag for its dimensions.
+
+TRSM with workspace uses blocks of 64 from order 512 when the number of right
+hand sides is between 32 and one quarter of the order. Left solves update rows
+with GEMM; transposed right solves update columns. The block sums change
+association. Other solves retain the ordinary substitution driver.
+
+## Factorizations and congruences
+
+For BLAS element types, QR with workspace uses blocked QR and switches to its
+unblocked panel when the remaining reflector count reaches `qr_crossover`.
+Without workspace it uses vectorized QR. Reflector products can peel their
+alignment heads from 512 rows. Other element types retain the default.
+
+GETRF uses recursion for BLAS matrices with at least as many rows as columns
+and at most 128 columns for real types or 64 for complex types. Lower POTRI of
+Float32 or Float64 with workspace multiplies through copied adjoints of its
+diagonal blocks. SYGST and HEGST from order 96 use a blocked reduction with
+block size 64 and the policy's update and solve tiles. Pivot and failure rules
+remain those of the public kernels.
+
+For SYCONG and HECONG, let A have order `m` and C order `n`. A tall basis uses
+the split composition under these conditions:
+
+- `'N'`: `m >= 2n` and `m >= 128`;
+- `'T'` or `'C'`, complex types: `m >= 4n` and `m >= 128`, or `m >= 2n` and `m >= 256`;
+- `'T'` or `'C'`, real types: `m >= 8n` and `m >= 256`, `m >= 4n` and `m >= 512`, or `m >= 2n` and `m >= 1024`.
+
+When both orders are at most 64, scalar loops, column routes, direct tiles,
+or the default composition are selected by the explicit cutoffs in
+`src/fast_congruence.jl`. Direct tiles follow the left-associated GEMM3 order;
+the scalar and composition routes follow the default congruence order.
+Profiles can select the composition at additional small orders. Larger ordinary
+compositions use panels of 1024 output columns (rows for `'N'`). The split
+form needs `m² + mn` workspace elements; wider panels can need four times the
+default intermediate. The dimensional query covers the selected route.
+
+## Widened Fast
+
+[`Widened`](@ref)`{F}(Fast())` computes in `promote_type(F, T)`, preserving the
+storage-rounding rules of the selected widened algorithm. Widths count compute
+lanes. Supported dot products and GEMV use compute-type SIMD parameters;
+mixed or generic operands use the widened reference. Widened GEMV batches use
+the same supported kernel selection per column.
+
+Widened TRSV, TRMV, and TRMM use SIMD only with the required workspace, which
+holds compute-type copies; without workspace they use the widened reference.
+Widened TRSV batches have no workspace interface and use the reference for
+every column. Native Fast TRMM packing thresholds do not apply to widened
+TRMM. Widened TRSM selects the compute-type left and right tiled defaults with
+workspace and the widened reference otherwise. Its size query needs dimensions
+because both matrix copies grow with the problem. If widening leaves the
+promoted array type unchanged, Fast TRMM and TRSM can use their native selection;
+the workspace query covers both possibilities.
+
+Widened GEMM and structured products use their supported compute-type tiled
+algorithms and panel conversion paths. Structured workspace queries cover their
+packing buffers, and rank-k, rank-2k, and GEMMT retain triangle-specific queries.
+Product and triangular pullbacks use widened tiled algorithms on supported
+storage types and reference fallbacks otherwise. Other compositions and direct
+pullbacks that accept widened Reference select that reference implementation,
+including Split congruences; their queries count compute-type intermediates.
+
+Widening is unsupported by ROTG, primal factorizations and inverses, factor
+solves and their pullbacks, and the QR pullback. Native factorization inner
+algorithms cannot widen. Unsupported combinations remain explicit errors.

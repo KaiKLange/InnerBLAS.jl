@@ -22,11 +22,9 @@ function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
     return A
 end
 
-# A symmetric or Hermitian matrix given by one triangle: the stored triangle
-# holds the values, the other triangle NaN, and for a complex type the
-# diagonal has a nonzero imaginary part, which a
-# Hermitian kernel must not read, since its diagonal rule takes the real
-# part; a symmetric kernel reads it as it is.
+# Poison the unused triangle and give complex diagonal entries a nonzero
+# imaginary part. Hermitian kernels must ignore that component; symmetric
+# kernels must retain it.
 function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
     A = fill(T(NaN), n, n)
     for j in 1:n, i in 1:n
@@ -40,11 +38,9 @@ function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
     return A
 end
 
-# A Hermitian positive definite matrix given by one triangle: `B B^H / n + I`
-# for a normal `B`, whose eigenvalues lie in [1, 5] with high probability; the
-# stored triangle holds the values, the
-# other triangle NaN, and for a complex type the diagonal carries a nonzero
-# imaginary part, which the factorization must not read.
+# Construct a positive definite Hermitian reference, B Bᴴ / n + I, then
+# poison the unused triangle and the imaginary diagonal components. Scaling
+# by n keeps typical magnitudes bounded as the order grows.
 function spd_matrix(rng, ::Type{T}, uplo, n) where {T}
     B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:n]
     M = B * B'

@@ -140,13 +140,11 @@ end
 end
 
 @testitem "entry points set up no GC frame" tags = [:other] begin
-    # An error message built inline makes every call set up a GC frame, which
-    # costs several nanoseconds per call in the precompiled package; the
-    # checks build their messages in `@noinline` functions instead. Each
-    # entry point is inspected with its default algorithm, the method that
-    # does the checks, and without it, the method that callers use, on dense
-    # arrays: on Julia 1.13 a strided view passed to the kernel takes a GC
-    # frame of its own, whatever the checks do.
+    # Keep allocating error construction outside the successful call path.
+    # Check both the public default call and its explicit-algorithm entry.
+    # Dense arrays isolate entry validation from compiler frames associated
+    # with view arguments; this is a code-generation check, not an allocation
+    # guarantee for every layout.
     using InteractiveUtils
     const IB = InnerBLAS
     function sets_up_gc_frame(f, args...)

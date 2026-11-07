@@ -8,6 +8,7 @@ packed_triangle_size(::Type{T}, side::AbstractChar, k::Integer, ::Fast) where {T
 function pack_triangle(::Val{side}, uplo::AbstractChar, trans::AbstractChar,
                         diag::AbstractChar, A::AbstractMatrix, buffer::Workspace, ::Fast) where {side}
     side isa AbstractChar || throw(ArgumentError("Fast triangle packing: side must be Val('L') or Val('R')"))
+    # A type-level side makes the chosen packed representation concrete.
     return pack_triangle(side, uplo, trans, diag, A, buffer,
                           default_trsm_packed(:pack_triangle, eltype(A), side))
 end

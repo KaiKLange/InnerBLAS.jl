@@ -26,7 +26,7 @@
 # prevents unused workspace bits from triggering exceptional arithmetic.
 #
 # Packing copies values only, so its order changes the speed and not the bits.
-# For an operand with unit-stride columns, the whole micro-panels are copied by
+# For an operand with columns with unit stride, the whole micro-panels are copied by
 # vectors: where the panel and the stored matrix have the same order, a part
 # of a column is one vector; where they differ, blocks of `pack_lanes` steps
 # are loaded down that many columns of the stored matrix and transposed in
@@ -106,16 +106,10 @@ function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α, A::Abs
     return nothing
 end
 
-# The rows of the blocks of op(A) of `kb` steps for blocks of `nb` columns:
-# `mc` for blocks of `kc` steps or of fewer than `PACKED_WIDE_COLUMNS`
-# columns, and otherwise the multiple of `MR` rows whose `kb` steps hold the
-# `mc kc` elements of a block of `kc` steps, at most the `acap` elements of
-# the workspace and at least `mc` (`packed_rows`). The rows change the speed
-# only. A wide product with few steps then stores the columns of C in longer
-# pieces: on a Xeon W-2145, products of 2048 or 4096 rows, 192 to 4096
-# columns and 8 to 32 steps whose C does not fit the cache took 0.58 to 1.0
-# times as long, the most with 8 steps, and products of 24 to 48 columns up
-# to 1.17 times.
+# For a wide output and a short inner block, use spare packing capacity
+# for more rows of A. Keep the row count a whole multiple of MR, at least mc,
+# and within acap. Longer output-column segments improve locality without
+# changing the kc-sized reduction blocks or any sum's arithmetic order.
 const PACKED_WIDE_COLUMNS = 96
 @inline function packed_block_rows(alg::Packed{W,R}, kb::Int, nb::Int,
                                    acap::Int) where {W,R}

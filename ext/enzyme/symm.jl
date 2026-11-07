@@ -1,4 +1,4 @@
-# ---- symm! and hemm! ----
+# SYMM and HEMM derivatives project the structured operand onto its stored triangle.
 
 for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                     (:hemm!, :hemm_pullback_a!, :hemm_pullback_b!))
@@ -81,6 +81,8 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                 P = IB.$f(sd, u, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
                 dα = scalar_cotangent(α.val, inner(P, C̄))
             end
+            # Keep the incoming output cotangent intact until every active
+            # operand and scalar has consumed it.
             dβ = beta_cotangent(β, Cold, C̄, T, rest)
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
             A isa Duplicated &&

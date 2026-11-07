@@ -236,15 +236,9 @@ end
     return accs
 end
 
-# The broadcast operand of a tile: for a real column panel, the addresses of
-# its NR columns, computed once per tile, so that a step loads each element
-# from its column's address and the step index; recomputing the addresses
-# from the column stride at each step took more instructions per step than
-# the products (Float64 'N', 'N' at order 32 on a Xeon W-2145: 1.53 against
-# 1.26 us). The loads are the same. A complex column panel keeps its stride:
-# with the addresses, the edge tiles of a ComplexF64 product of order 16 took
-# about 900 times as long, for a cause not established, and the complex forms
-# took the same time as each other without them.
+# Cache the column addresses of a real broadcast panel once per tile.
+# Each inner step then needs only a scalar offset. Complex panels keep the
+# column stride instead, limiting the address state carried by edge tiles.
 struct ColumnBroadcasts{T,NR}
     ps::NTuple{NR,Ptr{T}}
 end

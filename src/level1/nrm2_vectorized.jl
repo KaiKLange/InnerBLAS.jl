@@ -118,10 +118,8 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S
             return vnrm2(Val(W), Val(U), lay, S, Strided(x), n, serial, out)
         end
     end
-    # Other unit-stride arrays than `Vector` pass their address: a view
-    # passed to the callees of `vnrm2` that are not inlined gave the loop a
-    # GC frame and spills, 1.3 to 1.5 times the time of a `Vector` up to 128
-    # elements on a Xeon W-2145.
+    # Pass an address for unit-stride views so the out-of-line norm loops need
+    # not carry the view wrapper or its GC roots through each iteration.
     if lay isa UnitStride && !(x isa Vector)
         GC.@preserve x begin
             short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Contiguous(x), n, out)
@@ -355,10 +353,9 @@ end
 @inline nrm2_tiny_lane(ms::Tuple{V,Vararg{V}}) where {V<:Vec} =
     any(reduce(|, map(m -> m < V(floatmin(eltype(V))), ms)))
 
-# Whether a vector of x[lo:hi], whole vectors of W elements, has a component
-# strictly between zero and `t_sml`. Not inlined: inlined into `vnrm2`, it
-# made the loop of the groups of every vector 4-5% slower on a Xeon W-2145,
-# although it runs only for groups with a zero or a small component.
+# Test whether a full-vector range contains a component strictly between
+# zero and `t_sml`. Keep this uncommon classification out of the main loop
+# so its temporaries do not extend the loop's live register set.
 function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
                         tsml::V) where {W,V<:Vec}
     z = zero(V)

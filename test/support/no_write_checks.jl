@@ -3,6 +3,8 @@ include("guard_pages.jl")
 using .GuardPages
 const IB = InnerBLAS
 
+# A value comparison cannot detect writing an identical value. Read-only pages
+# make even a redundant store fail, so these cases verify no-write quick paths.
 @testset "quick paths: read-only output storage" begin
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in (1, 3, 65), step in (1, 2, -1), edge in (:start, :end)

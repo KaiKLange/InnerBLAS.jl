@@ -34,7 +34,7 @@ function potrf_kernel!(alg::Blocked, uplo::UpLo, A::AbstractMatrix, n::Int,
 end
 
 # The diagonal block of the blocked form. For a matrix of a BLAS type with
-# unit-stride columns, by vectors: the upper panel by blocks of rows
+# columns with unit stride, by vectors: the upper panel by blocks of rows
 # (`potrf_upper_panel!`), the lower one by blocks of columns from
 # `LOWER_BLOCK_ORDER` columns (`potrf_lower_panel!`) and by columns below
 # it (`potrf_panel_vectors!`); otherwise the scalar panel of the reference.
@@ -61,11 +61,8 @@ end
     return potrf_panel!(uplo, A, j0, j1)
 end
 
-# The width of the lower panel from which it takes blocks of columns. On a
-# Xeon W-2145 with AVX-512 code, the blocks took 0.54 to 0.7 times the time
-# of the columns at order 64 and at most 1.07 times from order 32, and up to
-# 1.7 times at orders 16 to 28 for the real types. It changes the speed and
-# not the bits.
+# Use column blocks from this panel order onward. Blocking preserves the
+# scalar subtraction order within each element.
 const LOWER_BLOCK_ORDER = 32
 
 # The scalar panel with the elements below each pivot by vectors of W: each
@@ -293,22 +290,14 @@ end
     end
 end
 
-# The upper panel by blocks of W rows, with the operations of the scalar
-# panel: each element `U[j, i]` starts from its value, subtracts
-# `conj(U[p, j]) U[p, i]` for increasing p by `fma` on components, as
-# `fma_dot`, and is divided by the conjugated pivot as `divide` divides. In
-# each block, the pivots and the elements of the diagonal block are taken by
-# rows as in the scalar panel. When a pivot is not positive, the rows of the
-# block before it are completed across the panel by the scalar operations
-# and the later elements keep their values, the state of the scalar panel.
-# Otherwise the rows of the block beyond its diagonal block take their terms
-# by vectors along the columns (`potrf_upper_rows!`). The terms of the
-# earlier blocks are subtracted from them in place, which the rows of the
-# block only hold until they are complete. The last rows of a panel of at
-# least W rows, fewer than W, take blocks of W / 2, W / 4, ... rows in the
-# same way (`potrf_upper_last!`). On a Xeon W-2145 with AVX-512 code the
-# blocks of 4 and 2 rows and columns took 0.55 to 0.85 times the time of
-# single rows and columns for orders 12 to 63 that are not multiples of 8.
+# Factor an upper panel in blocks of W rows. Each sum subtracts earlier
+# terms in increasing p with `fma_dot`, then divides by the conjugated pivot,
+# matching the scalar panel.
+#
+# If a pivot fails, finish earlier rows across the panel and leave later
+# entries untouched. Otherwise update the rows beyond the diagonal block
+# with vectors along columns. A final partial block is split into successively
+# halved widths; this changes scheduling without changing arithmetic order.
 @noinline function potrf_upper_panel!(::Val{W}, A::AbstractMatrix{T}, j0::Int,
                                       j1::Int) where {W,T}
     a = ColumnAddress(A)
@@ -321,10 +310,8 @@ end
                 info == 0 || return info
                 e < j1 && potrf_upper_rows!(Val(W), a, j0, b, j1)
             else
-                # The last block, with fewer than W rows and no columns
-                # beyond it: after a block of W rows, blocks of halving
-                # width, and the rows one at a time for a panel of fewer
-                # than W rows, which took up to 1.4 times as long by blocks.
+                # After a full block, split the remaining rows into halved widths.
+                # A panel shorter than W uses scalar rows throughout.
                 b > j0 && return potrf_upper_last!(Val(W ÷ 2), A, j0, b, j1)
                 return potrf_upper_single_rows!(a, j0, b, j1)
             end
@@ -334,15 +321,10 @@ end
     return 0
 end
 
-# The rows from b to j1 of the upper panel, fewer than 2W: a block of W rows
-# when W rows remain, then the rows left by blocks of W / 2 rows, and the
-# last rows by the scalar operations. The blocks of earlier rows that a block
-# reads have whole multiples of its rows, so it takes their terms in the
-# same order. Blocks of 2 rows serve complex types only: on a Xeon W-2145 a
-# real type took 0.79 to 0.99 times as long without them and a complex type
-# 1.02 to 1.06 times as long, at orders 2 to 63. A function of its own, which
-# kept the panel of orders that are multiples of W at its time, with the
-# address of `A`, whose unit row stride is then a constant.
+# Finish fewer than 2W rows with a full W-row block if possible, then
+# halve the block width. Every earlier block is a whole multiple of the
+# current width, preserving term order. Only complex types use a two-row
+# block. Passing ColumnAddress keeps the unit row stride explicit.
 @noinline function potrf_upper_last!(::Val{W}, A::AbstractMatrix, j0::Int, b::Int,
                                      j1::Int) where {W}
     a = ColumnAddress(A)
@@ -715,12 +697,7 @@ function default_potrf(::Type{T}) where {T}
     return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
 end
 
-# The rows of a block of the upper panel, the columns of a block of the lower
-# one, and the lanes of their vectors. On a Xeon W-2145 with AVX-512 code, 8
-# took the least time for every BLAS type at orders 32 to 64 in either
-# triangle, and at most 1.1 times the least at order 16 for the upper one; 4
-# took up to 1.6 times as long and 16 up to 1.6 times, 2.0 at order 16. With
-# AVX2 code, 8 took at most 1.15 times the time of 4 at orders 32 to 64, and
-# 1.22 times for the lower Float64 panel at order 32, less than the panels by
-# columns. The width changes the speed and not the bits.
+# Default register-block width for upper-panel rows and lower-panel
+# columns. Independent sums share vector loads; each sum keeps its scalar
+# arithmetic order, so this width does not affect the factor bits.
 block_width(::Type{T}) where {T} = 8

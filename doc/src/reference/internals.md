@@ -4,8 +4,8 @@
 CurrentModule = InnerBLAS
 ```
 
-The docstrings of public names refer to these names. They are not part of
-the public interface and can change in any release.
+These internal names explain implementation choices referenced by public
+docstrings. They are not part of the public API and can change in any release.
 
 ```@docs
 factorization_supported

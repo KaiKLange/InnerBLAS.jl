@@ -1,4 +1,4 @@
-# ---- level 2 ----
+# Matrix-vector derivatives use matrix products with vectors treated as columns.
 
 # The flags of gemv! as for a one-column gemm!, and the vectors as columns.
 as_column(v::AbstractVector) = reshape(v, length(v), 1)

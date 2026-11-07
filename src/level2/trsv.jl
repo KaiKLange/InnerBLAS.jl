@@ -1,83 +1,47 @@
 """
     InnerBLAS.trsv!(uplo, trans, diag, A, x[, ws][, alg]) -> x
 
-Overwrite `x` with the solution of `op(A)*y = x` for a triangular `A`.
+Overwrite x with the solution of `op(A)*y = x`, where A is `n × n` and x
+has length n. The output x must not alias A.
 
-`uplo` is `'U'` if `A` is upper triangular and `'L'` if it is lower
-triangular; only that triangle of `A` is read. `trans` is `'N'`, `'T'` or
-`'C'` for `op(A)` equal to `A`, its transpose or its adjoint, and `diag` is
-`'U'` for a unit diagonal, which is not read, or `'N'` otherwise. Lowercase
-letters are accepted. `A` is `n × n` and `x` has length `n`.
+`uplo` is `'U'` or `'L'` for the stored triangle. `trans` is `'N'`, `'T'`,
+or `'C'` for A, its transpose, or its adjoint. `diag` is `'U'` for a unit
+diagonal, which is not read, or `'N'` otherwise. Lowercase flags are accepted;
+the unstored triangle is never read.
 
-The kernel computes in `T`, the promotion of the element types of `A` and
-`x`, which must have floating-point components. Each element of the solution
-is computed by substitution, with the operations of
-[`trsm!`](@ref)`('L', uplo, trans, diag, 1, A, X)` for `X` the one column
-`x`: it starts from `x[i]`, subtracts `op(A)[i, p]*y[p]` for the unknowns `p`
-before it in the order of the substitution, each with `fma` on real
-components, and is divided by `op(A)[i, i]` unless the diagonal is a unit
-one. The substitution runs from the first element for a lower triangular
-`op(A)` and from the last for an upper triangular one. Every explicit
-algorithm gives these bits, except for the sign and payload of NaN results.
+The compute type is the promotion of the array element types and must have
+floating-point components. Substitution proceeds forward for lower triangular
+`op(A)` and backward for upper triangular `op(A)`. Each unknown starts at
+x[i], subtracts prior terms with fused operations on real components, and
+then divides by its diagonal unless the diagonal is unit. Reference and
+reproducible vectorized solves follow the operations of a one-column left
+[`trsm!`](@ref). A narrower output rounds each unknown on storage, and later
+substitutions use that stored value.
 
-If the output element type is narrower than `T`, each solved value is
-rounded on storage and later substitutions use that stored value. Complex
-division uses Smith's formula with fused operations. It is not fully scaled:
-extreme finite or infinite divisors can produce intermediate overflow or NaN
-even when a finite quotient exists.
+Complex division uses Smith's formula with fused operations. It is not fully
+scaled: extreme finite or infinite divisors can overflow intermediates or
+produce NaN even when a finite quotient exists. A zero diagonal is not checked;
+it produces infinities or NaNs through division. Empty x is neither read nor
+written.
 
-`alg` defaults to [`default_algorithm(trsv!, A, x)`](@ref default_algorithm):
-for arrays of one BLAS element type `T`, [`Vectorized`](@ref)`{W,U}` with
-`W = default_width(T)` and `U` 4 for a real and 2 for a complex type, and
-[`Reference`](@ref) otherwise. For `op(A) = A`, `Vectorized{W,U}` takes
-groups of `U` columns of `A` in the order of the substitution: it solves the
-elements of the group and subtracts their columns from the later elements of
-`x`, `W` at a time, each by the columns in order. With `op(A)` transposed it
-solves blocks of `W` elements with the tiles of `trsm!`: each block subtracts
-the terms of the elements solved before it, reading blocks of `W` rows of
-`op(A)` as vectors along the columns of `A` and transposing them in
-registers, and then solves its own elements one lane at a time. The
-column form loads `A` with unit stride by vectors and `x` by its own
-layout, and the transposed form reads such an `A` by vectors and a strided
-`x` one element at a time; other arrays run the loops of `Reference`. If `x` is empty,
-nothing is read or written. A zero on a diagonal that is read gives infinite
-or NaN elements, as division by zero does; it is not checked. `x` must not
-alias `A`.
+The default for arrays of one BLAS type is [`Vectorized`](@ref), otherwise
+[`Reference`](@ref). Untransposed vectorized solves update groups of columns;
+transposed solves use register blocks while preserving substitution order.
+A supplied workspace of [`trsv_workspace_size`](@ref) bytes can hold an aligned
+copy of a strided x for the column route. It must be exclusive to the call
+and must not alias A or x. Copying changes data access, not result bits.
 
-A workspace `ws` of [`trsv_workspace_size`](@ref) bytes, which must not
-alias `A` or `x`, lets `Vectorized` copy a strided `x` of the element type of
-a unit-stride `A` of a BLAS type into it for the column form, from order 32,
-and copy the result back, with the same bits: without it, the column form
-loads and stores the strided elements once per group of `U` columns, or of 8
-columns from order 40 for `U < 8`, which gives the same bits. A transposed
-`op(A)` does not use it.
+[`Widened`](@ref)`{F}(Reference())` uses `promote_type(F, T)`.
+`Widened{F}(Vectorized{W,U}())` requires workspace, supported BLAS or Float16
+storage, and a BLAS compute type. For unit-stride A it solves a compute-type
+copy of x, rounding each unknown to x's storage type before reuse; other
+layouts use the widened reference. W counts compute-type lanes. Its bits
+match the widened reference. [`Fast`](@ref) can instead select blocked
+transposed solves with a different accumulation order.
 
-[`Widened{F}`](@ref Widened)`(Reference())` computes in
-`promote_type(F, T)`. `Widened{F}(Vectorized{W,U}())`, for arrays of one
-element type among the BLAS types, `Float16` and `ComplexF16` and a BLAS
-compute type, requires a workspace `ws` of
-[`trsv_workspace_size`](@ref) bytes, which must not alias `A` or `x` and
-must be exclusive to the call. For `A` with unit stride it copies `x` into
-it in the compute type and solves the copy, by the column form for
-`op(A) = A` and by the blocks of the tiles of `trsm!` with `op(A)`
-transposed, reading `A` by vectors of `W` lanes of the compute type that
-convert its elements, and rounds each unknown to the element type of `x` as
-it solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are
-those of `Widened{F}(Reference())`. A workspace given with another algorithm
-is not used, except by `Vectorized` as above.
-
-With [`Fast`](@ref), `op(A)` transposed and one BLAS element type with
-unit-stride `A` and `x` solve from order 65 by blocks of 32 unknowns, the
-terms of the unknowns before a block by the inner products of `gemv!` with
-`op(A)`, with other bits than the default.
-
-Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
-order, and an `ArgumentError` for an invalid flag, for arrays with offset
-axes, with element types that are not concrete or a compute type whose
-components are not floating-point numbers, and for an `x` that cannot hold
-values of `T`, for a workspace shorter than [`trsv_workspace_size`](@ref)
-for the algorithm, and for a missing workspace of the widened vectorized
-algorithm.
+Raises `DimensionMismatch` for incompatible sizes. Invalid flags, offset axes,
+non-concrete or unsupported element types, an incompatible output type,
+insufficient workspace, or a missing required workspace raise `ArgumentError`.
 """
 function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,
@@ -97,57 +61,40 @@ end
 """
     InnerBLAS.trmv!(uplo, trans, diag, A, x[, ws][, alg]) -> x
 
-Overwrite `x` with `op(A)*x` for a triangular `A`, with the flags of
-[`trsv!`](@ref): only the triangle `uplo` of `A` is read, and a unit diagonal
-is not read.
+Overwrite x with `op(A)*x` for a triangular A, using the flags of
+[`trsv!`](@ref). Only the stored triangle is read, and a unit diagonal is not
+read. A is square with order `length(x)`; x must not alias A. Every result
+uses the original x values, and empty x is neither read nor written.
 
-The kernel computes in `T`, the promotion of the element types of `A` and
-`x`. Each element `i` of the result is the sum of `op(A)[i, p]*x[p]` over the
-columns `p` of row `i` of the triangle of `op(A)` from the diagonal outward,
-`p = i, i + 1, ...` for an upper and `p = i, i - 1, ...` for a lower
-triangular `op(A)`, accumulated from positive zero
-with explicit `fma` on real components as in the reference `gemv!`, the term
-of a unit diagonal being `1*x[i]`; it is stored as it is. Every element reads
-the elements of `x` as they were. These are the operations of
-[`Reference`](@ref), and of `Vectorized` for `op(A) = A`, except for the sign
-and payload of NaN results. Accumulating from positive zero can turn an exact
-negative-zero product into positive zero, including a one-element product with
-a unit diagonal. The sign of zero need not match an external BLAS.
+The compute type is the promotion of the array element types. Reference
+accumulates each row from the diagonal outward, from positive zero, with
+fused operations on real components. A unit diagonal contributes `1*x[i]`.
+Accumulation from positive zero can turn a negative-zero product into positive
+zero, even for a one-element unit-triangular product; zero signs can differ
+from an external BLAS.
 
-`alg` defaults to [`default_algorithm(trmv!, A, x)`](@ref default_algorithm),
-that of `trsv!`. For `op(A) = A`, `Vectorized{W,U}` takes groups of `U`
-columns of `A`, adds them to the elements that they reach, `W` at a time,
-each by the columns in order, and then computes the elements of the group,
-with the bits of `Reference`. With `op(A)` transposed it computes each
-element in another order, as the vectorized `gemv!` computes an element of
-its `'T'` form: the inner product of the off-diagonal part of its column of
-`A`, conjugated for `'C'`, with the same part of `x`, in `W` lanes from the
-first row of the part, each lane from zero by `fma` in the order of the rows,
-the lanes summed by a tree of halves (`hsum`), the elements after the last
-full vector added one at a time from zero and that sum added to the lanes'
-one; then the term of the diagonal is added by `fma_dot`. These bits depend
-on `W`, which every default gives on every machine, and not on `U`, the
-number of elements per group. The transposed vectorized path preserves this
-lane grouping for every layout, loading `A` and `x` each by its own layout,
-non-unit strides and generic arrays one element at a time. The
-untransposed path loads `A` with unit stride by vectors and `x` by its own
-layout, and uses reference loops for other matrices. If `x` is empty,
-nothing is read or written.
-`x` must not alias `A`. With a workspace of [`trsv_workspace_size`](@ref)
-bytes, `Vectorized` runs both forms on a copy of a strided `x` in it, as
-`trsv!` does for its column form, with the same bits.
+Untransposed [`Vectorized`](@ref) follows the same order as Reference by
+updating groups of columns in a direction that preserves unread x values.
+The transposed vectorized route forms a dot product of the off-diagonal
+column in W lanes, reduces them with the fixed `hsum` tree, adds a separately
+accumulated scalar tail, and finally adds the diagonal term. This order
+matches transposed GEMV and depends on W but not the column group count U.
+Each operand uses its own layout, including scalar lane loads for generic
+or strided arrays. [`Fast`](@ref) may select other reduction orders.
 
-`Widened{F}(Vectorized{W,U}())` requires a workspace `ws` of
-[`trsv_workspace_size`](@ref) bytes, as for `trsv!`: it copies `x` into it
-in the compute type, runs `Vectorized{W,U}` on the copy, whose `W` counts
-lanes of the compute type and whose loads convert the elements of `A`, and
-stores each element of the copy into `x` once. Its bits are those of
-`Vectorized{W,U}` on arrays of the converted values, rounded to the
-element type of `x`; for `op(A) = A` they are those of
-`Widened{F}(Reference())`.
+The default algorithm is [`default_algorithm(trmv!, A, x)`](@ref
+default_algorithm), the same choice as TRSV. An optional workspace of
+[`trsv_workspace_size`](@ref) bytes can hold a contiguous copy of strided x
+for either form, preserving its bits. The workspace must be exclusive to the
+call and must not alias A or x.
 
-Raises the errors of `trsv!`, except that the compute type may have integer
-components.
+[`Widened`](@ref)`{F}(Vectorized{W,U}())` requires workspace for a compute-type
+copy of x. It converts A's elements on load and stores each final element to
+x once; W counts compute-type lanes. Its results match that vectorized
+algorithm on converted inputs, rounded to x's storage type. For untransposed
+A, these also match the widened reference.
+
+Raises the errors of TRSV, except the compute type may have integer components.
 """
 function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,
@@ -298,10 +245,9 @@ defined per algorithm.
 function trsv_kernel! end
 @doc (@doc trsv_kernel!) function trmv_kernel! end
 
-# TRSV is an explicit exception to the nominal register-budget heuristic:
-# reducing column grouping slows the untransposed solves on an Apple M1.
-# Narrower transposed tiles remain an explicit tuning option, not a portable
-# default.
+# TRSV's column grouping is an explicit exception to the nominal register
+# budget. Transposed solves can use narrower vectors through an explicit
+# algorithm without changing the portable default.
 default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} = default_triangular(T)
 default_triangular(::Type{T}) where {T} =

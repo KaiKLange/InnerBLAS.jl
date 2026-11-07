@@ -35,14 +35,10 @@ check_algorithm(kernel::Symbol, ::BlockedTrsv{W,U}, arrays::AbstractArray...) wh
     TRSV_FAST_BLOCK = 32
     TRSV_FAST_ORDER = 64
 
-The unknowns of a block of `trsv!` with `op(A)` transposed and `Fast`, and
-the order up to which such calls take the default (src/level2/trsv_blocked.jl).
-The block size changes the order of the sums and so the bits of `Fast`. On a
-Xeon W-2145 with AVX-512 code, blocks of 32 took 0.64 to 1.02 times the time
-of the default at orders 256 to 1024 for every BLAS type and both triangles,
-blocks of 64 and 128 took 0.98 to 1.16 times the time of blocks of 32 there,
-and at order 64 the blocked solve took 0.93 to 1.07 times the time of the
-default.
+Block size and unblocked cutoff for Fast transposed TRSV. Orders through
+`TRSV_FAST_ORDER` use the default solve; larger eligible calls solve groups
+of `TRSV_FAST_BLOCK` unknowns and update through GEMV. The block size changes
+the reduction order, which is covered by Fast accuracy queries.
 """
 const TRSV_FAST_BLOCK = 32
 const TRSV_FAST_ORDER = 64

@@ -100,18 +100,11 @@ function trmv_kernel!(alg::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool
     return nothing
 end
 
-# With a workspace, the column forms of both kernels and the inner products
-# of `trmv!` run on a copy of a strided `x` of the element type of a
-# unit-stride `A` in it, at a 64-byte boundary, which is copied back once.
-# The loops load `x` by its own layout with the same operations, so the bits
-# are those of the call without a workspace; the column forms otherwise load
-# and store the strided elements of each vector once per group of `U`
-# columns, which on a Xeon W-2145 made Float32 and ComplexF32 calls of order
-# 127 to 512 take 3 to 4.4 times their unit-stride time. `trsv!` with `op(A)`
-# transposed reads each element of `x` once per block and is not copied.
-# Below order `TRIANGULAR_COPY_ORDER` the two copies cost more than they
-# save: calls of orders 4 to 16 took up to 1.2 times as long with the copy,
-# and calls of order 24 and 32 took 0.80 to 1.07 times as long.
+# An aligned workspace copy lets the column forms, and transposed TRMV,
+# reuse a strided x through contiguous loads. Copy back only after the full
+# in-place operation, preserving the call's arithmetic and aliasing rules.
+# Transposed TRSV already reads x once per block and does not copy it.
+# `TRIANGULAR_COPY_ORDER` limits the setup cost for small problems.
 const TRIANGULAR_COPY_ORDER = 32
 @inline copies_vector(f, alg::Algorithm, fa::OpFlag, A::AbstractMatrix,
                       x::AbstractVector, n::Int) = false
@@ -178,14 +171,9 @@ end
 @inline strided_vector_of(::UnitStride, A::AbstractMatrix, x::AbstractVector) = true
 @inline strided_vector_of(::Layout, A::AbstractMatrix, x::AbstractVector) =
     storage_layout(A) isa UnitStride && storage_layout(x) isa NonUnitStride
-# Whether the column forms take groups of `STRIDED_GROUP_COLUMNS` columns in
-# place of U: a strided `x` is loaded and stored element by element once per
-# group, and the terms of each element keep their order for every group size,
-# so the bits do not depend on it. On a Xeon W-2145 without a workspace and
-# with `x` of stride 2, groups of 8 took 0.57 to 0.93 times the time of the
-# default groups for orders 40 to 64 and 0.38 to 0.90 for 127 to 256, except
-# Float32 `trsv!` at 40 and 48 (0.99 to 1.03), and 1.04 to 1.26 times at order
-# 31 and below.
+# Use larger column groups for a strided x to amortize scalar loads and
+# stores across more updates. Terms still enter each element in the same
+# order, so changing the group size preserves the result bits.
 const STRIDED_GROUP_COLUMNS = 8
 const STRIDED_GROUP_ORDER = 40
 @inline strided_groups(::UnitStride, ::Val{U}, n::Int) where {U} = false
@@ -262,15 +250,10 @@ end
     return nothing
 end
 
-# The column form of trmv! for op(A) = A: groups of C columns, increasing for
-# an upper and decreasing for a lower triangle, then single columns. At
-# `TRMV_OVERLAP_LANES` lanes or more, W ÷ 2 or more elements of a group after
-# its last full vector take one overlapping vector (`columns_update!`) in
-# place of one element at a time. On a Xeon W-2145 that took Float32 and
-# ComplexF32 calls of orders 32 to 256 0.79 to 0.98 times their time, where
-# the overlap of any remainder took up to 1.16 times at order 24 and up to
-# 1.46 at 40 for ComplexF32; at 8 lanes, Float64 and ComplexF64 took 0.92 to
-# 1.13 times with any remainder.
+# Untransposed TRMV visits column groups in the direction that preserves
+# unread x values: increasing for upper, decreasing for lower triangles.
+# At `TRMV_OVERLAP_LANES` or more, a remainder of at least W ÷ 2 elements
+# uses one overlapping vector instead of a scalar tail.
 const TRMV_OVERLAP_LANES = 16
 @inline function trmv_columns!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
                                a::ColumnAddress{T}, x, n::Int) where {W,C,S,T}

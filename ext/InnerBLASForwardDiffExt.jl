@@ -1,15 +1,11 @@
-# The dual numbers of ForwardDiff through the reference kernels
-# (doc/design.md, section 2). A `Dual` is a real number with a value and
-# partials; the reference kernels apply their documented operations to it,
-# and the rounding of the partials is that of the scalar operations of
-# `Dual` in the order of the reference kernels. The extension
-# supplies the fused multiply-add of duals through the fused arithmetic of
-# this package, the three tests of the kernel contracts that read every
-# field of a scalar, so that a scalar with a zero value and nonzero partials
-# takes no quick path and loses no partial in a conversion; the solves and
-# the factorizations of real duals on the reference, whose branches read the
-# value; and the rejection of `rotg`, whose floating-point type a dual has
-# but whose rotation is not defined for it.
+# ForwardDiff duals use reference arithmetic so values and partials follow
+# an explicit operation order. Fused multiply-add delegates to this package's
+# arithmetic, including Float16 rounding and nested duals.
+#
+# Zero/one tests and scalar conversion inspect every partial, preventing a
+# zero-valued active scalar from taking a no-read quick path. Real-dual solves
+# and factorizations branch on primal values. QR and ROTG reject duals because
+# their norm and rotation contracts do not define those inputs.
 
 module InnerBLASForwardDiffExt
 

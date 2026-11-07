@@ -1,4 +1,4 @@
-# ---- the Cholesky factorization, its solve and the inverses ----
+# Cholesky derivatives use triangular factors and a real Hermitian diagonal.
 
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potrf!)}, ::Type,
                              uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},

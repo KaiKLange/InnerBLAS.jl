@@ -1046,7 +1046,7 @@ end
                           (c.alpha isa Real && c.beta isa Real), selected)
             end
         end
-        # Execute added quick cases, plus one large orientation per type/scalar.
+        # Execute the quick cases and one large orientation per type/scalar.
         additions = filter(quick) do c
             name == "level2" ? c.kernel isa H.GerKernel && c.kernel.conj :
                 iszero(c.beta) || !isreal(c.alpha)

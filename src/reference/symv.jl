@@ -41,6 +41,8 @@ end
 @inline function symmetric_element(::Type{R}, herm::Val, upper::Bool, A::AbstractMatrix,
                                    i::Int, j::Int) where {R}
     stored = upper ? i <= j : i >= j
+    # Select the stored address before loading; the opposite triangle need
+    # not contain valid values or accessible memory.
     a = widen_to(R, stored ? @inbounds(A[i, j]) : @inbounds(A[j, i]))
     (herm === Val(true) && !(a isa Real)) || return a
     i == j && return complex(real(a), zero(R))

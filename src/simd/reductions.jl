@@ -42,6 +42,8 @@ separate trees. A vector without a partner at its width halves alone, as in
             used[a] && continue
             used[a] = true
             name, L, _, elements = items[a]
+            # Pair independent reductions only at equal vector widths. Their
+            # original addition trees remain separate within the shuffled lanes.
             b = findfirst(q -> !used[q] && items[q][2] == L, eachindex(items))
             count += 1
             lo, hi, sum = Symbol(:lo_, count), Symbol(:hi_, count), Symbol(:s_, count)

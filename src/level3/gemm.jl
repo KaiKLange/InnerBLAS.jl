@@ -4,78 +4,56 @@
 
 Overwrite `C` with `α*op(A)*op(B) + β*C`.
 
-In the first form `transA` and `transB` are BLAS characters: `'N'` for the
-matrix as stored, `'T'` for its transpose and `'C'` for its adjoint;
-lowercase letters are accepted. In the second form `opA` and `opB` are
-matrices or `transpose` and `adjoint` wrappers of them. Both forms compute
-the same result with the same operations.
+Flags `'N'`, `'T'` and `'C'` select the stored matrix, transpose and adjoint;
+lowercase is accepted. The wrapper form accepts matrices and their
+`transpose` or `adjoint` wrappers with the same arithmetic as the flag form.
+Conjugation without transposition is unsupported.
 
-The kernel computes in `T`, the promotion of the element types of `A`, `B`
-and `C`. `α` and `β` are each converted to `real(T)` if real and to `T`
-otherwise. `Reference` and `Unpacked` accumulate each inner product from zero
-in increasing inner-index order with explicit `fma`, then store
-`α*s + β*C[i,j]` in the order used by `gemv!`. `Packed` and `BySize` apply
-that evaluation to blocks of `kc` inner steps, as described below.
+The compute type `T` promotes the element types of `A`, `B` and `C`. Real
+scalars convert to `real(T)` and complex scalars to `T`. After conversion,
+`β == 0` prevents reads of `C`; `α == 0` or a zero inner dimension scales
+`C` by `β` without reading `A` or `B`. An empty output is untouched.
+`C` must not alias either input.
 
-With `β == 0` after conversion, `C` is written without being read, so NaN or
-uninitialized values in `C` do not propagate. If the inner dimension is zero
-or `α == 0`, the result is `β*C` and `A` and `B` are not read. If `C` is
-empty, nothing is read or written. `C` must not alias `A` or `B`.
+[`Reference`](@ref) and [`Unpacked`](@ref) accumulate each inner product
+from zero in increasing inner-index order with explicit `fma`, then store
+`α*s + β*C[i,j]` in the order of [`gemv!`](@ref). Register tiles group
+independent sums without changing that order. Unit-stride operands use the
+tiled driver; other layouts use strided stores or reference loops as needed.
 
-Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError`
-for an invalid flag, for arrays with offset axes or with element types that
-are not concrete, for conjugation without transposition, for a complex scalar
-with a nonzero imaginary part when `T` is real, and for a `C` that cannot hold
-values of `T` (`check_result_type`), for an unsupported algorithm, and for
-`Packed` without a workspace. `alg` defaults to
-[`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm): for arrays of
-one BLAS element type, [`BySize`](@ref) with the budget tile, one vector of 64
-bytes by 6 columns for a real type and, for a complex type, vectors of 32
-bytes of real and of imaginary parts by 6 columns (`narrow_width`), which
-reads the rows of `A` in the blocks of `:default` in
-[`GEMM_ROW_BLOCK_BYTES`](@ref), `kc = PROFILE_KC = 256`, and the thresholds of `:default` in
-[`GEMM_THRESHOLDS`](@ref); [`Reference`](@ref) otherwise.
+[`Packed`](@ref) requires a byte workspace and applies the same arithmetic
+one `kc`-sized inner block at a time. [`BySize`](@ref) selects packed or
+unpacked access with the same inner blocks, so supplying a workspace does
+not change its bits. These algorithms match Reference when `kc >= k`;
+otherwise their blockwise accumulation defines a different association.
+The default for arrays of one BLAS element type is BySize with the default
+register tile, row blocks, [`GEMM_THRESHOLDS`](@ref) and
+`kc = PROFILE_KC = 256`; other types use Reference. See
+[`default_algorithm`](@ref).
 
-The default packs the large products of a call with a workspace `ws`, a
-`Vector{UInt8}` or a `Memory{UInt8}`, or a range view of either, with at least
-[`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
-requires before anything is written. The workspace must be exclusive to the
-call and must not alias `A`, `B` or `C`. Selection uses the element-type and
-operand-form entries of [`GEMM_THRESHOLDS`](@ref).
-Without a workspace it computes unpacked, with the
-same bits: the bits of the reference kernel applied to blocks of 256 steps of
-the inner dimension, the reference kernel itself for `k <= 256`.
+[`Vectorized{W,U}`](@ref Vectorized) uses `W` independent inner-product
+chains over the whole inner dimension. It reduces lanes with the `hsum`
+tree, adds the scalar remainder, and stores as `gemv!`. With `op(B) = Bᴴ`,
+it conjugates the sum and exchanges the conjugation of `op(A)`. This
+association differs from Reference; `U` only groups independent outputs.
+It is useful for small outputs with long inner dimensions.
 
-[`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
-Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
-flags. A transposed vector operand uses row loads, with blocks transposed in
-registers where the tile supports them; a strided `C` whose rows are not
-contiguous takes the same tiles, which load and store its elements one at a
-time; other layouts run the loops of the reference kernel.
-[`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)` copies the operands into
-micro-panels in a workspace that it requires and adds blocks of `kc` steps
-of the inner dimension to `C`, which gives the bits of the reference kernel
-applied block by block, and the reference kernel itself when `kc` is at
-least the inner dimension; it takes the tiles for every strided `C`.
-[`Vectorized{W,U}`](@ref Vectorized) computes each element as `gemv!` with
-`'T'` or `'C'` computes an element, with other bits: the inner product of
-row `i` of `op(A)` with column `j` of `op(B)` over the whole inner dimension
-in `W` lanes by `fma`, the lanes summed by a tree of halves (`hsum`), the
-steps after the last full vector added one at a time from zero to that sum,
-and `α*s + β*C[i,j]` stored as `gemv!` stores it; for `op(B) = Bᴴ` the
-conjugate of that sum with the conjugation of `op(A)` exchanged. `U`
-elements of a column take the lanes together, which changes the speed only.
-Each element runs `W` independent chains where the tiles run one, so it
-suits outputs smaller than a tile with a long inner dimension, most with
-`op(A)` transposed, whose rows are contiguous; on a Xeon W-2145 a Float64
-product of one element and `k = 4096` with `op(A)` transposed took about
-one seventh of the time of the default, and 4 × 4 elements one seventh.
-[`Widened{F}`](@ref Widened) over `Unpacked`, `Packed` or `BySize` computes
-in `promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS
-type narrower than the compute type, and of `BFloat16` with `F = Float32`,
-converting the operands while it packs or loads them, and rounds each
-block's store into `C`.
-A call with another algorithm accepts a workspace and does not use it.
+[`Widened{F}`](@ref Widened) over Unpacked, Packed or BySize computes in
+`promote_type(F, T)` and rounds each inner block's store to the storage
+type of `C`. It supports Float16, ComplexF16 and narrower BLAS storage
+types, plus BFloat16 with `F = Float32`. [`Fast`](@ref) permits the
+alternative associations described by that policy.
+
+Size the optional workspace with [`gemm_workspace_size`](@ref), using the
+promoted array element type, dimensions and algorithm. It must be exclusive to the
+call and must not alias any operand. Algorithms that do not need it ignore
+it. A missing workspace for Packed or a short supplied workspace raises an
+`ArgumentError` before output is written.
+
+Raises `DimensionMismatch` for incompatible sizes, and `ArgumentError` for
+invalid flags, offset axes, nonconcrete element types, unsupported algorithms,
+a complex scalar with a nonzero imaginary part in a real computation, or
+an output type that cannot represent the kind of result.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix,

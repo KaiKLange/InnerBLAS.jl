@@ -1,73 +1,52 @@
 """
     InnerBLAS.trtri!(uplo, diag, A[, ws][, alg]) -> (A, info)
 
-Overwrite the triangle `uplo` of the triangular `A` with that of its
-inverse, the `trtri` of LAPACK: `'U'` for an upper and `'L'` for a lower
-triangular `A`, and `diag == 'U'` for an implicit unit diagonal, which is
-not read or written, as that of the inverse is one. The other triangle is
-not read or written. `info` is 0 when the inverse was computed, and
-otherwise, for `diag == 'N'`, the index of the first diagonal element that
-is exactly zero; `A` is then unchanged.
+Overwrite the selected triangle of `A` with its triangular inverse.
+`uplo = 'U'` or `'L'` selects the stored triangle; the other triangle is
+neither read nor written. `diag = 'U'` gives an implicit unit diagonal,
+which is also neither read nor written. With `diag = 'N'`, check the whole
+diagonal before mutation: a zero gives its first index as `info` and leaves
+A unchanged. Otherwise `info == 0`. An empty matrix returns `(A, 0)`.
 
-The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types, and with the ForwardDiff
-extension real dual numbers of these, whose branches read their values. The
-inverse is computed in `T` in the stated order of LAPACK's `trti2`. For an
-upper triangular `A` the columns are taken in increasing order: for column
-`j`, the diagonal element becomes `x = divide(1, A[j, j])` and each element
-`i < j`, in increasing `i`, becomes `scale(-x, s)`, with `s` the product of
-row `i` of the inverse of the leading block computed so far with the column
-of `A` above the diagonal, accumulated from zero with `fma_dot` from the
-diagonal outward, the order of the reference [`trmv!`](@ref); with a unit
-diagonal `x` is one. A lower triangular `A` takes the columns in decreasing
-order, with the inverse of the trailing block and the elements in decreasing
-order. [`Reference`](@ref) is this order with scalar loops, and
-[`Vectorized`](@ref) computes the products with the vectorized `trmv!`
-and the scaling with `scal!`, which give the same bits.
+The storage and compute type `T` must satisfy
+[`factorization_supported`](@ref): Float16, Float32, Float64, their complex
+types, or supported real ForwardDiff duals. Dual branches read primal values.
+Widening is unsupported.
 
-The blocked algorithm [`Blocked`](@ref)`(nb, update, solve, panel)`, the
-`trtri` of LAPACK, takes the block columns of `nb` columns in the same
-order: for an upper `A`, the block column above the diagonal block becomes
-the product of the inverse of the leading block with it, by
-[`trmm!`](@ref) with `α = 1` and the algorithm `panel`, and then the
-solution of `X * A22 = -W` with the diagonal block `A22`, by
-[`trsm!`](@ref) with `α = -1` and the algorithm `solve`; the diagonal
-block is then inverted in the order above with `panel`. A `panel` that is a
-[`BySize`](@ref) of `gemm!`, or [`Tuned`](@ref)`()`, which stands for the
-`BySize` of [`tuned_profile`](@ref), serves the products of `trmm!` with its
-tile, with the bits of the default `Vectorized`, and the diagonal blocks are
-inverted by that `Vectorized`. A lower `A` takes the block columns from the
-last, with the trailing block. `update` is not
-used; it is the algorithm of the product of [`potri!`](@ref), which takes
-the same `Blocked`. The bits are those of the composition: every algorithm
-of `trsm!` gives the bits of its reference, and those of `trmm!` and
-`trmv!` that `panel` names give the reference order for these products, so
-the bits depend on `nb` only, and `nb >= n` gives the bits of the
-reference.
+Reference visits upper-triangular columns in increasing order. In column
+`j`, invert the diagonal with `x = divide(1, A[j,j])`, then replace each
+entry above it with `scale(-x, s)`. Here `s` is the product of the completed
+leading inverse with the original column, accumulated from the diagonal
+outward with `fma_dot`, as in reference [`trmv!`](@ref). With an implicit
+diagonal, `x = 1`. Lower-triangular inversion reverses the column and row
+orders and uses the completed trailing inverse. Vectorized uses TRMV and
+SCAL with the same arithmetic.
 
-The bound of the residual is that of the theory, chapter "Factorizations,
-inverses and solves": `|X A - I| <= K γ(D) |X| |A|` elementwise, with `D`
-of [`rounding_depth`](@ref). The workspace holds the buffers of `trsm!`,
-[`trtri_workspace_size`](@ref) bytes; a `solve` that needs one, such as
-[`Packed`](@ref), raises an `ArgumentError` without it, where a
-[`Sided`](@ref) `solve` counts only its right side, the side of the solves.
-The products by
-`trmm!` take the workspace when it also holds their packed blocks,
-[`trmm_workspace_size`](@ref)`(T, 'L', rows, nb, panel)` bytes for the
-rows beside a block, with the same bits; on the Xeon, with `Tuned()`, a
-workspace of `trmm_workspace_size(T, 'L', n, nb, tuned_profile(T).bysize)`
-bytes took the complex inverses of order 1024 from 0.92 to 1.2 times LAPACK
-to 0.72 to 0.9 times. An empty `A`
-returns `(A, 0)`. Raises a `DimensionMismatch` if `A` is not square, and
-an `ArgumentError` for an invalid flag, for arrays with offset axes, for
-an unsupported element type, for an algorithm other than these, for
-inner algorithms that `trsm!` or `trmm!` do not accept, and for a
-workspace of fewer bytes than the query. `alg` defaults to
-[`default_algorithm(trtri!, A)`](@ref default_algorithm).
-[`Fast`](@ref) selects this default, retaining its singularity preflight,
-workspace requirements and arithmetic; with a profile it takes the
-profile's algorithms for `update` and `solve` and its `BySize` as `panel`,
-with the same bits.
+[`Blocked`](@ref)`(nb, update, solve, panel)` visits block columns in that
+same direction. For an upper factor, multiply the block above the diagonal
+by the completed leading inverse with [`trmm!`](@ref) using `panel`, then
+solve `X*A22 = -W` with [`trsm!`](@ref) using `solve`, and invert the
+diagonal block with `panel`. The lower case uses the trailing inverse.
+A BySize or Tuned panel selects its TRMM tiles and uses the default
+Vectorized algorithm inside diagonal blocks. `update` is unused; it serves
+the subsequent product when the same Blocked algorithm is passed to POTRI.
+For reproducible inner algorithms, only `nb` changes the result's bits;
+`nb >= n` gives Reference's bits.
+
+The residual bound has the form `|X*A-I| <= K*γ(D)*|X|*|A|`, with depth
+`D` from [`rounding_depth`](@ref); see the theory chapter on factorizations,
+inverses and solves. Size the optional byte workspace with
+[`trtri_workspace_size`](@ref). A required solve workspace counts only the
+right side of a Sided solve. A larger workspace may also hold TRMM's packed
+blocks, sized by `trmm_workspace_size(T, 'L', rows, nb, panel)`, without
+changing reproducible arithmetic.
+
+The default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
+[`Fast`](@ref) selects that algorithm, or the profile's solve and panel
+algorithms, retaining the singularity check and workspace requirements.
+Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
+invalid flags, offset axes, unsupported types or algorithms, or a missing
+required or short supplied workspace.
 """
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix,
                 alg::Algorithm=default_algorithm(trtri!, A))
@@ -247,9 +226,8 @@ end
     end
     return nothing
 end
-# The columns of a group. On a Xeon W-2145 groups of 8 columns took up to
-# 1.3 times as long at order 64 for a real type and groups of 2 columns 1.2
-# to 1.4 times. The number changes the speed and not the bits.
+# Group independent columns to reuse triangular factors. The group size
+# changes scheduling, not the arithmetic order within a column.
 const TRTRI_GROUP = 4
 
 # The G columns from position s of the order of the columns. Their diagonal

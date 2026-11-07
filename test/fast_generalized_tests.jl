@@ -70,8 +70,9 @@ end
         ws = zeros(UInt8, fast)
         expected = f(itype, uplo, copy(A), B, ws, n >= IB.HEGST_FAST_ORDER ? blocked : d)
         @test isequal(f(itype, uplo, copy(A), B, ws, IB.Fast()), expected)
-        # A profile changes the speed only; its first calls compile for
-        # seconds per type, so two types stand for the others.
+        # Exercise profile wrapping on one real and one complex type to
+        # bound compilation. These reductions retain the same composition
+        # for this profile; Fast in general does not promise equal bits.
         if T in (Float64, ComplexF64)
             profile = IB.Fast(IB.gemm_profile(T, :avx512))
             wp = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, profile))

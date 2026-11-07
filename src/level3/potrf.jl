@@ -1,66 +1,57 @@
 """
     InnerBLAS.potrf!(uplo, A[, ws][, alg]) -> (A, info)
 
-Overwrite the triangle `uplo` of the Hermitian positive definite `A` with
-its Cholesky factor, the `potrf` of LAPACK: `'L'` for the lower triangle,
-`A = L L^H` with `L` lower triangular, and `'U'` for the upper one,
-`A = U^H U`. The other triangle is not read or written, the diagonal is
-read as its real part and holds the real positive diagonal of the factor.
-`info` is 0 when the factorization completed, and otherwise the index of
-the first column whose pivot, the diagonal element after the subtraction
-of its terms, is not positive, a zero, negative or NaN value, tested before
-the square root; the triangle then holds intermediate values of the stated
-order. A real element type takes the symmetric factorization.
+Overwrite the stored triangle of the Hermitian positive definite matrix `A`
+with its Cholesky factor: `A = L*Lᴴ` for `uplo = 'L'`, or `A = Uᴴ*U`
+for `'U'`. Real inputs use the symmetric factorization. The other triangle
+is neither read nor written. Read only the real part of the diagonal and
+store a real positive factor diagonal.
 
-The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types, and with the ForwardDiff
-extension real dual numbers of these, whose branches read their values. The
-factor is computed in `T` in the stated order. The reference algorithm takes
-the triangle column by column: for column `j`, the pivot is
-`d = fma(-1, real(s), real(A[j, j]))` with `s` the sum of the products
-`L[j, p] conj(L[j, p])` over `p < j` accumulated from zero with `fma_dot`,
-and `L[j, j] = sqrt(d)`; then each element below the diagonal starts at
-`A[i, j]`, subtracts the products `L[i, p] conj(L[j, p])` one at a time in
-increasing `p` with `fma_dot`, and divides by `conj(L[j, j])` with `divide`,
-the operations of the reference `trsm!`. The upper triangle takes the same
-operations with the roles of rows and columns exchanged: `s` sums
-`conj(U[p, j]) U[p, j]`, and `U[j, k]` subtracts `conj(U[p, j]) U[p, k]`.
+`info == 0` means success. Otherwise, `info` is the first pivot index with
+a zero, negative or NaN pivot after subtracting earlier terms, checked before
+the square root. The selected triangle then contains the partial state of
+the chosen algorithm. An empty matrix returns `(A, 0)`.
 
-The blocked algorithm [`Blocked`](@ref)`(nb, update, solve)` factors the
-triangle by block columns of `nb` columns: the diagonal block in the order
-above, then the rows below it (`'L'`) or the columns to its right (`'U'`)
-by [`trsm!`](@ref) with the algorithm `solve`, and the trailing triangle by
-[`herk!`](@ref) with `α = -1`, `β = 1` and the algorithm `update`, which
-subtracts the sum of the block's `nb` products from each element as one
-term. The bits are those of the same blocks with reference inner kernels
-for every `update` and `solve` that `herk!` and `trsm!` accept, because
-`nb` does not exceed the `kc` of a packed `update`; the composition of
-the blocks and the inner algorithms are stated inputs, since the
-association changes the values and can change the failure of a pivot
-near zero. With `nb >= n` the blocked algorithm gives the bits of the
-reference. An optional `Vectorized{W,1}()` panel argument to `Blocked`,
-with `W` in `(2,4,8)`, selects the register block width of the diagonal panel
-for BLAS element types with unit-stride columns. It preserves the default
-arithmetic order and factor bits; other types and layouts use the scalar
-panel. Other panel arguments retain the default panel selection.
-The composed kernels run on disjoint views of `A`, which do not
-alias.
+The storage and compute type `T` must satisfy
+[`factorization_supported`](@ref): Float16, Float32, Float64, their complex
+types, or supported real ForwardDiff duals. Dual branches read primal values.
+The factorization does not support widening.
 
-The workspace holds the buffers of the composed kernels,
-[`potrf_workspace_size`](@ref) bytes; an inner algorithm that needs one,
-such as [`Packed`](@ref), raises an `ArgumentError` without it, where a
-[`Sided`](@ref) `solve` counts only its side that the triangle uses, from
-the right for `'L'` and from the left for `'U'`. An empty
-`A` returns `(A, 0)`. Raises a `DimensionMismatch` if `A` is not square,
-and an `ArgumentError` for an invalid `uplo`, for an unsupported element
-type, for an algorithm other than [`Reference`](@ref), `Blocked` or `Fast()`, for an
-`nb` above the `kc` of a packed `update`, and for a workspace of fewer
-bytes than the query. `alg` defaults to [`default_algorithm(potrf!, A)`](@ref
-default_algorithm), a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with
-the default algorithms of `herk!` and `trsm!`. The algorithms of a profile,
-`Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)` with `p` from
-[`tuned_profile`](@ref) or [`gemm_profile`](@ref), give the same bits and
-take less time where the profile's tiles fill more of the vector registers.
+Reference processes columns in order. In a lower factor, the pivot is
+`d = fma(-1, real(s), real(A[j,j]))`, where `s` accumulates
+`L[j,p]*conj(L[j,p])` from zero for increasing `p < j` with `fma_dot`.
+Store `sqrt(d)`, then update each entry below it by subtracting
+`L[i,p]*conj(L[j,p])` in increasing `p`, starting at `A[i,j]`, and divide
+by the conjugated pivot with `divide`. The upper factor uses the same
+operations with rows and columns exchanged: its terms are
+`conj(U[p,j])*U[p,j]` and `conj(U[p,j])*U[p,k]`.
+
+[`Blocked`](@ref)`(nb, update, solve)` factors each diagonal block in that
+order, computes its off-diagonal block with [`trsm!`](@ref) using `solve`,
+and updates the trailing triangle with [`herk!`](@ref) using `update`,
+`α = -1` and `β = 1`. Each block's inner sum is subtracted as one term.
+The block width changes association and can change whether a near-zero pivot
+fails. Reproducible inner algorithms preserve the reference composition for
+the same blocks; `nb` must not exceed a packed update's `kc`. With
+`nb >= n`, Blocked gives Reference's bits. [`Fast`](@ref) retains its
+explicit allowance for alternative associations.
+
+An optional `Vectorized{W,1}()` panel, with `W` in `(2,4,8)`, selects the
+register-block width for BLAS matrices with unit stride down columns. It
+preserves the panel's arithmetic order; other types and layouts use the
+scalar panel. Other panel arguments select the default panel.
+
+Size the optional byte workspace with [`potrf_workspace_size`](@ref).
+It is shared in sequence by the composed kernels, whose views of `A` are
+disjoint. An inner Packed algorithm requires a workspace. For a Sided solve,
+only the used side matters: right for a lower factor, left for an upper one.
+
+Raises `DimensionMismatch` unless `A` is square, and `ArgumentError` for
+invalid flags, unsupported types or algorithms, `nb` beyond a packed
+update's `kc`, or a missing required or short supplied workspace. The
+default for BLAS element types is Blocked with
+[`DEFAULT_FACTORIZATION_NB`](@ref) columns and the default HERK and TRSM algorithms; other supported types use Reference. Profiles can supply inner
+algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function potrf!(uplo::AbstractChar, A::AbstractMatrix,
                 alg::Algorithm=default_algorithm(potrf!, A))
@@ -79,7 +70,7 @@ and `getrf!` and of the inverses `trtri!` and `potri!`, 64 columns on every
 machine: within the `kc` of every profile ([`PROFILE_KC`](@ref)), so that
 the default gives the bits of the reference blocks, and the width of the
 panel that the stated order factors, by vectors for a BLAS type with
-unit-stride columns and by scalar loops otherwise.
+columns with unit stride and by scalar loops otherwise.
 """
 const DEFAULT_FACTORIZATION_NB = 64
 

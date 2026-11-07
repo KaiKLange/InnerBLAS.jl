@@ -1,13 +1,7 @@
-# Argument checks shared by the entry points. Each raises an explicit error
-# that names the kernel and the sizes involved. Aliasing is not checked:
-# read-only arrays may alias each other, and a written array must not alias
-# another argument unless its kernel documents it.
-#
-# A check whose outcome is known only at run time builds its error in a
-# separate `@noinline` function (`throw_*`). An error message built in the
-# caller makes every call set up a GC frame for it, which in the precompiled
-# package cost 3 to 7 ns per call of a level 1 kernel on Skylake-AVX512, more
-# than `copy!` of 32 elements takes.
+# Validate public arguments before dispatching to unchecked kernel loops.
+# Use the same checks for ordinary and fast algorithms, including empty calls.
+# Keep these small checks inline so a valid call does not cross an error-path
+# function boundary; the throwing helpers remain out of line.
 
 """
     check_one_based(kernel::Symbol, arrays...)
@@ -124,13 +118,9 @@ const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!, :gemv_batch!)
 """
     vector_length(x::AbstractVector) -> Int
 
-The length of `x` as an `Int`. A range of `Int128` or `UInt64` values reports
-its length in its own type; the kernels count in `Int`. An entry point
-computes each length once and passes it to the kernel. The length of a view
-with a step range is the difference of the ends at step one. At other steps
-it is the quotient of that difference by the step in `Float64`, which is
-exact for differences below 2^52, in place of the integer division of
-`length`, which takes about 10 ns per operand on x86.
+Return a vector length as `Int`. Step-range views use their stored range
+endpoints when the difference is exactly representable in Float64; extreme
+ranges fall back to `length`. This avoids repeated checked range arithmetic.
 """
 vector_length(x::AbstractVector) = Int(length(x))::Int
 @inline function vector_length(x::SubArray{<:Any,1,<:Any,Tuple{StepRange{Int,Int}}})

@@ -31,87 +31,51 @@ struct Reference <: Algorithm end
 """
     Widened{F}(inner) <: Algorithm
 
-The arithmetic of `inner` in a compute type of at least the precision of the
-floating-point type `F`: a kernel computes in `promote_type(F, T)` instead of
-`T`, the promotion of the element types of its arrays, so that Float16 arrays
-are computed in Float32 with `Widened{Float32}(Reference())` and ComplexF16
-arrays in ComplexF32, while Float64 arrays stay in Float64. The complex or
-other structure of `T` is kept. The entry point resolves the compute type
-once (`compute_type(alg, arrays...)`), converts the scalars to it, and
-each store of a result into the output rounds once to the element type of
-the output, which `check_result_type` allows between floating-point types.
-Storage rounding follows the selected driver. Reference products store once
-per result; `syr2k!` and `her2k!` store after each of their two products.
-Blocked matrix products store after each inner block, and compositions can
-round their intermediates. Value reductions return the compute type; `iamax`
-returns an index using keys evaluated in that type. `rounding_depth` and
-`underflow_weight` are those of `inner` in the compute type, and
-`storage_roundings` counts the roundings of the stores. `inner` is
-[`Reference`](@ref) for kernels that support widening, [`Vectorized`](@ref)
-for `dot`, `dotc`, `dotu`, `gemv!`, `trsv!`, `trmv!` and `trmm!`,
-[`Streaming`](@ref) for `gemv!`, and
-[`Unpacked`](@ref), [`Packed`](@ref) and [`BySize`](@ref) for `gemm!`,
-`symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, and
-`Unpacked`, `Packed`, `BySize` and [`Sided`](@ref) of them for `trsm!`, whose
-vectorized bodies
-compute in the compute type: the loads convert Float16 and ComplexF16
-elements exactly to it, the lanes and the scalar tails compute in it, and
-the store rounds once; no arithmetic runs on `Vec{N,Float16}`. The packed
-`gemm!` converts the elements of `op(A)` and `op(B)` while it packs them and
-stores each block of `kc` steps of the inner dimension into `C`, so its
-results are those of `Widened{F}(Reference())` applied block by block, with
-one rounding per block, and the symmetric and rank-k products run its
-loops. `Unpacked` reads `A` and `B` with unit-stride columns through
-panels whose loads convert the stored elements and stores as the packed
-driver does, the widened reference for one block. Structured products use
-symmetric or Hermitian panel access; unsupported layouts use the widened
-reference. `BySize` takes the packed driver
-for a product that packs in a call with a workspace and the unpacked tiles
-on the same blocks otherwise. The tiled products take arrays of one storage
-type and, beside them, arrays of the compute type, which they read without
-conversion and store without rounding (`check_tiled`). The packed `trsm!` solves copies of `A` and
-`B` in the compute type in its workspace and rounds each unknown to the
-storage type of `B` as it solves it, so that the later terms read it as the
-widened reference reads it from `B`: its bits are those of
-`Widened{F}(Reference())`. With workspace, `BySize` can use the unpacked or
-packed solve; without workspace it uses the widened reference. The
-width `W` counts lanes of the resolved compute type, not the storage type:
-a 64-byte vector has 16 Float32 lanes or 8 Float64 lanes. Kernel defaults
-can select a narrower width. Choose parameters from the default algorithm of
-the compute type, for example `Widened{Float32}(default_algorithm(dot, x32, y32))` for
-`Float32` vectors `x32` and `y32`. For `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`, `trsv!`, `trmv!` and `gemm!`, `Fast()`
-as the inner algorithm selects those compute-type SIMD parameters for
-supported storage, or the widened reference for mixed and generic operands.
-Widened Fast triangular-vector calls use SIMD only with a workspace; without
-one they use the widened reference. `trsv_batch!` also accepts widened Fast
-and uses the widened reference for every column, without a workspace. Widened
-Fast `trmm!` selects the existing widened SIMD path with a workspace, whose
-size query covers compute-type copies of `A` and `B`, and the widened reference
-without one or for mixed and generic operands. Native Fast packing thresholds
-do not apply to widened TRMM. Widened Fast `trsm!` resolves the compute-type
-left and right defaults, using widened tiled solves with a workspace and the
-widened reference without one or for mixed and generic operands. Its workspace
-query requires dimensions for tiled compute types because both matrix copies
-grow with the problem size. Where the promotion `T` of the element types of
-the arrays is already the compute type, widened Fast `trmm!` and `trsm!` take
-the selection of `Fast()` in `T` without the copies; their workspace
-queries for such a `T` cover both that selection and the widened one.
-Widened Fast `symm!` and `hemm!` reuse the GEMM selection and storage-rounding bound, using their structured packed path with
-a workspace and supported storage, and the widened reference for mixed and
-generic operands. Their workspace queries cover the structured packed buffers.
-The rank-k, rank-2k and GEMMT paths use the same compute-type selection and
-triangle queries. The pullbacks of `gemm!`, `symm!`, `hemm!`, `syrk!`,
-`herk!`, `trsm!` and `trmm!` take the widened tiled algorithms on arrays of
-one storage type, and widened Fast selects them there and the widened
-reference for other arrays. Other kernels and compositions that accept widened
-Reference accept widened Fast by selecting that reference implementation,
-including the other direct pullbacks and `Split` congruences. Their workspace
-queries count compute-type intermediates. Widening remains unsupported by
-`rotg`, primal factorizations and inverses, factor solves and their pullbacks,
-and the QR pullback. Native factorization inner algorithms cannot widen.
-Other algorithms raise an
-`ArgumentError` at the entry point. `default_algorithm` never returns a
-`Widened` algorithm, so a default call computes in `T` on every machine.
+Run `inner` in `promote_type(F, T)`, where `T` is the promoted array element
+type and `F` is a concrete floating-point type. For example, Float16 storage
+computes in Float32 with `Widened{Float32}(Reference())`; ComplexF16 computes
+in ComplexF32, while Float64 remains Float64. Complex and other numeric
+structure is retained. Scalars convert once at entry using the resolved
+compute type; each output store rounds to its storage type.
+
+Supported inner algorithms are:
+
+- [`Reference`](@ref) for kernels that accept widening;
+- [`Vectorized`](@ref) for dot products, GEMV, TRSV, TRMV, and TRMM, and
+  [`Streaming`](@ref) for GEMV;
+- [`Unpacked`](@ref), [`Packed`](@ref), and [`BySize`](@ref) for GEMM,
+  symmetric/Hermitian, triangle, and rank-k or rank-2k products;
+- those tiled algorithms and [`Sided`](@ref) for TRSM;
+- [`Fast`](@ref), which resolves to a supported widened algorithm or reference
+  fallback as described in [Fast policy](@ref fast-policy).
+
+SIMD widths count compute-type lanes: a 64-byte vector has sixteen Float32
+or eight Float64 lanes. Loads convert storage values before arithmetic;
+Float16 lanes are never used for widened SIMD arithmetic. Choose widths from
+the compute type's default algorithm. Tiled products accept their supported
+storage type alongside arrays already in the compute type; other layouts use
+the widened reference where supported. Packing converts operands into the
+compute type, including symmetric or Hermitian panel access.
+
+Storage rounding follows the driver. Reference products store once per result;
+rank-2k products store after each of their two products. Blocked matrix
+products store after each inner block, and compositions can round their
+intermediates. `BySize` preserves these same inner blocks with or without
+packing. Value reductions return the compute type; `iamax` returns an index
+selected from keys in that type. [`rounding_depth`](@ref) and
+[`underflow_weight`](@ref) describe the compute arithmetic;
+[`storage_roundings`](@ref) counts output roundings.
+
+Widened SIMD triangular-vector kernels require workspace. Tiled TRSM solves
+compute-type copies of A and B, rounding each unknown to B's storage type as
+it is solved so later substitutions use the same stored values as the widened
+reference. Without workspace, widened `BySize` TRSM uses that reference.
+Workspace queries include all required compute-type buffers.
+
+Widening is unsupported by ROTG, primal factorizations and inverses, factor
+solves and their pullbacks, and the QR pullback. Native factorization inner
+algorithms cannot widen. Unsupported algorithm or precision combinations
+raise `ArgumentError`. [`default_algorithm`](@ref) never selects widening.
 """
 struct Widened{F<:AbstractFloat,A<:Algorithm} <: Algorithm
     inner::A

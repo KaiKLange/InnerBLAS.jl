@@ -63,7 +63,7 @@ end
     return nothing
 end
 
-# Whether a widened product with an operand without unit-stride columns and a
+# Whether a widened product with an operand without unit stride down columns and a
 # `C` with strided columns takes the packed driver: when the workspace holds
 # its packed blocks in the compute type. Without it, such an operand takes the
 # widened reference loops.
@@ -79,7 +79,7 @@ end
 end
 
 # The unpacked tiles in the compute type, on blocks of kc steps: `A` and `B`
-# with unit-stride columns are read through converted panels
+# with columns with unit stride are read through converted panels
 # (`ConvertedPanel`), whose loads convert the stored elements exactly, and
 # the tiles store each block into `C`, converting and rounding as in the
 # packed driver; a product with both operands transposed stores into the
@@ -271,7 +271,7 @@ end
 # The widened unpacked `trsm!`: the tiles of the unpacked solve in the
 # compute type `S` on copies of `A` and `B` in the workspace, which round
 # each unknown to the storage type of `B`, as in the packed solve above.
-# The copies have unit-stride columns for every layout of `A` and `B`.
+# The copies have columns with unit stride for every layout of `A` and `B`.
 @noinline function trsm_kernel!(alg::Widened{F,<:Unpacked{W,R,NR,KU}}, lay::Layout,
                                 flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix,
                                 B::AbstractMatrix, m::Int, n::Int,

@@ -163,10 +163,9 @@ end
     foreach(check_allocations, (Float32, Float64, ComplexF32, ComplexF64))
 end
 
-# The checks of Tuned() sycong! and hecong! for one element type, one test
-# item per type: each type compiles its own default and tuned compositions,
-# which took about 27 minutes for the four types in one item. The helpers of
-# TestUtils are arguments, because a setup module cannot load another one.
+# One congruence item per element type bounds compilation within each item.
+# Pass TestUtils helpers as arguments because a setup module cannot load
+# another setup module.
 @testsetup module TunedCongruenceBits
 using Test, LinearAlgebra, StableRNGs
 using InnerBLAS: InnerBLAS

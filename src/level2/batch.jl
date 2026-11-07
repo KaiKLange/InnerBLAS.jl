@@ -1,9 +1,8 @@
-# Serial batches of small problems: one call checks the arguments once and
-# runs the kernel of each problem in turn on the calling thread, with the
-# bits of the single calls. The problems are slices of strided arrays, the
-# batch index last: a batch of small problems then costs the checks and the
-# dispatch of one call, which dominate the time of a single small call.
-# Threads stay with the caller, who can split a batch into ranges of views.
+# A batch validates shared arguments once, then runs each problem on the
+# calling thread. The batch index is last so each problem is a contiguous
+# column or matrix slice. Reproducible algorithms match the corresponding
+# standalone calls; Fast can select a different batch composition.
+# The caller controls parallelism by dividing the batch into views.
 
 """
     InnerBLAS.ger_batch!(α, X, Y, A[, alg]) -> A
@@ -65,8 +64,10 @@ end
 The triangular solves of [`trsv!`](@ref) for a batch of `b` problems:
 `X[:, i]` becomes the solution of `op(A[:, :, i])*x = X[:, i]` for `i = 1,
 ..., b` in this order, where `A` is `n × n × b` and `X` is `n × b`, with
-the flags of `trsv!` for every problem. Each problem gives the bits of
-`trsv!(uplo, trans, diag, view(A, :, :, i), view(X, :, i), alg)`. The
+the flags of `trsv!` for every problem. Reproducible algorithms give the bits
+of `trsv!(uplo, trans, diag, view(A, :, :, i), view(X, :, i), alg)`.
+Fast resolves the batch default once; it does not select standalone TRSV's
+blocked or narrower transposed routes. The
 flags, the arrays, the dimensions, the algorithm and the compute type are
 checked once, before any write. `X` must not alias `A`. `alg` defaults to
 the default of `trsv!` for the element types,
@@ -107,7 +108,7 @@ end
 The products of [`gemv!`](@ref) with one matrix and several right-hand
 sides: `Y[:, i]` becomes `α*op(A)*X[:, i] + β*Y[:, i]` for `i = 1, ...,
 b` in this order, where `op(A)` is `m × n`, `X` is `n × b` and `Y` is
-`m × b`. Each column gives the bits of `gemv!(trans, α, A, view(X, :, i),
+`m × b`. Reproducible algorithms give each column the bits of `gemv!(trans, α, A, view(X, :, i),
 β, view(Y, :, i)[, ws], alg)`, with its quick paths: `β == 0` writes `Y`
 without reading it, and `α == 0` or `n == 0` gives `β*Y` without reading
 `A` or `X`. The arrays, the dimensions, the algorithm, the compute type, the
@@ -122,15 +123,11 @@ columns are taken in pairs, each pair by one pass over `A` that loads each
 vector of `A` once for both, except that `'N'` takes single columns where
 `gemv!` takes its column form. The bits are those of the single calls.
 
-With [`Fast`](@ref), a batch of at least 4 columns of one real BLAS type,
-or of ComplexF32 with `'T'` or `'C'`, with an `op(A)` of `m × n` for
-`16 <= n`, `n <= 2m` and `m <= 2n`, at most 64 columns of `op(A)` with
-`'T'` and `'C'` and an output column of fewer than 256 bytes with `'N'`,
-and a finite α, is computed as one
-[`gemm!`](@ref)`(trans, 'N', α, A, X, β, Y)`, with other bits: packed when
-`ws` holds [`gemm_workspace_size`](@ref)`(T, m, b, n)` bytes, unpacked
-otherwise, with the same bits. The accuracy queries of `gemv!` with `Fast`
-bound both forms.
+With [`Fast`](@ref), eligible shared-matrix batches run as one GEMM, using
+packing only when the supplied workspace is large enough. This route can
+change the accumulation order. The policy's `gemv_batch_rows` field, matrix
+shape, type, size, and finite-alpha checks determine eligibility; see
+[Fast policy](@ref fast-policy). GEMV's Fast accuracy queries cover both routes.
 
 Raises the errors of `gemv!`, with a `DimensionMismatch` unless the sizes
 and the column counts fit.
@@ -175,6 +172,8 @@ function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::Abs
             k += 2
         end
     end
+    # Finish an odd last column, or every column when the pair path declines.
+    # Shared validation above still precedes every possible output write.
     for i in k:b
         x, y = view(X, :, i), view(Y, :, i)
         if n == 0 || exact_zero(αT)

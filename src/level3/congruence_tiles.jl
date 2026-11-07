@@ -1,6 +1,6 @@
 # The tiles of the small congruences of `Fast` (`tiled_congruence!` in
 # `src/fast_congruence.jl`): `C = α*V*S*op(V) + β*C` on the triangle of `C`,
-# for `V` of `n × m` with unit-stride columns and `S` the dense symmetric or
+# for `V` of `n × m` with columns with unit stride and `S` the dense symmetric or
 # Hermitian matrix of order `m`. `sycong!` and `hecong!` with `trans = 'N'`
 # take `V = U`, and with `'T'` or `'C'` a copy of `op(U)`, `transpose(U)` or
 # `adjoint(U)`, for which `op(V)` is `U`.

@@ -1,4 +1,4 @@
-# ---- the products on a triangle: gemmt!, syr2k!, her2k!, syr2!, her2! ----
+# Triangle-product derivatives mask the unwritten triangle before applying dense pullbacks.
 
 # The cotangent of the written triangle of C as a dense matrix of the
 # compute type: zero outside the triangle and, for a Hermitian update, which

@@ -1,6 +1,5 @@
-# The items split the element types and, for ComplexF64, the kernels: each
-# compiles the rules of the Fast congruence routes it calls, and together
-# they took longer than the item timeout.
+# Split by element type, and by kernel for ComplexF64, to bound each item's
+# compilation of Fast congruence routes and their derivative rules.
 @testsetup module FastCongruenceRules
 using Enzyme, EnzymeTestUtils, LinearAlgebra
 using InnerBLAS

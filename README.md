@@ -39,15 +39,12 @@ paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supporte
 and mixed element types use generic reference paths by default. Banded and
 packed-storage BLAS operations are not implemented.
 
-Arithmetic uses the promotion of the array element types. Real scalars convert
-to its real component type and complex scalars to the compute type. A complex
-scalar for real data must have zero imaginary part. A scalar that cannot be
-converted, such as `0.5` for integer data, raises the conversion error before
-output is written. Arrays need concrete element types and one-based axes;
-abstract element types and offset axes are rejected.
-Read-only inputs may alias each other; an output, an operand updated in place
-or a workspace must not alias another argument unless the operation explicitly
-permits it.
+Arithmetic uses the promotion of the array element types unless the caller
+explicitly requests `Widened`. Scalar arguments convert at entry and outputs
+convert when stored. Arrays need concrete element types and one-based axes.
+Read-only inputs may share memory; outputs and workspace must be exclusive
+unless a kernel's docstring permits aliasing. The
+[user guide](doc/src/guide.md#conventions) defines these conventions.
 
 ## Usage
 
@@ -72,18 +69,11 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
 
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
-Workspace queries give bytes, including alignment slack. Use the query that
-the operation's docstring names: usually the operation's name with
-`_workspace_size`, such as `gemm_workspace_size` or `geqrf_workspace_size`,
-and a shared one for a family: `symv_workspace_size` for SYMV and HEMV,
-`symm_workspace_size` for SYMM and HEMM, `syrk_workspace_size` for SYRK and
-HERK, `gemmt_workspace_size` for GEMMT, SYR2K and HER2K,
-`trsv_workspace_size` for TRSV and TRMV, `syr_workspace_size` for SYR, HER,
-SYR2 and HER2, `sycong_workspace_size` for SYCONG
-and HECONG, `sy2cong_workspace_size` for SY2CONG and HE2CONG,
-`syrkw_workspace_size` for SYRKW and HERKW, and
-`hegst_workspace_size` for SYGST and HEGST. The pullbacks have queries of
-their own.
+Workspace queries return byte counts including alignment slack. Allocate a
+buffer from the query for the operation, dimensions and algorithm, and reuse
+it across sequential calls. Each active call needs exclusive workspace. The
+[user guide](doc/src/guide.md#workspace) lists the shared queries and explains
+reusable packed operands.
 
 ## Algorithms and reproducibility
 
@@ -92,11 +82,8 @@ An optional final argument selects an explicit algorithm:
 | Algorithm | Behavior |
 | --- | --- |
 | `Reference()` | Plain loops with a stated arithmetic order |
-| `Fast(; ...)` | Existing kernels selected by explicit policy fields, shape, type and workspace; supports vectors, matrices, compositions and derivatives, with generic fallbacks |
-| `Widened{F}(Fast())` | Existing widened implementations for supported kernels; precision is independent of the speed policy |
-| `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output per store: one store per result, two for `syr2k!` and `her2k!` |
-| `Widened{F}(Vectorized{W,U}())` | For `dot`, `gemv!`, `trsv!`, `trmv!` and `trmm!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16, BFloat16 (computed in Float32, with BFloat16s.jl loaded) or BLAS storage, with `W` lanes of the compute type and one rounding into the output; `trsv!` and `trmv!` copy `x` and `trmm!` copies `A` and `B` into a workspace |
-| `Widened{F}(Unpacked/Packed/BySize/Sided)` | For `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!` and `trsm!`: the tiles computing in at least the precision of `F`, on operands converted as they are loaded or packed |
+| `Fast(; ...)` | Select schedules by explicit policy fields and call properties, permitting reassociation while preserving numerical and access contracts |
+| `Widened{F}(inner)` | Compute in the promotion of `F` and the array element types; output stores round to storage. Supported inner algorithms include `Reference`, `Fast`, selected vector paths and tiled matrix paths. |
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -109,18 +96,11 @@ An optional final argument selects an explicit algorithm:
 | `Split(inner)` | Symmetric or Hermitian congruence through half-diagonal triangles and rank-2k products |
 | `Checked()` / `Saturating()` | Explicit checked or saturating integer arithmetic for supported kernels |
 
-The reference kernels accept the dual numbers of ForwardDiff through a
-package extension, which loads with `using ForwardDiff`: the products,
-updates and real solves propagate the partials in the documented order of
-the reference kernels, and a dual scalar whose partials the compute type
-cannot hold is rejected before any write.
-
-The four-parameter `Unpacked` constructor uses `KB = W`. Tile dimensions are
-`R*W` rows by `NR` columns, and `KU` unrolls inner steps. Level 1 and level 2
-kernels accept `Reference` and `Vectorized`, except `rotg`, which uses
-`Reference`. All also accept `Fast()`, which resolves an existing implementation.
-`copy!`, `fill!`, and `gemv!` also accept `Streaming`; `nrm2` also accepts `Nrm2Sequential`. Matrix kernel docstrings specify their tile, packing,
-and profile options.
+`W` counts vector lanes, `U` vectors per iteration, and `R*W` by `NR` is
+the matrix register tile. `KU` unrolls inner steps; `KB` groups row loads.
+Each kernel documents its supported algorithms and workspace requirements.
+The [algorithm guide](doc/src/guide.md#algorithms) explains these parameters,
+and [Fast policy](doc/src/fast_policy.md) describes explicit schedule selection.
 
 Workspace is written during a call and must be exclusive to that call. It must
 not alias an operand or storage used by another active call.
@@ -143,8 +123,8 @@ changing it; see the theory for the assumptions.
 The default GEMM and rank-k algorithm is `BySize`, using inner blocks of 256
 steps. It uses the same blocks with or without workspace, so packing selection
 does not change results. Explicit `Unpacked` accumulates the entire inner
-dimension; `Packed` results depend on `kc`. TRSM preserves substitution order
-for all its tile and block sizes, and `Packed` TRMM the reference order; the
+dimension; `Packed` results depend on `kc`. Reproducible TRSM drivers preserve
+substitution order across tile and block sizes, and `Packed` TRMM the reference order; the
 vectorized TRMM gives the same bits with or without a workspace.
 
 ## Profiles
@@ -173,35 +153,21 @@ resolve the algorithm at setup and pass it through a function barrier. Warm the
 actual call signatures when first-call compilation matters. Loading the package
 performs no tuning; the package image precompiles common default calls.
 
-With an explicit non-default GEMM algorithm, run-time character flags can compile
-all four real or nine complex operation pairs on the first call. The wrapper
-form, such as `gemm!(alpha, transpose(A), B, beta, C, alg)`, specializes on the
-requested pair and defers other pairs until used. `Tuned()` parses flags before
-its dynamic call, so the selected kernel compiles for the requested pair;
-profile measurement has its own compilation cost.
-
 ```julia
 p = InnerBLAS.tuned_profile(Float64)  # measure once; reuse p.bysize in a function
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
 ```
 
+The [compilation guide](doc/src/compilation.md) explains call specialization,
+package-image coverage and application setup. Resolve a concrete algorithm
+and warm the signatures that the application will repeat.
+
 ## Performance status
 
-The level 1 and level 2 kernels are designed to run at the bandwidth or
-arithmetic limit of their access pattern, and the blocked level 3 kernels at
-a large fraction of the arithmetic peak of their register tile. The known
-limits of the defaults are structural:
-
-- The portable register tile of large `gemm!`, `syrk!` and `trsm!` products is
-  the same on every machine. The tiles of `gemm_profile` and `Tuned()` are
-  explicit inputs that fit a register file.
-- Unsupported access patterns use generic reference loops. Some strided
-  operands retain tiled or packing paths; eligibility is kernel-specific.
-- The masked edge loads cost more on NEON than on x86.
-- Factorization performance depends on panel size and the selected update
-  kernels. Blocked QR can reduce time for larger matrices when workspace is
-  supplied; `Fast()` makes this an explicit policy choice.
-- Complex `dot` and transposed `trsv!` keep their stated summation orders.
+Performance depends on element type, dimensions, layout, workspace and the
+number of concurrent callers. Defaults use portable parameters. A named or
+measured profile supplies other register tiles; Fast permits other arithmetic
+schedules. Generic operands remain supported through reference paths.
 
 Measure the current source before stating a speed. The harness compares the
 defaults with OpenBLAS at one thread, and with MKL on x86 when `--backends`
@@ -213,15 +179,14 @@ julia --startup-file=no --project=bench bench/report.jl /tmp/records
 ```
 
 The [harness description](bench/README.md) describes the suites and the
-calibration, and its [recorded evidence](bench/README.md#recorded-evidence)
+calibration, and its [recorded evidence](bench/results/README.md)
 lists the dated reports, such as the exploratory
 [M1 measurements](bench/results/2026-10-24_m1_performance.md). The reports
 retain their source revisions and calibration limits; they are not a current
 performance guarantee. The [open work](doc/implementation_plan.md)
-lists unresolved performance experiments. Numerical conventions include
-the first NaN key for `iamax`, algorithm-dependent saturation bounds for
-`nrm2`, and storage rounding when a triangular solve writes a narrower output
-type. Complex triangular division is not fully scaled for extreme divisors.
+lists unresolved performance experiments. Kernel docstrings state numerical
+limits, including storage rounding and the range assumptions of complex
+triangular division.
 
 ## Tests and measurements
 

@@ -1,4 +1,4 @@
-# ---- the batches ----
+# Batch rules reuse scalar-kernel derivatives while keeping each slice independent.
 
 # gemv_batch!: Y = α op(A) X + β Y column by column, whose cotangents are
 # those of gemm!.

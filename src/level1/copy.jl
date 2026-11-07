@@ -12,9 +12,9 @@ element types that are not concrete, and for a complex `x` with a real `y`. A
 conversion that the types do not allow, such as `0.5` to an integer type, raises
 the error of `convert` after the elements before it have been copied. `alg`
 defaults to [`default_algorithm(copy!, y, x)`](@ref default_algorithm): for the
-four BLAS types `Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which writes a
-unit-stride `y` with non-temporal stores when `x` and `y` hold at least 16 MiB
-together, so that the output is not left in the caches.
+four BLAS types `Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which requests
+non-temporal stores when both vectors have unit stride and hold at least
+16 MiB together. Cache behavior is target-dependent; see [`Streaming`](@ref).
 """
 function copy!(y::AbstractVector, x::AbstractVector,
                alg::Algorithm=default_algorithm(copy!, y, x))
@@ -62,8 +62,9 @@ are not concrete, and for a complex `a` with a nonzero imaginary part when `x` i
 real. A conversion that the type does not allow, such as `0.5` for integer data,
 raises the error of `convert` before anything is written. `alg` defaults to
 [`default_algorithm(fill!, x)`](@ref default_algorithm): for the four BLAS types
-`Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which writes a unit-stride `x` of at
-least 16 MiB with non-temporal stores, so that it is not left in the caches.
+`Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which requests non-temporal stores for
+a unit-stride x of at least 16 MiB. Cache behavior is target-dependent; see
+[`Streaming`](@ref).
 """
 function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
     check_arrays(:fill!, x)

@@ -6,8 +6,7 @@ lcov.info
 /Manifest.toml
 /Manifest-v*.toml
 
-# Per-machine preferences, such as tuned blocking parameters, are not project
-# facts.
+# Caller- and machine-specific preferences stay outside version control.
 LocalPreferences.toml
 
 # macOS finder metadata.
@@ -23,7 +22,6 @@ __pycache__/
 /doc/build/
 /doc/Manifest.toml
 
-# Records of the benchmark harness: the default output directory of
-# bench/run.jl and bench/sweep_defaults.jl. A record describes the source
-# revision it measured, so records are not kept with the source.
+# Ad hoc harness output. Curated reports and their retained evidence belong
+# under bench/results/, with the measured source revision and calibration.
 /doc/measurements/

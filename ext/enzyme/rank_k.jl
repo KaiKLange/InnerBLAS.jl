@@ -1,4 +1,4 @@
-# ---- syrk! and herk! ----
+# Rank-k derivatives combine the two appearances of the same input matrix.
 
 # The rows of the triangle of column j of an n × n matrix.
 triangle_rows(lower::Bool, j::Int, n::Int) = lower ? (j:n) : (1:j)

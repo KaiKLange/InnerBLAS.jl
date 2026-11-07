@@ -1,4 +1,4 @@
-# ---- gemm! ----
+# GEMM derivatives share product-tape ownership and compute-type scalar reductions.
 
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)}, ::Type,
                              tA::Const{<:AbstractChar}, tB::Const{<:AbstractChar}, α, A, B, β,
@@ -81,6 +81,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
         P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
         dα = scalar_cotangent(α.val, inner(P, C̄))
     end
+    # All operand and scalar cotangents need the incoming C̄. Scale it only
+    # after those contributions have been accumulated.
     dβ = beta_cotangent(β, Cold, C̄, T, rest)
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
     A isa Duplicated &&

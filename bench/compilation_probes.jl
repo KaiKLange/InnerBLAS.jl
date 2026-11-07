@@ -23,7 +23,7 @@ const SMALL_CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(
 const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
               "C = randn(T, 8, 8); α = real(T)(0.5); β = real(T)(0.25)"
 
-# Preserve the small default workload; added matrix cases use order 64.
+# Matrix probes use order 64; the default scalar/vector workload stays small.
 const MATRIX_SETUP = "x = fill(T(0.01), 64); y = copy(x); " *
     "A = fill(T(0.01), 64, 64); A[diagind(A)] .= T(2); C = copy(A); " *
     "α = real(T)(0.5); β = real(T)(0.25)"

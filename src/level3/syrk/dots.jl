@@ -14,20 +14,13 @@
 """
     RANK_K_DOTS_FLOAT64 = 512
 
-The triangles that `syrk!`, `herk!` and `gemmt!` with `Fast` compute by the
-inner products of the `Vectorized` `gemm!`: arrays of one BLAS element type
-with unit-stride columns and the shapes at which `gemm!` with `Fast` takes
-them (`GEMM_DOTS_INNER`): `op(A)` transposed or conjugated and `op(B) = B`
-(for `syrk!` and `herk!`, `B = A`), an inner dimension of at least
-`GEMM_DOTS_INNER` (256), an order of at most `alg.gemm_dots_max` (32) and an
-`op(A)` of at most `GEMM_DOTS_BYTES`, and for Float64 with more than 4 rows
-an inner dimension of at least `RANK_K_DOTS_FLOAT64`. Each element then has
-the bits of that element of `gemm!` with `Fast` and the same flags. On a
-Xeon W-2145 these triangles took 0.08 to 0.97 times the time of the tiles
-of the default with a workspace (Float32 0.10 to 0.91, ComplexF32 0.08 to
-0.73, ComplexF64 0.15 to 0.57, Float64 0.25 to 0.97), the least for few
-rows and long inner dimensions; Float64 from 8 rows at 256 steps took 1.01
-to 1.17 times as long.
+Minimum inner dimension for Fast to use vectorized inner products in a
+Float64 triangle with more than four rows. Other eligibility checks are
+shared with Fast GEMM: one BLAS storage type, columns with unit stride,
+transposed or conjugated `op(A)`, stored `op(B)`, at most
+`alg.gemm_dots_max` output rows, and the GEMM inner-dimension and byte
+limits. SYRK and HERK use `B = A`. Each selected triangle element follows
+the corresponding Fast GEMM inner-product order.
 """
 const RANK_K_DOTS_FLOAT64 = 512
 

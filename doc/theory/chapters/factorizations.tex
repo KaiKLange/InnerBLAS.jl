@@ -1,15 +1,12 @@
 \chapter{Factorizations, inverses and solves}
 \label{ch:factorizations}
 
-The factorizations compose the kernels of the earlier chapters: triangular
-solves, matrix products and rank-$k$ updates. So do the inverse of a
-triangular matrix, the inverse of a matrix from its Cholesky factor, and the
-solution of a linear system from a factorization. Their accuracy tests use
-\emph{residuals} where these measure the computed relation directly. As
-\cref{sec:trsv-error} explains, an ill-conditioned problem can have a small
-residual and a large forward error. The inverse from a Cholesky factor also
-has a forward bound below; unlike the residual bounds, it explicitly contains
-the exact inverse of the supplied factor.
+Factorizations, inverses and factor solves compose triangular solves, matrix
+products and rank-$k$ updates. Their \emph{residuals} measure how closely the
+stored result satisfies the defining relation. A small residual does not imply
+a small forward error for an ill-conditioned problem
+(\cref{sec:trsv-error}). The forward bound for an inverse from a Cholesky
+factor therefore includes the exact inverse of the supplied factor.
 
 This chapter states the residual bounds of the Cholesky and LU
 factorizations, and derives bounds for the triangular inverse, the inverse

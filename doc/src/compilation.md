@@ -83,34 +83,25 @@ ws = zeros(UInt8, IB.gemm_workspace_size(Float64, 64, 64, 64, alg))
 product!(alg, A, B, C, ws) # Warm the actual entry, layout, scalars and algorithm.
 ```
 
-A setup measurement can allocate and compile many candidates. `Fast()` does
-not perform that measurement. `Tuned()` is the convenience entry that measures
-lazily and caches a profile per process; passing it inside a small-call loop
-can also incur dynamic dispatch and boxing. On a Xeon W-2145, an order-8
-`gemm!` took 92 ns with `Tuned()` and 52 ns with the concrete
-`tuned_profile(Float64).bysize`, and allocated 32 bytes; reading the cached
-profile took 4 ns of the difference, the dynamic call of the kernel with the
-boxed algorithm about 20 ns, and mostly the boxes of the scalar arguments the
-rest. `trsm!` at order 16 took 35 to 42 ns longer and allocated 16 bytes.
-Removing that cost needs the algorithm's type at compile time, which only the
-caller has. Explicitly resolve its concrete algorithm before that loop. Warm
-every entry form the worker will use; warming a character-form GEMM does not establish coverage for all wrapper,
-view, precision or derivative signatures.
+Profile measurement can allocate and compile candidate kernels. `Fast()`
+selects schedules without measuring them. `Tuned()` measures lazily, caches a
+profile per process and resolves it at each call; that resolution can require
+dynamic dispatch and scalar boxing. Resolve the concrete algorithm before a
+repeated loop and pass it through a function boundary.
 
-For persistent application-specific coverage, place representative calls in a
-local startup package's PrecompileTools workload. Use explicit profiles there;
-do not measure a host during precompilation and save its winner into an image
-intended for another host. The package image holds no register-file profile,
-because one costs more than the rest of the image: on a Xeon W-2145, a
-dependent package whose workload calls `gemm!` with a workspace and the
-`bysize` algorithm of `gemm_profile(T, :avx512)` for the four BLAS types has
-an image of 124 MB and adds 0.11 s to loading, and one that calls `trsm!` with
-its `trsm` algorithm 176 MB and 0.07 s, against 434 MB for the package image.
-They remove first calls of 16 to 22 s for `gemm!` and 18 to 111 s for `trsm!`
-per element type. An application that uses one profile and one or two element
-types can take these calls into its own workload at a fraction of that size. A custom application sysimage is another option
-when package versions are stable. Ordinary session warmup does not by itself
-save newly JIT-compiled code for the next process.
+Warm each signature the application will use. A warmed character-form GEMM
+does not establish coverage for every wrapper, view, precision or derivative
+signature. Ordinary warmup compiles code for the current process; it does not
+save that code for a later process.
+
+For persistent application-specific coverage, put representative calls in a
+local startup package's PrecompileTools workload. Use explicit profiles there:
+a profile measured during precompilation describes the build host, which can
+differ from the host that later loads the image. Select only the element types,
+layouts and algorithms the application needs, then measure the resulting image
+size, loading time and first-call latency. A custom application sysimage is
+another option when package versions are stable. Historical examples of these
+costs are recorded in the [manual measurement notes](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/prose_manual_notes.md#tuned-dispatch-and-application-images).
 
 ## Specialization and CPU targets
 

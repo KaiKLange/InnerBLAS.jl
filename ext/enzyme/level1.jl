@@ -1,4 +1,4 @@
-# ---- level 1 ----
+# Vector derivatives keep the primal scalar conversions and complex conjugation rules.
 
 # The return of a forward rule with a scalar result.
 function scalar_return(config, primal, tangent)

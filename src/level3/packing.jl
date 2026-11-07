@@ -170,7 +170,7 @@ end
 end
 
 # The `full` rows of whole split micro-panels, from a complex `A` with
-# unit-stride columns: a column of a micro-panel is a part of a column of `A`
+# columns with unit stride: a column of a micro-panel is a part of a column of `A`
 # (NoTrans), whose parts are separated by shuffles, or of a row of `A`, read in
 # blocks of `PW` steps down `PW` columns of `A`, whose real and imaginary parts
 # are transposed in registers (`transpose_parts!`).
@@ -222,7 +222,7 @@ end
     return nothing
 end
 
-# The `full` rows of whole micro-panels, from an `A` with unit-stride columns:
+# The `full` rows of whole micro-panels, from an `A` with columns with unit stride:
 # a column of a micro-panel is a part of a column of `A` (NoTrans) or of a row
 # of `A`, which is read in blocks of `PW` steps down `PW` columns of `A` and
 # transposed in registers.
@@ -338,14 +338,11 @@ function pack_b_vectors!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T},
     return nothing
 end
 
-# Steps kv, ..., kb - 1 of the `full` columns of a real B with unit-stride
-# columns, column j at `src + j s` (in elements), into their micro-panels at
-# `b`, one element at a time by unordered loads, which keep LLVM from
-# combining the loads of the NR columns of a micro-panel into a hardware
-# gather: those take about 30 cycles each on a Xeon W-2145 under its
-# microcode mitigation, and images built with some partitions of the code
-# had them here. Out of line, once per call, so that the loop of transposes
-# keeps its registers; the complex types keep the loads of `pack_b_scalar!`.
+# Pack the remaining inner steps of real B one element at a time.
+# Unordered scalar loads prevent LLVM from replacing the independent column
+# loads with a hardware gather. Keep this remainder loop out of line so it
+# does not increase register pressure in the transpose loop. Complex B uses
+# `pack_b_scalar!`.
 @noinline function pack_b_tails!(::Val{NR}, src::Ptr{T}, s::Int, b::Ptr{T}, kv::Int, kb::Int,
                                  full::Int) where {NR,T<:Real}
     for jr in 0:NR:(full - 1)

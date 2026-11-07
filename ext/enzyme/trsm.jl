@@ -1,4 +1,4 @@
-# ---- trsm! ----
+# TRSM derivatives use the solved output and preserve the primal compute type.
 
 # Match execution before resolving derivative precision or product schedules.
 function trsm_derivative_algorithm(alg::IB.Algorithm, side::AbstractChar)
@@ -41,10 +41,9 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
                          copyto!(similar(X, T), X))
             R .-= W
         end
-        # `Widened{F}(Fast())` takes the widened reference loops when A and
-        # the right-hand side differ in element type. A copy of A in the
-        # compute type, an exact conversion, selects the tiled solve of T,
-        # which is about ten times faster at order 384.
+        # Copy A into the primal compute type before solving. Matching the
+        # right-hand side's storage type lets Widened(Fast()) use the tiled
+        # solve, while the conversion preserves A's values exactly.
         Av = value(A)
         if alg isa IB.Widened{<:AbstractFloat,<:IB.Fast} && eltype(Av) !== T &&
            IB.vectorized_supported(T, R)

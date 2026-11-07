@@ -60,18 +60,12 @@ end
     return getrf_panel!(A, ipiv, m, n, j0, j1, info)
 end
 
-# The scalar panel with the elements on and below the diagonal by vectors of
-# W rows: each starts from its value and subtracts `L[i, q] U[q, j]` for
-# increasing q by `fma` on components with the negated element of L, as
-# `fma_dot`, and the elements below the pivot are divided by it as `divide`
-# divides (`left_divide` for a complex type), the operations of the scalar
-# panel, so the bits are the same. The interchange of each pivot moves the
-# rows of the columns computed so far at once and those of each later
-# column of the panel when its turn comes, in the order of the pivots: the
-# same moves column by column. On a Xeon W-2145 the interchanges of the rows
-# of all the columns at once, whose 64 elements share 4 sets of the L1 cache
-# at order 128, made Float64 and ComplexF64 factorizations of orders 128 and
-# 256 take 1.02 to 1.07 times as long; Float32 ones changed by 3 percent.
+# Update W rows of the panel together, preserving the scalar panel's
+# increasing-q subtraction order and its division by the pivot.
+#
+# Apply each pivot to completed columns immediately. Defer the same swaps
+# on a later column until that column is processed, keeping pivot order.
+# This avoids repeatedly touching every column of the panel.
 @noinline function getrf_panel_vectors!(::Val{W}, A::AbstractMatrix{T}, ipiv::AbstractVector,
                                         m::Int, n::Int, j0::Int, j1::Int,
                                         info::Int) where {W,T}
@@ -130,17 +124,10 @@ function swap_panel_rows!(A::AbstractMatrix, ipiv::AbstractVector, j0::Int, j1::
     end
     return nothing
 end
-# The elements above the diagonal of column j of the panel, the forward
-# substitution with the unit lower triangle, by blocks of W rows from j0:
-# each block starts from its values, subtracts the terms of the rows before
-# it, which are final, by vectors in increasing q, and then those of its own
-# rows in increasing q from registers, each with the broadcast of a lane
-# that is final and only in the lanes after it (`upper_in_block`). Each
-# element thus subtracts its terms in increasing q with the operations of
-# the scalar panel. A block that ends before row j - 1 keeps the values of
-# its later rows. On a Xeon W-2145 with AVX-512 code this took 0.74 to 0.93
-# times the time of the column form, which stores each element of the
-# column at every step, for factorizations of orders 16 to 256.
+# Solve the part of column j above the diagonal in blocks of W rows.
+# Subtract earlier, completed blocks in increasing q, then solve the current
+# block in registers. A solved lane may update only later lanes. This keeps
+# the scalar panel's arithmetic order and leaves rows beyond the block intact.
 @inline function getrf_panel_upper!(::Val{W}, a::ColumnAddress{T}, j::Int, j0::Int,
                                     m::Int) where {W,T}
     V = Vec{W,real(T)}
@@ -288,12 +275,10 @@ end
     GETRF_FAST_ORDERS = (real = 128, complex = 64)
     GETRF_FAST_BASE = 16
 
-The most columns of `getrf!` with `Fast` that factor by recursion
-(`RecursiveGetrf`), and the columns of its smallest blocks. On a Xeon W-2145
-with AVX-512 code the recursion took 0.68 to 0.93 times the time of the
-blocked form at orders 64 and 128 for Float32 and Float64 and 0.83 to 0.86
-at order 64 for ComplexF64, and 1.1 to 1.5 times as long from order 256 (128
-for ComplexF64).
+Maximum column counts for Fast to select recursive LU, and the maximum
+width of a recursion leaf. The recursion stops at a leaf and uses the
+ordinary panel algorithm. These thresholds choose a schedule; they do not
+change pivot selection or the singularity contract.
 """
 const GETRF_FAST_ORDERS = (real=128, complex=64)
 const GETRF_FAST_BASE = 16

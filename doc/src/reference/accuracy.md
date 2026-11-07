@@ -4,7 +4,10 @@
 CurrentModule = InnerBLAS
 ```
 
-The parameters of the rounding-error bound of each kernel: the rounding depth, the weight of the underflow term and the number of storage roundings of a widening algorithm, and the check of the floating-point environment that the bounds assume.
+These queries describe the error bound for a kernel's algorithm, element type
+and dimensions. They report rounding depth, underflow weight and storage
+roundings. `check_environment` checks the floating-point conditions that those
+bounds require.
 
 ```@docs
 rounding_depth

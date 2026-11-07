@@ -80,8 +80,11 @@ end
 """
     InnerBLAS.trmv!(A, x[, ws][, alg]) -> x
 
-The form of [`trmv!`](@ref)`(uplo, trans, diag, A, x[, ws][, alg])` whose flags
-come from a triangular wrapper `A`, as for [`trsv!`](@ref)`(A, x)`.
+Overwrite `x` with `A*x`, taking the triangle, transpose or adjoint, and
+unit-diagonal convention from the triangular wrapper `A`. Supported wrappers
+and conjugate-only restrictions are the same as [`trsv!`](@ref)`(A, x)`.
+Arithmetic, workspace requirements and aliasing follow the flag form of
+[`trmv!`](@ref) on the underlying matrix.
 """
 function trmv!(A::TriangularOperand, x::AbstractVector,
                alg::Algorithm=default_algorithm(trmv!, A, x))
@@ -97,9 +100,11 @@ end
 """
     InnerBLAS.trsm!(side, α, A, B[, ws][, alg]) -> B
 
-The form of [`trsm!`](@ref)`(side, uplo, transA, diag, α, A, B[, ws][, alg])`
-whose flags come from a triangular wrapper `A`, as for
-[`trsv!`](@ref)`(A, x)`.
+Solve `A*X = α*B` on the left or `X*A = α*B` on the right, overwriting
+`B`. The triangular wrapper `A` supplies the stored triangle, operation and
+unit-diagonal convention as in [`trsv!`](@ref)`(A, x)`. Arithmetic,
+workspace requirements and aliasing follow the flag form of [`trsm!`](@ref)
+on the underlying matrix.
 """
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
                alg::Algorithm=default_algorithm(trsm!, A, B))
@@ -115,9 +120,11 @@ end
 """
     InnerBLAS.trmm!(side, α, A, B[, ws][, alg]) -> B
 
-The form of [`trmm!`](@ref)`(side, uplo, transA, diag, α, A, B[, ws][, alg])`
-whose flags come from a triangular wrapper `A`, as for
-[`trsv!`](@ref)`(A, x)`.
+Overwrite `B` with `α*A*B` on the left or `α*B*A` on the right. The
+triangular wrapper `A` supplies the stored triangle, operation and
+unit-diagonal convention as in [`trsv!`](@ref)`(A, x)`. Arithmetic,
+workspace requirements and aliasing follow the flag form of [`trmm!`](@ref)
+on the underlying matrix.
 """
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
                alg::Algorithm=default_algorithm(trmm!, A, B))

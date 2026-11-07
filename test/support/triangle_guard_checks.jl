@@ -242,8 +242,8 @@ if FAMILY in ("all", "generalized")
         ws = workspace(1 << 25)
         F0 = nan_outside(triangle_values(T, n; spd=true), uplo)
         f = T <: Complex ? IB.hegst! : IB.sygst!
-        # The default algorithms only, and no congruences (`sycong!`,
-        # `hecong!`): their compilation for these views took 14 minutes.
+        # Bound this subprocess to default algorithms. Congruence guard
+        # coverage needs a separate compilation budget; see the open plan.
         for itype in (1, 2, 3), alg in (nothing,)
             expected = call(f, alg, itype, uplo, nan_outside(S0, uplo), F0, ws)
             with_guarded_triangle(S0, uplo) do A

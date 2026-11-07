@@ -71,13 +71,10 @@ end
 """
     aligned_loop(head, loop!, alg, layout, out, n, max_bytes, args...)
 
-Run the loop of an elementwise kernel, `loop!(alg, layout, args..., n, h)`, with
-the head `h` of its output `out` (`align_head`) if `head` is `Val(true)` and
-`h = 0` if it is `Val(false)`. An output of `max_bytes` bytes or more takes no
-head (`align_head`). Callers use `takes_head` to select the head
-path and otherwise invoke their loop directly. Inlining the head path
-into short calls that use no head costs about 1 ns; selection adds a
-comparison of the output size.
+Run an elementwise loop as `loop!(alg, layout, args..., n, h)`, using
+`align_head` for `Val(true)` or `h = 0` for `Val(false)`. Outputs of at least
+`max_bytes` bytes use no head. Callers select this path with `takes_head`
+and call the ordinary loop directly when no alignment work is needed.
 """
 @inline function aligned_loop(head::Val{H}, loop!::L, alg::Vectorized, lay::Layout, out,
                               n::Int, max_bytes::Int, args...) where {H,L}
@@ -141,14 +138,10 @@ const ALIGN_HEAD_BYTES = 4096
 """
     ELEMENTWISE_HEAD_BYTES = 2048
 
-The size from which the elementwise Level 1 kernels (`copy!`, `swap!`,
-`fill!`, `scal!`, `axpy!`, `axpby!`, `rot!`) align the stores of their output
-(`takes_head`, `aligned_loop`). Julia allocates arrays of about 2 KiB and
-more at multiples of 64 bytes, so the head applies to views and matrix
-columns that start inside a cache line. On a Xeon W-2145 with AVX-512 code, the
-head took misaligned outputs of 2 to 4 KiB 0.56 to 0.88 times the time
-without it; at 0.5 and 1 KiB `copy!` and `axpy!` took up to 1.4 times the
-time with it. The results do not change.
+Minimum output size in bytes for aligning stores in elementwise level 1
+kernels: `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, and `rot!`.
+The head reaches the next 64-byte boundary; aligned outputs need no head.
+This changes the load/store schedule without changing arithmetic results.
 """
 const ELEMENTWISE_HEAD_BYTES = 2048
 

@@ -1,4 +1,4 @@
-# ---- trmm! ----
+# TRMM derivatives need the input B; the primal overwrites it with the product.
 
 # The cotangent of B of trmm!, X̄ = conj(α) op(A)ᴴ X̄, the second step of
 # trmm_pullback!, for a constant A.

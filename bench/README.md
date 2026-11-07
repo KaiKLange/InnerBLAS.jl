@@ -1,8 +1,9 @@
 # Measurement harness
 
-This document describes the benchmark harness of `bench/` and the inspection
-tools of `dev/`: section 1 the harness, section 2 the comparisons with other
-libraries. `doc/design.md` describes the kernels and their contracts.
+Use `bench/` to measure kernels and compare library backends; use `dev/` to
+inspect generated code and arithmetic outputs. Section 1 explains measurement,
+validation and records. Section 2 describes comparisons and focused studies.
+Kernel contracts are defined in [the design](../doc/design.md).
 
 Two rules apply to every measurement:
 
@@ -14,30 +15,13 @@ Two rules apply to every measurement:
    tests with `--check-bounds=yes`. Measure before optimizing and record
    compilation costs as well as steady-state time.
 
-## Recorded evidence
+## Evidence and open work
 
-Reports describe the source revision, workload and environment actually
-measured. Calibration failures are limits on timing claims, even when numerical
-and allocation checks pass. Reproduction commands and raw-record identifiers
-remain with each report.
-
-| Evidence | Scope |
-|:--|:--|
-| [M1 performance changes, November 4](results/2026-11-04_m1_performance_fixes.md) | Explicit Fast shape controls, exact-bit SYMV/HEMV row-driver changes, cache-block screening and bounded real triangular image coverage; failed caller calibrations retained |
-| [M1 current Fast choices, November 4](results/2026-11-04_m1_current.md) | Current-source Level 1/2 and factorization screens, adjacent paired ratio intervals, calibration flags and shape-specific gains/regressions |
-| [x86 Level 1 and Level 2, November 3](results/2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
-| [M1 Level 1, November 3](results/2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
-| [M1 sycong screening, November 1](results/2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
-| [M1 summary, October 30](results/2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
-| [M1 baseline, October 24](results/2026-10-24_m1_performance.md) and [Fast policy](results/2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |
-| [Xeon Fast policy](results/2026-10-26_xeon_fast_policy.md) | Calibrated QR/TRMM comparisons on a Xeon W-2145 |
-| [M1 derivative chains](results/2026-10-29_m1_derivative_chains.md) | Rule-level timings and allocations for dense and structured chain representations |
-| [M1 compilation](results/2026-10-29_m1_compilation.md) and [first-use probes](results/2026-10-30_m1_choice_latency.md) | Image construction and cached-image first-use observations, with separate measurement boundaries |
-| [Design measurements](results/design_measurements.md) | Measurements behind the choices of `doc/design.md`, by its sections, mostly Xeon W-2145 without stored records; not current performance guarantees |
-| [Historical profile observations](results/historical_profile_observations.md) | Preserved measurements with incomplete source or calibration metadata; not current performance guarantees |
-
-Unresolved validation, experiments and implementation work are listed only in
-[the implementation plan](../doc/implementation_plan.md).
+[Measurement reports](results/README.md) contain results, reproduction commands,
+source revisions and calibration limits. Use a report only for the workload and
+revision it measured. Keep failed calibration and numerical checks visible when
+reporting a comparison. [The implementation plan](../doc/implementation_plan.md)
+contains the remaining experiments and validation work.
 
 ## 1. The harness
 
@@ -55,15 +39,15 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/compare.jl` | Separate processes for backend comparisons |
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
-| `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
+| `bench/sweep_defaults.jl` | Compare Level 1 `Vectorized` candidates |
 | `bench/level1_study.jl` | Calibrated short/long reduction candidates, alignment peeling, and a cross-column norm prototype, with three shuffled passes and validation before calibration |
 | `bench/level2_study.jl` | Calibrated GEMV accumulators and layouts, SYMV/HEMV widths and lane reductions, fused rank-2 updates, shared-A batching and GEMV/TRMV peeling |
-| `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
-| `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
-| `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
-| `bench/congruence_small_routes.jl` | Compare the small routes of `Fast` for `sycong!` and `hecong!` (the tiles and, for complex types, the composition) with `gemm3!` on the dense matrix of `A`, over orders of `A` and `C` up to 64, the evidence for the small-route thresholds |
+| `bench/fast_policy.jl` | Compare default, Fast and explicit QR/TRMM algorithms, including workspace choices |
+| `bench/trmm_pack.jl` | Compare packed and default real TRMM across transposed shapes and column counts |
+| `bench/congruence_routes.jl` | Compare Fast congruence routes, panel compositions and split products across shapes |
+| `bench/congruence_small_routes.jl` | Compare congruence tiles and complex compositions with dense `gemm3!`, through order 64 |
 | `bench/sycong_profiles.jl` | Validate and compare public congruence policies in bounded batches with quick before/after calibration and optional CPU sampling |
-| `bench/alignment_peeling.jl` | Compare `Fast()` with the default call on misaligned operands of `asum`, `nrm2`, `dotc`, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'`, and the default call on aligned operands, the bound of any peeling: the evidence for the peeling sizes of `Fast` |
+| `bench/alignment_peeling.jl` | Compare default and Fast alignment heads for reductions and transposed GEMV/TRMV |
 | `bench/fast_tuned.jl` | Compare `Fast()`, `Fast(Tuned())`, `Fast(tuned_profile(T))` and `Tuned()` for `sycong!`, `hecong!`, `gemm!` and `trsm!` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
@@ -520,8 +504,7 @@ The suite source files are the executable definitions of the grids:
   for complex SYMM, nonreal scalars.
 - `triangular`: TRMM on squares of the same orders with both sides, both
   triangles, every transpose flag and both diagonals. InnerBLAS receives the
-  workspace of its default algorithm; records made before this suite passed
-  it time TRMM without workspace.
+  workspace of its default algorithm. Match records by their workspace field.
 - `trsm`: TRSM on squares of orders 1 through 1024 with eight flag
   combinations that cover both sides, both triangles, op(A) as stored and
   transposed or conjugated, and unit diagonals, every combination at order
@@ -531,10 +514,10 @@ The suite source files are the executable definitions of the grids:
   matrices `B B^H / n + I`; GETRF and GEQRF on normal matrices; TRTRI of
   both triangles with a stored diagonal; POTRI from both Cholesky factors;
   POTRS with both factors and GETRS with every flag, for one right-hand side
-  and as many as the order. The orders are those of `symm` with 1536 added.
-  GEQRF runs twice: with the blocked GEQRF with the vectorized panel, which
-  earlier records also hold, and with the default algorithm, whose rows
-  state `form = "default"`. Each row records its algorithm.
+  and as many as the order. The order grid is the union of the `symm` grid
+  and 1536. GEQRF compares the blocked algorithm with a vectorized panel
+  against the default algorithm (`form = "default"`). Each row records its
+  algorithm.
 - `level3_focus`: a bounded comparison of the Level 3 kernels. GEMM takes
   every transpose pair on squares of orders 8, 24, 32, 64, 100, 128, 256, 512
   and 1024, NN at 2048, and NN and TN products with long dimension 1024 or
@@ -573,11 +556,10 @@ Failed checks, allocations, unjustified or undefined bounds, disturbed records
 and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
 A bandwidth-bound row whose timed footprint lies between 3/4 and 3/2 of the
 capacity of a cache level after the first (`placement_sensitive` in `bench/model.jl`) is
-marked `≈` and also left out of the ratios. Those levels are physically
-indexed, so whether such a working set fits depends on the physical pages of
-each allocation: on the Xeon W-2145, level 1 rows of 1 MiB, its L2 capacity,
-differed by up to 1.9 times between the two passes of one library, while rows
-of 2 MiB agreed within 5%.
+marked `≈` and excluded from ratios. Physical page placement can change cache
+conflicts at these sizes, making cross-process comparisons sensitive to the
+allocation. The motivating observations are retained in
+[the harness notes](results/prose_harness_notes.md).
 Do not average ratios across incompatible sources, machines, or input seeds.
 
 ### 2.6 Derivative chains
@@ -634,8 +616,7 @@ The [explicit-choice first-use probes](results/2026-10-30_m1_choice_latency.md)
 separate setup and call compilation for the measured TRSM and TRMM choices
 with the existing image cached.
 The [bounded real triangular coverage](results/2026-11-04_m1_performance_fixes.md#triangular-setup-and-first-use)
-records fresh first calls, package-image size and build costs for the current
-catalogue, together with the provenance of the setup probes.
+records fresh first calls, package-image size and build costs for the catalogue at that revision, together with the setup-probe provenance.
 
 ### TRSM profile batches
 
@@ -680,8 +661,8 @@ an explicit `Vectorized{4,1}()` diagonal panel. Use `Float32`, `ComplexF32`,
 outside each timer; factor-bit equality and warmed allocations are checked.
 The optional `full` argument selects full rather than quick calibration.
 [M1 results](results/2026-11-01_m1_cholesky_panels.md) include passing and disturbed
-batches, raw timings and metadata. The improvement is concentrated in small
-matrices; the portable defaults are unchanged.
+batches, raw timings and metadata. Consult that report for the measured scope
+before choosing a panel width.
 
 ### Repeated triple products
 
@@ -740,10 +721,10 @@ It writes LLVM and native listings under `dev/asm/level2` and summarizes inner
 loops for widths 2, 4 and 8 and both triangles. The instruction counts are
 static diagnostics, not measured cache traffic or cycle counts.
 
-### Current Fast choices
+### Fast algorithm comparisons
 
 Run `julia -t1 --project=bench bench/fast_changes.jl PART TYPE [seconds]`
-for a bounded comparison of current public Fast choices. Parts are `symv`,
+for a bounded comparison of the public Fast choices in the checkout. Parts are `symv`,
 `triangular`, `batch`, `gemm`, `trsm`, `lu`, `potri` and `qr`; types are the
 four BLAS types. Each part runs separately using the full calibration,
 three shuffled passes, restored single-call samples and pre-timing
@@ -784,7 +765,7 @@ compilation fields therefore describe incremental first use in case order.
 Use separate processes for independent first-use measurements.
 
 The baseline is the unchanged named profile. Candidates retain its register
-tile and row-load block and vary `mc`, `kc`, `nc` and the packing cutoffs.
+tile and row block and vary `mc`, `kc`, `nc` and the packing cutoffs.
 `profile` retains the named cutoffs, `packed` and `unpacked` force a driver
 for practical sizes, and `work:N` packs from N multiply-adds. Changing `kc`
 changes arithmetic association and remains an explicit algorithm input.
@@ -827,8 +808,7 @@ in a fresh process with seed `702`. This bounded confirmation grid uses
 30 blocks per case, each containing adjacent baseline and Fast measurements.
 Every case has 15 AB and 15 BA blocks in seeded shuffled order; case order
 is shuffled within each block. Validation and compilation precede full
-calibration. Every timed call restores its inputs outside the timer. No
-production selection is changed by the study.
+calibration. Every timed call restores its inputs outside the timer. The study does not change kernel selection.
 
 Export clean-source records with Python 3.11 or later:
 

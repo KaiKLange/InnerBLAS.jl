@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def source_identity():
+    # Resume only an identical checkout, including untracked inputs. Git HEAD
+    # alone cannot distinguish two runs over different uncommitted changes.
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT)
     digest = hashlib.sha256(git("diff", "HEAD", "--binary"))
@@ -124,6 +126,7 @@ def main():
         state = {"source": identity, "started": timestamp(), "jobs": {}, "complete": False}
 
     def save():
+        # Replace atomically so an interrupted writer leaves a readable status.
         state["updated"] = timestamp()
         temporary = status_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")

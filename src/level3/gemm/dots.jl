@@ -80,15 +80,10 @@ end
 @inline unit_row(A::AbstractMatrix) =
     size(A, 1) == 1 && layout(A) isa Union{UnitStride,NonUnitStride} && stride(A, 2) == 1
 
-# The rows of a real A of unit-stride columns as the columns of the stored
-# matrix of gemv!: the strided view `rows`, from which single elements and
-# the groups of fewer than DOTS_ROWS rows are loaded, and the columns of A,
-# whose blocks of DOTS_ROWS rows and W columns, transposed in registers, give
-# DOTS_ROWS vectors of rows at once with the elements of the strided loads in
-# each lane. Complex
-# types keep the strided loads: with AVX2 code on the Xeon their transposed
-# blocks took up to 1.3 times as long, the vectors of parts of W rows and the
-# accumulators exceeding the registers.
+# Load real row vectors by transposing DOTS_ROWS × W column blocks in
+# registers. Small row groups use the strided view directly. Complex rows
+# also use strided loads, avoiding simultaneous real/imaginary transpose
+# blocks and their additional register pressure.
 struct TransposedRows{M,T}
     rows::M
     cols::ColumnAddress{T}
@@ -114,11 +109,8 @@ not the bits.
 """
 const DOTS_COLUMNS = 2
 
-# The rows and the columns of a block of the transposed rows of A: a block of
-# DOTS_ROWS rows and W steps, transposed in registers, serves DOTS_ROW_COLUMNS
-# columns of C. On the Xeon with AVX-512 code, 4 rows and 5 columns took 0.6
-# to 0.8 times the time of square blocks of W rows for 2 columns, whose
-# shuffles, on the port of half the FMAs, exceeded the FMAs.
+# Reuse a register-transposed DOTS_ROWS × W block of A across
+# DOTS_ROW_COLUMNS output columns to amortize its shuffles.
 const DOTS_ROWS = 4
 const DOTS_ROW_COLUMNS = 5
 @inline transposed_rows(::Val{W}) where {W} = min(W, DOTS_ROWS)
@@ -236,10 +228,8 @@ end
     end
     return map(add_tuples, sums, tails)
 end
-# The lane sums of the accumulators of every column, by one `hsums`: at
-# k = 64 to 256 on the Xeon these products took 0.85 to 0.97 times as long
-# as with one `hsum` per element. For the few columns of `gemv!` the
-# separate trees were faster.
+# Reduce all output accumulators with one `hsums` call. Each accumulator
+# still uses its own fixed reduction tree.
 @inline function nested_sums(accs::Tuple{Tuple{V,Vararg{V}},
                                          Vararg{Tuple{V,Vararg{V}}}}) where {V<:Vec}
     H, G = length(accs), length(accs[1])

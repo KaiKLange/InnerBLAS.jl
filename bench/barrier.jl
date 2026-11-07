@@ -3,11 +3,11 @@
 """
     SpinBarrier(n)
 
-A reusable barrier for `n` tasks on distinct threads, which spin while they
-wait, so that a round starts on every thread within a short time. The spin
-loop reaches a garbage-collector safepoint in every iteration; without one, a
-waiting thread would block a collection that another thread has started, and
-both would wait forever.
+Synchronize `n` benchmark tasks on distinct threads between timing rounds.
+Waiting tasks spin and reach a GC safepoint on every iteration so they cannot
+block a collection needed by a peer. `abort_barrier!` releases waiting tasks
+with an error when another caller fails. This barrier is benchmark machinery;
+kernels do not start or synchronize tasks.
 """
 mutable struct SpinBarrier
     const n::Int
@@ -25,6 +25,8 @@ abort_barrier!(bar::SpinBarrier) = (@atomic bar.failed = true; nothing)
 
 function wait_barrier(bar::SpinBarrier)
     (@atomic bar.failed) && error("another caller failed during the concurrent measurement")
+    # A generation distinguishes this round from the next. Reset the count
+    # before publishing the release, so fast callers can safely enter again.
     gen = @atomic bar.generation
     if (@atomic bar.count += 1) == bar.n
         @atomic bar.count = 0

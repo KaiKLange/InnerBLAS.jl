@@ -34,12 +34,10 @@ Base.eltype(::Type{Realigned{T,O}}) where {T,O} = T
 """
     REALIGN_BYTES = 65536
 
-The size of an operand from which the real `dot` on misaligned unit-stride
-operands loads its vectors realigned (`Realigned`). Below it the realigned
-loads were slower on a Xeon W-2145 in L1 and on an Apple M1 at 32 KiB; from
-it on, the operands fill the L2 of the Xeon and the loads that cross cache
-lines limit its speed, while the M1 loses nothing. The choice changes only
-the speed.
+Minimum per-operand size in bytes for real dot products to reconstruct
+aligned logical vectors with `Realigned`. Smaller misaligned unit-stride
+operands use unaligned loads. Both schedules preserve the same lane values
+and reduction order.
 """
 const REALIGN_BYTES = 65536
 

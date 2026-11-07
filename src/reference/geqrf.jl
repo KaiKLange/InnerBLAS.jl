@@ -51,6 +51,8 @@ function geqrf_reference!(A::AbstractMatrix, tau::AbstractVector, m::Int, n::Int
         A[j, j] = beta
         ct = conj(t)
         for c in (j + 1):n
+            # The reflector's leading one is implicit: A[j, j] already holds
+            # beta, so the leading contribution comes directly from A[j, c].
             w = conj(A[j, c])
             if m > j
                 acc = zero(T)
@@ -78,6 +80,8 @@ end
     if iszero(xnorm) && iszero(imag(alpha))
         return (alpha, zero(T), zero(T))
     end
+    # Opposite signs keep alpha - beta away from cancellation when scaling
+    # the reflector tail. For complex alpha, beta is still real.
     beta = T <: Complex ? -copysign(hypot(real(alpha), imag(alpha), xnorm), real(alpha)) :
            -copysign(hypot(alpha, xnorm), alpha)
     t = T <: Complex ? T((beta - real(alpha)) / beta, -imag(alpha) / beta) :

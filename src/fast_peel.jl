@@ -37,13 +37,6 @@ offset within a cache line can give others. Each element still enters once,
 a masked lane of both operands is zero, so no product of an infinite element
 with zero enters, and the rounding depth exceeds that of `Vectorized` by at
 most two, within the bounds that the queries of `Fast` give.
-
-On a Xeon W-2145 with AVX-512 code, unaligned loads of operands in L1 and L2
-took up to twice the time of aligned ones (`bench/alignment_peeling.jl`,
-`bench/results/2026-11-01_xeon_alignment_peeling.md`). Calibrated Float32
-Level 1 measurements on an Apple M1 found small costs for individual cases
-and gains for fused AXPY_DOT; other types still need stable measurements
-(`bench/results/2026-11-03_m1_level1.md`).
 """
 struct Peeled{W,U} <: Algorithm end
 
@@ -85,28 +78,19 @@ peel_size(f, ::Algorithm, args...) = false
 """
     PEEL_ASUM_BYTES = 32768
 
-The size of a misaligned operand from which `asum` with `Fast` adds a head
-(`Peeled`). On a Xeon W-2145 the peeled loads took 0.86 to 0.97 of the time
-at 32 KiB, about half from 64 to 256 KiB, and the same time at 16 KiB and
-less, where the operand stays in L1.
+Minimum operand size in bytes for alignment peeling in Fast `asum`.
+Eligible misaligned unit-stride operands use `Peeled`; smaller operands keep
+the ordinary vector load schedule.
 """
 const PEEL_ASUM_BYTES = 32768
 
 """
     PEEL_DOT_BYTES = 32768
 
-The size of each misaligned operand, divided by the number `U` of
-accumulators, from which `dotc`, `dotu` and `dot` with `Fast` add a head
-(`Peeled`), for operands at the same offset within a cache line: 8 KiB for
-the four accumulators of a real type and 16 KiB for the two of the complex
-types (the complex dot products of `Fast` take `Interleaved`, with its head
-from `INTERLEAVED_PEEL_BYTES`). With fewer
-accumulators the chains, not the loads, limit the loop of a smaller operand
-in L1. On a Xeon W-2145 the peeled loads took 0.62 to 0.82 of the time from
-16 KiB for ComplexF64, and for ComplexF32 with two accumulators 0.83 to 0.88
-at 16 KiB and 0.62 to 0.73 from 24 KiB, and 0.99 to 1.03 below 16 KiB; with
-one accumulator ComplexF32 took 1.02 to 1.05 of the time with a head at 16
-KiB.
+Base threshold for alignment peeling in Fast dot products. The per-operand
+threshold is `PEEL_DOT_BYTES ÷ U`, where `U` is the accumulator count, and
+both operands must have the same offset within a cache line. Interleaved
+complex dot products instead use `INTERLEAVED_PEEL_BYTES`.
 """
 const PEEL_DOT_BYTES = 32768
 
@@ -114,14 +98,10 @@ const PEEL_DOT_BYTES = 32768
     PEEL_GEMV_VECTORS = 16
     PEEL_GEMV_BYTES = 16384
 
-The rows, in vectors of the kernel, and the size of a matrix from which
-`gemv!` with `'T'` or `'C'` and `Fast` adds a head of rows (`Peeled`), for a
-matrix whose columns all start at the same offset within a cache line: a
-column stride of a multiple of 64 bytes, or one column. The head and the
-last vector of each column take two masked steps, which shorter columns and
-smaller matrices do not recover: on a Xeon W-2145 they took 1.02 to 1.13 of
-the time, and from these sizes 0.44 to 1.0, about half for real types in L1
-and L2.
+Minimum column length in kernel vectors and minimum matrix size in bytes
+for peeling a transposed Fast GEMV. All columns must share an offset within
+a cache line: the matrix has one column, or a column stride divisible by
+64 bytes. The thresholds limit the overhead of the masked head and tail.
 """
 const PEEL_GEMV_VECTORS = 16
 const PEEL_GEMV_BYTES = 16384
@@ -135,10 +115,7 @@ The rows after the last vector of a column from which `gemv!` with `'T'` or
 rows 1 to r enter as the first vector with the other lanes zero, and the
 vectors start at row `r + 1`, so that no row is added serially; columns of
 `k < W` rows are then one masked vector, for vectors of 16 lanes only. A
-unit-stride matrix of the element type of the call only. On a Xeon W-2145
-with AVX-512 code, 32 columns took 0.41 to 0.91 of the time of the default
-from r = 4, and 0.92 to 1.25 for r = 1 and 2; columns shorter than 8 lanes
-took up to 2.4 times as long, and for 16 lanes 0.34 to 0.85 from 4 rows.
+unit-stride matrix of the element type of the call only.
 """
 const GEMV_HEAD_ROWS = 4
 
@@ -248,10 +225,8 @@ end
 """
     PEEL_NRM2_BYTES = 32768
 
-The size of a misaligned operand from which `nrm2` and `sumsq` with `Fast`
-add a head (`Peeled`). On a Xeon W-2145 aligned operands took 0.74 to 0.87 of
-the time from 32 KiB and 0.91 to 0.98 below, where the classification of the
-components, not the loads, limits the loop.
+Minimum operand size in bytes for alignment peeling in Fast `nrm2` and
+`sumsq`. Eligible misaligned unit-stride operands use `Peeled`.
 """
 const PEEL_NRM2_BYTES = 32768
 
@@ -275,10 +250,7 @@ end
 The vectors of the kernel in each misaligned operand from which `axpy_dot!`
 with `Fast` adds a head (`Peeled`), for `x`, `y` and `z` at the same offset
 within a cache line: 8 KiB for a real type and 16 KiB for a complex one,
-whose vectors hold `W` elements of two components. On a Xeon W-2145 the
-peeled calls took 0.56 to 0.72 of the time from 8 KiB for real types and
-0.69 to 0.87 from 16 KiB for complex types, where at 8 KiB they took the same
-time as the default.
+whose vectors hold `W` elements of two components.
 """
 const PEEL_AXPY_DOT_VECTORS = 128
 

@@ -20,7 +20,7 @@
 # receives the reflectors in the order of the column-by-column form, and
 # the operations on a column read only that column and the reflector, so
 # the schedule and the group widths change the speed and not the bits. A
-# unit-stride matrix takes groups of at most `reflect_width(T)` columns
+# matrix with unit stride takes groups of at most `reflect_width(T)` columns
 # whose rows below the reflector fit `QR_SWEEP_BYTES`: the columns after a
 # sweep in groups of that width and then of halving width, and those of
 # one reflector in groups of that width and then one column at a time.
@@ -61,28 +61,19 @@ end
 # `Peeled` (src/fast_peel.jl) the loops with a head of rows.
 reflect_product(alg::Algorithm) = loop_algorithm(alg)
 
-# The reflectors of a sweep, which the columns after the sweep take one group
-# of columns at a time; the most bytes of the rows below the reflector of such
-# a group; and the most bytes of a trailing matrix that takes each reflector
-# at once. They change the speed and not the bits. On a Xeon W-2145 with
-# AVX-512 code, sweeps of 8 reflectors and groups of at most 16 KiB took 0.64
-# to 0.92 times the time of the column-by-column form for Float64 from order
-# 80 and for 1024 x 32, 0.64 to 0.68 for Float32 from order 64 to 256 and
-# 0.89 to 0.99 for the complex types from order 64 to 181, and at most 1.02
-# times below; 16 or 32 reflectors gained at most 5 percent more at Float64
-# order 256 and lost elsewhere. Sweeps of trailing matrices of up to 16 KiB
-# took up to 1.1 times as long.
+# Bound the reflector sweep, the bytes visited by each column group, and
+# the trailing-matrix size that applies reflectors immediately. Each column
+# sees the same reflectors in the same order under either schedule.
 const QR_SWEEP_REFLECTORS = 8
 const QR_SWEEP_BYTES = 16384
 const QR_SWEEP_MIN_BYTES = 16384
 
-# The widest group of columns that takes a reflector at once: 8 real columns
-# and 4 complex ones, whose products overlap their independent chains, and 4
-# for Float32, whose groups of 8 took up to 1.3 times as long.
+# Limit the independent column products kept live together: eight for
+# Float64 and four for Float32 and complex types.
 reflect_width(::Type{T}) where {T} = T <: Complex ? 4 : 8
 reflect_width(::Type{Float32}) = 4
 
-# The widest group of columns of a unit-stride matrix whose rows below row j
+# The widest group of columns of a matrix with unit stride whose rows below row j
 # fit QR_SWEEP_BYTES, and one column for other layouts.
 @inline function reflect_group_width(lay::Layout, ::Type{T}, j::Int, m::Int) where {T}
     lay isa UnitStride || return 1
@@ -93,10 +84,9 @@ reflect_width(::Type{Float32}) = 4
     return G
 end
 
-# The columns c0, ..., c1 under the reflector of column j with α: groups of
-# one width, then single columns. A function per width: with the widths of
-# the groups of `reflect_columns!` below in one function, orders up to 40
-# took up to 1.2 times as long.
+# Apply reflector j to columns c0:c1 in fixed-width groups, followed by
+# single columns. Separate methods keep each group width constant inside
+# the product and update loops.
 @inline function reflect_columns!(product::Algorithm, update::Algorithm, lay::Layout,
                                   A::AbstractMatrix{T}, j::Int, m::Int, c0::Int, c1::Int,
                                   α::T) where {T}
@@ -198,11 +188,9 @@ end
     return nothing
 end
 
-# The element of row j in column c and its store. A unit-stride matrix takes
-# unordered atomic scalar loads and stores, which the compiler does not
-# combine into a gather along the row; a hardware gather took about 30
-# cycles on a Xeon W-2145 with the microcode against Gather Data Sampling,
-# and without these loads orders 16 to 64 took up to 1.09 times as long.
+# Read and write the leading element of a reflector update. Unordered
+# scalar access for matrices with unit stride prevents the compiler from combining
+# independent column accesses into a hardware gather.
 @inline row_element(::Layout, A::AbstractMatrix, j::Int, c::Int) = @inbounds A[j, c]
 @inline row_store!(::Layout, A::AbstractMatrix, j::Int, c::Int, v) =
     (@inbounds A[j, c] = v; nothing)

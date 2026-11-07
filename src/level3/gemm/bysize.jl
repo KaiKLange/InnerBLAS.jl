@@ -1,33 +1,15 @@
-# The algorithm of `gemm!` that chooses the packed driver for large products
-# (`BySize`, doc/design.md, section 9).
+# BySize chooses between packed and unpacked GEMM using explicit shape and
+# layout thresholds. Both drivers consume identical kc-sized inner blocks,
+# so providing a workspace does not change the result.
 #
-# Evaluation: a product large enough in every direction (`packs`), in a call
-# with a workspace, runs the packed driver; every other call runs the unpacked
-# driver on the same blocks of `kc` steps of the inner dimension
-# (`gemm_unpacked_blocks!`). Both are the reference kernel applied to the
-# blocks one after the other, so the choice changes the speed and not the
-# bits, and a call gives the same bits with and without a workspace.
-#
-# An operand without unit-stride columns, which the unpacked driver reads by
-# the reference loops, takes the packed driver at every size when the
-# workspace holds its packed blocks (`packs_strided`): at order 16 a Float64
-# product with a strided A took 1.1 us packed against 2.4 us.
-#
-# The thresholds follow the form of the unpacked driver that the packed driver
-# replaces (GEMM_THRESHOLDS). Packing reuses a copy of op(B) across output
-# rows. The crossover depends on tile orientation, row-load blocks, and output
-# stores: row panels can use register-transposed blocks, and a both-transposed
-# product can transpose its store vectors. The threshold table is measured
-# against this blocked unpacked fallback, not a whole-inner-dimension call.
+# Packing can also replace scalar fallback loops for strided operands.
+# Thresholds are specific to operand orientation because row loads, register
+# transposes and output stores change the cost of the unpacked driver.
 
-# Whether a product with `rows` rows along the tiles, `cols` columns across
-# them and inner dimension `k` reaches the threshold `t`. For `Int`
-# dimensions the work test `rows cols k >= work` compares exact `Int128`
-# products, the decision of `k >= cld(cld(work, rows), cols)` without its two
-# divisions, which cost about 120 ns per left `trsm!` with a workspace on a
-# Xeon W-2145: when `rows cols` reaches `work`, any `k >= 1` does; otherwise
-# `rows cols` is an `Int` and its product with `k` fits an `Int128`. Other
-# integer types, as the workspace queries take, use the divisions.
+# Test rows * cols * k against the work threshold without integer overflow.
+# For Int dimensions, once rows * cols reaches the threshold, any k >= 1
+# suffices; otherwise that product fits Int and its product with k fits
+# Int128. Other integer types use nested ceiling division.
 @inline function packs(t::PackThreshold, rows::Integer, cols::Integer, k::Integer)
     return rows >= t.rows && cols >= t.cols && k >= t.k &&
            (t.work == 0 || (rows > 0 && cols > 0 && work_reaches(t.work, rows, cols, k)))
@@ -47,7 +29,7 @@ end
     fb isa NoTrans && return packs(alg.a_rows, m, n, k)
     return packs(alg.both, n, m, k)
 end
-# Whether a product with an operand without unit-stride columns and a strided
+# Whether a product with an operand without unit stride down columns and a strided
 # `C` takes the packed algorithm: when the workspace holds its packed blocks.
 @inline function packs_strided(alg::BySize, ws::Workspace, A::AbstractMatrix{T},
                                B::AbstractMatrix, C::AbstractMatrix, m::Integer,
@@ -76,18 +58,11 @@ end
     return nothing
 end
 
-# A product with `op(A)` transposed and `B` stored, of a BLAS type with
-# unit-stride columns, with at least 128 columns of `C` and 4 per row, at
-# least one vector of rows of the real type, an `op(A)` of at most
-# `GEMM_COPY_A_BYTES` and no packing for `op(A) = A` (`a_columns`), when the
-# workspace holds `op(A)`: the copy of `op(A)` and the unpacked driver of
-# `op(A) = A` on it, which give the bits of either driver of `op(A)`
-# transposed. The packed driver copies `op(B)` for the few rows of `C`, and
-# the unpacked driver of `op(A)` transposed loads the rows of `A` by
-# transposes, while the unpacked driver of `op(A) = A` streams the columns
-# of `B`: on a Xeon W-2145, products of 8 to 128 rows took 0.33 to 1.07
-# times as long, 0.67 to 0.98 times on the geometric mean of each type and
-# profile; narrower products, and fewer rows, took up to 4 times as long.
+# For wide outputs with a small transposed A, copy op(A) into the workspace
+# and use the stored-A unpacked driver. This reuses the copy across columns
+# instead of repeatedly transposing row-load blocks or packing B for only a
+# few output rows. The shape and byte limits bound the copy overhead; copying
+# preserves values and the driver's blocked arithmetic.
 const GEMM_COPY_A_BYTES = 128 * 1024
 @inline function copies_a(alg::BySize, lay::Layout, fa::OpFlag, fb::OpFlag,
                           A::AbstractMatrix{T}, m::Int, n::Int, k::Int,

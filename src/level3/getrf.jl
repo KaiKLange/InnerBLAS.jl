@@ -1,66 +1,54 @@
 """
     InnerBLAS.getrf!(A, ipiv[, ws][, alg]) -> (A, ipiv, info)
 
-Overwrite the `m × n` matrix `A` with its LU factorization with partial
-pivoting by rows, the `getrf` of LAPACK: `P A = L U` with `L` unit lower
-trapezoidal, stored below the diagonal without its unit diagonal, `U`
-upper trapezoidal, stored on and above the diagonal, and `P` the
-permutation of the row interchanges, recorded in `ipiv` of length
-`min(m, n)`: row `j` was interchanged with row `ipiv[j]`, in the order of
-the columns, as LAPACK records it. `info` is 0 when every pivot is
-nonzero, and otherwise the index of the first column whose pivot is
-exactly zero; the factorization then completes with that column of `L`
-unscaled, as LAPACK does, and `U` is singular. A NaN pivot is not a zero
-pivot: it is divided through, and `info` stays 0.
+Overwrite the `m × n` matrix `A` with the partial-pivoted LU factors
+`P*A = L*U`. Store the unit lower trapezoidal `L` below the diagonal,
+without its implicit diagonal, and the upper trapezoidal `U` on and above
+it. `ipiv` contains `min(m,n)` Int entries: in column order, exchange row
+`j` with row `ipiv[j]` to form `P`, as in LAPACK.
 
-The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types, and with the ForwardDiff
-extension real dual numbers of these, whose branches read their values.
-`ipiv` holds `Int` indices. The factor is computed in `T` in the stated
-order. The reference algorithm takes the columns of `A` in increasing order:
-for column `j`, each element of `U` above the diagonal starts at `A[p, j]`
-and subtracts the products `L[p, q] U[q, j]` over `q < p` one at a time in
-increasing `q` with `fma_dot`, the operations of the reference `trsm!` with
-a unit diagonal; each element on and below the diagonal starts at `A[i, j]`
-and subtracts `L[i, q] U[q, j]` over `q < j` the same way; the pivot row is
-the first row from `j` on whose element has the largest key of
-[`iamax`](@ref), the absolute value of a real element or the sum of the
-absolute values of the parts of a complex one, and the first NaN if there is
-one; rows `j` and the pivot row are interchanged over all `n` columns; and
-the elements below the pivot are divided by it with `divide`. For `n > m`,
-the columns beyond `m` take the first step only.
+`info == 0` means every pivot is nonzero. Otherwise, it records the first
+exactly zero pivot; factorization continues with that column of L unscaled
+and a singular U. A NaN pivot is divided through and does not set `info`.
+An empty matrix returns `(A, ipiv, 0)`.
 
-The blocked algorithm [`Blocked`](@ref)`(nb, update, solve)` factors the
-columns by blocks of `nb`: the panel of a block, its columns over all
-rows from the block's first row, in the order above, then the rows of the
-block in the columns to its right by [`trsm!`](@ref) with the unit lower
-diagonal block and the algorithm `solve`, and the trailing matrix by
-[`gemm!`](@ref) with `α = -1`, `β = 1` and the algorithm `update`, which
-subtracts the sum of the block's `nb` products from each element as one
-term. The bits are those of the same blocks with reference inner kernels
-for every `update` and `solve` that `gemm!` and `trsm!` accept, because
-`nb` does not exceed the `kc` of a packed `update`; the composition and
-the inner algorithms are stated inputs, since the association changes the
-values and so can change the pivots. With `nb >= min(m, n)` the blocked
-algorithm gives the bits of the reference. The composed kernels run on
-disjoint views of `A`, which do not alias.
+The storage and compute type `T` must satisfy
+[`factorization_supported`](@ref): Float16, Float32, Float64, their complex
+types, or supported real ForwardDiff duals. Dual branches read primal values.
+The factorization does not support widening.
 
-The workspace holds the buffers of the composed kernels,
-[`getrf_workspace_size`](@ref) bytes; an inner algorithm that needs one,
-such as [`Packed`](@ref), raises an `ArgumentError` without it, where a
-[`Sided`](@ref) `solve` counts only its left side, the side of the solves.
-An empty
-`A` returns `(A, ipiv, 0)`. Raises a `DimensionMismatch` if `ipiv` does not
-have `min(m, n)` elements, and an `ArgumentError` for an unsupported
-element type of `A` or `ipiv`, for an algorithm other than
-[`Reference`](@ref), `Blocked` or `Fast()`, for an `nb` above the `kc` of a packed
-`update`, and for a workspace of fewer bytes than the query. `alg`
-defaults to [`default_algorithm(getrf!, A, ipiv)`](@ref default_algorithm),
-a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with the default
-algorithms of `gemm!` and `trsm!`. The algorithms of a profile,
-`Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)` with `p` from
-[`tuned_profile`](@ref) or [`gemm_profile`](@ref), give the same bits and
-take less time where the profile's tiles fill more of the vector registers.
+Reference processes columns in order. For column `j`, solve the entries of
+U above the diagonal by subtracting `L[p,q]*U[q,j]` for increasing `q < p`,
+starting at `A[p,j]`. Update entries on and below the diagonal similarly
+with increasing `q < j`. Both use `fma_dot` in reference TRSM order. Select
+the first row at or below `j` with the largest [`iamax`](@ref) key, or the
+first NaN: absolute value for real elements, sum of component absolute values
+for complex ones. Exchange the pivot rows across every column, then divide
+the entries below the pivot with `divide`. For `n > m`, the remaining
+columns only need the U solve.
+
+[`Blocked`](@ref)`(nb, update, solve)` factors panels of `nb` columns in
+the same panel order, solves the block row to the right with
+[`trsm!`](@ref) using `solve`, and updates the trailing matrix with
+[`gemm!`](@ref) using `update`, `α = -1` and `β = 1`. Each block's inner
+sum is subtracted as one term. The block width changes association and can
+change pivot choices. Reproducible inner algorithms preserve the reference
+composition for the same blocks; `nb` must not exceed a packed update's
+`kc`. With `nb >= min(m,n)`, Blocked gives Reference's bits. Its `panel`
+field does not select a different LU panel. [`Fast`](@ref) may select a
+recursive association while preserving the pivot and singularity rules.
+
+Size the optional byte workspace with [`getrf_workspace_size`](@ref).
+Composed kernels use disjoint views of A and share workspace in sequence.
+An inner Packed algorithm requires a workspace; only the left side of a
+Sided solve is used.
+
+Raises `DimensionMismatch` for an incorrect pivot-vector length, and
+`ArgumentError` for unsupported types or algorithms, `nb` beyond a packed
+update's `kc`, or a missing required or short supplied workspace. The
+default for BLAS element types is Blocked with
+[`DEFAULT_FACTORIZATION_NB`](@ref) columns and the default GEMM and TRSM algorithms; other supported types use Reference. Profiles can supply inner
+algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector,
                 alg::Algorithm=default_algorithm(getrf!, A, ipiv))

@@ -4,7 +4,9 @@
 CurrentModule = InnerBLAS
 ```
 
-Products of a matrix and a vector, rank-one and rank-two updates, and triangular products and solves with one vector.
+Matrix–vector kernels form products, update a matrix by one or two outer
+products, or apply and solve with a triangle. Batch entries execute several
+problems on the calling thread. Workspace queries are shared where listed.
 
 ```@docs
 gemv!

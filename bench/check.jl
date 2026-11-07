@@ -300,11 +300,9 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
                   length(results))
 end
 
-# The rows and columns of C that the check of a product computes in higher
-# precision: all of them up to `GEMM_CHECK_LINES`, and otherwise that many,
-# evenly spaced from the first to the last. A product of m n k terms in BigFloat
-# would take minutes at n = 1024; the sample keeps the first and last rows
-# and columns. It does not exhaustively check interior tile edges.
+# Bound the higher-precision oracle cost by sampling at most this many rows
+# and columns. Include both ends and evenly spaced interior indices. This
+# sampling checks large cases but does not cover every interior tile edge.
 const GEMM_CHECK_LINES = 24
 function check_lines(len::Integer)
     len <= GEMM_CHECK_LINES && return collect(1:len)

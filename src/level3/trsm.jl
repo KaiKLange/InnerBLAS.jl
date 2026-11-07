@@ -1,111 +1,63 @@
 """
     InnerBLAS.trsm!(side, uplo, transA, diag, α, A, B[, ws][, alg]) -> B
 
-Overwrite `B` with the solution `X` of `op(A)*X = α*B` (`side = 'L'`) or
-`X*op(A) = α*B` (`side = 'R'`), where `A` is triangular.
+Overwrite `B` with `X` solving `op(A)*X = α*B` for `side = 'L'`, or
+`X*op(A) = α*B` for `side = 'R'`.
 
-`uplo` is `'U'` if `A` is upper triangular and `'L'` if it is lower
-triangular; only that triangle of `A` is read. `transA` is `'N'`, `'T'` or
-`'C'` for `op(A)` equal to `A`, its transpose or its adjoint, and `diag` is
-`'U'` for a unit diagonal, which is not read, or `'N'` otherwise. Lowercase
-letters are accepted. `A` is `m × m` for `side = 'L'` and `n × n` for
-`side = 'R'`, where `B` is `m × n`.
+`A` is triangular of order `size(B, 1)` on the left or `size(B, 2)` on
+the right. `uplo = 'U'` or `'L'` selects its stored triangle; the other
+triangle is not read. `transA = 'N'`, `'T'` or `'C'` selects the stored
+matrix, transpose or adjoint. `diag = 'U'` supplies an implicit unit
+diagonal that is not read; `'N'` reads it. Lowercase flags are accepted.
 
-The kernel computes in `T`, the promotion of the element types of `A` and
-`B`, which must have floating-point components. `α` is converted to `real(T)`
-if real and to `T` otherwise. Each element of `X` is computed by
-substitution: with `op(A)` lower triangular and `side = 'L'`, the element
-`(i, j)` starts from `t = α*B[i, j]`, then subtracts `op(A)[i, p]*X[p, j]`
-for `p = 1, ..., i - 1` in this order, each with explicit `fma` on real
-components (`fma_dot` with the negated first factor), and is then `t` divided
-by `op(A)[i, i]` (`divide`), or `t` itself for a unit diagonal. An upper
-triangular `op(A)` takes the rows from the last, and subtracts the terms
-`p = m, ..., i + 1`. For `side = 'R'` the columns take the same roles: the
-element `(i, j)` subtracts `X[i, p]*op(A)[p, j]` over the columns `p` before
-`j` in the order of the substitution, from the first column for an upper
-triangular `op(A)` and from the last for a lower triangular one. With
-`α == 1` the start is `B[i, j]` itself. Complex division takes Smith's
-algorithm with explicit `fma` (`divide`), not Base's.
+The compute type `T` promotes the element types of `A` and `B` and must
+have floating-point components. Real `α` converts to `real(T)` and complex
+`α` to `T`. With `α == 0` after conversion, write zeros without reading
+`A` or `B`. An empty `B` is untouched. A read zero pivot produces the
+infinities or NaNs of division by zero; there is no singularity check.
+`B` must not alias `A`.
 
-If the output element type is narrower than `T`, each solved value is
-rounded on storage and later substitutions use that stored value. Complex
-division uses Smith's formula with fused operations. It is not fully scaled:
-extreme finite or infinite divisors can produce intermediate overflow or NaN
-even when a finite quotient exists.
+For a lower left solve, each element starts at `α*B[i,j]` (at `B[i,j]`
+when `α == 1`), subtracts `op(A)[i,p]*X[p,j]` for increasing `p < i`
+with explicit `fma` on real components, and divides by the diagonal unless
+it is implicit. An upper left solve visits rows and terms in decreasing
+order. Right solves visit columns: increasing for an upper `op(A)`,
+decreasing for a lower one, subtracting `X[i,p]*op(A)[p,j]` in that order.
+Complex division uses Smith's formula with fused operations. It is not
+fully scaled: extreme finite or infinite divisors can overflow intermediates
+or produce NaN even when a finite quotient exists.
 
-These are the operations of every algorithm: [`Reference`](@ref) evaluates
-them element by element, and a blocked driver keeps the order of the terms of
-every element and so its bits.
+Each solved value rounds to the storage type of `B`; later substitutions
+use that stored value. Reference and the reproducible tiled algorithms
+preserve this substitution order and give the same bits, apart from the
+unspecified sign and payload of NaNs. [`Fast`](@ref) may instead select a
+blocked association while preserving compute precision and exceptional-value
+handling.
 
-With `α == 0`, `B` is set to zero without being read, and `A` is not read. If
-`B` is empty, nothing is read or written. A zero on a diagonal that is read
-gives infinite or NaN elements, as division by zero does; it is not checked.
-`B` must not alias `A`. A supplied workspace must not alias either operand
-and must be exclusive to this call.
+[`Unpacked`](@ref) solves register tiles directly from the operands.
+[`Packed`](@ref) requires a byte workspace, solves blocks of `kc` unknowns,
+and subtracts the solved terms with GEMM tiles. [`BySize`](@ref) selects
+between these paths using [`TRSM_THRESHOLDS`](@ref). The default for arrays
+of one BLAS element type is a [`Sided`](@ref) pair of BySize algorithms;
+other arrays use [`Reference`](@ref). Single right-hand sides use TRSV,
+with factor order adjusted for complex right solves. Layouts unsupported
+by a tiled path use reference loops.
 
-Raises a `DimensionMismatch` if `A` is not square or does not have the order
-that `side` requires, and an `ArgumentError` for an invalid flag, for arrays
-with offset axes, with element types that are not concrete or a compute type
-whose components are not floating-point numbers, for a complex `α` with a
-nonzero imaginary part when `T` is real, and for a `B` that cannot hold
-values of `T`. `alg` defaults to [`default_algorithm(trsm!, A, B)`](@ref
-default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
-two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
-the same accumulators as 2 vectors of rows by 3 columns, whose packed
-algorithm for a complex type holds the same rows in one vector of 64 bytes.
-Each runs its
-[`Packed`](@ref) algorithm with a workspace `ws` of
-[`trsm_workspace_size`](@ref) bytes for a `B` that reaches its
-[`TrsmThreshold`](@ref) for the flag of `op(A)` ([`TRSM_THRESHOLDS`](@ref)):
-by its size, by the stride of its columns, by their alignment, or on the
-left by its size with an order of `A` above the `kc` of the packed
-algorithm. On the right it also runs it for an order of `A` above `kc` with
-`B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements.
-Other calls run its [`Unpacked`](@ref) tile; other arrays take
-[`Reference`](@ref). A short workspace raises an `ArgumentError` before `B` is written.
+[`Widened{F}`](@ref Widened) over Unpacked, Packed, BySize or a Sided pair
+copies the stored triangle and right-hand side into
+`promote_type(F, T)` in the workspace. Every solved unknown still rounds
+to `eltype(B)` before reuse, matching widened Reference. Unpacked and
+Packed require this workspace; widened BySize without one uses widened
+Reference.
 
-Every algorithm gives the bits of `Reference`, except for the sign and
-payload of NaN results: each subtracts the terms of every element one at a
-time in the order of the substitution. `Unpacked{W,R,NR,KU}` solves tiles of
-`R W` rows and `NR` columns of `B`, each of which subtracts the terms of the
-unknowns solved before it with the register tile of `gemm!` and then solves
-its own unknowns; with `op(A)` transposed on the left, a tile over a whole
-block of rows reads `W` steps of `W` rows as vectors and transposes them in
-registers, as `trsv!` does; its remaining steps and a partial last block read
-one element at a time. A `B` of one column on the left, and of one row on
-the right, takes the vectorized kernel of `trsv!` instead,
-whose elements receive the same operations; for a complex row, with the
-factors of each product in the order of `trsm!`. Two or more columns on the
-left with `op(A) = A` take the column form of `trsv!` on groups of up to four
-of them from an order of `A` that depends on the element type and the
-number of columns, with the same operations; so do the columns that remain
-after the groups of `NR` columns of the tiles, one column at every order and
-more from the order for that many columns, except below order 64 for more
-than one column of a real type or of a unit diagonal, and for one column of
-a real type with a unit diagonal. On the right, the complex tile
-of two vectors of 32 bytes by at most 3 columns, the default one, holds its
-rows in one vector of 64 bytes from an order of `A` of
-[`TRSM_RIGHT_WIDE_ORDER`](@ref), and at every order with a unit diagonal.
-`Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
-a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
-`B` with these tiles, and subtracts each solved block from the rest of `B`
-with the tiles of `gemm!` on operands copied into micro-panels, blocks of
-`mc` rows and `nc` columns. A `B` with unit-stride columns takes these
-algorithms with an `A` of any layout on the left, with `Packed` (`BySize`
-with a workspace packs at every size, the unpacked solve running the loops
-of `Reference`), and with a strided `A` on the right, whose elements the
-tiles read one at a time in every case. A strided `B` without unit-stride
-columns takes the tiles of `Unpacked` with either algorithm when `A` has
-unit-stride columns, loading and storing its elements one at a time; on the
-right they solve the rows of `B` as the columns of `transpose(B)`, with the
-factors of each product in the order of `trsm!`. Other arrays run the loops
-of `Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`,
-`BySize` or a `Sided` of them solves copies of the triangle of `A` and of
-`B` in `promote_type(F, T)` in a workspace, required for `Unpacked` and
-`Packed`, and rounds each
-unknown to the element type of `B` as it solves it, with the bits of
-`Widened{F}(Reference())`; `BySize` without a workspace runs
-`Widened{F}(Reference())`.
+Size the workspace with [`trsm_workspace_size`](@ref). It must be exclusive
+to the call and must not alias either operand. A missing required workspace
+or a short supplied one raises `ArgumentError` before `B` is written.
+Raises `DimensionMismatch` for incompatible dimensions, and `ArgumentError`
+for invalid flags, offset axes, nonconcrete or unsupported element types,
+a complex scalar with a nonzero imaginary part in a real computation, an
+unsupported algorithm, or an output type that cannot represent the result's
+real or complex kind.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,

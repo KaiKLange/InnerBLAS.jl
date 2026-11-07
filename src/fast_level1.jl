@@ -18,12 +18,7 @@ Each accumulator takes at most `k = ⌈n/(U W)⌉` vectors, so the depth is that
 of `Vectorized{W,U}` without its tail term, `W` or `2W - 1`, and no larger.
 A masked lane of every operand is zero, so no product of an infinite element
 with zero enters, and `axpy_dot!` zeroes the masked lanes of the updated `y`
-before they enter and stores only the lanes of its elements. A serial tail
-of up to `W - 1` dependent operations bounds the speed of short calls: on a
-Xeon W-2145 with AVX-512 code, the masked tail took 0.57 to 0.70 (Float32)
-and 0.83 to 0.94 (Float64) of the time of the default for the real dot
-products of 31 or 15 to 255 elements, 0.46 to 0.97 for `asum` and 0.44 to
-0.95 for `axpy_dot!`.
+before they enter and stores only the lanes of its elements.
 """
 struct Masked{W,U} <: Algorithm end
 
@@ -340,13 +335,8 @@ end
 """
     FAST_INTERLEAVED_MIN = 7
 
-The length of a unit-stride `x` from which the complex dot products of
-`Fast` take `Interleaved`. Shorter calls take the default: on a Xeon W-2145
-with AVX-512 code its serial loop took 0.8 to 1.0 times the time of
-`Interleaved` at 3 to 6 elements of ComplexF32, and `Interleaved` took 0.56
-to 0.92 of the time of the default from 7 elements, and 1.05 times at 8 and
-9 elements of ComplexF64, which the default takes as one vector and a tail
-of one.
+Minimum length for the interleaved complex dot-product route under `Fast`.
+Shorter unit-stride vectors use the default algorithm.
 """
 const FAST_INTERLEAVED_MIN = 7
 @inline fast_interleaves(x::AbstractVector) = unit_length(x) >= FAST_INTERLEAVED_MIN
@@ -354,12 +344,9 @@ const FAST_INTERLEAVED_MIN = 7
 """
     FAST_INTERLEAVED_U = 2
 
-The accumulator pairs of the complex dot products of `Fast` (`Interleaved`),
-on vectors of 64 bytes: 8 elements of ComplexF32 and 4 of ComplexF64. Two
-pairs and the two operands of an iteration take 384 bytes, the budget of the
-rule of `dot`. On a Xeon W-2145, four pairs took 0.85 to 0.95 of the time
-of two in L1 with AVX-512 code and 1.05 to 1.3 times with AVX2 code, and
-the same time in L2.
+Number of accumulator pairs in Fast interleaved complex dot products.
+A 64-byte vector holds eight ComplexF32 or four ComplexF64 elements. Two
+accumulator pairs plus the two operands occupy the nominal 384-byte budget.
 """
 const FAST_INTERLEAVED_U = 2
 fast_interleaved(::Type{T}) where {T<:Complex} =
@@ -369,13 +356,10 @@ fast_interleaved(::Type{T}) where {T<:Complex} =
     FAST_ASUM_WIDE_BYTES = 4096
     FAST_ASUM_WIDE_U = 4
 
-The size of a unit-stride operand from which `asum` with `Fast` takes
-`FAST_ASUM_WIDE_U` accumulators (`Masked`) in place of the three of the
-default, up to `PEEL_ASUM_BYTES`, from which it takes the head of `Peeled`
-with the accumulators of the default. In L1 the chains of additions of
-three accumulators bound the speed: on a Xeon W-2145 with AVX-512 code four
-took 0.80 to 0.92 of the time from 4 to 16 KiB, and six or eight no less
-than four; at 1 and 2 KiB four took up to 1.09 times the time.
+Operand size and accumulator count for the wider Fast absolute-sum loop.
+From `FAST_ASUM_WIDE_BYTES` to `PEEL_ASUM_BYTES`, unit-stride inputs use
+four accumulators through `Masked`. Larger inputs use `Peeled` with the
+default accumulator count. Each choice has an explicit reduction order.
 """
 const FAST_ASUM_WIDE_BYTES = 4096
 const FAST_ASUM_WIDE_U = 4

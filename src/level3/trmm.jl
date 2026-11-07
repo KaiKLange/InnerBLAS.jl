@@ -1,82 +1,62 @@
 """
     InnerBLAS.trmm!(side, uplo, transA, diag, α, A, B[, ws][, alg]) -> B
 
-Overwrite `B` with `α*op(A)*B` for `side == 'L'` or `α*B*op(A)` for
-`side == 'R'`, the triangular matrix product of the BLAS `trmm`, where
-`op(A)` is `A`, its transpose or its conjugate transpose for `transA` in
-`'N'`, `'T'` and `'C'`, `A` is triangular of the order of the rows (`'L'`)
-or the columns (`'R'`) of `B` with its stored triangle given by `uplo`,
-`'U'` or `'L'`, and `diag == 'U'` gives it an implicit unit diagonal, which
-is not read. The other triangle is not read. `A` must not alias `B`.
+Overwrite `B` with `α*op(A)*B` for `side = 'L'` or `α*B*op(A)` for
+`side = 'R'`.
 
-The kernel computes in `T`, the promotion of the element types of `A` and
-`B`, with `α` converted as in [`gemv!`](@ref). Each column of `B` for
-`side == 'L'` takes the product of [`trmv!`](@ref)`(uplo, transA, diag, A,
-column, alg)`: the bits of the reference order for `transA == 'N'`, the
-inner products from the diagonal outward, and for the transposed flags
-those of the algorithm's inner products in lanes, as `trmv!` states them,
-for a real type; a complex type takes the reference order for every flag,
-by the register tiles of the default `gemm!`, which read `op(A)`
-transposed from `A`.
-For `side == 'R'`, each element `B[i, j]` is the inner product of row `i`
-of `B` with column `j` of `op(A)` from the diagonal outward, the element of
-`op(A)` first, accumulated from zero with `fma_dot` in the order of the
-reference `trmv!` on the row with the transposed flag, for every
-algorithm: the vectorized algorithms take the elements of `B` in an order
-that keeps the inputs of each element unread, so the product runs in place.
-For `'C'` the element of `op(A)` is conjugated after
-its conversion, in every algorithm. Each sum is then scaled by `α` with
-`scale` in `T` and stored once into `B`, so that `α` is not converted again
-and an output narrower than `T` takes one rounding. An explicit
-[`Reference`](@ref) gives the reference order for every side and flag.
+`A` is triangular of order `size(B, 1)` on the left or `size(B, 2)` on
+the right. `uplo = 'U'` or `'L'` selects its stored triangle; the other
+triangle is not read. `transA = 'N'`, `'T'` or `'C'` selects the stored
+matrix, transpose or adjoint. `diag = 'U'` supplies an implicit unit
+diagonal that is not read; `'N'` reads it. Lowercase flags are accepted.
+`A` must not alias `B`.
 
-With a workspace `ws` of [`trmm_workspace_size`](@ref) bytes, the
-vectorized algorithm multiplies large products with packed blocks of `A`
-and `B` (the blocks and the register tile of the default `gemm!`) where
-packing keeps its bits: on the left with `op(A) = A`, or every flag for a
-complex type, and on the right. The
-explicit algorithm [`Packed`](@ref)`{W,R,NR,KU}(mc, kc, nc)` runs the
-packed driver for every side and flag with the bits of `Reference`, for
-every block size and tile, and requires the workspace; arrays without
-unit-stride columns take the reference loops. A [`BySize`](@ref) algorithm
-of `gemm!` gives the bits of the default `Vectorized`: its inner products
-and orders, with the register tile of its unpacked algorithm on the left
-with `op(A) = A` and its packed algorithm for the products that pack with a
-workspace, and [`Tuned`](@ref)`()` stands for the `BySize` of
-[`tuned_profile`](@ref), whose tile and blocks change the speed only.
+The compute type `T` promotes the element types of `A` and `B`; `α`
+converts as in [`gemv!`](@ref). Each sum is scaled by `α` in `T` and
+stored once, so narrower output storage receives one rounding. With
+`α == 0` after conversion, write zeros without reading either operand.
+An empty `B` is untouched.
 
-[`Widened{F}`](@ref Widened)`(Reference())` computes the reference order
-in `promote_type(F, T)` and stores each element once.
-`Widened{F}(Vectorized{W,U}())`, for arrays of one element type among the
-BLAS types, `Float16` and `ComplexF16` and a BLAS compute type
-`promote_type(F, T)`, requires a workspace `ws` of
-[`trmm_workspace_size`](@ref) bytes: it copies the triangle of `A` and all
-of `B` into it in the compute type, runs `Vectorized{W,U}` on the copies,
-whose columns have unit stride, and stores each element of the copy of `B`
-into `B` once, so that `W` counts lanes of the compute type. Its bits are
-those of `Vectorized{W,U}` on unit-stride arrays of the converted values,
-rounded to the element type of `B`. A workspace given with another
-algorithm is not used. A workspace must not alias `A` or `B` and must be
-exclusive to the call.
+[`Reference`](@ref) accumulates each inner product from the diagonal
+outward, using `fma_dot` with the element of `op(A)` as the first factor.
+For `'C'`, conjugation follows conversion to `T`. The in-place traversal
+keeps every required input available until its last use.
 
-The explicit [`Fast`](@ref) policy can select packing for
-large real transposed left products, and the register tiles with the bits of
-the reference for smaller ones, changing their accumulation order, and
-skip packing for smaller complex transposed left products. Its thresholds are
-stated inputs and its bounds cover both workspace and no-workspace paths.
+The default is the algorithm of [`trmv!`](@ref). On the left, real
+Vectorized products use TRMV's reference order for stored A and its
+lane-based inner products for transposed A. Complex left products and all
+right products use the reference order. Register tiles group independent
+sums without changing that order.
 
-With `α == 0` after conversion, `B` is overwritten with zeros without
-reading `A` or `B`. An empty `B` returns `B`. Raises a `DimensionMismatch`
-if `A` is not square of the order of the rows or columns of `B`, and an
-`ArgumentError` for an invalid flag, for arrays with offset axes or with
-element types that are not concrete, for a complex `α` with a nonzero
-imaginary part when `T` is real, for a `B` that cannot hold values of `T`,
-for an algorithm that `trmv!` does not accept other than the widened
-vectorized one, `Packed`, `BySize`, `Tuned` and `Fast`, and for a missing or short
-workspace of the first two, or a short one of the others, before `B` is
-written. `alg` defaults to
-[`default_algorithm(trmm!, A, B)`](@ref default_algorithm), that of
-`trmv!`.
+With a workspace, Vectorized packs large products where packing preserves
+its bits: all right products, and left products with stored A or complex
+elements. Explicit [`Packed`](@ref) requires a workspace and uses reference
+order for every side and flag, independent of block and tile sizes; layouts
+without unit stride down columns use reference loops. [`BySize`](@ref) keeps the
+default Vectorized arithmetic while selecting its tiles and packing blocks.
+[`Tuned`](@ref) resolves the profile's BySize algorithm.
+
+[`Widened{F}`](@ref Widened) over Reference computes in
+`promote_type(F, T)` and stores each result once. Over
+`Vectorized{W,U}`, it requires a workspace containing compute-type copies
+of the stored triangle and all of `B`, runs the unit-stride vectorized
+product, then rounds once to `eltype(B)`. This form supports one storage
+type among Float16, ComplexF16 and the BLAS types, with a BLAS compute
+type; `W` counts lanes of that compute type.
+
+[`Fast`](@ref) can change the association of real transposed left products
+by selecting reference-order register tiles or packing. Its bounds cover
+both workspace and no-workspace paths.
+
+Size the byte workspace with [`trmm_workspace_size`](@ref). It must be
+exclusive to the call and must not alias either operand. A missing required
+workspace or a short supplied one raises `ArgumentError` before output is
+written. Algorithms that do not use a workspace ignore it.
+
+Raises `DimensionMismatch` for incompatible dimensions, and `ArgumentError`
+for invalid flags, offset axes, nonconcrete element types, an unsupported
+algorithm, a complex scalar with a nonzero imaginary part in a real
+computation, or an output type that cannot represent the result's kind.
 """
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
@@ -251,11 +231,9 @@ function trmm_transposed_tiles!(u::Unpacked, alg::Vectorized, lower::Bool, unit:
     return nothing
 end
 
-# `BySize`: the products of the default `Vectorized`, with the tile of its
-# unpacked algorithm for op(A) = A and its packed algorithm for the products
-# that pack. The complex products with op(A) transposed keep the tile of the
-# default `gemm!`: on a Xeon W-2145 the tile of the AVX-512 profile took 0.81
-# to 0.91 times as long from order 512 and up to 1.39 times at order 128.
+# BySize preserves the default Vectorized arithmetic. Stored left products
+# use its unpacked register tile, and packed products use its packed tile.
+# Complex transposed left products use the default GEMM register tile.
 trmm_left!(alg::BySize, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
            B::AbstractMatrix, m::Int, n::Int) =
     trmm_left!(trmm_lanes(alg, eltype(B)), upper, fa, unit, α, A, B, m, n, alg.unpacked)
@@ -269,13 +247,8 @@ trmm_lanes(::BySize, ::Type{T}) where {T} = default_triangular(T)
 trmm_gemm(::Vectorized, ::Type{T}) where {T} = default_gemm(T)
 trmm_gemm(alg::BySize, ::Type) = alg
 
-# Whether op(A) transposed on the left takes the tiles of the packed driver
-# in place (`TransposedA`), with the bits of the reference: for a complex
-# type. On a Xeon W-2145 they took 0.5 times the time of the inner products
-# of trmv! at orders 32 to 1024 for ComplexF64, where for Float64 and Float32
-# they took 0.4 to 0.6 times at orders up to 128 and up to 1.7 times from
-# order 512, whose transposes of op(A) in registers cost as much as the
-# products.
+# Complex transposed left products use TransposedA tiles in place. Each
+# sum follows the reference order; only independent sums are grouped.
 trmm_transposed_tiles(::Type{T}) where {T} = T <: Complex
 
 """
@@ -312,14 +285,10 @@ end
 trmm_dot_rows(::Type{S}, m::Int) where {S} = max(8, TRMM_DOT_BYTES ÷ (max(m, 1) * sizeof(S)))
 const TRMM_DOT_BYTES = 512 * 1024
 
-# The inner products of trmv! with op(A) transposed on the columns `xs` of
-# B at once, for a real type: groups of C elements, as `trmv_dots!`, one per
-# group, whose number does not change the bits; the vectors that all parts
-# of a group hold load each vector of A once for all the columns, and the
-# rest of each part, its lane sums and its elements left are those of
-# `dot_finish` for each column, so every element receives the operations of
-# trmv! on its column. At order 1024 a Float64 product took 30 ms against
-# 168 ms; a complex one took longer than one column at a time.
+# Evaluate real transposed TRMV sums for several columns of B together.
+# Each vector of A serves every column in the group. Lane reduction and
+# scalar remainders still follow `dot_finish` separately for each output,
+# so grouping does not change the result of TRMV on that column.
 @inline function trmm_dots!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
                             fa::OpFlag, a::ColumnAddress, xs::Tuple, n::Int, s0::Int,
                             s1::Int) where {W,C,S}
@@ -403,10 +372,9 @@ end
         return ($(rows...),)
     end
 end
-# The rest of each element as `dot_finish`: the vectors from k on and the
-# lane sums of each, and the elements after the last full vector, of all the
-# elements in the lanes of one chain (`trmm_dot_tails`). One `hsums` over
-# all the elements took up to 1.07 times as long.
+# Finish each output as `dot_finish` does: consume the remaining vectors,
+# reduce its lanes, then add its scalar remainder. `trmm_dot_tails` groups
+# the independent scalar remainders without changing their order.
 @inline function trmm_dot_finish(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple,
                                  firsts::Tuple, lengths::Tuple, vectors::Tuple, k::Int,
                                  accs::Tuple) where {W}
@@ -419,14 +387,10 @@ end
     tails = trmm_dot_tails(Val(W), a, xs, cols, firsts, lengths, vectors)
     return map((s, t) -> map(+, s, t), sums, tails)
 end
-# The sums from zero of the elements after the last full vector of each part
-# of each column of B, in increasing order, as the scalar loop of
-# `dot_finish`: the parts of the E elements loaded by masked vectors, those
-# of A padded with -0.0, and transposed in registers, so that step s of
-# every element is one lane of one `fma`. A padded step adds the product
-# -0.0, which leaves every sum unchanged, -0.0 included. At order 128 the
-# scalar loops, whose lengths change from element to element, took half the
-# time of the product.
+# Accumulate each scalar remainder from zero in increasing inner-index
+# order. Masked loads and register transposes put one step of each output
+# in separate lanes. Padding A with -0.0 makes unused steps add -0.0,
+# preserving even a negative-zero accumulator.
 @inline function trmm_dot_tails(::Val{W}, a::ColumnAddress{T}, xs::NTuple{R,Contiguous},
                                 cols::NTuple{C,Int}, firsts::NTuple{C,Int},
                                 lengths::NTuple{C,Int},
@@ -750,10 +714,9 @@ trmm_right_vectors(::Type{T}) where {T} = T <: Complex ? 2 : 4
                                    ps::AbstractRange, js::NTuple{NR,Int},
                                    ds::Tuple) where {W,VR,NR}
     accs = ntuple(@inline(s -> trmm_block_start(Val(W), b, i + (s - 1) * W, js, ds)), Val(VR))
-    # The first NR - 1 steps lack the terms of some columns of the group; the
-    # later ones have the terms of all. The columns p advance by the step of
-    # `ps`: indexing the range checked its bounds in every step, and on a Xeon
-    # W-2145 the real products took 0.6 to 0.9 times as long without it.
+    # The first NR - 1 steps have terms for only part of the column group.
+    # Advance p by the range step explicitly; every later step updates the
+    # whole group without indexing the range again.
     head = min(NR - 1, length(ps))
     p, δ = first(ps), step(ps)
     for _ in 1:head
@@ -857,9 +820,9 @@ end
 
 # The widened vectorized product: the vectorized product in the compute type
 # `S` on copies of the triangle of `A` and of `B` in the workspace, converted
-# exactly, with unit-stride columns for every layout of `A` and `B`; the
+# exactly, with columns with unit stride for every layout of `A` and `B`; the
 # copy of `B` is then stored into `B`, each element rounded once. The bits
-# are those of `Vectorized` in `S` on unit-stride arrays of the converted
+# are those of `Vectorized` in `S` on arrays with unit stride of the converted
 # values, rounded to the element type of `B`.
 @noinline function trmm_widened!(alg::Widened{F,<:Vectorized}, left::Bool, upper::Bool,
                                  fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,

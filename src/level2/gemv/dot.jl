@@ -106,12 +106,9 @@ end
     return ntuple(@inline(c -> fma(widen_to(T, tail_element(A, i, j + c - 1)), xi,
                                    tails[c])), Val(C))
 end
-# An element of the scalar tail of a column. A strided matrix of a real
-# floating-point type loads it by an unordered atomic load, as `gather_vec`
-# does: with plain loads, LLVM's SLP vectorizer combined the loads of the C
-# columns of a row into one hardware gather, which took about 30 cycles per
-# row on a Xeon W-2145 with the microcode mitigation of gather data sampling.
-# The value loaded is the same.
+# Load a scalar tail element from a column. An unordered atomic load keeps
+# LLVM's SLP vectorizer from merging independent strided loads into a hardware
+# gather. The value and arithmetic order match ordinary loads.
 @inline tail_element(A, i::Int, j::Int) = @inbounds A[i, j]
 @inline tail_element(A::GemvMatrix, i::Int, j::Int) = tail_element(A.data, i, j)
 @inline tail_element(A::ColumnAddress{T}, i::Int, j::Int) where {T<:Base.IEEEFloat} =

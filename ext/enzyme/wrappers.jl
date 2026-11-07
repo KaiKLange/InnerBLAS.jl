@@ -1,4 +1,4 @@
-# ---- the wrapper forms ----
+# Wrapper rules preserve the parent arrays and map operations to flag-form rules.
 
 # The wrapper forms of gemm!, gemv!, trsv!, trmv!, trsm! and trmm! take
 # the rules of their flag forms: the flags come from the wrappers of the

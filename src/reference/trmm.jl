@@ -29,6 +29,8 @@
     S = widened(alg, accumulator_type(eltype(A), eltype(B), eltype(B)))
     R = real(S)
     lower = op_lower(upper, fa)
+    # Visit outputs in the direction opposite to their input dependencies,
+    # so every multiply still reads the original B values.
     @inbounds for j in 1:n, s in 1:m
         i = lower ? m - s + 1 : s
         acc = zero(S)

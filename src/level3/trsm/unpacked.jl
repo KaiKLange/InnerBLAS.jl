@@ -1,47 +1,21 @@
-# The unpacked driver of `trsm!` (doc/design.md, section 12): the
-# register tiles of `trsm_tile_left!` and `trsm_tile_right!` applied to the
-# operands in the order of the substitution, without copying them.
+# Unpacked triangular solves apply register tiles directly to the operands.
+# A tile first subtracts terms from earlier solved tiles, then solves its own
+# unknowns in substitution order. Every element follows Reference arithmetic.
 #
-# Evaluation: each tile subtracts all the terms of its elements, from the
-# unknowns solved by earlier tiles and then from its own, in the order of the
-# substitution, so every element receives the operations of the reference
-# kernel and the results are its bits for every tile.
+# Left solves visit groups of NR columns and row blocks in substitution order.
+# Stored A supplies column vectors; transposed A supplies register-transposed
+# W × W blocks where possible and scalar loads at the edges. Large stored
+# left solves can instead share TRSV column updates across several right-hand
+# sides, using the thresholds in TRSM_COLUMN_ORDERS.
 #
-# Side 'L': groups of `NR` columns of `B`, then one group of the columns left
-# (`column_groups`), or the column form for them (`remainder_columns`); in
-# each, the blocks of `R W` rows in the order of the
-# substitution, the last one with fewer rows by masks. A tile reads the
-# columns of `op(A)` of the solved rows as vectors from the columns of `A` for
-# `op(A) = A`, and one element at a time from its rows otherwise, as
-# `transpose(A)*B` in the unpacked `gemm!`, except that tiles of every width
-# over whole row blocks transpose `W × W` blocks in registers. Two or more columns
-# with `op(A) = A` from the orders of `TRSM_COLUMN_ORDERS` take the column
-# form of `trsv!` on groups of up to four of them instead.
-# Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
-# the order of the substitution, then an exact-width remainder group for
-# selected tiles. Float32 three-column and wider complex tiles retain
-# single-column tails because grouping has inconsistent measured gains. A
-# backward substitution reads its panels from the last
-# row or column, with negative strides. Other layouts run the loops of the
-# reference kernel, with the same bits.
+# Right solves visit row blocks, then column groups in substitution order.
+# Selected tiles use an exact-width remainder group; others finish one column
+# at a time. Backward substitution uses panels with negative strides.
 #
-# One right-hand side: a `B` of one column on the left, and a `B` of one row
-# on the right, with its elements `ldb` apart, is the vector of `trsv!`, whose
-# elements receive the operations of `trsm!` for one column:
-# `x^T op(A) = α b^T` is `op(A)^T x = α b` with the terms of each element in
-# the same order. The vector is scaled by `α` (`scale`, the start of every
-# element) unless `α == 1`, and solved by the vectorized kernel of `trsv!`
-# with its default, which gives the same bits. On a Xeon W-2145 the tiles
-# take about twice as long as `trsv!` for one column or row of 64 to 256
-# elements, since a tile of `NR` columns solves its columns together. A real
-# product is the same in either order of its factors, and a real row is
-# solved by `trsv!` itself. The product of each term of a complex row has the
-# unknown as its first factor, the other order from `trsv!`, which changes the
-# order of the two products of its imaginary part; a complex row is solved by
-# the kernels of `trsv!` with the swapped form of the products (`TileProduct`),
-# conjugated for `op(A) = Aᴴ`, whose `op(A)^T` is `conj(A)`. For one row of
-# `B` a tile fills one row of each vector, and takes 3 to 8 times as long on
-# the Xeon at orders 64 to 1024.
+# A single right-hand side uses TRSV: a column on the left or a row on the
+# right. Complex right solves must keep the unknown as the first factor in
+# each product, since swapping factors changes the imaginary-part operation
+# order. TileProduct supplies that order and the required conjugation.
 
 @inline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -115,16 +89,11 @@ end
 """
     TRSM_RIGHT_WIDE_ORDER = 48
 
-The order of `A` from which the unpacked `trsm!` on the right solves the
-rows of a complex tile of two vectors of 32 bytes, at most 3 columns and
-unit-stride arrays, the default right tile of the complex types, as one
-vector of 64 bytes, with the same rows and columns: each column then divides
-by one vector of twice the width. A unit diagonal, without divisions, takes
-the wide vector at every order. Every element receives the same operations,
-so the order changes the speed only. On a Xeon W-2145 with AVX-512 code the
-wide vector took 0.46 to 0.81 times the time of the two vectors with a unit
-diagonal at orders 16 to 128, and otherwise from order 48 0.61 to 1.01
-times; below order 48 it took up to 1.28 times as long.
+Order at which an unpacked complex right solve combines two 32-byte row
+vectors into one 64-byte vector. This applies to arrays with unit stride and
+tiles of at most three columns, including the default complex right tile.
+The row count and arithmetic of each element stay unchanged. Unit-diagonal
+solves use the wider vector at every order because no division is needed.
 """
 const TRSM_RIGHT_WIDE_ORDER = 48
 @inline wide_right(::Val{W}, ::Val{R}, ::Val{NR}, ::Type{T}, unit::Bool,
@@ -199,31 +168,16 @@ end
 """
     TRSM_COLUMN_ORDERS
 
-The orders of `A` from which the unpacked `trsm!` solves a `B` of two or
-more columns of unit stride on the left with `op(A) = A` by the column form
-of `trsv!`, for each BLAS type as `(two, three, four, more)`: two to four
-columns at once, and five or more in groups of four, the last group of the
-columns left, one column by `trsv!` itself. A smaller order, and every other
-`B`, takes the tiles. The column form loads each vector of a column of `A`
-once for all the columns of a group and reads `A` as streams, where a tile
-reads 64 bytes of each earlier column per block of rows and solves its
-columns together; every element receives the operations of `trsv!` on its
-column, the operations of `trsm!`, so the orders change the speed only. On a
-Xeon W-2145, from the orders of the table the column form takes at most
-about 95 percent of the time of the tiles in both triangles, and one third
-to one half of it for a complex type at orders 1024 to 2048; at smaller
-orders it takes up to 1.9 times as long, most for four columns and for
-ComplexF32. Five or more Float32 columns take the tiles at every order: the
-column form gains at most a quarter from order 2048 and loses as much with
-five or six columns.
+Type-specific order thresholds for unpacked stored-A left solves to use
+the TRSV column form. Each `(two, three, four, more)` entry corresponds to
+the number of right-hand sides: two to four are processed together; larger
+counts use groups of four and an exact-width remainder. One remaining
+column uses TRSV. Smaller orders or unsupported layouts use register tiles.
 
-The entries of `wide` replace those of a complex type for a tile of 64-byte
-vectors, the tiles of the `:avx512` profile ([`TRSM_LEFT_TILES`](@ref)),
-whose blocks of rows are twice as long: with AVX-512 code on the Xeon, below
-these orders the column form took up to 2.9 times as long as these tiles,
-and from them at most 1.05 times as long. Real tiles of every width take the
-entries of their type: the tiles of 16 columns of the `:avx512` profile gave
-orders within the measurement noise of those of the default tiles.
+The column form shares each vector load of A across the group and preserves
+the reference substitution order. The `wide` entries apply to complex
+tiles with 64-byte vectors; real tiles use their type's entries at every
+width. Five or more Float32 columns always use register tiles.
 """
 const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048, typemax(Int)),
                             Float64=(1, 320, 448, 2048), ComplexF32=(256, 128, 384, 512),
@@ -253,21 +207,10 @@ const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048, typemax(Int)),
     return true
 end
 
-# The columns of the last group of the left tiles, `n mod NR`, that the
-# column form of `trsv!` solves instead with `op(A) = A` and more than `NR`
-# columns: one column, or the columns from the orders of
-# `TRSM_COLUMN_ORDERS` for a `B` of that many columns. The tile of a few
-# columns has as few arithmetic chains: on a Xeon W-2145 one column took
-# 0.7 times the time of a group of six. There the column form took 0.79 to
-# 0.96 times the time of the whole solve for Float64 and Float32 with one
-# column left and orders 64 to 512, and 0.86 to 0.95 for ComplexF64 at
-# orders 32 to 128; with `op(A)` transposed it gained nothing. Below order
-# `TRSM_REMAINDER_ORDER` the tile was faster for more than one column of a
-# real type or of a unit diagonal, by up to a fifth for two Float64 columns
-# and an eighth for two ComplexF64 columns with a unit diagonal at orders 4
-# to 32, and for one column of a real type with a unit diagonal, by up to a
-# tenth at orders 8 to 48; from order 64 the column form took 0.88 to 1.02
-# times the time of the tiles in these cases.
+# A stored left solve may finish its last n mod NR columns with the TRSV
+# column form. TRSM_COLUMN_ORDERS selects multi-column groups; a single
+# column normally uses TRSV directly. Small real or unit-diagonal cases keep
+# the tile under TRSM_REMAINDER_ORDER to avoid column-form overhead.
 const TRSM_REMAINDER_ORDER = 64
 @inline function remainder_columns(::Val{W}, ::Val{NR}, flags::TrsmFlags, fa::OpFlag,
                                    ::Type{T}, m::Int, n::Int) where {W,NR,T}
