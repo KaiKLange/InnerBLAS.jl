@@ -155,14 +155,15 @@ end
     @test IB.iamax_chunk(Val(16), Val(1), Float32) == 16 * ((typemax(Int32) - 32) ÷ 16)
     @test IB.iamax_chunk(Val(8), Val(1), Float64) == 8 * ((typemax(Int) - 16) ÷ 8)
     # Both loops: over vectors with accumulators, and the search loop, with
-    # unsigned maxima for 32-bit and floating-point maxima for 64-bit parts.
+    # unsigned maxima for 32-bit and floating-point maxima for 64-bit parts,
+    # in both forms of the maxima (`IAMAX_FORM`).
     for loop in (IB.viamax, IB.viamax_search), T in (Float32, Float64, ComplexF64),
-        (W, U) in ((4, 1), (2, 3)), chunks in (1, 2, 5)
+        (W, U) in ((4, 1), (2, 3)), chunks in (1, 2, 5), form in (Val(:select), Val(:maximum))
         step = U * W
         chunk = chunks * step
         for n in [step:(4 * chunk + 2 * step); random_sizes(rng, 3, 10 * chunk, 30 * chunk)]
             x = test_randn(rng, T, n)
-            call(x) = loop(Val(W), Val(U), IB.UnitStride(), eltype(x), x, n, chunk)
+            call(x) = loop(Val(W), Val(U), IB.UnitStride(), eltype(x), x, n, chunk, form)
             @test call(x) == IB.iamax(x, IB.Reference())
             # Ties at the last element of a chunk and the first of the next, in
             # either order of size, and inside the last vector.
@@ -191,16 +192,16 @@ end
     rng = StableRNG(106)
     # The search loop runs from iamax_search_length on; called directly it is
     # checked at every size up to 3 U W + W + 3, including those with fewer
-    # than W elements, on every layout.
-    function search(xv, W, U)
+    # than W elements, on every layout, in both forms of the maxima.
+    function search(xv, W, U, form)
         n = length(xv)
         lay = IB.layout(xv)
         chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
         T = eltype(xv)
         lay isa IB.NonUnitStride ||
-            return IB.viamax_search(Val(W), Val(U), lay, T, xv, n, chunk)
+            return IB.viamax_search(Val(W), Val(U), lay, T, xv, n, chunk, form)
         return GC.@preserve xv IB.viamax_search(Val(W), Val(U), lay, T, IB.Strided(xv), n,
-                                                chunk)
+                                                chunk, form)
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W0 = IB.default_width(T)
@@ -220,8 +221,8 @@ end
                 push!(xs, y)
                 for x in xs
                     ref = IB.iamax(x, IB.Reference())
-                    for (_, xv) in vector_variants(x)
-                        @test search(xv, W, U) == ref
+                    for (_, xv) in vector_variants(x), form in (Val(:select), Val(:maximum))
+                        @test search(xv, W, U, form) == ref
                     end
                 end
             end
@@ -248,6 +249,69 @@ end
     end
 end
 
+@testitem "iamax: both forms of the maxima agree" tags = [:other] setup = [TestUtils] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(108)
+    # The form of the maxima is chosen by the architecture at compile time:
+    # NaN-propagating maxima on AArch64, selects elsewhere. Both run here, at
+    # the default parameters of every type, from length 0 to three search
+    # iterations past the search threshold and at larger lengths, with NaN,
+    # Inf, ties, negative zeros and complex keys that tie with different
+    # parts, through both loops on every layout.
+    @test IB.IAMAX_FORM === (Sys.ARCH === :aarch64 ? Val(:maximum) : Val(:select))
+    function run(xv, form)
+        n = length(xv)
+        T = eltype(xv)
+        W, U = typeof(IB.default_algorithm(IB.iamax, zeros(T, 1))).parameters
+        lay = IB.layout(xv)
+        y = lay isa IB.NonUnitStride ? IB.Strided(xv) : xv
+        GC.@preserve xv begin
+            if n < IB.iamax_search_length(T)
+                return IB.viamax(Val(W), Val(1), lay, T, y, n,
+                                 IB.iamax_chunk(Val(W), Val(1), real(T)), form)
+            end
+            return IB.viamax_search(Val(W), Val(U), lay, T, y, n,
+                                    IB.iamax_chunk(Val(W), Val(U), real(T)), form)
+        end
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W, U = typeof(IB.default_algorithm(IB.iamax, zeros(T, 1))).parameters
+        L = IB.iamax_search_length(T)
+        sizes = [0:(3U * W); random_sizes(rng, 4, 3U * W, L - 1); L:(L + 3U * W);
+                 random_sizes(rng, 4, L, 4L)]
+        for n in sizes
+            xs = [test_randn(rng, T, n), fill(T(-0.0), n), fill(T(2), n)]
+            if n > 0
+                y = test_randn(rng, T, n)
+                y[rand(rng, 1:n)] = nan_value(T)
+                y[rand(rng, 1:n)] = T(Inf)
+                push!(xs, y)
+                y = test_randn(rng, T, n)
+                y[rand(rng, 1:n)] = T(-Inf)
+                push!(xs, y)
+                y = test_randn(rng, T, n)
+                p, q = rand(rng, 1:n), rand(rng, 1:n)
+                y[p] = T(-5)
+                y[q] = T <: Complex ? T(complex(-2, 3)) : T(5)
+                push!(xs, y)
+                y = zeros(T, n)
+                y[rand(rng, 1:n)] = T(-0.0)
+                y[rand(rng, 1:n)] = T <: Complex ? T(complex(-0.0, nextfloat(0.0))) :
+                                    T(nextfloat(0.0))
+                push!(xs, y)
+            end
+            for x in xs
+                ref = IB.iamax(x, IB.Reference())
+                for (_, xv) in vector_variants(x)
+                    @test run(xv, Val(:select)) == ref
+                    @test run(xv, Val(:maximum)) == ref
+                end
+            end
+        end
+    end
+end
+
 @testitem "iamax: two overlapping vectors below one iteration" tags = [:other] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
@@ -256,13 +320,15 @@ end
     # elements for w < n <= 2w and w < W (iamax_short): every such length, with
     # the largest key in each vector, in both, on ties and at NaN and Inf,
     # called directly with U vectors per iteration and through the entry point.
-    function short(xv, W, U)
+    function short(xv, W, U, form)
         n = length(xv)
         lay = IB.layout(xv)
         chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
         T = eltype(xv)
-        lay isa IB.NonUnitStride || return IB.viamax(Val(W), Val(U), lay, T, xv, n, chunk)
-        return GC.@preserve xv IB.viamax(Val(W), Val(U), lay, T, IB.Strided(xv), n, chunk)
+        lay isa IB.NonUnitStride ||
+            return IB.viamax(Val(W), Val(U), lay, T, xv, n, chunk, form)
+        return GC.@preserve xv IB.viamax(Val(W), Val(U), lay, T, IB.Strided(xv), n, chunk,
+                                         form)
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in ((32, 1), (16, 1), (8, 1), (8, 2), (4, 4))
@@ -289,7 +355,8 @@ end
             for x in xs
                 ref = IB.iamax(x, IB.Reference())
                 for (_, xv) in vector_variants(x)
-                    @test short(xv, W, U) == ref
+                    @test short(xv, W, U, Val(:select)) == ref
+                    @test short(xv, W, U, Val(:maximum)) == ref
                     @test IB.iamax(xv, alg) == ref
                 end
             end

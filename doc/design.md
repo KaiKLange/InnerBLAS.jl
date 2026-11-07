@@ -838,6 +838,14 @@ aligned loads and shuffles without changing which values enter each lane.
 For complex input, `asum` and `iamax` use `abs(real(x)) + abs(imag(x))`.
 `iamax` returns the first maximum, the first NaN key if any, or zero for an
 empty vector. Its overlapping final vector preserves the first-index rule.
+The vectorized `iamax` takes its lane maxima in one of two forms, chosen at
+compile time by `Sys.ARCH` (`IAMAX_FORM`), which give the same index: on
+x86, `a > b ? a : b`, one instruction there, with a vector of sums of keys
+that detects NaN; on AArch64, where that select takes a compare and a
+bitwise select, the NaN-propagating `llvm.maximum` (one `FMAX`), which
+detects NaN from the maxima, and complex keys from pairwise sums of the
+absolute values of adjacent components (`FADDP`). The tests run both forms
+on every machine.
 
 `nrm2` uses separate small, medium, and large scaled accumulators, with
 transfers that prevent intermediate overflow on long vectors. Its partial

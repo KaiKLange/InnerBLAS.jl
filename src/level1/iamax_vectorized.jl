@@ -64,6 +64,19 @@
 # estimate to 448 bytes. The loop with its own accumulators runs with
 # U = 1 below iamax_search_length, independently of the algorithm's U.
 #
+# The form of the maxima (`IAMAX_FORM`) depends on the architecture and
+# changes the instructions, not the result. `Val(:select)`, on x86, takes
+# `a > b ? a : b`, one `vmaxps`/`vmaxpd` there, and detects NaN with the
+# vector of sums of keys described above. `Val(:maximum)`, on AArch64, where
+# that select is a compare and a bitwise select, takes the maxima with
+# `llvm.maximum`, one NaN-propagating `FMAX`, so a lane of maxima is NaN
+# exactly when one of its keys was, and NaN is detected from the maxima
+# without the vector of sums; complex keys of every layout are formed as
+# absolute values of the components followed by the sums of adjacent pairs,
+# which NEON does with one pairwise `FADDP`, in element order. Keys are `+0`
+# or larger, so the two maxima agree on every key that is not NaN, and the
+# offsets, which only `>` sets, are the same.
+#
 # The keys are computed in the compute element type `S` that the algorithm
 # gives (`compute_type`), the element type for every default call: the loads
 # convert the lanes to its real type and the elements compared one at a time
@@ -83,6 +96,17 @@ thresholds change traversal, not the first-maximum or first-NaN result.
 iamax_search_length(::Type{T}) where {T} =
     T === Float32 ? 256 : T === ComplexF64 ? 1024 : 512
 
+"""
+    IAMAX_FORM
+
+The form of the maxima and of the NaN detection of the vectorized `iamax`
+for this architecture: `Val(:maximum)` on AArch64 and `Val(:select)`
+otherwise. Both give the same index for every input; the form is chosen at
+compile time by `Sys.ARCH`, not by detecting the machine, and both forms run
+on every architecture, so tests check them against each other.
+"""
+const IAMAX_FORM = @static Sys.ARCH === :aarch64 ? Val(:maximum) : Val(:select)
+
 function iamax_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                       n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
@@ -91,13 +115,15 @@ function iamax_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     if n < iamax_search_length(T)
         chunk = iamax_chunk(Val(W), Val(1), real(S))
         lay isa NonUnitStride &&
-            return GC.@preserve x viamax(Val(W), Val(1), lay, S, Strided(x), n, chunk)
-        return viamax(Val(W), Val(1), lay, S, x, n, chunk)
+            return GC.@preserve x viamax(Val(W), Val(1), lay, S, Strided(x), n, chunk,
+                                         IAMAX_FORM)
+        return viamax(Val(W), Val(1), lay, S, x, n, chunk, IAMAX_FORM)
     end
     chunk = iamax_chunk(Val(W), Val(U), real(S))
     lay isa NonUnitStride &&
-        return GC.@preserve x viamax_search(Val(W), Val(U), lay, S, Strided(x), n, chunk)
-    return viamax_search(Val(W), Val(U), lay, S, x, n, chunk)
+        return GC.@preserve x viamax_search(Val(W), Val(U), lay, S, Strided(x), n, chunk,
+                                            IAMAX_FORM)
+    return viamax_search(Val(W), Val(U), lay, S, x, n, chunk, IAMAX_FORM)
 end
 
 """
@@ -125,9 +151,10 @@ end
 
 # Reduce bounded chunks so offsets fit the SIMD integer lanes. `chunk` must
 # be a positive multiple of U W no larger than iamax_chunk; reducing it keeps
-# the same first-maximum and first-NaN rules across chunk boundaries.
+# the same first-maximum and first-NaN rules across chunk boundaries. `form`
+# is `Val(:select)` or `Val(:maximum)` (`IAMAX_FORM`).
 function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
-                chunk::Int) where {W,U,S,T}
+                chunk::Int, form::Val=IAMAX_FORM) where {W,U,S,T}
     R = real(S)
     I = iamax_lane_type(R)
     step = U * W
@@ -140,7 +167,7 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::In
         # The last chunk also takes the remaining elements, as vectors of
         # accumulator 1, the last of which ends at n.
         top = n - hi < step ? n : hi
-        m, j, nan = iamax_vectors(Val(W), Val(U), I, lay, S, x, lo, hi, top)
+        m, j, nan = iamax_vectors(Val(W), Val(U), I, lay, S, x, lo, hi, top, form)
         if nan
             for i in lo:top
                 isnan(iamax_key(widen_to(R, x[i]))) && return i
@@ -157,7 +184,7 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::In
     # Fewer than U W elements in all: two overlapping vectors, or one element
     # at a time.
     if n > 4
-        j = iamax_short(Val(W), lay, S, x, n)
+        j = iamax_short(Val(W), lay, S, x, n, form)
         j > 0 && return j
     end
     @inbounds for i in lo:n
@@ -174,31 +201,33 @@ end
 # For 1 <= n < U W, use overlapping vectors x[1:w] and x[n-w+1:n] when
 # w < n <= 2w, w is 4, 8, or 16, and w < W. Return 0 when this short-vector
 # path does not apply. The two vectors cover every candidate index.
-@inline function iamax_short(::Val{W}, lay::Layout, ::Type{S}, x, n::Int) where {W,S}
-    W > 16 && 16 < n <= 32 && return iamax_two(Val(16), lay, S, x, n)
-    W > 8 && 8 < n <= 16 && return iamax_two(Val(8), lay, S, x, n)
-    W > 4 && 4 < n <= 8 && return iamax_two(Val(4), lay, S, x, n)
+@inline function iamax_short(::Val{W}, lay::Layout, ::Type{S}, x, n::Int,
+                             form::Val) where {W,S}
+    W > 16 && 16 < n <= 32 && return iamax_two(Val(16), lay, S, x, n, form)
+    W > 8 && 8 < n <= 16 && return iamax_two(Val(8), lay, S, x, n, form)
+    W > 4 && 4 < n <= 8 && return iamax_two(Val(4), lay, S, x, n, form)
     return 0
 end
 
 # Lane l keeps the larger key of x[l] and x[n-w+l], the first on equality,
 # with its index; an element in both vectors has the same key in both, so the
 # overlap does not change the result. The index is the smallest among the
-# lanes whose key is the largest. The sum of the keys is NaN exactly when a
-# key is NaN, and the first NaN is then found one element at a time.
+# lanes whose key is the largest. The sum of the keys, or with
+# `Val(:maximum)` their maximum, is NaN exactly when a key is NaN, and the
+# first NaN is then found one element at a time.
 @inline function iamax_two(::Val{w}, lay::Layout, ::Type{S}, x::VecLike{T},
-                           n::Int) where {w,S,T}
+                           n::Int, form::Val) where {w,S,T}
     R = real(S)
-    k1 = iamax_keys(Val(w), lay, S, x, 1)
-    k2 = iamax_keys(Val(w), lay, S, x, n - w + 1)
-    s = k1 + k2
+    k1 = iamax_keys(Val(w), lay, S, x, 1, form)
+    k2 = iamax_keys(Val(w), lay, S, x, n - w + 1, form)
+    gt = k2 > k1
+    m = iamax_max(form, gt, k2, k1)
+    s = iamax_add_keys(form, k1, k2, m)
     if any(s != s)
         @inbounds for i in 1:n
             isnan(iamax_key(widen_to(R, x[i]))) && return i
         end
     end
-    gt = k2 > k1
-    m = SIMD.vifelse(gt, k2, k1)
     lane = Vec{w,Int}(ntuple(identity, Val(w)))
     e = SIMD.vifelse(gt, lane + (n - w), lane)
     return hmin(SIMD.vifelse(m == Vec{w,R}(hmax(m)), e, Vec{w,Int}(typemax(Int))))
@@ -210,7 +239,8 @@ end
 # it. The lanes record the offsets from `lo` of the vectors that gave their
 # maxima.
 @inline function iamax_vectors(::Val{W}, ::Val{U}, ::Type{I}, lay::Layout, ::Type{S},
-                               x::VecLike{T}, lo::Int, hi::Int, top::Int) where {W,U,I,S,T}
+                               x::VecLike{T}, lo::Int, hi::Int, top::Int,
+                               form::Val) where {W,U,I,S,T}
     R = real(S)
     V = Vec{W,R}
     ms = ntuple(_ -> V(-one(R)), Val(U))
@@ -218,19 +248,20 @@ end
     sums = zero(V)
     i = lo
     @inbounds while i <= hi
-        ms, ts, sums = iamax_block(Val(W), ms, ts, sums, lay, S, x, i, lo)
+        ms, ts, sums = iamax_block(Val(W), ms, ts, sums, lay, S, x, i, lo, form)
         i += U * W
     end
     m1, t1 = ms[1], ts[1]
     @inbounds while i <= top
         j = min(i, top - W + 1)
-        m1, t1, sums = iamax_step(Val(W), m1, t1, sums, lay, S, x, j, lo)
+        m1, t1, sums = iamax_step(Val(W), m1, t1, sums, lay, S, x, j, lo, form)
         i = j + W
     end
     ms = tuple_replace(ms, m1, 1)
     ts = tuple_replace(ts, t1, 1)
+    iamax_has_nan(form, ms, sums) && return (zero(R), 0, true)
     M = hmax(tree_max(ms))
-    return (M, first_index(Val(W), ms, ts, M, lo), any(sums != sums))
+    return (M, first_index(Val(W), ms, ts, M, lo), false)
 end
 
 # The smallest element index, in Int, among the lanes whose maximum is M.
@@ -249,29 +280,55 @@ end
 
 # Accumulator u takes the vector at i + (u - 1) W.
 @inline function iamax_block(::Val{W}, ms::Tuple, ts::Tuple, sums::Vec, lay::Layout,
-                             ::Type{S}, x, i::Int, lo::Int) where {W,S}
+                             ::Type{S}, x, i::Int, lo::Int, form::Val) where {W,S}
     U = length(ms)
     steps = ntuple(@inline(u -> iamax_step(Val(W), ms[u], ts[u], zero(sums), lay, S, x,
-                                           i + (u - 1) * W, lo)), Val(U))
+                                           i + (u - 1) * W, lo, form)), Val(U))
     return (map(first, steps), map(@inline(p -> p[2]), steps),
-            sums + tree_sum(map(last, steps)))
+            iamax_add_keys(form, sums, tree_sum(map(last, steps)), sums))
 end
 
 # A lane takes the key of the vector at j and the vector's offset from lo
-# where the key is larger than its maximum; `s` adds the keys.
+# where the key is larger than its maximum; `s` adds the keys with
+# `Val(:select)`.
 @inline function iamax_step(::Val{W}, m::Vec, t::Vec{W,I}, s::Vec, lay::Layout, ::Type{S}, x,
-                            j::Int, lo::Int) where {W,I,S}
-    key = iamax_keys(Val(W), lay, S, x, j)
+                            j::Int, lo::Int, form::Val) where {W,I,S}
+    key = iamax_keys(Val(W), lay, S, x, j, form)
     gt = key > m
-    return (SIMD.vifelse(gt, key, m), SIMD.vifelse(gt, Vec{W,I}(I(j - lo)), t), s + key)
+    return (iamax_max(form, gt, key, m), SIMD.vifelse(gt, Vec{W,I}(I(j - lo)), t),
+            iamax_add_keys(form, s, key, s))
 end
 
+# With `Val(:select)`, the sum `a + b` of the keys or sums of keys, whose NaN
+# detects a NaN key; with `Val(:maximum)`, which detects NaN from the maxima,
+# `c` unchanged.
+@inline iamax_add_keys(::Val{:select}, a::V, b::V, c::V) where {V<:Vec} = a + b
+@inline iamax_add_keys(::Val{:maximum}, a::V, b::V, c::V) where {V<:Vec} = c
+
+# Whether a key was NaN: from the sums of keys, or from the maxima.
+@inline iamax_has_nan(::Val{:select}, ms::Tuple, sums::Vec) = any(sums != sums)
+@inline iamax_has_nan(::Val{:maximum}, ms::Tuple, sums::Vec) =
+    any(reduce(|, map(@inline(m -> m != m), ms)))
+
+# The larger of `a` and `b`, where `gt = a > b`: the select, or the
+# NaN-propagating `llvm.maximum`, which agree on keys that are not NaN.
+@inline iamax_max(::Val{:select}, gt, a::Vec, b::Vec) = SIMD.vifelse(gt, a, b)
+@inline iamax_max(::Val{:maximum}, gt, a::V, b::V) where {V<:Vec} =
+    V(SIMD.Intrinsics.maximum(a.data, b.data))
+
 # The keys of x[j], ..., x[j + W - 1], by the formula of `iamax_key`, in the
-# real type of the compute type `S`.
-@inline iamax_keys(::Val{W}, lay::Layout, ::Type{S}, x::VecLike{<:Real},
-                   j::Int) where {W,S} = abs(vget(lay, Vec{W,real(S)}, x, j))
+# real type of the compute type `S`, in element order. With `Val(:maximum)`,
+# a complex key adds the absolute values of adjacent components, which NEON
+# does with pairwise additions; the sum is the same.
+@inline iamax_keys(::Val{W}, lay::Layout, ::Type{S}, x::VecLike{<:Real}, j::Int,
+                   form::Val=Val(:select)) where {W,S} =
+    abs(vget(lay, Vec{W,real(S)}, x, j))
 @inline function iamax_keys(::Val{W}, lay::Layout, ::Type{S}, x::VecLike{<:Complex},
-                            j::Int) where {W,S}
+                            j::Int, form::Val=Val(:select)) where {W,S}
+    if form === Val(:maximum)
+        re, im = deinterleave(abs(rget(lay, Val(W), S, x, j)))
+        return re + im
+    end
     re, im = sget(lay, Vec{W,real(S)}, x, j)
     return abs(re) + abs(im)
 end
@@ -280,10 +337,10 @@ end
 # iteration are iterations of one vector, and fewer than W elements in all are
 # compared one at a time.
 function viamax_search(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
-                       chunk::Int) where {W,U,S,T}
+                       chunk::Int, form::Val=IAMAX_FORM) where {W,U,S,T}
     R = real(S)
     I = iamax_lane_type(R)
-    mode = Val(sizeof(R) == 4 ? :int : :fp)
+    mode = Val(sizeof(R) == 4 ? :int : form === Val(:maximum) ? :maximum : :fp)
     step = U * W
     best = -one(R)
     k = 0
@@ -291,7 +348,7 @@ function viamax_search(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}
     @inbounds while n - lo + 1 >= W
         hi = lo - 1 + min(chunk, step * ((n - lo + 1) ÷ step))
         top = n - hi < step ? n : hi
-        M, j, nan = iamax_search(mode, Val(W), Val(U), I, lay, S, x, lo, hi, top)
+        M, j, nan = iamax_search(mode, form, Val(W), Val(U), I, lay, S, x, lo, hi, top)
         nan && return iamax_scan(Val(W), lay, S, x, lo, top, zero(R), true)
         if M > best
             best = M
@@ -313,8 +370,8 @@ end
 # The largest key of x[lo:top], the first index of it, and whether a key is
 # NaN: iterations of U vectors in x[lo:hi], then of one vector up to top, the
 # last of which ends at top.
-@inline function iamax_search(mode::Val, ::Val{W}, ::Val{U}, ::Type{I}, lay::Layout,
-                              ::Type{S}, x::VecLike{T}, lo::Int, hi::Int,
+@inline function iamax_search(mode::Val, form::Val, ::Val{W}, ::Val{U}, ::Type{I},
+                              lay::Layout, ::Type{S}, x::VecLike{T}, lo::Int, hi::Int,
                               top::Int) where {W,U,I,S,T}
     R = real(S)
     m = search_init(mode, Val(W), R)
@@ -322,17 +379,18 @@ end
     s = zero(Vec{W,R})
     i = lo
     @inbounds while i <= hi
-        m, t, s = search_step(mode, Val(W), Val(U), I, lay, S, x, i, lo, m, t, s)
+        m, t, s = search_step(mode, form, Val(W), Val(U), I, lay, S, x, i, lo, m, t, s)
         i += U * W
     end
     @inbounds while i <= top
         j = min(i, top - W + 1)
-        m, t, s = search_step(mode, Val(W), Val(1), I, lay, S, x, j, lo, m, t, s)
+        m, t, s = search_step(mode, form, Val(W), Val(1), I, lay, S, x, j, lo, m, t, s)
         i = j + W
     end
-    M = hmax(m)
-    nan = mode === Val(:int) ? M > reinterpret(unsigned_type(R), R(Inf)) : any(s != s)
+    nan = mode === Val(:maximum) ? any(m != m) : mode === Val(:fp) ? any(s != s) : false
     nan && return (zero(R), 0, true)
+    M = hmax(m)
+    mode === Val(:int) && M > reinterpret(unsigned_type(R), R(Inf)) && return (zero(R), 0, true)
     tstar = hmin(SIMD.vifelse(m == typeof(m)(M), t, Vec{W,I}(typemax(I))))
     key = mode === Val(:int) ? reinterpret(R, M) : M
     # With flush-to-zero the comparisons of the scan treat subnormal keys as
@@ -348,25 +406,32 @@ unsigned_type(::Type{Float64}) = UInt64
 
 @inline search_init(::Val{:int}, ::Val{W}, ::Type{R}) where {W,R} =
     zero(Vec{W,unsigned_type(R)})
-@inline search_init(::Val{:fp}, ::Val{W}, ::Type{R}) where {W,R} = Vec{W,R}(-one(R))
+@inline search_init(::Union{Val{:fp},Val{:maximum}}, ::Val{W}, ::Type{R}) where {W,R} =
+    Vec{W,R}(-one(R))
 @inline search_rep(::Val{:int}, k::Vec{W,R}) where {W,R} =
     reinterpret(Vec{W,unsigned_type(R)}, k)
-@inline search_rep(::Val{:fp}, k::Vec) = k
-@inline search_max(a::V, b::V) where {V<:Vec} = SIMD.vifelse(a > b, a, b)
-@inline search_tree(r::Tuple{Any}) = r[1]
-@inline function search_tree(r::Tuple)
+@inline search_rep(::Union{Val{:fp},Val{:maximum}}, k::Vec) = k
+@inline search_max(::Union{Val{:int},Val{:fp}}, a::V, b::V) where {V<:Vec} =
+    SIMD.vifelse(a > b, a, b)
+@inline search_max(::Val{:maximum}, a::V, b::V) where {V<:Vec} =
+    iamax_max(Val(:maximum), nothing, a, b)
+@inline search_tree(mode::Val, r::Tuple{Any}) = r[1]
+@inline function search_tree(mode::Val, r::Tuple)
     h = cld(length(r), 2)
-    return search_max(search_tree(ntuple(k -> r[k], Val(h))),
-                      search_tree(ntuple(k -> r[h + k], Val(length(r) - h))))
+    return search_max(mode, search_tree(mode, ntuple(k -> r[k], Val(h))),
+                      search_tree(mode, ntuple(k -> r[h + k], Val(length(r) - h))))
 end
 
-# One iteration of u vectors at i; s adds the keys for floating-point maxima.
-@inline function search_step(mode::Val, ::Val{W}, ::Val{u}, ::Type{I}, lay::Layout,
-                             ::Type{S}, x, i::Int, lo::Int, m, t, s) where {W,u,I,S}
-    keys = ntuple(@inline(v -> search_keys(Val(W), lay, S, x, i + (v - 1) * W)), Val(u))
-    mi = search_tree(map(@inline(k -> search_rep(mode, k)), keys))
+# One iteration of u vectors at i; s adds the keys for floating-point maxima
+# by selects (`Val(:fp)`).
+@inline function search_step(mode::Val, form::Val, ::Val{W}, ::Val{u}, ::Type{I},
+                             lay::Layout, ::Type{S}, x, i::Int, lo::Int, m, t,
+                             s) where {W,u,I,S}
+    keys = ntuple(@inline(v -> search_keys(Val(W), lay, S, x, i + (v - 1) * W, form)),
+                  Val(u))
+    mi = search_tree(mode, map(@inline(k -> search_rep(mode, k)), keys))
     gt = mi > m
-    m = SIMD.vifelse(gt, mi, m)
+    m = mode === Val(:maximum) ? search_max(mode, mi, m) : SIMD.vifelse(gt, mi, m)
     t = SIMD.vifelse(gt, Vec{W,I}((i - lo) % I), t)
     if mode === Val(:fp)
         s = s + tree_sum(keys)
@@ -374,12 +439,14 @@ end
     return m, t, s
 end
 
-# The keys of the W elements at j, for a complex unit-stride array in the lane
-# order of in-lane shuffles of the two halves of the loaded components.
-@inline search_keys(::Val{W}, lay::Layout, ::Type{S}, x::VecLike, j::Int) where {W,S} =
-    iamax_keys(Val(W), lay, S, x, j)
+# The keys of the W elements at j, for a complex unit-stride array with
+# `Val(:select)` in the lane order of in-lane shuffles of the two halves of
+# the loaded components.
+@inline search_keys(::Val{W}, lay::Layout, ::Type{S}, x::VecLike, j::Int,
+                    form::Val) where {W,S} = iamax_keys(Val(W), lay, S, x, j, form)
 @inline function search_keys(::Val{W}, lay::UnitStride, ::Type{S}, x::VecLike{<:Complex},
-                             j::Int) where {W,S}
+                             j::Int, form::Val) where {W,S}
+    form === Val(:maximum) && return iamax_keys(Val(W), lay, S, x, j, form)
     re, im = halves_parts(rget(lay, Val(W), S, x, j))
     return abs(re) + abs(im)
 end
