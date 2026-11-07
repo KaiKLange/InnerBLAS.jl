@@ -262,7 +262,7 @@ end
                       (:x86_64, Float64, "trsv_tile_T") => 4,
                       (:x86_64, Float64, "trsv_tile_C") => 4,
                       (:x86_64, ComplexF32, "gemm_tile_rows") => 2,
-                      (:x86_64, ComplexF32, "trsm_tile_transposed") => 27,
+                      (:x86_64, ComplexF32, "trsm_tile_transposed") => 35,
                       (:x86_64, ComplexF32, "trsv_tile_T") => 125,
                       (:x86_64, ComplexF32, "trsv_tile_C") => 125,
                       (:x86_64, ComplexF32, "pack_b_vectors_N") => 36,
@@ -291,6 +291,15 @@ end
                 println(join(listing[main.lines], '\n'))
             end
             @test ok
+            # The TRSM tiles inline their helpers: Julia can compile a
+            # closure, such as the complex division of `divide_parts`, as a
+            # function of its own, which the tile then calls once per vector.
+            if startswith(name, "trsm_tile")
+                listing = split(read(joinpath(dir, "$name.s"), String), '\n')
+                calls = filter(l -> occursin(r"^\s+(callq?|bl|blr)\b", l), listing)
+                isempty(calls) || println("$name $T on $(Sys.CPU_NAME): ", join(calls, '\n'))
+                @test isempty(calls)
+            end
         end
     end
 end

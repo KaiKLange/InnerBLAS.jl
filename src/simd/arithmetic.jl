@@ -236,7 +236,10 @@ end
     r = d / c
     e = V(fma(d, r, c))
     rv = V(r)
+    # Without `@inline`, Julia can compile the closure as a separate function
+    # in the complex TRSM tiles, which then call it once per vector.
     return tuple_map(trs, tis) do tr, ti
+        @inline
         p, q = s ? (tr, ti) : (ti, tr)
         return (fma(q, rv, p) / e, fma(s ? -p : p, rv, s ? q : -q) / e)
     end
