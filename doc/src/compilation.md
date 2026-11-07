@@ -27,20 +27,27 @@ work initiated by InnerBLAS, not a guarantee that Julia never compiles during
 `src/precompile/workloads.jl` describes the core calls used by package
 precompilation and fresh-process image-reuse tests. The workload covers the
 existing native default vector, matrix and factorization entries, with their
-flags and scalar kinds, and a bounded set of `Fast()` entries for dot, norm,
-AXPY, GEMV, GEMM and TRSM. For Float32 and Float64 it also covers right-side
-TRSM with the explicit NEON profile and normal or transposed flags, and
-workspace-backed transposed left TRMM with `Fast()` and
+flags and scalar kinds, `sumsq` and `axpy_dot!`, and a bounded set of `Fast()`
+entries for dot, norm, ASUM, AXPY, GEMV, SYMV (with and without a
+workspace), HEMV, TRSV, TRMV, GEMM, TRSM, GETRF and POTRI. For Float32 and Float64
+it also covers right-side TRSM with the explicit NEON profile and normal or
+transposed flags, and workspace-backed transposed left TRMM with `Fast()` and
 `Fast(trmm_pack_columns=32)`. These algorithms remain explicit inputs on every
 target. It also covers the default calls on views that inner kernels of
-threaded code receive: GEMV and `dotc` on matrix columns, GEMM with a range of
-whole columns, SYRK, POTRF and GETRF on block views, `Fast()` GEMM on block
-views, and the default TRMM with a workspace. SYR, HER, SYR2, HER2, TRSV and
-TRMV with a workspace are covered on vectors and on rows of a matrix, the
-strided vectors that they copy into the workspace; other strided vector
-types, such as views by step ranges, compile at their first call. The tests use non-unit scalars and short dimensions
-to check reuse beyond the build inputs. This is a signature coverage promise,
-not a promise that every method of every public function is precompiled.
+threaded code receive: the Level 1 reductions and updates (`dotc`, `dotu`,
+`nrm2`, `asum`, `iamax`, `axpy!`, `scal!` and `copy!`) on columns and on rows
+of a matrix, and on a row or a column with a `Vector`; `Fast()` `dotc` on
+columns; GEMV on matrix columns, and on a range of whole columns with
+`Vector` operands or parts of columns; GEMM with a range of whole columns;
+SYRK, POTRF and GETRF on block views; `Fast()` GEMM on block views; and the
+default TRMM with a workspace. SYR, HER, SYR2, HER2, TRSV and TRMV with a
+workspace are covered on vectors and on rows of a matrix, the strided vectors
+that they copy into the workspace. Other strided vector types, such as views
+by step ranges, compile at their first call; they share the inner kernels of
+rows, so their Level 1 first calls take about 0.1 s. The tests use non-unit
+scalars and short dimensions to check reuse beyond the build inputs. This is a
+signature coverage promise, not a promise that every method of every public
+function is precompiled.
 
 Fixtures and factor copies are prepared outside the compiled kernel calls.
 Private build scopes clear their fixture bindings before the image is saved,
@@ -123,6 +130,22 @@ operation pairs. Typed matrix wrappers can limit it to the requested pair.
 A function boundary alone does not guarantee that inference stops at that
 boundary. Keep any deliberate dynamic dispatch outside the hot loop, and
 check compilation as well as warmed execution before changing the boundary.
+
+## Coverage costs
+
+Each group of the workload was measured against the package image without
+it, on a Xeon W-2145 with Julia 1.13.2 and one image thread
+(`JULIA_IMAGE_THREADS=1`). First calls are the time of one call in a fresh
+process at order 64, Float64 and ComplexF64. Image sizes of the excluded
+groups come from probe packages that precompile only those calls.
+
+| Group | Image | Build | First calls without → with |
+|:--|--:|--:|:--|
+| Level 1 on columns and rows, `sumsq`, `axpy_dot!`, `Fast()` ASUM and column `dotc`; GEMV on column ranges; `Fast()` SYMV and HEMV without a workspace | +23.9 MB (6.0%) | +55 s | 0.05–0.81 s → 0 |
+| Not covered: Level 1 on views by step ranges | 7.7 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
+| Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
+
+Loading the package took 0.78 s instead of 0.73 s with the first group.
 
 ## Measuring the costs
 

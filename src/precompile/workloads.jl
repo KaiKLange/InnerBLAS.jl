@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_v5"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_v6"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -62,6 +62,10 @@ function core_setup(; reuse=false)
     XR = ones(T,2,m); xr = view(XR,1,:); yr = view(XR,2,:)
     wsc = zeros(UInt8,InnerBLAS.syr_workspace_size(T,m))
     wsx = zeros(UInt8,InnerBLAS.trsv_workspace_size(T,m))
+    # Vectors of the length of the columns of Ac, parts of columns of a
+    # matrix, and a third Vector of length m.
+    x64 = ones(T,64); y64 = ones(T,64); xw = ones(T,m)
+    U2 = ones(T,96,2); xu = view(U2,1:64,1); yu = view(U2,1:64,2)
     big = ones(T,InnerBLAS.REALIGN_BYTES ÷ sizeof(T) + W)
     views = [view(big,(1+o):(InnerBLAS.REALIGN_BYTES ÷ sizeof(T)+o)) for o in 1:(W-1)]
     """
@@ -187,6 +191,25 @@ function core_calls(T; fast=true)
     add("potrf!","'L',Sv,wsp")
     for tail in ("",",wsg"); add("getrf!","Gv,ipiv$tail"); end
     add("trmm!","'L','L','N','N',a,P,Q,wsm2")
+    # Level 1 calls on columns and rows of a matrix, and on a row or a
+    # column with a Vector: without these entries, each first call compiled
+    # for 0.05 to 0.6 s. Views by step ranges compile their own strided
+    # paths at the first call (0.1 to 0.6 s each, 7.5 MB in all).
+    for (v,w) in (("xv","yv"),("xr","yr"))
+        add("dotc","$v,$w"); T <: Complex && add("dotu","$v,$w")
+        for f in ("nrm2","asum","iamax"); add(f,v); end
+        add("copy!","$w,$v")
+        for a in scalars; add("axpy!","$a,$v,$w"); add("scal!","$a,$v"); end
+    end
+    add("dotc","xr,x"); add("copy!","xv,x64")
+    for a in scalars; add("axpy!","$a,x,yr"); end
+    add("sumsq","x")
+    for a in scalars; add("axpy_dot!","$a,x,y,xw"); end
+    # GEMV on a range of whole columns, with Vectors and parts of columns:
+    # first calls of 0.4 to 0.8 s.
+    for t in ('N','T'), u in ("x64","xu"), v in ("y64","yu"), a in scalars, b in scalars
+        add("gemv!","'$t',$a,Ac,$u,$b,$v")
+    end
     # A bounded Fast entry set shares the existing default kernels. Profile
     # sweeps, additional precision types and differentiated callers remain optional.
     if fast
@@ -206,6 +229,12 @@ function core_calls(T; fast=true)
                          ("trsm!","'L','L','N','N',a,F,G,wsl"),
                          ("getrf!","copy(S),ipiv,wsgf"),("potri!","'L',copy(S),wsof"))
             add(f,"$args,InnerBLAS.Fast()")
+        end
+        # Fast Level 1 calls beyond those above, and Fast symv! and hemv!
+        # without a workspace: first calls of 0.06 to 0.5 s.
+        add("asum","x,InnerBLAS.Fast()"); add("dotc","xv,yv,InnerBLAS.Fast()")
+        for f in ("symv!","hemv!"), b in scalars
+            add(f,"'L',a,A,x,$b,y,InnerBLAS.Fast()")
         end
         if T <: Real
             # Precompile a bounded set of explicit policy choices. Parameters remain
