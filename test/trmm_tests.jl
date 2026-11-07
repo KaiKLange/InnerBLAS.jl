@@ -359,3 +359,27 @@ end
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, V))
     end
 end
+
+@testitem "trmm!: packed partial row blocks take the tile of fewer vectors" tags = [:structured] setup = [TestUtils, TrmmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3301)
+    # A last block of at most W rows of a tile of two vectors is computed by
+    # the tile of one vector; every number of rows up to three blocks, on the
+    # diagonal blocks of the left side and in the products of both sides,
+    # gives the bits of the reference.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.lanes_of(T, 64)
+        alg = IB.Packed{W,2,3,1}(2W + 1, 24, 7)
+        for m in 1:(6W + 1), side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C')
+            n = side == 'L' ? 5 : rand(rng, (9, 30))
+            diag = rand(rng, ('U', 'N'))
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+            reference = IB.trmm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
+            ws = fill(0xff, IB.trmm_workspace_size(T, side, m, n, alg))
+            @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
+                             reference)
+        end
+    end
+end

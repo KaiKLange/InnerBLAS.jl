@@ -138,6 +138,13 @@ the tile with the diagonal block `d` of `op(A)`, from the first row with
 Only the first `rows <= R W` rows exist. `α` is of the real type, or
 `ScalarParts` for a complex one; `form` states the conjugation of `op(A)`.
 
+A tile of `rows <= (R - 1) W` rows is solved by the tile of `R - 1` vectors,
+as `trsm_tile_right!`, `trsm_tile_update!` and `trmm_tile!` do. Every tile
+of `R` vectors therefore has whole vectors before its last, whose rows are
+the constant `W` (`vector_rows` with `Val(R)`): plain loads and stores, not
+masked ones, which NEON emulates with a branch per lane. The rows of each
+element take the same operations in every tile, so the bits do not change.
+
 The direction, the diagonal and the rows are run-time values, so that one
 compiled tile serves every triangle and flag with the same panels. The row
 solve is unrolled over W rows for both directions when the real-component
@@ -148,6 +155,11 @@ loop over lanes to avoid quadratic growth of generated code.
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
                                    b::StridedPanel{T}, d::TrsmPanel{T}, c::LanePanel{T},
                                    rows::Int) where {W,R,NR,KU,T}
+    if R > 1 && rows <= (R - 1) * W
+        trsm_tile_left!(RegisterTile{W,R - 1,NR,KU}(), form, fwd, unit, k, α, a, b, d, c,
+                        rows)
+        return nothing
+    end
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_solve_left!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
     return nothing
@@ -215,7 +227,7 @@ end
                                   $(update...)
                               end))
             end
-            push!(code, :(n = vector_rows(rows, $r, $W)))
+            push!(code, :(n = vector_rows(rows, Val($R), $r, $W)))
             push!(code, :(if n > 0
                               $(body...)
                           end))
@@ -319,7 +331,7 @@ end
                                   $(update...)
                               end))
             end
-            push!(code, :(n = vector_rows(rows, $r, $W)))
+            push!(code, :(n = vector_rows(rows, Val($R), $r, $W)))
             push!(code, :(if n > 0
                               $(body...)
                           end))
@@ -379,6 +391,10 @@ the broadcast operand.
                                     unit::Bool, k::Int, α, a::ColumnPanel{T},
                                     b::StridedPanel{T}, d::StridedPanel{T}, c::SolvePanel{T},
                                     rows::Int) where {W,R,NR,KU,T}
+    if R > 1 && rows <= (R - 1) * W
+        trsm_tile_right!(RegisterTile{W,R - 1,NR,KU}(), form, unit, k, α, a, b, d, c, rows)
+        return nothing
+    end
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_solve_right!(Val(W), Val(R), Val(NR), form, unit, d, c, accs, rows)
     return nothing
@@ -403,6 +419,10 @@ the plain form.
                                      c::ColumnPanel{T}, rows::Int,
                                      form::TileProduct=TileProduct{false,false,false}()
                                      ) where {W,R,NR,KU,T}
+    if R > 1 && rows <= (R - 1) * W
+        trsm_tile_update!(RegisterTile{W,R - 1,NR,KU}(), k, α, a, b, c, rows, form)
+        return nothing
+    end
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
     return nothing
@@ -414,7 +434,7 @@ end
     ntuple(Val(NR)) do q
         @inline
         ntuple(@inline(r -> trsm_store!(Vec{W,T}, c, (r - 1) * W + 1, q, accs[q][r],
-                                        vector_rows(rows, r, W))), Val(R))
+                                        vector_rows(rows, Val(R), r, W))), Val(R))
         return nothing
     end
     return nothing
@@ -425,7 +445,8 @@ end
     ntuple(Val(NR)) do q
         @inline
         ntuple(@inline(r -> trsm_store!(Vec{W,F}, c, (r - 1) * W + 1, q,
-                                        (res[q][r], ims[q][r]), vector_rows(rows, r, W))),
+                                        (res[q][r], ims[q][r]),
+                                        vector_rows(rows, Val(R), r, W))),
                Val(R))
         return nothing
     end
@@ -498,7 +519,8 @@ end
     one_α = alpha_one(α)
     return ntuple(@inline(q -> ntuple(@inline(r -> begin
                                                   v = trsm_column(V, c, (r - 1) * W + 1, q,
-                                                                  vector_rows(rows, r, W))
+                                                                  vector_rows(rows, Val(R),
+                                                                              r, W))
                                                   one_α ? v : V(α) * v
                                               end), Val(R))), Val(NR))
 end
@@ -522,6 +544,7 @@ end
                                                                              (r - 1) * W + 1,
                                                                              q,
                                                                              vector_rows(rows,
+                                                                                         Val(R),
                                                                                          r,
                                                                                          W))
                                                          α === nothing ? (re, im) :
@@ -658,8 +681,8 @@ end
 @inline function trsm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, ::TileProduct, accs::Tuple,
                                 a::TrsmPanel{T}, b, p::Int, rows) where {W,R,NR,T<:Real}
     V = Vec{W,T}
-    as = ntuple(@inline(r -> -trsm_column(V, a, (r - 1) * W + 1, p, vector_rows(rows, r, W))),
-                Val(R))
+    as = ntuple(@inline(r -> -trsm_column(V, a, (r - 1) * W + 1, p,
+                                          vector_rows(rows, Val(R), r, W))), Val(R))
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline function trsm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
@@ -669,7 +692,7 @@ end
     V = Vec{W,F}
     res, ims = accs
     as = ntuple(@inline(r -> tuple_map(-, trsm_parts(V, a, (r - 1) * W + 1, p,
-                                               vector_rows(rows, r, W)))), Val(R))
+                                               vector_rows(rows, Val(R), r, W)))), Val(R))
     cols = ntuple(@inline(j -> begin
                               u = b[p, j]
                               gemm_tile_column(form, res[j], ims[j], as, V(real(u)),
@@ -797,7 +820,7 @@ end
     xs = ntuple(@inline(r -> storage_round(c, unit ? accs[q][r] : accs[q][r] / dq)), Val(R))
     ntuple(Val(R)) do r
         @inline
-        trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
+        trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, Val(R), r, W))
         return nothing
     end
     nx = tuple_map(-, xs)
@@ -815,7 +838,7 @@ end
     xs = ntuple(@inline(r -> storage_round(c, solved[r])), Val(R))
     ntuple(Val(R)) do r
         @inline
-        trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
+        trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, Val(R), r, W))
         return nothing
     end
     nx = tuple_map(x -> tuple_map(-, x), xs)

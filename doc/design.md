@@ -1580,6 +1580,13 @@ substitution uses panels with negative strides. Transposed left TRSM reads
 in registers, in tiles of every width over a whole block of rows, as TRSV
 does; the remaining steps and a partial last block read single elements.
 
+A tile of `R` vectors whose block has at most `(R - 1) W` rows runs as the
+tile of `R - 1` vectors, in the unpacked and packed TRSM tiles and in the
+packed TRMM tiles. Every tile therefore has whole vectors before its last
+one, whose loads and stores take no mask; NEON has no masked load or store,
+and LLVM emulates one with a branch per lane. Each row takes the same
+operations in either tile, so the bits do not change.
+
 The unpacked driver specializes on `RegisterTile{W,R,NR,KU}`. It omits GEMM's
 row-load parameter KB, which TRSM does not use, so algorithms differing only
 in KB share the driver body. Public algorithm values and defaults retain their

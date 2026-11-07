@@ -586,6 +586,33 @@ end
     end
 end
 
+@testitem "trsm!: partial row blocks take the tile of fewer vectors" tags = [:structured] setup = [TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4417)
+    # A last block of at most (R - 1) W rows is solved by the tile of R - 1
+    # vectors; every number of rows up to three blocks of the default right
+    # tile and of the small packed tile, with signed zeros in B, gives the
+    # bits of the reference.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        d = IB.default_trsm(T).right.unpacked
+        RW = typeof(d).parameters[1] * typeof(d).parameters[2]
+        for (alg, ms) in ((IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)),
+                           0:(3RW + 1)), (SMALL_PACKED, 0:25)),
+            uplo in ('L', 'U'), flag in ('N', 'T', 'C'), diag in ('N', 'U'), m in ms
+
+            n = rand(rng, (3, 7, 13))
+            A, B = trsm_operands(rng, T, 'R', uplo, diag, m, n)
+            m > 0 && (B[rand(rng, 1:m), :] .= -zero(T))
+            alpha = T <: Complex ? T(0.6, -0.2) : T(0.7)
+            expected = IB.trsm!('R', uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+            @test bits_equal(trsm_ws!('R', uplo, flag, diag, alpha, A, copy(B), alg), expected)
+            alg isa IB.Packed ||
+                @test bits_equal(IB.trsm!('R', uplo, flag, diag, alpha, A, B, alg), expected)
+        end
+    end
+end
+
 @testitem "trsm!: Packed workspace" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     const IB = InnerBLAS
     alg = IB.Packed{8,2,6,1}(20, 10, 14)

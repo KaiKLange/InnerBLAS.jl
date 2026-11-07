@@ -346,6 +346,11 @@ end
 @noinline function trmm_tile!(::RegisterTile{W,R,NR,KU}, diagonal::Bool, lower::Bool,
                               unit::Bool, a::ColumnAddress{T}, b::ColumnAddress{T}, i0::Int,
                               rows::Int, j0::Int, p0::Int, p1::Int) where {W,R,NR,KU,T}
+    if R > 1 && rows <= (R - 1) * W
+        trmm_tile!(RegisterTile{W,R - 1,NR,KU}(), diagonal, lower, unit, a, b, i0, rows, j0,
+                   p0, p1)
+        return nothing
+    end
     c = ColumnPanel{T}(pointer(b, i0, j0), b.cs)
     full = rows >= R * W ? nothing : rows
     step = lower ? -1 : 1
@@ -522,6 +527,11 @@ end
 @noinline function trmm_tile!(::RegisterTile{W,R,NR,KU}, diagonal::Bool, lower::Bool,
                               unit::Bool, a::TransposedA{T}, b::ColumnAddress{T}, i0::Int,
                               rows::Int, j0::Int, p0::Int, p1::Int) where {W,R,NR,KU,T}
+    if R > 1 && rows <= (R - 1) * W
+        trmm_tile!(RegisterTile{W,R - 1,NR,KU}(), diagonal, lower, unit, a, b, i0, rows, j0,
+                   p0, p1)
+        return nothing
+    end
     c = ColumnPanel{T}(pointer(b, i0, j0), b.cs)
     full = rows >= R * W ? nothing : rows
     step = lower ? -1 : 1
@@ -767,8 +777,8 @@ end
                                 p::Int, rows) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     c = ColumnPanel{T}(pointer(a, i0, p), a.cs)
-    as = ntuple(@inline(r -> trsm_column(V, c, (r - 1) * W + 1, 1, vector_rows(rows, r, W))),
-                Val(R))
+    as = ntuple(@inline(r -> trsm_column(V, c, (r - 1) * W + 1, 1,
+                                         vector_rows(rows, Val(R), r, W))), Val(R))
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as,
                                                 V(unsafe_load(pointer(b, p, j0 + j - 1))))),
                   Val(NR))
@@ -779,8 +789,8 @@ end
     V = Vec{W,F}
     res, ims = accs
     c = ColumnPanel{Complex{F}}(pointer(a, i0, p), a.cs)
-    as = ntuple(@inline(r -> trsm_parts(V, c, (r - 1) * W + 1, 1, vector_rows(rows, r, W))),
-                Val(R))
+    as = ntuple(@inline(r -> trsm_parts(V, c, (r - 1) * W + 1, 1,
+                                        vector_rows(rows, Val(R), r, W))), Val(R))
     cols = ntuple(@inline(j -> begin
                               u = unsafe_load(pointer(b, p, j0 + j - 1))
                               gemm_tile_column(TileProduct{false,false,false}(), res[j],
