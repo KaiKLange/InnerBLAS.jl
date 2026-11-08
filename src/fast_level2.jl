@@ -140,7 +140,7 @@ function rounding_depth(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T}
     # store, then the reference chain of the diagonal block.
     W = vector_width(narrow)
     blocked = rounding_depth(dotc, Vectorized{W,1}(), T, n) + (T <: Complex ? 2 : 1) +
-              rounding_depth(trsv!, Reference(), T, trsv_fast_block(T))
+              rounding_depth(trsv!, Reference(), T, trsv_fast_block(T, W))
     return max(d, blocked)
 end
 function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T},
@@ -148,8 +148,9 @@ function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{
     w = max(underflow_weight(f, default_algorithm(f, T), T, n),
             underflow_weight(f, Reference(), T, n))
     f === trsv! && trsv_blocked(T, n) || return w
+    W = vector_width(fast_transposed(f, T, n))
     blocked = underflow_weight(gemv!, Reference(), T, 1, 1, n) +
-              underflow_weight(trsv!, Reference(), T, trsv_fast_block(T))
+              underflow_weight(trsv!, Reference(), T, trsv_fast_block(T, W))
     return max(w, blocked)
 end
 @inline trsv_blocked(::Type{T}, n::Integer) where {T} =

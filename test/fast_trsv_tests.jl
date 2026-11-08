@@ -13,11 +13,18 @@
     worst = WorstRatios()
     order = IB.TRSV_FAST_ORDER
     random = random_sizes(rng, 2, 100, 300)
-    # The block size of each type, the one-block remainders after the order
-    # and a size with a partial last block.
-    blocks(T) = (nb = IB.trsv_fast_block(T); (nb,
-                 unique([1, 7, order - 1, order, order + 1, order + nb - 1, order + nb,
-                         order + nb + 1, max(3nb, order) + 5, random...])))
+    # The block size of each type, with the lanes below and from the order
+    # of the narrow vectors, the one-block remainders after the order and
+    # after the narrow order and a size with a partial last block.
+    narrow_order = IB.FAST_NARROW_ORDERS.trsv
+    function blocks(T)
+        lanes(n) = IB.vector_width(IB.fast_transposed(IB.trsv!, T, n))
+        nb = IB.trsv_fast_block(T, lanes(order + 1))
+        wb = IB.trsv_fast_block(T, lanes(narrow_order))
+        return nb, unique([1, 7, order - 1, order, order + 1, order + nb - 1, order + nb,
+                           order + nb + 1, max(3nb, order) + 5, narrow_order - 1,
+                           narrow_order + wb - 1, narrow_order + wb + 1, random...])
+    end
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
         trans in ('N', 'T', 'C'), diag in ('U', 'N'), n in blocks(T)[2]
 

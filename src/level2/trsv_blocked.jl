@@ -32,23 +32,31 @@ check_algorithm(kernel::Symbol, ::BlockedTrsv{W,U}, arrays::AbstractArray...) wh
     check_algorithm(kernel, Vectorized{W,U}(), arrays...)
 
 """
-    TRSV_FAST_BLOCK = (Float32=16, Float64=8, ComplexF32=32, ComplexF64=8)
+    TRSV_FAST_BLOCK = (Float32=(wide=16, narrow=8), Float64=8, ComplexF32=32,
+                       ComplexF64=8)
     TRSV_FAST_ORDER = 64
 
 Block sizes per BLAS element type and unblocked cutoff for Fast transposed
 TRSV. Orders through `TRSV_FAST_ORDER` use the default solve; larger
 eligible calls solve groups of `TRSV_FAST_BLOCK` unknowns and update through
-GEMV. Diagonal blocks below `TRSV_REFERENCE_ORDERS` take the loop of the
-reference kernel, so small blocks move work from the transposed register
-blocks into the inner products of GEMV. On AVX-512 (Xeon W-2145) at orders
-96 to 512, blocks of 8 took 0.88-0.97 of the time of blocks of 32 for
-Float64 and ComplexF64, blocks of 16 0.67-0.83 for Float32, and
-ComplexF32 was fastest with 32. The block size changes the reduction order,
-which is covered by Fast accuracy queries.
+GEMV. Float32 takes blocks of 16 with its 16 lanes and of 8 with the eight
+lanes of `FAST_NARROW_ORDERS`. Diagonal blocks below `TRSV_REFERENCE_ORDERS`
+take the loop of the reference kernel, so small blocks move work from the
+transposed register blocks into the inner products of GEMV. On AVX-512
+(Xeon W-2145) at orders 96 to 512, blocks of 8 took 0.88-0.97 of the time
+of blocks of 32 for Float64 and ComplexF64, blocks of 16 0.67-0.83 for
+Float32, and ComplexF32 was fastest with 32; with eight lanes, at orders 72
+to 127, Float32 blocks of 8 took 0.86-0.91 of the time of blocks of 16 for
+a backward and 1.00-1.05 for a forward solve. The block size changes the
+reduction order, which is covered by Fast accuracy queries.
 """
-const TRSV_FAST_BLOCK = (Float32=16, Float64=8, ComplexF32=32, ComplexF64=8)
+const TRSV_FAST_BLOCK = (Float32=(wide=16, narrow=8), Float64=8, ComplexF32=32, ComplexF64=8)
 const TRSV_FAST_ORDER = 64
-@inline trsv_fast_block(::Type{T}) where {T} = type_entry(TRSV_FAST_BLOCK, T)
+# The block for vectors of W lanes: `wide` from 16 lanes.
+@inline function trsv_fast_block(::Type{T}, W::Integer) where {T}
+    nb = type_entry(TRSV_FAST_BLOCK, T)
+    return nb isa Integer ? nb : W >= 16 ? nb.wide : nb.narrow
+end
 
 @inline fast_trsv(::Vectorized{W,U}, fa::Union{Trans,ConjTrans}) where {W,U} =
     BlockedTrsv{W,U}()
@@ -65,9 +73,9 @@ function trsv_kernel!(alg::BlockedTrsv{W,U}, lay::Layout, flags::TrsmFlags, fa::
     return nothing
 end
 
-@noinline function trsv_blocks!(alg::Vectorized, flags::TrsmFlags, fa::OpFlag,
-                                A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {T}
-    nb = trsv_fast_block(T)
+@noinline function trsv_blocks!(alg::Vectorized{W}, flags::TrsmFlags, fa::OpFlag,
+                                A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,T}
+    nb = trsv_fast_block(T, W)
     lay = UnitStride()
     if flags.forward
         j0 = 1
