@@ -158,7 +158,10 @@ holds; the rows change the speed only. For [`BySize`](@ref), that of its packed
 algorithm for a product that takes it with some pair of flags, and 0
 otherwise, or the copy of `op(A)` with 63 bytes of slack when that is
 larger and a product with `op(A)` transposed and `op(B) = B` copies it
-([`BySize`](@ref)); 0 for the reference and the unpacked algorithms. `alg` defaults
+([`BySize`](@ref)); the query does not see strides, so a product that packs
+only by the strides of its operands ([`StrideThreshold`](@ref)) needs the
+workspace of the packed algorithm, as the query without dimensions gives.
+It is 0 for the reference and the unpacked algorithms. `alg` defaults
 to the default algorithm of `gemm!` for arrays of element type `T`. A call
 with a workspace smaller than that of `mc` rows raises an `ArgumentError`. Negative dimensions
 raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
