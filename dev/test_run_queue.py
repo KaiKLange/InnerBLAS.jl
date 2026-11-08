@@ -1,0 +1,141 @@
+"""Tests of the queue runner: the jobs, the checks of records and digests, and the
+resumable loop on small commands. Run with `python3 -m unittest dev/test_run_queue.py`
+from the repository root."""
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location("run_queue", Path(__file__).with_name("run_queue.py"))
+queue = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(queue)
+
+
+def arguments(*extra):
+    args = queue.parse(["--julia", "/opt/julia/bin/julia", "--machine-label", "test-host",
+                        "--register-file", "avx512", *extra])
+    args.source = {"commit": "0123456789abcdef", "diff_sha256": "x"}
+    return args
+
+
+class Jobs(unittest.TestCase):
+    def test_phases_order_and_flags(self):
+        args = arguments("--cpus", "2,3", "--numa-node", "0", "--backends",
+                         "innerblas,innerblas-fast,openblas,aocl")
+        jobs = queue.queue_jobs(args, Path("/tmp/out"), "znver4")
+        phases = [job["phase"] for job in jobs]
+        self.assertEqual(phases, sorted(phases, key=queue.PHASES.index))
+        for job in jobs:
+            command = job["command"]
+            if job["timed"]:
+                # Timed jobs are pinned and load only existing package images.
+                self.assertEqual(command[:7], ["numactl", "--cpunodebind=0", "--membind=0",
+                                               "taskset", "-c", "2,3", "/opt/julia/bin/julia"])
+                self.assertIn("--compiled-modules=existing", command)
+            else:
+                self.assertEqual(command[0], "/opt/julia/bin/julia")
+            self.assertEqual(job["online"], job["phase"] == "setup")
+        names = [job["name"] for job in jobs]
+        self.assertIn("digests", names)
+        digest = next(job for job in jobs if job["name"] == "digests")
+        self.assertTrue(digest["command"][-1].endswith("digests/0123456_znver4.tsv"))
+        compare = next(job for job in jobs if job["name"] == "compare-level3_focus")
+        self.assertIn("--backends=innerblas,innerblas-fast,openblas,aocl", compare["command"])
+        trsm = next(job for job in jobs if job["name"] == "trsm-profiles-Float64-L")
+        self.assertIn("--profile=avx512", trsm["command"])
+
+    def test_selected_phases(self):
+        jobs = queue.queue_jobs(arguments("--phases", "digests,calibrate"), Path("/tmp/out"),
+                                "znver4")
+        self.assertEqual([job["name"] for job in jobs], ["digests", "calibrate"])
+
+    def test_unknown_phase(self):
+        with self.assertRaises(SystemExit):
+            arguments("--phases", "setup,timing")
+
+
+class Checks(unittest.TestCase):
+    def test_image_threads(self):
+        records = [{"path": "a", "kind": "calibrated_performance", "image_threads": 1},
+                   {"path": "b", "kind": "calibrated_performance", "image_threads": 8},
+                   {"path": "c", "kind": "compilation", "image_threads": 8}]
+        self.assertEqual(queue.image_threads_failures(records), ["b"])
+
+    def test_digest_comparison(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "refs").mkdir()
+            (root / "refs" / "0123456_skylake-avx512.tsv").write_text(
+                "a\t1\nb\t2\nc\t3\nall\tzz\t3 cases\n")
+            (root / "refs" / "9999999_apple-m1.tsv").write_text("a\t9\n")
+            ours = root / "0123456_znver4.tsv"
+            ours.write_text("a\t1\nb\t5\nd\t4\nall\tyy\t3 cases\n")
+            result = queue.compare_digests(ours, root / "refs")
+            self.assertEqual(list(result), ["0123456_skylake-avx512.tsv"])
+            self.assertEqual(result["0123456_skylake-avx512.tsv"],
+                             {"common": 2, "differ": 1, "first": ["b"]})
+
+    def test_sysfs_caches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for index, (level, kind) in enumerate([("1", "Data"), ("2", "Unified")]):
+                d = root / f"index{index}"
+                d.mkdir()
+                (d / "level").write_text(level)
+                (d / "type").write_text(kind)
+                (d / "size").write_text("32K")
+                (d / "shared_cpu_list").write_text("0")
+            self.assertTrue(queue.sysfs_caches(root)["complete"])
+            (root / "index1" / "shared_cpu_list").unlink()
+            self.assertFalse(queue.sysfs_caches(root)["complete"])
+            self.assertFalse(queue.sysfs_caches(root / "missing")["complete"])
+
+
+class Loop(unittest.TestCase):
+    def job(self, name, code, **flags):
+        entry = {"name": name, "command": [sys.executable, "-c", code], "timeout_seconds": 60,
+                 "phase": "compare"}
+        entry.update(flags)
+        return entry
+
+    def test_resume_and_failures(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            marker = out / "count"
+            count = f"import pathlib; p = pathlib.Path({str(marker)!r}); " \
+                    "p.write_text(str(int(p.read_text()) + 1) if p.exists() else '1')"
+            jobs = [self.job("first", count),
+                    self.job("data", "raise SystemExit(3)", allow_failure=True,
+                             stop_on_failure=False),
+                    self.job("measure", "raise SystemExit(1)", stop_on_failure=False),
+                    self.job("last", "print('ok')")]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 1)
+            state = json.loads((out / "status.json").read_text())
+            statuses = {name: job["status"] for name, job in state["jobs"].items()}
+            self.assertEqual(statuses, {"first": "passed", "data": "failed_allowed",
+                                        "measure": "failed", "last": "passed"})
+            self.assertFalse(state["complete"])
+            # A resumed queue reruns only the jobs that did not pass.
+            jobs[2] = self.job("measure", "print('fixed')", stop_on_failure=False)
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            self.assertEqual(marker.read_text(), "1")
+            self.assertTrue(json.loads((out / "status.json").read_text())["complete"])
+            with self.assertRaises(SystemExit):
+                queue.run_jobs(jobs, out, False, identity)
+
+    def test_stop_on_failure(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            jobs = [self.job("setup", "raise SystemExit(1)", stop_on_failure=True),
+                    self.job("never", "print('no')")]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 1)
+            state = json.loads((out / "status.json").read_text())
+            self.assertNotIn("never", state["jobs"])
+
+
+if __name__ == "__main__":
+    unittest.main()

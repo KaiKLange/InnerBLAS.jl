@@ -60,6 +60,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, the bounded `level1_focus`, `level2_focus`, `symv_focus` and `level3_focus` grids, `compositions` (congruences and `sygst!`/`hegst!` against the libraries' compositions and LAPACK) and `factorization_extended` (tall and wide factorizations, orders 1 to 8, solves with many right-hand sides) |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid; `dev/digests/` holds the files of committed machines |
+| `dev/run_queue.py` | The resumable queue of one machine: setup, correctness, digests, calibration, comparisons and studies (section "Rented machines") |
 | `doc/measurements/` | Default output directory of records; ignored by git |
 
 Each command's header lists its options. Measurement-specific scripts are
@@ -1005,4 +1006,113 @@ lines, exit status, durations, logs and record qualification in
 `--resume` skips successful commands only when the source identity is unchanged.
 A failed check, timeout or source change stops the queue. A completed process
 is distinct from qualified performance evidence: disturbed records remain
-listed with `qualified = false`. The runner neither commits nor pushes.
+listed with `qualified = false`. The runner neither commits nor pushes. It
+holds the M1 job list only; its job loop is that of `dev/run_queue.py`, and
+it assumes installed environments, as it runs offline.
+
+## 3. Rented machines
+
+A rented machine answers questions that the Xeon W-2145 and the M1 cannot:
+whether the tables fitted on them transfer, how close the tuned kernels come
+to the vendor libraries, and whether the default bits are the same on other
+CPUs. Bare metal is required: a virtual machine can hide the cache metadata
+and share cores. The candidates are AMD Zen 4 (AWS `c7a.metal-48xl`, two
+sockets, or a Hetzner AX server), AWS Graviton 3 (`c7g.metal`) or 4
+(`c8g.metal-24xl`), and optionally Sapphire Rapids (`c7i.metal-24xl`) and
+Zen 5. `doc/implementation_plan.md` lists the measurements each one serves.
+
+### 3.1 Before renting
+
+1. Commit the tree to measure. `dev/run_queue.py` measures a clean checkout
+   of one commit and stops when the tree changes.
+2. Write and commit the digests of that commit on the Xeon and the M1
+   (`dev/digests/README.md`), so that the rented machine compares with both.
+3. Ask for a push, or prepare `git bundle create innerblas.bundle main` when
+   the host cannot reach the repository.
+
+### 3.2 Provisioning
+
+On Ubuntu 24.04:
+
+```sh
+sudo apt-get install -y git binutils numactl python3 linux-tools-common linux-tools-$(uname -r)
+curl -fsSL https://install.julialang.org | sh -s -- -y
+juliaup add 1.13.2 && juliaup default 1.13.2
+git clone <repository> InnerBLAS.jl && cd InnerBLAS.jl && git checkout <commit>
+```
+
+`binutils` provides `nm`, without which records cannot state the partitions
+of the package image. On Arm, download ArmPL from Arm and
+`export ARMPL_LIB=/opt/arm/<armpl>/lib/libarmpl_ilp64.so`. Set the clocks and
+pages as section 1.2 states for the vendor: governor `performance`, boost off
+where the kernel exposes it, transparent huge pages `always`. Pick two cores
+of one CCD or NUMA node for the timed jobs, for example CPUs 2 and 3 of node
+0 (`lscpu -e` lists them), away from CPU 0, which serves interrupts.
+
+### 3.3 The queue
+
+```sh
+tmux new -s queue
+python3 dev/run_queue.py --julia "$(which julia)" --machine-label zen4-c7a \
+    --backends innerblas,innerblas-fast,innerblas-tuned,openblas,mkl,aocl \
+    --workers 8 --cpus 2,3 --numa-node 0
+```
+
+On Arm, `--backends innerblas,innerblas-fast,innerblas-tuned,openblas,armpl`.
+`--list` prints the jobs; `--phases` selects some of the phases; `--resume`
+continues an interrupted queue of the same tree. The output directory,
+`doc/measurements/queue-<label>/`, holds `status.json` (each job's command,
+exit status, duration, log and retained records with their qualification),
+one log per job, the records and the digests.
+
+The preflight runs on every start and is saved as `preflight-<time>.json`:
+the sysfs cache metadata of CPU 0 (with `lscpu -C` as the fallback), the
+frequency driver, governor, energy preference, boost, `intel_pstate`
+and `amd_pstate` state, transparent huge pages, SMT control, `lscpu`,
+`lscpu -C`, `numactl -H`, the memory and the tools `nm`, `taskset` and
+`numactl`. Missing cache metadata, a missing `nm` or a missing `taskset`
+stops the queue before any job (`--allow-preflight-problems` overrides it).
+
+| phase | jobs | network |
+|---|---|---|
+| `setup` | instantiate the root and bench environments with their manifests printed, precompile the bench environment with one image partition, install the test dependencies by running the item `test metadata` (its log records the resolved test environment) | yes |
+| `correctness` | the default suite with `--workers=N` and forced bounds checks; the codegen checks with automatic bounds checks, whose failures are data (`failed_allowed`) | no |
+| `digests` | `dev/hash_outputs.jl` into `digests/<commit>_<cpu>.tsv`, compared by case name with `dev/digests/<commit>_*.tsv`; a difference stops the queue | no |
+| `calibrate` | `bench/calibrate.jl --callers=1,2` | no |
+| `compare` | `bench/compare.jl` on `level1_focus`, `level2_focus`, `level3_focus`, `factorization`, `compositions` and `factorization_extended` with the four BLAS types, the backends, one and two callers and two passes | no |
+| `tuning` | `measure_gemm_profile` of each BLAS type, `tune_gemm.jl --quick`, `trsm_profiles.jl`, `level1_study.jl`, `level2_study.jl`, `fast_changes.jl`, `sweep_defaults.jl run` and `budget.jl` | no |
+
+Every job runs with `JULIA_IMAGE_THREADS=1`, one BLAS and OpenMP thread, and,
+after the setup, `JULIA_PKG_OFFLINE=true`. Timed jobs (calibration,
+comparisons and studies) run with `--compiled-modules=existing`, pinned with
+`taskset` and `numactl`; a timed job fails when a record states an image of
+more than one partition (`image_threads != 1`), which a rebuild during the
+queue would give. A failed setup, correctness or digest job stops the queue; a
+failed measurement does not. The study scripts take the profile of the host's
+register file (`--register-file` overrides it). For the branch-alignment
+decision on x86, run the alignment studies again in a second checkout with
+`JULIA_LLVM_ARGS=-x86-branches-within-32B-boundaries` and its own
+`JULIA_DEPOT_PATH` (section 1.2).
+
+Durations measured on the Xeon W-2145 at 4c7bbc7, which scale with the core:
+the package image with one partition 10 min 12 s (395.8 MB), the
+bounds-checked test image about as long again, the digests about 15 minutes,
+the comparisons with three backends, four types, one caller and two passes
+about 32 min (`level1_focus`), 33 min (`level2_focus`) and 75 min
+(`level3_focus`), each further backend about a third more. On the M1 the 19
+jobs of `dev/run_m1_audit.py` took 5.1 h. Plan for about 2.5 h of setup,
+correctness and digests, 5–8 h of comparisons and 4–6 h of studies per
+machine.
+
+### 3.4 Retrieval
+
+```sh
+tar czf queue_<label>_<date>.tgz doc/measurements/queue-<label>
+scp <host>:InnerBLAS.jl/queue_<label>_<date>.tgz .
+```
+
+Do not commit or push from the rented host. At home, read `status.json` for
+failed jobs and unqualified records, `julia --project=bench bench/report.jl
+<records>` for the tables and ratios, `bench/sweep_defaults.jl summarize` for
+the default choice across machines, and copy the digests of the host into
+`dev/digests/` when they agree.

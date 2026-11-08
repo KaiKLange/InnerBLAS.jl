@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""Run the validation and measurement queue of one machine serially and resumably.
+
+Run from the repository with an absolute Julia executable, for example in tmux on a
+rented host (bench/README.md, section "Rented machines"):
+
+  python3 dev/run_queue.py --julia "$(which julia)" --machine-label zen4-c7a \\
+      --backends innerblas,innerblas-fast,innerblas-tuned,openblas,mkl,aocl \\
+      --workers 8 --cpus 2,3 --numa-node 0
+
+The phases run in the order setup, correctness, digests, calibrate, compare,
+tuning; --phases selects some of them. A preflight of the machine runs first on
+every start and is saved with the status. Resume an interrupted queue on an
+unchanged tree with --resume; --list prints the jobs. No Git writes are made.
+Only the setup phase may use the network: every later job runs with
+JULIA_PKG_OFFLINE=true. Timed jobs run with JULIA_IMAGE_THREADS=1, with
+--compiled-modules=existing, pinned with taskset (and numactl with
+--numa-node); a timed job whose record states a package image of more than one
+partition (image_threads != 1) fails.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+PHASES = ("setup", "correctness", "digests", "calibrate", "compare", "tuning")
+BLAS_TYPES = ("Float32", "Float64", "ComplexF32", "ComplexF64")
+COMPARE_SUITES = ("level1_focus", "level2_focus", "level3_focus", "factorization",
+                  "compositions", "factorization_extended")
+
+
+def source_identity():
+    # Resume only an identical checkout, including untracked inputs. Git HEAD
+    # alone cannot distinguish two runs over different uncommitted changes.
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT)
+    digest = hashlib.sha256(git("diff", "HEAD", "--binary"))
+    for raw in git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
+        if raw:
+            path = ROOT / os.fsdecode(raw)
+            digest.update(raw)
+            digest.update(path.read_bytes())
+    return {"commit": git("rev-parse", "HEAD").decode().strip(), "diff_sha256": digest.hexdigest()}
+
+
+def timestamp():
+    return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def retained_records(log):
+    """The measurement records that a job's log names, with their qualification."""
+    records = []
+    for name in sorted(set(re.findall(r"[Rr]ecord: (\S+\.toml)", Path(log).read_text()))):
+        path = Path(name)
+        if not path.is_absolute():
+            path = ROOT / path
+        try:
+            data = tomllib.loads(path.read_text())
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            records.append({"path": str(path), "qualified": False, "error": str(error)})
+            continue
+        valid = all(row.get("check_passed", True) and not row.get("error") for row in data["rows"])
+        compilation = data.get("suite") == "budget"
+        qualified = (data.get("budget_pass", False) if compilation else
+                     data.get("complete") and not data.get("disturbed", True))
+        records.append({"path": str(path), "rows": len(data["rows"]),
+            "kind": "compilation" if compilation else "calibrated_performance",
+            "qualified": bool(qualified and not data.get("source_changed", False) and valid),
+            "calibration_drift": data.get("calibration_drift"),
+            "image_threads": data.get("image_threads"),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    return records
+
+
+def image_threads_failures(records):
+    """The records of a timed job that were measured with another image partitioning."""
+    return [r["path"] for r in records
+            if r.get("kind") == "calibrated_performance" and r.get("image_threads") != 1]
+
+
+# Preflight -----------------------------------------------------------------
+
+def read_text(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return None
+
+
+def command_output(command):
+    if shutil.which(command[0]) is None:
+        return None
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def sysfs_caches(root=Path("/sys/devices/system/cpu/cpu0/cache")):
+    """The cache indices of CPU 0 and whether every one has the four files that the
+    calibration reads (bench/machine.jl, linux_cache_levels)."""
+    caches, complete = [], root.is_dir()
+    for index in sorted(root.glob("index*")) if root.is_dir() else []:
+        entry = {name: read_text(index / name) for name in
+                 ("level", "type", "size", "shared_cpu_list")}
+        complete &= all(value is not None for value in entry.values())
+        caches.append(entry)
+    return {"indices": caches, "complete": bool(caches) and complete}
+
+
+def preflight():
+    """The state of the machine before any job: cache metadata, clocks, pages, topology."""
+    cpu = Path("/sys/devices/system/cpu")
+    info = {
+        "time_utc": timestamp(), "platform": platform.platform(), "machine": platform.machine(),
+        "python": sys.version.split()[0], "caches": sysfs_caches(),
+        "cpufreq": {name: read_text(cpu / "cpu0/cpufreq" / name) for name in
+                    ("scaling_driver", "scaling_governor", "energy_performance_preference",
+                     "scaling_min_freq", "scaling_max_freq", "cpuinfo_max_freq")},
+        "boost": read_text(cpu / "cpufreq/boost"),
+        "intel_no_turbo": read_text(cpu / "intel_pstate/no_turbo"),
+        "amd_pstate_status": read_text(cpu / "amd_pstate/status"),
+        "transparent_hugepage": read_text("/sys/kernel/mm/transparent_hugepage/enabled"),
+        "smt_control": read_text(cpu / "smt/control"),
+        "lscpu": command_output(["lscpu"]),
+        "lscpu_caches": command_output(["lscpu", "-C"]),
+        "numactl": command_output(["numactl", "-H"]),
+        "meminfo_total": next((line for line in (read_text("/proc/meminfo") or "").splitlines()
+                               if line.startswith("MemTotal")), None),
+        "tools": {tool: shutil.which(tool) is not None for tool in
+                  ("nm", "taskset", "numactl", "lscpu", "git")},
+        "julia_llvm_args": os.environ.get("JULIA_LLVM_ARGS", ""),
+    }
+    problems = []
+    if platform.system() == "Linux" and not info["caches"]["complete"]:
+        lscpu = info["lscpu_caches"] or ""
+        if not re.search(r"\b(Data|Unified)\b", lscpu):
+            problems.append("no cache metadata in sysfs or lscpu -C: every calibrated "
+                            "record would be marked disturbed")
+    if not info["tools"]["nm"]:
+        problems.append("nm (binutils) is missing: records cannot state image_threads")
+    if platform.system() == "Linux" and not info["tools"]["taskset"]:
+        problems.append("taskset is missing: timed jobs cannot be pinned")
+    info["problems"] = problems
+    return info
+
+
+def register_file():
+    """The register file of the study scripts' profile: :neon on AArch64, :avx512 on
+    x86 with AVX-512F, and :avx2 otherwise."""
+    if platform.machine().lower() in ("aarch64", "arm64"):
+        return "neon"
+    flags = read_text("/proc/cpuinfo") or ""
+    return "avx512" if re.search(r"\bavx512f\b", flags) else "avx2"
+
+
+# Jobs ----------------------------------------------------------------------
+
+def queue_jobs(args, output, cpu_name):
+    """The jobs of the selected phases, in order. A job is a dict with name, phase,
+    command, timeout_seconds, and the flags timed (pinned, image partitioning checked),
+    online (network allowed), allow_failure (its failure is data) and stop_on_failure
+    (a failure of a setup, correctness or digest job stops the queue; a failed
+    measurement does not)."""
+    julia = args.julia
+    jobs = []
+    phases = set(args.phases)
+    records = str(output / "records")
+    callers = sorted({1, args.callers})
+    caller_list = ",".join(map(str, callers))
+    threads = str(max(callers))
+    eltypes = ",".join(args.eltypes)
+    pin = []
+    if args.numa_node is not None:
+        pin += ["numactl", f"--cpunodebind={args.numa_node}", f"--membind={args.numa_node}"]
+    if args.cpus:
+        pin += ["taskset", "-c", args.cpus]
+
+    def add(phase, name, command, timeout=7200, timed=False, online=False, allow_failure=False):
+        if phase in phases:
+            jobs.append({"name": name, "phase": phase,
+                         "command": (pin if timed else []) + command,
+                         "timeout_seconds": timeout, "timed": timed, "online": online,
+                         "allow_failure": allow_failure,
+                         "stop_on_failure": phase in ("setup", "correctness", "digests")})
+
+    root = [julia, "--startup-file=no", "--project=."]
+    bench = [julia, "--startup-file=no", "--project=bench"]
+    timed = [julia, "--startup-file=no", "--compiled-modules=existing", "--project=bench"]
+    status = "Pkg.status(; mode=Pkg.PKGMODE_MANIFEST)"
+    add("setup", "instantiate-root", root + ["-e", f"using Pkg; Pkg.instantiate(); {status}"],
+        online=True)
+    add("setup", "instantiate-bench", bench + ["-e", "using Pkg; Pkg.instantiate(); "
+        f"{status}; Pkg.precompile(); using InnerBLAS"], timeout=5400, online=True)
+    # A real test item installs the test dependencies and builds the bounds-checked
+    # image; Pkg.test prints the resolved test environment into the log.
+    add("setup", "test-environment", root + ["-e", 'using Pkg; Pkg.test(; test_args=["test '
+        'metadata"], julia_args=["--check-bounds=yes"])'], timeout=5400, online=True)
+
+    add("correctness", "tests", root + ["-e", 'using Pkg; Pkg.test(; test_args=["--workers='
+        f'{args.workers}"], julia_args=["--check-bounds=yes"])'], timeout=6 * 3600)
+    add("correctness", "codegen", root + ["-e", 'using Pkg; Pkg.test(; test_args=["--codegen"], '
+        'julia_args=["--check-bounds=auto"])'], timeout=3 * 3600, allow_failure=True)
+
+    digest = output / "digests" / f"{args.source['commit'][:7]}_{cpu_name}.tsv"
+    add("digests", "digests", bench + ["dev/hash_outputs.jl", str(digest)], timeout=3 * 3600)
+
+    add("calibrate", "calibrate", timed + [f"--threads={threads}", "bench/calibrate.jl",
+        f"--callers={caller_list}", f"--out={records}"], timeout=3600, timed=True)
+
+    suites = args.suites or COMPARE_SUITES
+    for suite in suites:
+        add("compare", f"compare-{suite}", timed + ["bench/compare.jl", suite,
+            f"--eltypes={eltypes}", f"--backends={','.join(args.backends)}",
+            f"--callers={caller_list}", "--passes=2", f"--seconds={args.seconds}",
+            "--rounds=20", f"--out={records}"], timeout=6 * 3600, timed=True)
+
+    file = args.register_file
+    one = timed + ["--threads=1"]
+    two = timed + [f"--threads={threads}"]
+    profile = ("using InnerBLAS; for T in (Float32, Float64, ComplexF32, ComplexF64); "
+               "t = @elapsed(p = InnerBLAS.measure_gemm_profile(T)); "
+               'println(T, " ", round(t; digits=1), " s ", p); end')
+    add("tuning", "measure-profiles", one + ["-e", profile], timeout=3600, timed=True)
+    for T in args.eltypes:
+        add("tuning", f"tune-gemm-{T}", two + ["bench/tune_gemm.jl", T, f"--profile={file}",
+            f"--callers={caller_list}", "--quick"], timeout=3 * 3600, timed=True)
+    for T in ("Float64", "ComplexF64"):
+        for side in ("L", "R"):
+            add("tuning", f"trsm-profiles-{T}-{side}", one + ["bench/trsm_profiles.jl", T, side,
+                "N", f"--profile={file}"], timeout=3600, timed=True)
+    for part in ("reductions", "peeling"):
+        add("tuning", f"level1-study-{part}", one + ["bench/level1_study.jl", part, "Float64"],
+            timeout=3600, timed=True)
+    for part in ("gemv", "symv", "rank", "batch", "peeling"):
+        add("tuning", f"level2-study-{part}", one + ["bench/level2_study.jl", part, "Float64"],
+            timeout=3600, timed=True)
+    for part in ("symv", "triangular", "batch", "gemm", "trsm", "lu", "potri", "qr"):
+        add("tuning", f"fast-changes-{part}", one + ["bench/fast_changes.jl", part, "Float64"],
+            timeout=3600, timed=True)
+    add("tuning", "sweep-defaults", one + ["bench/sweep_defaults.jl", "run"], timeout=4 * 3600,
+        timed=True)
+    add("tuning", "compilation-budget", one + ["bench/budget.jl", "--repeats=1",
+        "--image-threads=1", f"--out={records}"], timeout=3 * 3600, timed=True)
+    return jobs
+
+
+def compare_digests(path, reference_dir=ROOT / "dev" / "digests"):
+    """Compare a digest file with the committed digests of the same commit prefix: the
+    number of cases present in both and the names of those whose hashes differ."""
+    def load(p):
+        lines = (line.split("\t") for line in Path(p).read_text().splitlines())
+        return {f[0]: f[1] for f in lines if len(f) >= 2 and f[0] != "all"}
+    ours = load(path)
+    prefix = Path(path).name.split("_")[0]
+    result = {}
+    for reference in sorted(Path(reference_dir).glob(f"{prefix}*_*.tsv")):
+        theirs = load(reference)
+        common = ours.keys() & theirs.keys()
+        differ = sorted(k for k in common if ours[k] != theirs[k])
+        result[reference.name] = {"common": len(common), "differ": len(differ),
+                                  "first": differ[:50]}
+    return result
+
+
+# Runner --------------------------------------------------------------------
+
+def job_environment(job):
+    env = dict(os.environ, JULIA_IMAGE_THREADS="1", OPENBLAS_NUM_THREADS="1",
+               OMP_NUM_THREADS="1", BLIS_NUM_THREADS="1", MKL_THREADING_LAYER="SEQUENTIAL",
+               JULIA_PKG_PRECOMPILE_AUTO="0", RETESTITEMS_NWORKER_THREADS="2",
+               RETESTITEMS_MEMORY_THRESHOLD="0.65")
+    if job.get("online"):
+        env.pop("JULIA_PKG_OFFLINE", None)
+    else:
+        env["JULIA_PKG_OFFLINE"] = "true"
+    return env
+
+
+def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_environment,
+             after_job=None):
+    """Run the jobs in order with the status in output/status.json; return the exit code.
+    A job that passed in an earlier run of the same tree is skipped with resume."""
+    output.mkdir(parents=True, exist_ok=True)
+    status_path = output / "status.json"
+    if resume:
+        state = json.loads(status_path.read_text())
+        if state["source"] != identity:
+            raise SystemExit("Source changed; use a new output directory and revalidate.")
+    else:
+        if status_path.exists():
+            raise SystemExit("Output already contains a run; use --resume or a new directory.")
+        state = {"source": identity, "started": timestamp(), "jobs": {}, "complete": False}
+    state.update(extra_state or {})
+
+    def save():
+        # Replace atomically so an interrupted writer leaves a readable status.
+        state["updated"] = timestamp()
+        temporary = status_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
+        temporary.replace(status_path)
+
+    save()
+    failed = False
+    for job in jobs:
+        name = job["name"]
+        if state["jobs"].get(name, {}).get("status") in ("passed", "failed_allowed"):
+            continue
+        if source_identity() != identity:
+            state["error"] = "Source changed between jobs; stopped without measuring another tree."
+            save()
+            return 1
+        entry = dict(job, status="running", started=timestamp(), log=str(output / f"{name}.log"))
+        state["jobs"][name] = entry
+        save()
+        print(f"{timestamp()} START {name}", flush=True)
+        start = time.monotonic()
+        with open(entry["log"], "a") as log:
+            process = subprocess.Popen(job["command"], cwd=ROOT, env=environment(job),
+                                       stdout=log, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            entry["pid"] = process.pid
+            save()
+            try:
+                result = process.wait(timeout=job["timeout_seconds"])
+                entry["status"] = "passed" if result == 0 else "failed"
+                entry["exit_code"] = result
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                entry["status"] = ("timeout" if isinstance(error, subprocess.TimeoutExpired)
+                                   else "interrupted")
+            entry["seconds"] = time.monotonic() - start
+            entry["finished"] = timestamp()
+            entry["records"] = retained_records(entry["log"])
+            if job.get("timed") and entry["status"] == "passed":
+                wrong = image_threads_failures(entry["records"])
+                if wrong:
+                    entry["status"] = "image_threads"
+                    entry["image_threads_records"] = wrong
+            if after_job is not None and entry["status"] == "passed":
+                after_job(entry)
+            if source_identity() != identity:
+                entry["status"] = "source_changed"
+            if entry["status"] == "failed" and job.get("allow_failure"):
+                entry["status"] = "failed_allowed"
+            save()
+        print(f"{timestamp()} {entry['status'].upper()} {name}", flush=True)
+        if entry["status"] == "interrupted":
+            return 1
+        if entry["status"] not in ("passed", "failed_allowed"):
+            failed = True
+            if job.get("stop_on_failure", True):
+                save()
+                return 1
+    state["complete"] = not failed
+    save()
+    return 1 if failed else 0
+
+
+def julia_value(julia, expression):
+    return subprocess.check_output([julia, "--startup-file=no", "-e", f"print({expression})"],
+                                   cwd=ROOT, text=True).strip()
+
+
+def parse(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--julia", required=True, help="absolute path of the julia executable")
+    parser.add_argument("--machine-label", required=True,
+                        help="a name of the machine for the output directory, such as zen4-c7a")
+    parser.add_argument("--out", type=Path, help="default doc/measurements/queue-<label>")
+    parser.add_argument("--phases", default=",".join(PHASES),
+                        help="comma-separated subset of " + ",".join(PHASES))
+    parser.add_argument("--backends", default="innerblas,innerblas-fast,innerblas-tuned,openblas",
+                        help="backends of the comparisons (bench/compare.jl)")
+    parser.add_argument("--suites", default="", help="comparison suites; default: "
+                        + ",".join(COMPARE_SUITES))
+    parser.add_argument("--eltypes", default=",".join(BLAS_TYPES))
+    parser.add_argument("--workers", type=int, default=2,
+                        help="test workers: about RAM_GB/16, at most cores/2")
+    parser.add_argument("--callers", type=int, default=2, help="largest caller count")
+    parser.add_argument("--seconds", default="0.03", help="time budget per case")
+    parser.add_argument("--cpus", default="", help="taskset CPU list of timed jobs, e.g. 2,3")
+    parser.add_argument("--numa-node", type=int, help="numactl node of timed jobs")
+    parser.add_argument("--register-file", default="",
+                        help="profile of the study scripts; default from the CPU")
+    parser.add_argument("--allow-preflight-problems", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args(argv)
+    args.phases = [p for p in args.phases.split(",") if p]
+    unknown = set(args.phases) - set(PHASES)
+    if unknown:
+        parser.error(f"unknown phases {sorted(unknown)}; known: {', '.join(PHASES)}")
+    args.backends = [b for b in args.backends.split(",") if b]
+    args.suites = [s for s in args.suites.split(",") if s]
+    args.eltypes = [t for t in args.eltypes.split(",") if t]
+    args.register_file = args.register_file or register_file()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", args.machine_label):
+        parser.error("--machine-label may hold letters, digits, '.', '_' and '-' only")
+    args.out = (args.out or ROOT / "doc" / "measurements" / f"queue-{args.machine_label}").resolve()
+    return args
+
+
+def main(argv=None):
+    args = parse(argv)
+    identity = source_identity()
+    args.source = identity
+    cpu_name = julia_value(args.julia, "Sys.CPU_NAME")
+    jobs = queue_jobs(args, args.out, cpu_name)
+    if args.list:
+        print(json.dumps(jobs, indent=2, ensure_ascii=False))
+        return 0
+    check = preflight()
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / f"preflight-{timestamp().replace(':', '')}.json").write_text(
+        json.dumps(check, indent=2) + "\n")
+    for problem in check["problems"]:
+        print(f"preflight: {problem}", flush=True)
+    if check["problems"] and not args.allow_preflight_problems:
+        print("preflight failed; fix the host or pass --allow-preflight-problems", flush=True)
+        return 2
+
+    def after_job(entry):
+        if entry["name"] == "digests":
+            path = Path(entry["command"][-1])
+            entry["digest_comparison"] = compare_digests(path)
+            if any(v["differ"] for v in entry["digest_comparison"].values()):
+                entry["status"] = "digests_differ"
+
+    extra = {"machine_label": args.machine_label, "cpu_name": cpu_name,
+             "register_file": args.register_file, "preflight": check,
+             "phases": args.phases, "backends": args.backends}
+    return run_jobs(jobs, args.out, args.resume, identity, extra, after_job=after_job)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

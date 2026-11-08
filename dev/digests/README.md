@@ -32,7 +32,9 @@ depends on the selected cases:
 
     join -t$'\t' <(sort a.tsv) <(sort b.tsv) | awk -F'\t' '$2 != $3'
 
-prints the cases whose bits differ. A difference in any case is a defect, unless the case name holds an
+prints the cases whose bits differ. `dev/run_queue.py` (phase `digests`)
+writes the file of the host and compares it with every file here of the same
+commit. A difference in any case is a defect, unless the case name holds an
 algorithm whose contract allows it; the grid has no `Fast` or `Tuned` case.
 A case whose call raised is recorded with its error, so an error on one
 machine only is also a difference.
