@@ -325,6 +325,18 @@ end
             @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
                              IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg))
         end
+        # A right product of order 512 with the rows from which every flag
+        # packs (`TRMM_RIGHT_PACK`) gives the bits of the unpacked groups.
+        th = T <: Complex ? IB.TRMM_RIGHT_PACK.complex : IB.TRMM_RIGHT_PACK.real
+        m = max(th.rows, cld(th.bytes, 512 * sizeof(T)))
+        alg = first(triangular_algorithms(T))
+        ws = fill(0xff, IB.trmm_workspace_size(T, 'R', m, 512, alg))
+        for uplo in ('U', 'L'), trans in (T <: Complex ? ('N', 'C') : ('N', 'T'))
+            @test IB.trmm_packs(T, false, IB.op_flag(trans, T), m, 512)
+            A, B = trmm_operands(rng, T, 'R', uplo, 'N', m, 512)
+            @test bits_equal(IB.trmm!('R', uplo, trans, 'N', 2, A, copy(B), ws, alg),
+                             IB.trmm!('R', uplo, trans, 'N', 2, A, copy(B), alg))
+        end
         # Without a workspace or with a short one, before any write.
         A, B = trmm_operands(rng, T, 'L', 'U', 'N', 70, 3)
         B1 = copy(B)
@@ -338,7 +350,24 @@ end
         @test IB.trmm_workspace_size(T, 'L', 64, 1000) == 0
         @test IB.trmm_workspace_size(T, 'L', 65, 1) > 0
         @test IB.trmm_workspace_size(T, 'R', 1000, 256) == 0
-        @test IB.trmm_workspace_size(T, 'R', 32, 257) > 0
+        # The right side packs above order 256 from the rows and bytes of B
+        # of TRMM_RIGHT_PACK for each flag of op(A); the query needs a
+        # workspace where some flag packs.
+        th = T <: Complex ? IB.TRMM_RIGHT_PACK.complex : IB.TRMM_RIGHT_PACK.real
+        for (fa, r, b) in ((IB.NoTrans(), th.rows, th.bytes),
+                           (IB.Trans(), th.transposed_rows, th.transposed_bytes))
+            n = max(257, cld(b, r * sizeof(T)))
+            @test IB.trmm_packs(T, false, fa, r, n)
+            @test IB.trmm_workspace_size(T, 'R', r, n) > 0
+            @test !IB.trmm_packs(T, false, fa, r - 1, n)
+            @test !IB.trmm_packs(T, false, fa, cld(b, 256 * sizeof(T)), 256)
+            short = cld(b, r * sizeof(T)) - 1
+            short > 256 && @test !IB.trmm_packs(T, false, fa, r, short)
+        end
+        rows = min(th.rows, th.transposed_rows)
+        n = cld(min(th.bytes, th.transposed_bytes), rows * sizeof(T))
+        @test IB.trmm_workspace_size(T, 'R', rows - 1, n) == 0
+        @test IB.trmm_workspace_size(T, 'R', 32, 257) == 0
         @test IB.trmm_workspace_size(T, 'L', 0, 0, alg) > 0
         # A byte count beyond Int128 is rejected, not wrapped.
         huge = IB.Packed{2,1,2,1}(1 << 62, 1 << 62, 1 << 62)

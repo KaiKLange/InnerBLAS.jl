@@ -802,20 +802,44 @@ end
 
 # Use the packed driver only where it preserves the Vectorized arithmetic:
 # all right products, and left products with stored A or complex elements.
-# The size thresholds amortize packing over enough rows and inner steps.
-# Transposed right products use a lower row threshold because the unpacked
-# path must load across rows of A.
+# The size thresholds amortize packing over enough rows and inner steps. A
+# right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
+# the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
+# groups load across rows of A, from fewer rows or bytes.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
                             n::Integer) where {T}
     T <: BlasFloat || return false
     left && return (fa isa NoTrans || trmm_transposed_tiles(T)) && m > TRMM_DIAGONAL_ORDER
-    return n > TRMM_RIGHT_PACK_ORDER && m >= (fa isa NoTrans ? TRMM_RIGHT_PACK_ROWS : 32)
+    n > TRMM_RIGHT_PACK_ORDER || return false
+    th = T <: Complex ? TRMM_RIGHT_PACK.complex : TRMM_RIGHT_PACK.real
+    stored = fa isa NoTrans
+    # Dimensions clamped to 2^40 compare as they are and take no wider type.
+    bytes = Int128(min(m, 1 << 40)) * Int128(min(n, 1 << 40)) * sizeof(T)
+    return m >= (stored ? th.rows : th.transposed_rows) &&
+           bytes >= (stored ? th.bytes : th.transposed_bytes)
 end
 # Whether it does for some flag of op(A): the calls that need a workspace.
 @inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
     trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n)
 const TRMM_RIGHT_PACK_ORDER = 256
-const TRMM_RIGHT_PACK_ROWS = 128
+
+"""
+    TRMM_RIGHT_PACK
+
+The rows and bytes of `B` from which a right `trmm!` of order above 256 with
+a workspace takes the packed driver, for real and complex types: `rows` and
+`bytes` with `op(A) = A`, `transposed_rows` and `transposed_bytes` with
+`op(A)` transposed. Below them the unpacked groups of output columns, which
+accumulate a block of rows of B in registers with a wider tile than the
+portable packed one, take less time; the packed driver gains once the rows
+of B that the groups share no longer stay in the 1 MiB L2 cache. Measured
+on the Xeon W-2145 at orders 288-1024 with 16-512 rows; they change the
+speed and not the bits.
+"""
+const TRMM_RIGHT_PACK = (real=(rows=192, bytes=2^20, transposed_rows=32,
+                               transposed_bytes=2^19),
+                         complex=(rows=128, bytes=2^21, transposed_rows=128,
+                                  transposed_bytes=3 * 2^19))
 
 # Side 'L' with op(A) = A without a workspace: the blocks of the packed
 # driver, with the tiles reading A and B in place. Block `K` adds its terms to

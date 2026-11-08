@@ -1753,8 +1753,13 @@ With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
 the left with `op(A) = A`, or every flag for a complex type, for an order
 above 64, and on the right for an
-order above 256 with at least 128 rows of `B`, or 32 rows with `op(A)`
-transposed. Smaller right products retain the unpacked schedule. The
+order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
+rows with `op(A)` transposed) for a real type and 2 MiB in at least 128
+rows (1.5 MiB with `op(A)` transposed) for a complex type
+(`TRMM_RIGHT_PACK`). Smaller right products retain
+the unpacked schedule: while the rows of `B` that its groups share stay in
+cache, its wider register blocks take less time than the portable packed
+tile, by up to 1.9 times on the Xeon in cache. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
 for every side and flag, with the bits of `Reference`, and the reference
 loops for other layouts. The packed driver (`src/level3/trmm_packed.jl`)
