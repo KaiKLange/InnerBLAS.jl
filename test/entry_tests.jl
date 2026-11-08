@@ -180,11 +180,12 @@ end
     end
 end
 
-@testitem "view entries of level 1 set up no GC frame" tags = [:other] begin
+@testitem "view entries of level 1 set up no GC frame" tags = [:other, :allocation] setup = [TestUtils] begin
     # The public methods that return a view argument call an out-of-line
     # checked function that returns nothing, and the Fast norms branch into
     # calls of one algorithm type each, so that the calls on views need not
-    # root a returned view or a union of algorithms.
+    # root a returned view or a union of algorithms. The Fast norms, whose
+    # peeled route is a call out of line, allocate nothing.
     using InteractiveUtils
     const IB = InnerBLAS
     frame(f, args...) = occursin("gcframe", sprint(io -> code_llvm(io, f, map(typeof, args);
@@ -196,6 +197,10 @@ end
         for x in (col, unit)
             @test !frame(IB.nrm2, x, IB.Fast())
             @test !frame(IB.sumsq, x, IB.Fast())
+        end
+        for X in (Vector{T}, typeof(col), typeof(unit))
+            @test isempty(allocations(IB.nrm2, X, typeof(IB.Fast())))
+            @test isempty(allocations(IB.sumsq, X, typeof(IB.Fast())))
         end
         @test !frame(IB.scal!, R(2), step)
         @test !frame(IB.scal!, complex(R(2)), step)
