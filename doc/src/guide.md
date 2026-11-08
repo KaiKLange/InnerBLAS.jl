@@ -244,8 +244,8 @@ and `gemm!` beside it apply with the same bits. For `trans = 'N'`, orders
 `m` and `n` of at most 64 and one BLAS element type, the default runs the
 register tiles of the small `Fast` routes instead, except at the complex
 orders where `Fast` composes: they compute `(U*A)*op(U)` in the order of
-the composition, with its bits, at 0.33 to 0.97 of its time on a Xeon
-W-2145. `Split(inner)` is the
+the composition, with its bits, and skip the entry checks and packing of
+the composed calls. The workspace query covers these tiles. `Split(inner)` is the
 explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
 and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
 bits; `Fast()` selects it for a tall `U` of one BLAS element type. The
