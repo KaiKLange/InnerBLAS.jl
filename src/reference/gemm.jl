@@ -29,7 +29,7 @@ function gemm_kernel!(alg::ReferenceAlgorithm, ::Layout, fa::OpFlag, fb::OpFlag,
             s = fma_dot(s, op_conj(fa, a), op_conj(fb, b))
         end
         t = exact_zero(β) ? negzero : scale(β, C[i, j])
-        C[i, j] = fma_axpy(α, s, t)
+        C[i, j] = store_value(eltype(C), fma_axpy(α, s, t))
     end
     return C
 end

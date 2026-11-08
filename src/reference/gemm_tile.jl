@@ -40,7 +40,7 @@ function gemm_tile_reference!(α::Number, A::AbstractMatrix, B::AbstractMatrix, 
             s = fma_dot(s, S(A[i, p]), S(B[p, j]))
         end
         t = exact_zero(βS) ? -zero(S) : scale(βS, C[i, j])
-        C[i, j] = fma_axpy(αS, s, t)
+        C[i, j] = store_value(eltype(C), fma_axpy(αS, s, t))
     end
     return C
 end

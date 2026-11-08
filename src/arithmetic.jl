@@ -231,6 +231,47 @@ result, its own arithmetic applies.
 @inline widen_to(::Type{R}, a::Real) where {R<:Real} = convert(R, a)
 @inline widen_to(::Type{R}, a::Complex) where {R<:Real} = convert(Complex{R}, a)
 
+"""
+    store_value(S, x)
+
+`x` prepared for a store into an array of element type `S`: `x` itself,
+which the store converts, except for `Core.BFloat16` from `Float32` or
+`Float64`, which is converted here with integer arithmetic. A `Float32`
+rounds to nearest, ties to even, as the vector stores do (`store_lanes`); a
+`Float64` rounds once, through a `Float32` rounded to odd, which has more
+than two extra bits at every exponent of `BFloat16`. A NaN becomes a quiet
+NaN of the same sign. BFloat16s.jl converts with LLVM's `fptrunc`, whose
+code depends on the target and the package version: CPUs with AVX512-BF16
+(Zen 4, Sapphire Rapids) take an instruction that flushes subnormal values
+to zero. This conversion keeps subnormal values and gives the same bits on
+every machine and in the scalar and vector paths of one call.
+"""
+@inline store_value(::Type, x) = x
+@inline store_value(::Type{Core.BFloat16}, x::Float32) =
+    reinterpret(Core.BFloat16, bfloat16_bits(x))
+@inline store_value(::Type{Core.BFloat16}, x::Float64) =
+    reinterpret(Core.BFloat16, bfloat16_bits(float32_round_odd(x)))
+
+@inline function bfloat16_bits(x::Float32)
+    b = reinterpret(UInt32, x)
+    x != x && return ((b >> 16) | 0x00000040) % UInt16
+    return ((b + (0x00007fff + ((b >> 16) & 0x00000001))) >> 16) % UInt16
+end
+
+# `x` rounded to a `Float32` toward zero, with the last bit set when the
+# rounding is inexact (rounding to odd), so that a second rounding to a
+# format with at least two fewer bits gives the correctly rounded value. A
+# value beyond the largest `Float32` becomes the largest with its last bit
+# set, which rounds to an infinity of `BFloat16`.
+@inline function float32_round_odd(x::Float64)
+    f = Float32(x)
+    d = Float64(f)
+    (d == x || x != x) && return f
+    b = reinterpret(UInt32, f)
+    abs(d) > abs(x) && (b -= 0x00000001)
+    return reinterpret(Float32, b | 0x00000001)
+end
+
 # Replace one accumulator without changing the tuple's element type. Explicit
 # positions keep long register tuples free of closure-inference limits.
 @generated function tuple_replace(t::NTuple{N,T}, v::T, i::Int) where {N,T}

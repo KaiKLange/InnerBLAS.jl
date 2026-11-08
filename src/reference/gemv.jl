@@ -41,7 +41,7 @@ function gemv_kernel!(alg::ReferenceAlgorithm, ::Layout, flag::OpFlag, α::Numbe
             s = fma_dot(s, op_conj(flag, a), widen_to(R, x[j]))
         end
         t = exact_zero(β) ? negzero : scale(β, y[i])
-        y[i] = fma_axpy(α, s, t)
+        y[i] = store_value(eltype(y), fma_axpy(α, s, t))
     end
     return y
 end

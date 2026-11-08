@@ -217,7 +217,7 @@ end
                        address(UnitStride(), xc), n)
         end
         @inbounds for i in 1:n
-            x[i] = xc[i]
+            x[i] = store_value(eltype(x), xc[i])
         end
     end
     return nothing

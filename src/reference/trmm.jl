@@ -38,7 +38,7 @@
             a = p == i && unit ? one(R) : op_widened(fa, R, A, i, p)
             acc = fma_dot(acc, a, widen_to(R, B[p, j]))
         end
-        B[i, j] = exact_one(α) ? acc : scale(α, acc)
+        B[i, j] = store_value(eltype(B), exact_one(α) ? acc : scale(α, acc))
     end
     return nothing
 end
@@ -56,7 +56,7 @@ end
             a = p == j && unit ? one(R) : op_widened(fa, R, A, p, j)
             acc = fma_dot(acc, a, widen_to(R, B[i, p]))
         end
-        B[i, j] = exact_one(α) ? acc : scale(α, acc)
+        B[i, j] = store_value(eltype(B), exact_one(α) ? acc : scale(α, acc))
     end
     return nothing
 end

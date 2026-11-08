@@ -15,7 +15,7 @@
 function axpy_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector,
                       y::AbstractVector, n::Int)
     @inbounds for i in 1:n
-        y[i] = fma_axpy(α, x[i], y[i])
+        y[i] = store_value(eltype(y), fma_axpy(α, x[i], y[i]))
     end
     return nothing
 end

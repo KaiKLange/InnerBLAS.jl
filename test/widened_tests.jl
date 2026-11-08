@@ -3,9 +3,10 @@
 # one rounding into the output. The oracle for a kernel whose output is not
 # also an operand is the reference kernel on Float32 copies of the read-only
 # operands with the original output, bit for bit; `scal!` and `rot!` take an
-# oracle written out with the arithmetic and the storage rounding. BFloat16
-# arrays take the conversions of BFloat16s.jl, whose rounding from Float32
-# is to nearest even on every machine.
+# oracle written out with the arithmetic and the storage rounding. The
+# kernels round BFloat16 results with integer arithmetic (`store_value`); the
+# oracles convert with BFloat16s.jl, which agrees with it on these normal
+# values, and test/bfloat16_store_tests.jl checks subnormal results.
 
 @testsetup module WidenedCases
 using InnerBLAS, BFloat16s

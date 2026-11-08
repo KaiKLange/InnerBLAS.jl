@@ -34,8 +34,8 @@ function rot_kernel!(::ReferenceAlgorithm, ::Layout, c::Real, s::Number, x::Abst
     @inbounds for i in 1:n
         xi = x[i]
         yi = y[i]
-        x[i] = fma_axpy(s, yi, scale(c, xi))
-        y[i] = fma_axpy(t, xi, scale(c, yi))
+        x[i] = store_value(eltype(x), fma_axpy(s, yi, scale(c, xi)))
+        y[i] = store_value(eltype(y), fma_axpy(t, xi, scale(c, yi)))
     end
     return nothing
 end
@@ -48,8 +48,8 @@ function rot_kernel!(::IntegerArithmetic, ::Layout, c::Real, s::Number, x::Abstr
     @inbounds for i in 1:n
         xi = x[i]
         yi = y[i]
-        x[i] = fma_axpy(s, yi, scale(c, xi))
-        y[i] = rot_difference(c, s, xi, yi)
+        x[i] = store_value(eltype(x), fma_axpy(s, yi, scale(c, xi)))
+        y[i] = store_value(eltype(y), rot_difference(c, s, xi, yi))
     end
     return nothing
 end

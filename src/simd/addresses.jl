@@ -21,7 +21,7 @@ Base.eltype(::Type{Contiguous{T}}) where {T} = T
 @inline Base.pointer(c::Contiguous{T}, i::Integer) where {T} = c.p + (i - 1) * sizeof(T)
 @inline Base.getindex(c::Contiguous, i::Integer) = unsafe_load(c.p, i)
 @inline function Base.setindex!(c::Contiguous{T}, v, i::Integer) where {T}
-    unsafe_store!(c.p, convert(T, v), i)
+    unsafe_store!(c.p, convert(T, store_value(T, v)), i)
     return c
 end
 
@@ -45,7 +45,7 @@ Base.eltype(::Type{Strided{T}}) where {T} = T
 @inline Base.pointer(c::Strided{T}, i::Integer) where {T} = c.p + (i - 1) * c.s * sizeof(T)
 @inline Base.getindex(c::Strided, i::Integer) = unsafe_load(pointer(c, i))
 @inline function Base.setindex!(c::Strided{T}, v, i::Integer) where {T}
-    unsafe_store!(pointer(c, i), convert(T, v))
+    unsafe_store!(pointer(c, i), convert(T, store_value(T, v)))
     return c
 end
 

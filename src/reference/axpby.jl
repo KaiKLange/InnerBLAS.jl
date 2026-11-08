@@ -20,7 +20,7 @@
 function axpby_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector, β::Number,
                        y::AbstractVector, n::Int)
     @inbounds for i in 1:n
-        y[i] = fma_axpy(α, x[i], scale(β, y[i]))
+        y[i] = store_value(eltype(y), fma_axpy(α, x[i], scale(β, y[i])))
     end
     return nothing
 end
@@ -28,7 +28,7 @@ end
 function scale_copy_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector,
                             y::AbstractVector, n::Int)
     @inbounds for i in 1:n
-        y[i] = scale(α, x[i])
+        y[i] = store_value(eltype(y), scale(α, x[i]))
     end
     return nothing
 end

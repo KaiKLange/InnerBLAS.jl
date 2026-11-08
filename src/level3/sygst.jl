@@ -271,7 +271,8 @@ function store_triangle!(A::AbstractMatrix, Y::AbstractMatrix, lower::Bool, herm
     S = eltype(A)
     @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
         y = Y[i, j]
-        A[i, j] = convert(S, i == j && herm === Val(true) ? real(y) : y)
+        v = i == j && herm === Val(true) ? real(y) : y
+        A[i, j] = convert(S, store_value(S, v))
     end
     return nothing
 end

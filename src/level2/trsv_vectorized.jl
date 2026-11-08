@@ -238,7 +238,8 @@ end
         for r in 1:(q - 1)
             t = form_dot(form, t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
         end
-        v = convert(X, unit ? t : divide(t, vector_conj(form, widen_to(F, a[c, c]))))
+        u = unit ? t : divide(t, vector_conj(form, widen_to(F, a[c, c])))
+        v = convert(X, store_value(X, u))
         @inbounds x[c] = v
         return widen_to(F, v)
     end

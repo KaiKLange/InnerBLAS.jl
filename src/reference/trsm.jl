@@ -44,7 +44,8 @@ function trsm_kernel!(alg::ReferenceAlgorithm, ::Layout, flags::TrsmFlags, fa::O
                 a = op_widened(fa, R, A, i, p)
                 t = fma_dot(t, -a, widen_to(R, B[p, j]))
             end
-            B[i, j] = unit ? t : divide(t, op_widened(fa, R, A, i, i))
+            v = unit ? t : divide(t, op_widened(fa, R, A, i, i))
+            B[i, j] = store_value(eltype(B), v)
         end
     else
         @inbounds for i in 1:m, s in 1:n
@@ -55,7 +56,8 @@ function trsm_kernel!(alg::ReferenceAlgorithm, ::Layout, flags::TrsmFlags, fa::O
                 x = widen_to(R, B[i, p])
                 t = fma_dot(t, -x, op_widened(fa, R, A, p, j))
             end
-            B[i, j] = unit ? t : divide(t, op_widened(fa, R, A, j, j))
+            v = unit ? t : divide(t, op_widened(fa, R, A, j, j))
+            B[i, j] = store_value(eltype(B), v)
         end
     end
     return B

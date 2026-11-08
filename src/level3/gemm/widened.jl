@@ -322,7 +322,7 @@ end
 @inline function copy_triangle_converted!(dst::AbstractMatrix{T}, src::AbstractMatrix,
                                           lower::Bool, unit::Bool, k::Int) where {T}
     @inbounds for j in 1:k, i in (lower ? ((j + unit):k) : (1:(j - unit)))
-        dst[i, j] = convert(T, src[i, j])
+        dst[i, j] = convert(T, store_value(T, src[i, j]))
     end
     return nothing
 end
@@ -339,7 +339,7 @@ end
 @inline function copy_converted!(dst::AbstractMatrix{T}, src::AbstractMatrix, m::Int,
                                  n::Int) where {T}
     @inbounds for j in 1:n, i in 1:m
-        dst[i, j] = convert(T, src[i, j])
+        dst[i, j] = convert(T, store_value(T, src[i, j]))
     end
     return nothing
 end

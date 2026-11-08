@@ -22,7 +22,8 @@ function ger_kernel!(alg::ReferenceAlgorithm, ::Layout, conj_y::Val, α::Number,
         t = widen_to(R, y[j])
         conj_y === Val(true) && (t = conj(t))
         for i in 1:m
-            A[i, j] = fma_axpy(α, scale(t, widen_to(R, x[i])), A[i, j])
+            v = fma_axpy(α, scale(t, widen_to(R, x[i])), A[i, j])
+            A[i, j] = store_value(eltype(A), v)
         end
     end
     return nothing

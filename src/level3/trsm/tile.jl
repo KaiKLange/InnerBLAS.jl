@@ -121,7 +121,8 @@ is exact; `x` itself for a `ColumnPanel` or a `StridedPanel`.
     bfloat16_widen(bfloat16_round(x))
 @inline storage_round(c::RoundingPanel, (xr, xi)::Tuple{Vec,Vec}) =
     (storage_round(c, xr), storage_round(c, xi))
-@inline storage_round(::RoundingPanel{T,S}, x::Real) where {T,S} = typeof(x)(real(S)(x))
+@inline storage_round(::RoundingPanel{T,S}, x::Real) where {T,S} =
+    typeof(x)(convert(real(S), store_value(real(S), x)))
 @inline storage_round(::RoundingPanel{T,S}, x::Complex) where {T,S} =
     typeof(x)(Complex{real(S)}(x))
 

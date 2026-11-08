@@ -224,7 +224,7 @@ such as `0.5` for integer data, raises the error of `convert`.
 """
 function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) where {T}
     drops_components(real(typeof(a)), real(T)) && throw_dropped_components(kernel, name, T, a)
-    a isa Real && return convert(real(T), a)
+    a isa Real && return convert(real(T), store_value(real(T), a))
     T <: Real && !exact_real(a) && throw_complex_scalar(kernel, name, T, a)
     return convert(T, a)
 end

@@ -13,7 +13,7 @@
 
 function scal_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector, n::Int)
     @inbounds for i in 1:n
-        x[i] = scale(α, x[i])
+        x[i] = store_value(eltype(x), scale(α, x[i]))
     end
     return nothing
 end

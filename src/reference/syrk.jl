@@ -26,7 +26,8 @@ function rank_k_kernel!(alg::ReferenceAlgorithm, ::Layout, herm::Val, uplo::UpLo
             b = widen_to(R, fb isa NoTrans ? B[p, j] : B[j, p])
             s = fma_dot(s, op_conj(fa, a), op_conj(fb, b))
         end
-        C[i, j] = rank_k_store(herm, i == j, α, s, β, C, i, j, negzero)
+        v = rank_k_store(herm, i == j, α, s, β, C, i, j, negzero)
+        C[i, j] = store_value(eltype(C), v)
     end
     return C
 end

@@ -875,10 +875,15 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | `BFloat16` | after `using BFloat16s`, which supplies its conversions: the BLAS kernels with `Widened{Float32}(Reference())`, and the widened vectorized and tiled algorithms with `Widened{Float32}` |
 | mixed element types | reference paths in the promoted type |
 
-BFloat16s.jl rounds a Float32 value to BFloat16 to nearest even on every
-machine, but a Float64 value by the instruction of the target, which on
-x86-64 rounds through Float32, twice; a compute type of Float32 gives
-BFloat16 results that are the same on every machine.
+The kernels round a result to BFloat16 themselves, with integer arithmetic:
+to nearest even from Float32, and once, correctly, from Float64, keeping
+subnormal values. The conversions of BFloat16s.jl depend on the target and
+the package version: on CPUs with AVX512-BF16 (Zen 4, Sapphire Rapids) they
+take an instruction that flushes subnormal values to zero, and a Float64
+value can round twice. The BFloat16 results of the kernels are therefore the
+same on every machine, and the same in the vector and the scalar paths of a
+call; a value that the caller converts with BFloat16s.jl, such as an input,
+follows that package.
 
 A kernel allocates nothing for element types whose arithmetic does not
 allocate. `BigFloat` arithmetic allocates, so the reference paths for it

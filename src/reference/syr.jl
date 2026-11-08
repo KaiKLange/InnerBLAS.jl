@@ -22,7 +22,8 @@ function syr_kernel!(alg::ReferenceAlgorithm, ::Layout, uplo::UpLo, herm::Val, �
         t = widen_to(R, x[j])
         herm === Val(true) && (t = conj(t))
         for i in triangle_rows(uplo, j, n)
-            A[i, j] = fma_axpy(α, scale(t, widen_to(R, x[i])), A[i, j])
+            v = fma_axpy(α, scale(t, widen_to(R, x[i])), A[i, j])
+            A[i, j] = store_value(eltype(A), v)
         end
     end
     herm === Val(true) && eltype(A) <: Complex && real_diagonal!(A, n)
@@ -56,7 +57,7 @@ function syr2_kernel!(alg::ReferenceAlgorithm, ::Layout, uplo::UpLo, herm::Val, 
         end
         for i in triangle_rows(uplo, j, n)
             a = fma_axpy(α, scale(ty, widen_to(R, x[i])), A[i, j])
-            A[i, j] = fma_axpy(α2, scale(tx, widen_to(R, y[i])), a)
+            A[i, j] = store_value(eltype(A), fma_axpy(α2, scale(tx, widen_to(R, y[i])), a))
         end
     end
     herm === Val(true) && eltype(A) <: Complex && real_diagonal!(A, n)

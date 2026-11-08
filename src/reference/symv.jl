@@ -28,7 +28,7 @@ function symv_kernel!(alg::ReferenceAlgorithm, ::Layout, uplo::UpLo, herm::Val, 
             s = fma_dot(s, symmetric_element(R, herm, upper, A, i, j), widen_to(R, x[j]))
         end
         t = exact_zero(β) ? negzero : scale(β, y[i])
-        y[i] = fma_axpy(α, s, t)
+        y[i] = store_value(eltype(y), fma_axpy(α, s, t))
     end
     return nothing
 end
