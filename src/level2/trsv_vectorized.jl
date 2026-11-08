@@ -56,7 +56,8 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
                                            ColumnAddress(A), vector_address(lay, x), n,
                                            eltype(x))
         end
-    elseif T <: BlasFloat && strided_vector_of(lay, A, x) && n >= trsv_reference_order(T)
+    elseif T <: BlasFloat && strided_vector_of(lay, A, x) &&
+           n >= trsv_reference_order(T, Val(W), flags.forward)
         # Blocks of one vector: see `TRANSPOSED_VECTORS`. A strided x is read
         # and stored one element at a time. Smaller orders take the loop of
         # the reference kernel, which has the same operations
@@ -203,17 +204,29 @@ const TRANSPOSED_VECTORS = 1
     TRSV_REFERENCE_ORDERS
 
 The orders below which the vectorized `trsv!` with `op(A)` transposed, for
-every `Vectorized{W,U}` and one BLAS element type, solves by the loop of the
-reference kernel instead of by the blocks of `TRANSPOSED_VECTORS`. Both
-have the operations of the reference kernel, so the order changes speed
-only. Below these orders the fixed cost of the blocks and their register
-transposes exceed the cost of the scalar chains; the values are the
-crossovers measured on AVX-512 (Xeon W-2145). They also apply to the one
-right-hand side of `trsm!` on the left and to the diagonal blocks of the
-`Fast` transposed solve, which call this kernel.
+one BLAS element type, solves by the loop of the reference kernel instead of
+by the blocks of `TRANSPOSED_VECTORS`. Both have the operations of the
+reference kernel, so the order changes speed only. Below these orders the
+fixed cost of the blocks and their register transposes exceed the cost of
+the scalar chains. The crossover depends on whether the type is real or
+complex, on the lanes `W` of the algorithm, `wide` for 16 or more and
+`narrow` for fewer, and on the direction of the substitution, `forward` for
+a lower triangular `op(A)`; it hardly depends on the precision. The values
+are the crossovers measured on AVX-512 (Xeon W-2145); Float32 and
+ComplexF32 with eight lanes are the narrow vectors of `Fast`
+(`FAST_NARROW_ORDERS`). They also apply to the one right-hand side of
+`trsm!` on the left and to the diagonal blocks of the `Fast` transposed
+solve, which call this kernel.
 """
-const TRSV_REFERENCE_ORDERS = (Float32=40, Float64=32, ComplexF32=24, ComplexF64=16)
-@inline trsv_reference_order(::Type{T}) where {T} = type_entry(TRSV_REFERENCE_ORDERS, T)
+const TRSV_REFERENCE_ORDERS = (real=(wide=(forward=40, backward=40),
+                                     narrow=(forward=32, backward=32)),
+                               complex=(wide=(forward=24, backward=20),
+                                        narrow=(forward=16, backward=14)))
+@inline function trsv_reference_order(::Type{T}, ::Val{W}, forward::Bool) where {T,W}
+    kind = T <: Complex ? TRSV_REFERENCE_ORDERS.complex : TRSV_REFERENCE_ORDERS.real
+    orders = W >= 16 ? kind.wide : kind.narrow
+    return forward ? orders.forward : orders.backward
+end
 
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
 # the substitution, then single columns. Each unknown is rounded to the type
