@@ -30,8 +30,21 @@
     flag = conjb === Val(true) ? exchange_conj(flag) : flag
     GC.@preserve A B C begin
         if !(fa isa NoTrans) || !(layout(A) isa Union{UnitStride,NonUnitStride})
-            gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, op_rows(fa, A), B, β, C, m,
-                       n, k)
+            # One call for each layout of A: the layout of an array whose
+            # components may be unaligned, such as a reinterpreted workspace,
+            # is known at run time only, and one call of the union would be
+            # dynamic.
+            lay_a = layout(A)
+            if lay_a isa UnitStride
+                gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, op_rows(lay_a, fa, A), B, β,
+                           C, m, n, k)
+            elseif lay_a isa NonUnitStride
+                gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, op_rows(lay_a, fa, A), B, β,
+                           C, m, n, k)
+            else
+                gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α,
+                           op_rows(GenericLayout(), fa, A), B, β, C, m, n, k)
+            end
         elseif stride(A, 2) == 1
             # A row of unit stride: the rows of a one-row A.
             a = GemvMatrix(UnitStride(),
@@ -94,11 +107,9 @@ end
 @inline exchange_conj(::ConjTrans) = Trans()
 
 # The stored matrix of gemv! whose column i is row i of op(A): A itself for
-# op(A) transposed, by its layout, and the transpose of a generic A.
-@inline function op_rows(fa::OpFlag, A::AbstractMatrix)
-    lay = layout(A)
-    return GemvMatrix(lay, matrix_address(lay, fa isa NoTrans ? transpose(A) : A))
-end
+# op(A) transposed, by its layout `lay`, and the transpose of a generic A.
+@inline op_rows(lay::Layout, fa::OpFlag, A::AbstractMatrix) =
+    GemvMatrix(lay, matrix_address(lay, fa isa NoTrans ? transpose(A) : A))
 
 """
     DOTS_COLUMNS = 2

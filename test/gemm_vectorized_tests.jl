@@ -119,7 +119,26 @@ end
         V = typeof(IB.Vectorized{IB.default_width(T),2}())
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, V))
         @test isempty(allocations(IB.gemm!, Char, Char, real(T), Ms, Ms, real(T), Ms, V))
+        # Matrices of a byte workspace, whose layout depends on the address.
+        bytes = zeros(UInt8, 1024)
+        R = typeof(IB.workspace_matrix(T, bytes, 0, 2, 2))
+        Rv = typeof(view(IB.workspace_matrix(T, bytes, 0, 4, 4), 1:2, 1:2))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, R, M, T, R, V))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, Rv, Rv, T, M, V))
         @test IB.gemm_workspace_size(T, 5, 5, 5, V()) == 0
+    end
+    # A matrix of a workspace at an odd address takes the generic layout, and
+    # a call of each layout gives the bits of the reference algorithm's
+    # copy of the same layout.
+    bytes = zeros(UInt8, 8 * 64 + 1)
+    A = IB.workspace_matrix(Float64, bytes, 1, 8, 8)
+    A .= reshape(1:64, 8, 8) ./ 7
+    @test IB.layout(A) isa IB.GenericLayout
+    B, C = reshape(collect(1.0:64.0), 8, 8) ./ 3, fill(NaN, 8, 8)
+    for ta in ('N', 'T')
+        V = IB.Vectorized{8,2}()
+        @test bits_equal(IB.gemm!(ta, 'N', 1.5, A, B, 0.0, copy(C), V),
+                         IB.gemm!(ta, 'N', 1.5, Matrix(A), B, 0.0, copy(C), V))
     end
     # getrf! takes the blocks of the reference for its updates.
     d = IB.default_algorithm(IB.getrf!, zeros(2, 2), zeros(Int, 2))
