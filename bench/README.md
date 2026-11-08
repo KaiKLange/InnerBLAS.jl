@@ -121,10 +121,11 @@ Calibration runs before and after a suite on reused buffers. It measures:
   access patterns, with one or several callers;
 - dependent pointer-chase latency over working-set sizes;
 - empty-call latency, which sets the latency-bound classification threshold;
-- the clock tick, the smallest positive step between two readings of
-  `time_ns` (`clock_tick_seconds`): 41.67 ns on Apple M1 and 40 ns on
-  Neoverse N1 machines with a 25 MHz generic timer, the cost of one reading
-  (about 20 ns) on x86.
+- the clock tick, the resolution of `time_ns` (`clock_tick_seconds`): the
+  smallest positive step between consecutive readings when some are equal,
+  41.67 ns on Apple M1 and 40 ns on Neoverse N1 machines with a 25 MHz
+  generic timer; otherwise the smallest difference between two observed
+  steps, 1 ns on x86, where one reading takes about 20 ns.
 
 Every row of a run states its timed sample, the calls of one Chairmarks
 sample or of one round (`sample_seconds`), in clock ticks (`clock_ticks`).

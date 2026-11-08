@@ -169,6 +169,14 @@ end
     @test !H.clock_fields(1e-9, NaN)["clock_resolution_limited"]
     tick = H.clock_tick_seconds()
     @test 0 < tick < 1e-5
+    # A coarse timer repeats readings: its resolution is the smallest step.
+    # A fine timer never does: the steps are the time of one reading, and
+    # the resolution is the difference between two of them.
+    @test H.clock_resolution(UInt64[0, 0, 41, 0, 42, 83, 0]) == 41
+    @test H.clock_resolution(UInt64[17, 18, 17, 19, 21, 17]) == 1
+    @test H.clock_resolution(UInt64[20, 10, 20, 20, 10]) == 10
+    @test H.clock_resolution(UInt64[17, 17, 17]) == 17
+    @test isnan(H.clock_resolution(UInt64[0, 0]))
     # The report leaves out the pairs of a row with few ticks.
     row(backend, t, limited) = Dict{String,Any}("backend" => backend,
         "rows" => [Dict{String,Any}("kernel" => "axpy!", "eltype" => "Float64", "m" => 0,

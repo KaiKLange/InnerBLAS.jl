@@ -675,22 +675,38 @@ end
 """
     clock_tick_seconds() -> Float64
 
-The smallest positive difference between two consecutive readings of
-`time_ns`, the timer of Chairmarks and of the rounds: the counter period on
-a machine with a coarse timer (41.67 ns on Apple M1), or the time of one
-reading where the counter is finer than that.
+The resolution of `time_ns`, the timer of Chairmarks and of the rounds, from
+the steps between 100 000 consecutive readings (`clock_resolution`): the
+counter period on a timer coarser than one reading (41.67 ns on Apple M1,
+40 ns with the 25 MHz generic timer of Neoverse N1 machines), and 1 ns on
+x86 with an invariant TSC, where one reading takes about 20 ns.
 """
 function clock_tick_seconds()
-    best = typemax(UInt64)
-    for _ in 1:100_000
-        t0 = time_ns()
+    steps = Vector{UInt64}(undef, 100_000)
+    t0 = time_ns()
+    for i in eachindex(steps)
         t1 = time_ns()
-        while t1 == t0
-            t1 = time_ns()
-        end
-        best = min(best, t1 - t0)
+        steps[i] = t1 - t0
+        t0 = t1
     end
-    return best / 1e9
+    return clock_resolution(steps) / 1e9
+end
+
+"""
+    clock_resolution(steps) -> Float64
+
+The resolution in nanoseconds of a timer from the steps between consecutive
+readings. Equal readings (a zero step) mean that the counter is coarser than
+one reading: the resolution is the smallest positive step. Otherwise every
+step holds at least one reading, and the resolution is the smallest difference
+between two distinct steps, or the step itself when all are equal. The
+smallest step alone would give the time of one reading on a fine timer.
+"""
+function clock_resolution(steps::AbstractVector{<:Integer})
+    positive = sort!(unique(filter(>(0), steps)))
+    isempty(positive) && return NaN
+    (any(iszero, steps) || length(positive) == 1) && return Float64(first(positive))
+    return Float64(minimum(diff(positive)))
 end
 
 """
