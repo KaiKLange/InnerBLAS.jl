@@ -306,7 +306,8 @@ end
         t2 = fma(row_lanes(V, a, i, j + W), xi, t2)
         yi = widen_to(S, acc[i])
         for c in 1:(2W)
-            yi = fma_dot(yi, widen_to(S, a[i, j + c - 1]), widen_to(S, x[j + c - 1]))
+            yi = fma_dot(yi, widen_to(S, tail_element(a, i, j + c - 1)),
+                         widen_to(S, x[j + c - 1]))
         end
         acc[i] = yi
         i += 1
@@ -350,7 +351,8 @@ end
         t = fma(row_lanes(V, a, i, j), V(widen_to(S, x[i])), t)
         yi = widen_to(S, acc[i])
         for c in 1:W
-            yi = fma_dot(yi, widen_to(S, a[i, j + c - 1]), widen_to(S, x[j + c - 1]))
+            yi = fma_dot(yi, widen_to(S, tail_element(a, i, j + c - 1)),
+                         widen_to(S, x[j + c - 1]))
         end
         acc[i] = yi
         i += 1

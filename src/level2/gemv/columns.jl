@@ -82,10 +82,13 @@ end
         yput!(lay, y, i, gemv_columns_step(vget(lay, V, y, i), lay, A, xs, i, j))
         i += W
     end
+    # Scalar loads that LLVM cannot combine into a hardware gather
+    # (`tail_element`); the rows are fewer than W.
     @inbounds while i <= m
         yi = widen_to(S, y[i])
         for c in 1:C
-            yi = fma_dot(yi, widen_to(S, A[i, j + c - 1]), widen_to(S, x[j + c - 1]))
+            yi = fma_dot(yi, widen_to(S, tail_element(A, i, j + c - 1)),
+                         widen_to(S, x[j + c - 1]))
         end
         y[i] = yi
         i += 1

@@ -1,9 +1,10 @@
-# Check the intended scalar loads for strided lanes and tails in GEMV, GER
-# and batched kernels. Unordered atomic loads prevent LLVM from combining
-# them into hardware gathers. These target-dependent checks require --codegen;
-# timing observations are archived in bench/results/prose_harness_notes.md.
+# Check the intended scalar loads for strided lanes and tails in GEMV, GER,
+# the column form of SYMV and batched kernels. Unordered atomic loads prevent
+# LLVM from combining them into hardware gathers. These target-dependent
+# checks require --codegen; timing observations are archived in
+# bench/results/prose_harness_notes.md.
 
-@testitem "Codegen: GEMV, GER and batch kernels avoid gathers" tags = [:codegen, :other] begin
+@testitem "Codegen: GEMV, GER, SYMV and batch kernels avoid gathers" tags = [:codegen, :other] begin
     using InteractiveUtils
     const IB = InnerBLAS
     gathers(f, types) =
@@ -55,6 +56,21 @@
         for flag in flags, α in scalars
             check("gemv pair $flag", T, IB.gemv_pair_kernel!,
                   (Val{W}, Val{R}, Type{T}, flag, α, M, C, C, α, C, C, Int, Int))
+        end
+        # symv! and hemv!: the column form for unit-stride A, unit and strided
+        # x, both triangles. Complex types keep plain loads in the rows left
+        # of the groups and in the sums of fewer columns than the lanes, which
+        # measured the same as unordered loads, and are not checked.
+        if T <: Real
+            salg = IB.default_algorithm(IB.symv!, zeros(T, 1, 1), zeros(T, 1), zeros(T, 1))
+            SW, SU = typeof(salg).parameters
+            for uplo in (IB.Upper, IB.Lower), herm in (Val{false}, Val{true}),
+                X in (IB.Contiguous{T}, IB.Strided{T})
+
+                check("symv columns $uplo $herm $X", T, IB.symv_columns!,
+                      (Val{SW}, Val{SU}, U, uplo, herm, Type{T}, A, X, IB.Contiguous{T},
+                       Int))
+            end
         end
         # ger! and gerc!: unit-stride A with unit, strided and generic x and y.
         galg = IB.default_algorithm(IB.ger!, zeros(T, 1), zeros(T, 1), zeros(T, 1, 1))
