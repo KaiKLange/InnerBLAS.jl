@@ -27,8 +27,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Add targeted JET checks, a source audit for reassociation primitives, and IR
   checks for reductions. Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
-- Commit the Apple M1 arithmetic digest (`dev/digests/README.md`) at the
-  commit to be measured on rented machines, and compare the digests of every
+- Commit the Xeon and Apple M1 arithmetic digests (`dev/digests/README.md`) at
+  the commit to be measured on rented machines (about 19 MB of text per CPU;
+  decide whether to commit them compressed), and compare the digests of every
   rented CPU with the committed files. On CPUs with AVX512-BF16 (Zen 4,
   Sapphire Rapids), the BFloat16 cases must equal the Xeon's. Keep explicit
   `Fast` results outside the cross-machine bitwise contract.
