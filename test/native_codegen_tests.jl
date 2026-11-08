@@ -70,11 +70,16 @@ end
     # `stack` is the number of stack accesses that the loop may have: the
     # defaults that timings chose over the register budget keep a few with
     # the 16 registers of AVX2 and the 128-bit registers of NEON, and are
-    # faster still.
+    # faster still. The allowances were measured on the CPUs of `recorded`
+    # (the x86 ones on skylake-avx512, the AArch64 ones on apple-m1). On
+    # another CPU the scheduler and the spills differ, so the stack count is
+    # printed when it exceeds the allowance, for inspection, and does not fail.
+    recorded = Sys.CPU_NAME in ("skylake-avx512", "apple-m1")
     function main_loop_ok(loops, key, name, dir; stack::Int=0)
         main = argmax(l -> getproperty(l, key), loops)
-        ok = getproperty(main, key) > 0 && main.scalar_fp == 0 && main.stack <= stack
-        if !ok
+        ok = getproperty(main, key) > 0 && main.scalar_fp == 0 &&
+             (!recorded || main.stack <= stack)
+        if !ok || main.stack > stack
             listing = split(read(joinpath(dir, "$name.s"), String), '\n')
             println("$name on $(Sys.CPU_NAME): $main\n", join(listing[main.lines], '\n'))
         end
@@ -121,7 +126,8 @@ end
                 loops = inspect_code(medium_group, (nonzero, Val{W}, Val{U}, Vector{T});
                                      name="nrm2", outdir=dir)
                 # NEON allowances use the M1 measurements. They are inspection
-                # thresholds, not measured spill counts for every AArch64 CPU.
+                # thresholds, not measured spill counts for every AArch64 CPU;
+                # other CPUs report counts (`recorded`).
                 stack = Sys.ARCH === :aarch64 ?
                         (nonzero === Val{true} ? 5 : 3) : 0
                 @test main_loop_ok(loops, :vector_fma, "nrm2", dir; stack)
@@ -246,7 +252,8 @@ end
     # Check vector arithmetic/stores and bound stack traffic in each main
     # loop. The allowances are compiler/target baselines, not register-budget
     # guarantees: register transposes, row addresses and complex shuffles can
-    # spill. Unknown targets report counts without borrowing x86 limits.
+    # spill. The allowances were measured on skylake-avx512; other CPUs,
+    # including other x86 CPUs, report counts without borrowing its limits.
     # Listing provenance and timings are in bench/results/prose_harness_notes.md.
     allowances = Dict((:x86_64, Float32, "trsm_tile_transposed") => 13,
                       (:x86_64, Float32, "trsv_tile_T") => 13,
@@ -264,7 +271,7 @@ end
                       (:x86_64, ComplexF64, "trsm_tile_transposed") => 1,
                       (:x86_64, ComplexF64, "trsv_tile_T") => 5,
                       (:x86_64, ComplexF64, "trsv_tile_C") => 5)
-    recorded = Sys.ARCH === :x86_64
+    recorded = Sys.CPU_NAME == "skylake-avx512"
     mktempdir() do dir
         for T in (Float32, Float64, ComplexF32, ComplexF64),
             (name, f, args, key) in tile_cases(T)
