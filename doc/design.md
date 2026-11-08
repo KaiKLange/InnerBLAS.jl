@@ -1314,8 +1314,13 @@ A `PackThreshold(rows, cols, k, work)` requires all four lower bounds, including
 `rows * cols * k >= work`. Its row and column coordinates follow the unpacked
 tile orientation. For both-transposed GEMM they are the columns and rows of C,
 respectively. `GEMM_THRESHOLDS` has separate entries for column A, row A,
-both-transposed products, and the two rank-k forms. Keep numerical values in
-that table and measurement records rather than duplicating them in prose.
+both-transposed products, the two rank-k forms and the stride thresholds.
+Keep numerical values in that table and measurement records rather than
+duplicating them in prose. `bench/fit_thresholds.jl` refits the entries of
+one element type and profile on a host: it times the packed and unpacked
+drivers of each family over a grid of shapes, holds out a third of them, and
+prints candidate entries with their regret on the training and held-out
+shapes (`bench/README.md`).
 
 ## 10. Profiles and setup-time tuning
 

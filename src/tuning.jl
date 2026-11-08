@@ -194,7 +194,8 @@ every shape. The stride thresholds of `default` were fitted on the Xeon
 W-2145 from blocks of a parent matrix with leading dimensions of 512 bytes
 to 32 KiB; `avx512` and `neon` have none ([`GEMM_NO_STRIDES`](@ref)).
 [`measure_gemm_profile`](@ref) measures tiles and row blocks; it does not
-refit these tables.
+refit these tables. `bench/fit_thresholds.jl` times both drivers over grids
+of shapes on a host and prints candidate entries.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold, s = StrideThreshold, K = 1024,
     none = GEMM_NO_STRIDES,

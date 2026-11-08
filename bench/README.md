@@ -843,8 +843,16 @@ seconds per round. Each caller count runs sequentially in the same process;
 compilation fields therefore describe incremental first use in case order.
 Use separate processes for independent first-use measurements.
 
-The baseline is the unchanged named profile. Candidates retain its register
-tile and row block and vary `mc`, `kc`, `nc` and the packing cutoffs.
+`--profile` names a register file of `GEMM_TILES`, `default`, or `measured`:
+`measure_gemm_profile(T)` runs once, before calibration, and the record
+holds its tile, packed blocks, tile times, the time of the measurement and
+the threshold families whose entries it took. `--row-span` and
+`--column-span` list spans of the unpacked traversal (`Unpacked`); without
+them the candidates keep the spans of the profile, and with them the names
+of the candidates carry `rs` and `cs`.
+
+The baseline is the unchanged profile. Candidates retain its register
+tile and row block and vary `mc`, `kc`, `nc`, the spans and the packing cutoffs.
 `profile` retains the named cutoffs, `packed` and `unpacked` force a driver
 for practical sizes, and `work:N` packs from N multiply-adds. Changing `kc`
 changes arithmetic association and remains an explicit algorithm input.
@@ -856,6 +864,32 @@ source identity and full calibration. The load field includes harness loading;
 it is not an isolated package-load or image-build measurement. Compare image
 builds with `budget.jl`. Check held-out shapes, worst slowdowns, layouts and
 caller counts before adopting a measured candidate.
+
+`tune_gemm.jl` varies one work cutoff for every layout. To refit the
+threshold families of `GEMM_THRESHOLDS` on a host, run
+`bench/fit_thresholds.jl` on one caller:
+
+```sh
+julia --project=bench bench/fit_thresholds.jl Float64 --profile=avx512 --out=fit_f64.tsv
+julia --project=bench bench/fit_thresholds.jl ComplexF64 --profile=measured --families=strides --quick
+```
+
+For each family (`a_columns`, `a_rows` and `both` of `gemm!`, `rank_k` and
+`rank_k_transposed` of `syrk!` or `herk!`, and `strides`, the
+`StrideThreshold`s on blocks of a parent with leading dimensions of 512
+bytes to 32 KiB, odd and dense), it times the profile's `BySize` forced to
+its packed driver and to its unpacked driver over a grid of shapes, in
+alternating rounds, and keeps the least time of each. Every third shape is
+held out; a candidate is fitted on the others as the threshold of least
+total regret, the sum of `log(chosen / least time)`, among those whose packed
+shapes are at most `--max-loss` (1.10) times slower than unpacked. The
+script prints the regret and worst loss of the table entry and of the
+candidate on the training and held-out shapes, and the candidate entry.
+Adopt an entry only when it lowers the held-out regret without a held-out
+loss. Thresholds change the speed only, so a refitted table keeps the bits
+of every profile. `--quick` takes a short grid for a smoke test; `--out`
+writes the times with the host, Julia version, profile and options. The
+working sets of the full grids reach a few MiB at the largest shapes.
 
 ### Explicit Fast choices and triangular preparation
 

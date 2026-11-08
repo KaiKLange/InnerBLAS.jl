@@ -1,0 +1,326 @@
+# Refit the packing thresholds of the `BySize` algorithm of `gemm!` on this host.
+#
+#   julia --project=bench bench/fit_thresholds.jl Float64 [--profile=default]
+#       [--families=a_columns,a_rows,both,rank_k,rank_k_transposed,strides]
+#       [--rounds=7] [--seconds=1e-3] [--max-loss=1.10] [--quick] [--out=file.tsv]
+#
+# For each family, the script times the profile's `BySize` forced to its packed
+# driver and forced to its unpacked driver (with the copy of `op(A)` that BySize
+# takes when it does not pack) over a grid of shapes, in alternating rounds,
+# and keeps the least time of each. Every third shape is held out. A threshold
+# is fitted on the other shapes: the candidate with the least total regret, the
+# sum over shapes of log(chosen time / least time), among those whose packed
+# choices are at most `max-loss` times the unpacked time on every training
+# shape. The script prints the regret of the table entry and of the candidate
+# on the training and the held-out shapes, and the candidate as a table entry.
+#
+# Families: `a_columns` ('N','N'), `a_rows` ('T','N') and `both` ('T','T') of
+# `gemm!` with dense operands, `rank_k` and `rank_k_transposed` of `syrk!` (or
+# `herk!` for a complex type), and `strides`: the `StrideThreshold`s of the
+# forms `nn`, `nt` and `tt` on blocks of a parent matrix with leading
+# dimensions of 512 bytes to 32 KiB, odd and dense, against `BySize` without
+# its stride thresholds. Thresholds change the speed only, so a refitted table
+# keeps the bits of every profile.
+#
+# `--profile` names a register file of `GEMM_TILES`, `default`, or `measured`
+# (`measure_gemm_profile(T)`, once, before any timing; its tile and threshold
+# family are printed). `--quick` takes a short grid, for a smoke test. With
+# `--out`, the times go to a tab-separated file with a header of `#` lines:
+# the host, the Julia version, the profile and the options.
+# The working sets of the default grids reach a few MiB at the largest shapes.
+
+using InnerBLAS
+using LinearAlgebra
+using Random
+const IB = InnerBLAS
+include("cli.jl")
+include("machine.jl")
+
+const NEVER = IB.PackThreshold(0, 0, 0, typemax(Int))
+const ALWAYS = IB.PackThreshold(0, 0, 0, 0)
+
+fit_profile(T, name) =
+    name == "measured" ? IB.measure_gemm_profile(T) : (IB.gemm_profile(T, Symbol(name)), nothing)
+
+# `alg` with every shape threshold set to `t`, without the stride thresholds.
+function with_all(alg::IB.BySize, t::IB.PackThreshold)
+    return IB.BySize(alg.unpacked, alg.packed, t, t, t, alg.trsm, alg.trsm_transposed, t, t,
+                     t, IB.GEMM_NO_STRIDES)
+end
+without_strides(alg::IB.BySize) =
+    IB.BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, alg.trsm,
+              alg.trsm_transposed, alg.rank_k, alg.rank_k_transposed, alg.rank_k_small,
+              IB.GEMM_NO_STRIDES)
+
+@noinline function run_gemm(reps, ta, tb, A, B, C, ws, alg)
+    for _ in 1:reps
+        IB.gemm!(ta, tb, 0.7, A, B, 0.5, C, ws, alg)
+    end
+    return nothing
+end
+@noinline function run_rank_k(reps, trans, A, C, ws, alg)
+    for _ in 1:reps
+        if eltype(A) <: Complex
+            IB.herk!('U', trans, 0.7, A, 0.5, C, ws, alg)
+        else
+            IB.syrk!('U', trans, 0.7, A, 0.5, C, ws, alg)
+        end
+    end
+    return nothing
+end
+
+# The least seconds per call of each of the closures `fs`, which take a count
+# of calls, over `rounds` rounds in which they alternate.
+function least_times(fs, rounds, seconds)
+    foreach(f -> f(1), fs)
+    reps = 1
+    while (@elapsed fs[1](reps)) < seconds && reps < 2^20
+        reps *= 2
+    end
+    best = fill(Inf, length(fs))
+    for r in 1:rounds, j in eachindex(fs)
+        i = mod1(j + r, length(fs))
+        best[i] = min(best[i], (@elapsed fs[i](reps)) / reps)
+    end
+    return best
+end
+
+# A case: the dimensions as rows, cols and k of the family's threshold, the
+# column stride in bytes and alignment of the operands that the strides
+# concern, and the unpacked and packed seconds.
+struct FitCase
+    form::String
+    rows::Int
+    cols::Int
+    k::Int
+    bytes::Int
+    aligned::Bool
+    ld::Int
+    unpacked::Float64
+    packed::Float64
+end
+
+const GRID = (8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+const QUICK_GRID = (12, 32, 64, 128)
+
+function shape_grid(quick, flat::Bool)
+    dims = quick ? QUICK_GRID : GRID
+    shapes = flat ? [(n, n, k) for n in dims for k in dims] :
+             [(m, n, k) for m in dims for n in dims for k in dims if m * n * k <= 256^3]
+    # Reduce the full grid to about 400 shapes, keeping its corners.
+    step = max(1, length(shapes) ÷ 400)
+    return shapes[1:step:end]
+end
+
+flags_of(family) = family == "a_columns" ? ('N', 'N') : family == "a_rows" ? ('T', 'N') :
+                   ('T', 'T')
+
+function time_family(T, alg, family, quick, rounds, seconds)
+    packed, unpacked = with_all(alg, ALWAYS), with_all(alg, NEVER)
+    cases = FitCase[]
+    rank = family in ("rank_k", "rank_k_transposed")
+    for (m, n, k) in shape_grid(quick, rank)
+        rng = Xoshiro(m + 1000n + 10^6 * k)
+        if rank
+            trans = family == "rank_k" ? 'N' : (T <: Complex ? 'C' : 'T')
+            A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
+            C = randn(rng, T, n, n)
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, packed))
+            t = least_times([r -> run_rank_k(r, trans, A, C, ws, unpacked),
+                             r -> run_rank_k(r, trans, A, C, ws, packed)], rounds, seconds)
+            push!(cases, FitCase(family, n, n, k, 0, true, n, t[1], t[2]))
+        else
+            ta, tb = flags_of(family)
+            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
+            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
+            C = randn(rng, T, m, n)
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, packed))
+            t = least_times([r -> run_gemm(r, ta, tb, A, B, C, ws, unpacked),
+                             r -> run_gemm(r, ta, tb, A, B, C, ws, packed)], rounds, seconds)
+            rows, cols = family == "both" ? (n, m) : (m, n)
+            push!(cases, FitCase(family, rows, cols, k, 0, true, m, t[1], t[2]))
+        end
+    end
+    return cases
+end
+
+const STRIDE_FORMS = (nn=('N', 'N'), nt=('N', 'T'), tt=('T', 'T'))
+
+function time_strides(T, alg, quick, rounds, seconds)
+    base, packed = without_strides(alg), with_all(alg, ALWAYS)
+    sizes = quick ? (16, 48, 96) : (16, 24, 32, 40, 48, 64, 80, 96, 128, 160)
+    extra = quick ? [(64, 64, 16)] :
+            [(64, 64, 16), (64, 64, 32), (32, 32, 128), (128, 32, 32), (32, 128, 32),
+             (128, 128, 16), (256, 16, 64), (16, 256, 64), (48, 48, 256)]
+    shapes = vcat([(s, s, s) for s in sizes], extra)
+    cases = FitCase[]
+    for (name, (ta, tb)) in pairs(STRIDE_FORMS), (m, n, k) in shapes
+        fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
+        # Shapes that the shape thresholds pack already need no stride condition.
+        IB.packs(alg, fa, fb, m, n, k) && continue
+        ra, ca = ta == 'N' ? (m, k) : (k, m)
+        rb, cb = tb == 'N' ? (k, n) : (n, k)
+        rows = max(ra, rb, m)
+        lds = unique([rows, rows + 1,
+                      [b ÷ sizeof(T) for b in (512, 1024, 2048, 4096, 8192, 16384, 32768)
+                       if b ÷ sizeof(T) >= rows]...])
+        quick && (lds = unique([rows, rows + 1, max(rows, 4096 ÷ sizeof(T)),
+                                max(rows, 32768 ÷ sizeof(T))]))
+        for ld in lds
+            P = randn(Xoshiro(m + n + k + ld), T, ld, ca + cb + n)
+            A = view(P, 1:ra, 1:ca)
+            B = view(P, 1:rb, (ca + 1):(ca + cb))
+            C = view(P, 1:m, (ca + cb + 1):(ca + cb + n))
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, packed))
+            t = least_times([r -> run_gemm(r, ta, tb, A, B, C, ws, base),
+                             r -> run_gemm(r, ta, tb, A, B, C, ws, packed)], rounds, seconds)
+            r_, c_ = name === :tt ? (n, m) : (m, n)
+            push!(cases, FitCase(String(name), r_, c_, k, ld * sizeof(T),
+                                 (ld * sizeof(T)) % 64 == 0, ld, t[1], t[2]))
+        end
+    end
+    return cases
+end
+
+# Shape candidates of a `PackThreshold`.
+const ROWS = (0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+const KS = (0, 2, 4, 8, 12, 16, 24, 32, 48)
+const WORKS = (0, [s^3 for s in 8:8:256]...)
+const SPANS = [2^p * 1024 for p in 4:12]
+
+regret(chosen, c::FitCase) = log(chosen / min(c.unpacked, c.packed))
+chosen_time(pack::Bool, c::FitCase) = pack ? c.packed : c.unpacked
+
+function score(decide, cases)
+    total, worst = 0.0, 1.0
+    for c in cases
+        pack = decide(c)
+        total += regret(chosen_time(pack, c), c)
+        pack && (worst = max(worst, c.packed / c.unpacked))
+    end
+    return total, worst
+end
+
+shape_packs(t::IB.PackThreshold, c::FitCase) = IB.packs(t, c.rows, c.cols, c.k)
+
+function fit_shape(cases, max_loss)
+    best = (Inf, NEVER)
+    for r in ROWS, q in ROWS, k in KS, w in WORKS
+        t = IB.PackThreshold(r, q, k, w)
+        s, worst = score(c -> shape_packs(t, c), cases)
+        worst <= max_loss && s < best[1] - 1e-9 && (best = (s, t))
+    end
+    return best[2]
+end
+
+stride_packs(t::IB.StrideThreshold, c::FitCase) =
+    (shape_packs(t.aliased, c) && IB.spans(c.k, c.bytes, t.span)) ||
+    (!c.aligned && shape_packs(t.unaligned, c))
+
+# The stride threshold: the span and aliased size first, then the unaligned
+# size, which must lower the regret by 0.05 to be kept. The sizes have at
+# least 16 rows and columns, so that a small call fails the first comparisons.
+function fit_stride(cases, max_loss)
+    sizes = [IB.PackThreshold(r, q, 0, w) for r in ROWS[4:9] for q in ROWS[4:9]
+             for w in (0, 24^3, 32^3, 48^3, 64^3)]
+    none = IB.GEMM_NO_STRIDES.nn
+    best = (score(c -> false, cases)[1], none)
+    for span in SPANS, a in sizes
+        t = IB.StrideThreshold(span, a)
+        s, worst = score(c -> stride_packs(t, c), cases)
+        worst <= max_loss && s < best[1] - 0.05 && (best = (s, t))
+    end
+    t0 = best[2]
+    for u in sizes
+        t = IB.StrideThreshold(t0.span, t0.aliased, u)
+        s, worst = score(c -> stride_packs(t, c), cases)
+        worst <= max_loss && s < best[1] - 0.05 && (best = (s, t))
+    end
+    return best[2]
+end
+
+split_cases(cases) = (cases[[i for i in eachindex(cases) if i % 3 != 0]],
+                      cases[[i for i in eachindex(cases) if i % 3 == 0]])
+
+show_threshold(t::IB.PackThreshold) = "t($(t.rows), $(t.cols), $(t.k), $(t.work))"
+show_threshold(t::IB.StrideThreshold) =
+    "StrideThreshold($(t.span), $(show_threshold(t.aliased)), $(show_threshold(t.unaligned)))"
+
+function report(io, name, current, candidate, decide, cases)
+    train, held = split_cases(cases)
+    r(x) = lpad(string(round(x; digits=2)), 7)
+    for (label, t) in (("table", current), ("candidate", candidate))
+        a, wa = score(c -> decide(t, c), train)
+        b, wb = score(c -> decide(t, c), held)
+        println(io, rpad(name, 19), rpad(label, 10), "regret ", r(a), " train (",
+                length(train), ", worst ", r(wa), "), ", r(b), " held out (", length(held),
+                ", worst ", r(wb), ")  ", show_threshold(t))
+    end
+end
+
+function write_cases(io, cases)
+    println(io, "form\trows\tcols\tk\tld\tbytes\tunpacked_s\tpacked_s")
+    for c in cases
+        println(io, join((c.form, c.rows, c.cols, c.k, c.ld, c.bytes, c.unpacked, c.packed),
+                         '\t'))
+    end
+end
+
+function fit_thresholds_main(args)
+    opts = parse_args(args, ["type"], Dict{String,Any}(
+        "profile"=>"default",
+        "families"=>["a_columns", "a_rows", "both", "rank_k", "rank_k_transposed", "strides"],
+        "rounds"=>7, "seconds"=>1e-3, "max-loss"=>1.10, "quick"=>false, "out"=>""))
+    T = Dict("Float32"=>Float32, "Float64"=>Float64, "ComplexF32"=>ComplexF32,
+             "ComplexF64"=>ComplexF64)[opts["type"]]
+    BLAS.set_num_threads(1)
+    profile, seconds = fit_profile(T, opts["profile"])
+    alg = profile.bysize
+    current = IB.gemm_thresholds(T, opts["profile"] == "measured" ? :default :
+                                    Symbol(opts["profile"]))
+    opts["profile"] == "measured" && (current = (a_columns=alg.a_columns, a_rows=alg.a_rows,
+        both=alg.both, rank_k=alg.rank_k, rank_k_transposed=alg.rank_k_transposed,
+        strides=alg.strides))
+    out = isempty(opts["out"]) ? devnull : open(opts["out"], "w")
+    header = ["host" => machine_identity(), "julia" => string(VERSION),
+              "type" => string(T), "options" => opts, "unpacked" => alg.unpacked,
+              "packed" => alg.packed]
+    seconds === nothing || push!(header, "measured_tiles" => seconds)
+    for (k, v) in header
+        println(out, "# ", k, " = ", v)
+        println("# ", k, " = ", v)
+    end
+    entries = String[]
+    for family in opts["families"]
+        if family == "strides"
+            cases = time_strides(T, alg, opts["quick"], opts["rounds"], opts["seconds"])
+            write_cases(out, cases)
+            fitted = String[]
+            for form in ("nn", "nt", "tt")
+                subset = filter(c -> c.form == form, cases)
+                isempty(subset) && continue
+                candidate = fit_stride(split_cases(subset)[1], opts["max-loss"])
+                report(stdout, "strides.$form", getfield(current.strides, Symbol(form)),
+                       candidate, (t, c) -> stride_packs(t, c), subset)
+                push!(fitted, "$form=$(show_threshold(candidate))")
+            end
+            push!(entries, "strides=(" * join(fitted, ", ") * ")")
+        else
+            family in ("a_columns", "a_rows", "both", "rank_k", "rank_k_transposed") ||
+                throw(ArgumentError("unknown family $family"))
+            cases = time_family(T, alg, family, opts["quick"], opts["rounds"],
+                                opts["seconds"])
+            write_cases(out, cases)
+            candidate = fit_shape(split_cases(cases)[1], opts["max-loss"])
+            report(stdout, family, getfield(current, Symbol(family)), candidate,
+                   (t, c) -> shape_packs(t, c), cases)
+            push!(entries, "$family=$(show_threshold(candidate))")
+        end
+        flush(stdout)
+    end
+    println("Candidate entry for $T: (", join(entries, ", "), ")")
+    out === devnull || close(out)
+    return entries
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && fit_thresholds_main(ARGS)

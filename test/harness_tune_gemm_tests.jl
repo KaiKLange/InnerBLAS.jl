@@ -4,6 +4,7 @@ end
 
 @testitem "harness: GEMM cache sweep validates candidates before measurement" tags = [:other] setup = [GemmCacheSweepHarness] begin
     const H = GemmCacheSweepHarness
+    const IB_GEMM_ROW_SPAN = InnerBLAS.GEMM_ROW_BLOCK_SPAN
     opts = H.tune_gemm_options(["Float64", "--quick"])
     variants = H.sweep_variants(Float64, opts)
     @test length(variants) == 7
@@ -31,6 +32,26 @@ end
     @test H.sweep_algorithm(base, 16, 8, 16, "work:32").both.work == 32
     @test_throws ArgumentError H.sweep_algorithm(base, 16, 8, 16, "work:-1")
     @test_throws ArgumentError H.sweep_algorithm(base, 16, 8, 16, "unknown")
+    # The profile variant keeps the thresholds, the stride thresholds among them.
+    profile = H.sweep_algorithm(base, 16, 8, 16, "profile")
+    @test H.threshold_values(profile) == H.threshold_values(base)
+    @test profile.unpacked === base.unpacked
+    # Spans: the profile's without the options, the listed ones with them.
+    @test all(v -> v.alg.unpacked.row_span == IB_GEMM_ROW_SPAN, variants)
+    spans = H.tune_gemm_options(["Float64", "--quick", "--row-span=65536,131072",
+                                 "--column-span=524288", "--thresholds=profile"])
+    swept = H.sweep_variants(Float64, spans)
+    @test length(swept) == 1 + 2 * 2
+    @test Set((v.alg.unpacked.row_span, v.alg.unpacked.column_span) for v in swept[2:end]) ==
+          Set([(65536, 524288), (131072, 524288)])
+    @test all(v -> occursin("-rs", v.name) && occursin("-cs524288-", v.name), swept[2:end])
+    @test H.sweep_spans(String[], "row-span", 7) == [7]
+    @test_throws ArgumentError H.sweep_spans(["0"], "row-span", 7)
+    # Profiles: register files and the default; `measured` is timed in setup.
+    avx = H.tune_gemm_options(["Float64", "--quick", "--profile=avx512"])
+    @test H.sweep_variants(Float64, avx)[1].alg == InnerBLAS.gemm_profile(Float64, :avx512).bysize
+    @test H.sweep_profile(Float64, "avx512")[2] === nothing
+    @test_throws ArgumentError H.sweep_profile(Float64, "sse2")
 end
 
 @testitem "harness: GEMM cache sweep checks conjugation, blocks and private scratch" tags = [:other] setup = [GemmCacheSweepHarness] begin

@@ -41,11 +41,13 @@ function sweep_shapes(values)
     return shapes
 end
 
-function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold)
+function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold,
+                         row_span=base.unpacked.row_span, column_span=base.unpacked.column_span)
     p = typeof(base.packed)(mc, kc, nc)
+    u = typeof(base.unpacked)(; row_span, column_span)
     if threshold == "profile"
-        return IB.BySize(base.unpacked, p, base.a_columns, base.a_rows, base.both,
-                         base.trsm, base.trsm_transposed, base.rank_k, base.rank_k_transposed,
+        return IB.BySize(u, p, base.a_columns, base.a_rows, base.both, base.trsm,
+                         base.trsm_transposed, base.rank_k, base.rank_k_transposed,
                          base.rank_k_small, base.strides)
     end
     work = if threshold == "packed"
@@ -61,24 +63,50 @@ function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold)
         throw(ArgumentError("threshold must be profile, packed, unpacked or work:N"))
     end
     t = IB.PackThreshold(0, 0, 0, work)
-    return IB.BySize(base.unpacked, p, t, t, t, base.trsm, base.trsm_transposed, t, t)
+    return IB.BySize(u, p, t, t, t, base.trsm, base.trsm_transposed, t, t)
 end
 
-function sweep_variants(T, opts)
-    profile = Symbol(opts["profile"])
-    profile in (:default, :avx2, :avx512, :neon) ||
-        throw(ArgumentError("unknown register profile: $profile"))
-    base = IB.gemm_profile(T, profile).bysize
+# The profile of `--profile`: a register file of `GEMM_TILES`, `default`, or
+# `measured`, which `measure_gemm_profile(T)` times once, before any other
+# timing. Return the profile and a record of the measurement.
+function sweep_profile(T, name)
+    if name == "measured"
+        seconds = @elapsed profile, tiles = IB.measure_gemm_profile(T)
+        families = [String(k) for k in keys(IB.GEMM_THRESHOLDS)
+                    if values(IB.gemm_thresholds(T, k)) == threshold_values(profile.bysize)]
+        record = Dict{String,Any}("seconds"=>seconds, "unpacked"=>string(profile.unpacked),
+            "packed"=>string(profile.packed), "threshold_families"=>families,
+            "tile_seconds"=>Dict{String,Any}(string(a) => s for (a, s) in tiles))
+        return profile, record
+    end
+    Symbol(name) in keys(IB.GEMM_THRESHOLDS) ||
+        throw(ArgumentError("--profile must be measured or one of " *
+                            join(keys(IB.GEMM_THRESHOLDS), ", ")))
+    return IB.gemm_profile(T, Symbol(name)), nothing
+end
+
+threshold_values(b::IB.BySize) =
+    (b.a_columns, b.a_rows, b.both, b.rank_k, b.rank_k_transposed, b.rank_k_small, b.strides)
+
+# The spans of `--row-span` or `--column-span`, or the one of the profile.
+sweep_spans(values, name, profile_value) =
+    isempty(values) ? [profile_value] : sweep_positive_list(values, name)
+
+function sweep_variants(T, opts, profile=first(sweep_profile(T, opts["profile"])))
+    base = profile.bysize
     mc = sweep_positive_list(opts["mc"], "mc")
     kc = sweep_positive_list(opts["kc"], "kc")
     nc = sweep_positive_list(opts["nc"], "nc")
+    rs = sweep_spans(opts["row-span"], "row-span", base.unpacked.row_span)
+    cs = sweep_spans(opts["column-span"], "column-span", base.unpacked.column_span)
     thresholds = opts["thresholds"]
     !isempty(thresholds) && allunique(thresholds) ||
         throw(ArgumentError("--thresholds must be nonempty and unique"))
-    variants = FocusVariant[FocusVariant("baseline-$profile", base, true)]
-    for m in mc, k in kc, n in nc, threshold in thresholds
-        alg = sweep_algorithm(base, m, k, n, threshold)
-        name = "mc$m-kc$k-nc$n-$threshold"
+    variants = FocusVariant[FocusVariant("baseline-$(opts["profile"])", base, true)]
+    spans = !isempty(opts["row-span"]) || !isempty(opts["column-span"])
+    for m in mc, k in kc, n in nc, r in rs, c in cs, threshold in thresholds
+        alg = sweep_algorithm(base, m, k, n, threshold, r, c)
+        name = "mc$m-kc$k-nc$n-" * (spans ? "rs$r-cs$c-" : "") * threshold
         push!(variants, FocusVariant(name, alg, true))
     end
     return variants
@@ -105,7 +133,8 @@ end
 function tune_gemm_options(args)
     opts = parse_args(args, ["type"], Dict{String,Any}(
         "profile"=>"default", "mc"=>["96", "192"], "kc"=>["128", "256"],
-        "nc"=>["128", "256"], "thresholds"=>["profile", "packed", "unpacked"],
+        "nc"=>["128", "256"], "row-span"=>String[], "column-span"=>String[],
+        "thresholds"=>["profile", "packed", "unpacked"],
         "callers"=>["1"], "flags"=>["N/N", "T/N", "T/T"],
         "shapes"=>["31x31x31", "64x64x64", "127x129x257", "256x256x256",
                     "17x23x513", "512x32x256", "32x512x256",
@@ -132,10 +161,12 @@ function tune_gemm_main(args)
     callers = sweep_positive_list(opts["callers"], "callers")
     maximum(callers) <= Threads.nthreads() ||
         throw(ArgumentError("caller counts need at least $(maximum(callers)) Julia threads"))
-    variants = sweep_variants(T, opts)
+    profile, measured = sweep_profile(T, opts["profile"])
+    variants = sweep_variants(T, opts, profile)
     cases = sweep_cases(T, opts)
     if opts["dry-run"]
         println("$(length(cases)) cases, $(length(variants)) algorithms, callers=$callers")
+        measured === nothing || println("measured profile: ", measured)
         for b in variants
             println(b.name, ": ", b.alg)
         end
@@ -145,6 +176,7 @@ function tune_gemm_main(args)
         "threshold_candidates"=>opts["thresholds"], "kc_changes_association"=>true,
         "load_seconds"=>GEMM_TUNER_LOAD_SECONDS, "loaded_image"=>sweep_image_files(),
         "compilation_scope"=>"first_call_and_worker_preparation_in_case_order")
+    measured === nothing || (extra["measured_profile"] = measured)
     paths = String[]
     for count in callers
         path = matrix_callers_main([string(count), opts["layout"], opts["type"]];
