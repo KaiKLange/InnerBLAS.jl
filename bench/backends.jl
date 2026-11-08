@@ -696,6 +696,8 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
         return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
     op in (:sygst!, :hegst!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
                                                                    zeros(T, 0, 0))
+    op === :gemm3! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0),
+                                                         zeros(T, 0, 0), zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end
 

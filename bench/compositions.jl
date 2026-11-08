@@ -1,7 +1,8 @@
 # The cases of the compositions of the package (bench/suites/compositions.jl):
-# the congruences sycong! and hecong!, and the reductions of the generalized
-# eigenproblem sygst! and hegst!, with the library equivalents symm/hemm and
-# gemmt, and LAPACK's sygst/hegst. Included by kernels.jl; the checks use the
+# the congruences sycong! and hecong!, the cross-basis product gemm3!, and the
+# reductions of the generalized eigenproblem sygst! and hegst!, with the
+# library equivalents symm/hemm and gemmt, two gemm calls, and LAPACK's
+# sygst/hegst. Included by kernels.jl; the checks use the
 # helpers of check.jl.
 
 """
@@ -28,12 +29,36 @@ struct GeneralizedCaseKernel <: BenchKernel
     itype::Int
 end
 
+"""
+Cross-basis product `C = α op(V) A op(U) + β C` of `gemm3!` with the
+association `order`: `op(V)` is `m × p`, `A` is `p × q` and `op(U)` is
+`q × n`. The libraries form the intermediate of the same order with one
+gemm and the result with a second, into a preallocated `Y`.
+"""
+struct Gemm3CaseKernel <: BenchKernel
+    order::Char
+    transV::Char
+    transU::Char
+    p::Int
+    q::Int
+end
+
 kernel_name(c::Case{CongruenceCaseKernel}) = c.kernel.herm ? "hecong!" : "sycong!"
 kernel_name(c::Case{GeneralizedCaseKernel,T}) where {T} = T <: Complex ? "hegst!" : "sygst!"
+kernel_name(::Case{Gemm3CaseKernel}) = "gemm3!"
 
 function case_fields(c::Case{CongruenceCaseKernel})
     d = invoke(case_fields, Tuple{Case}, c)
     d["trans"] = string(c.kernel.trans)
+    return d
+end
+function case_fields(c::Case{Gemm3CaseKernel})
+    d = invoke(case_fields, Tuple{Case}, c)
+    d["order"] = string(c.kernel.order)
+    d["transA"] = string(c.kernel.transV)
+    d["transB"] = string(c.kernel.transU)
+    d["k"] = c.kernel.p
+    d["q"] = c.kernel.q
     return d
 end
 function case_fields(c::Case{GeneralizedCaseKernel})
@@ -63,6 +88,21 @@ function make_operands(c::Case{CongruenceCaseKernel,T}, rng::AbstractRNG;
     return (; A, U, y, y0=copy(y), ws, Y)
 end
 
+function make_operands(c::Case{Gemm3CaseKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel
+    m, n, p, q = c.m, c.n, k.p, k.q
+    V = k.transV == 'N' ? stable_randn(rng, T, m, p) : stable_randn(rng, T, p, m)
+    A = stable_randn(rng, T, p, q)
+    U = k.transU == 'N' ? stable_randn(rng, T, q, n) : stable_randn(rng, T, n, q)
+    y = stable_randn(rng, T, m, n)
+    # gemm3! requires its workspace, so every case passes one.
+    ws = Vector{UInt8}(undef, InnerBLAS.gemm3_workspace_size(T, k.order, m, p, q, n))
+    # The intermediate of the libraries' composition.
+    Y = k.order == 'L' ? zeros(T, m, q) : zeros(T, p, n)
+    return (; V, A, U, y, y0=copy(y), ws, Y)
+end
+
 function make_operands(c::Case{GeneralizedCaseKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     # The factor of G Gᴴ / n + I, whose eigenvalues lie in [1, 5], from the
@@ -82,6 +122,11 @@ end
 
 reads_output(c::Case{CongruenceCaseKernel}) = !iszero(c.beta)
 reads_output(::Case{GeneralizedCaseKernel}) = true
+reads_output(c::Case{Gemm3CaseKernel}) = !iszero(c.beta)
+function restore!(::Case{Gemm3CaseKernel}, ops)
+    restore_output!(ops.y, ops.y0)
+    return ops
+end
 function restore!(::Case{CongruenceCaseKernel}, ops)
     restore_output!(ops.y, ops.y0)
     return ops
@@ -97,6 +142,8 @@ workspace_bytes(c::Case{CongruenceCaseKernel,T}, alg) where {T} =
     InnerBLAS.sycong_workspace_size(T, c.kernel.trans, c.m, c.n, alg)
 workspace_bytes(c::Case{GeneralizedCaseKernel,T}, alg) where {T} =
     InnerBLAS.hegst_workspace_size(T, c.kernel.itype, c.n, alg)
+workspace_bytes(c::Case{Gemm3CaseKernel,T}, alg) where {T} =
+    InnerBLAS.gemm3_workspace_size(T, c.kernel.order, c.m, c.kernel.p, c.kernel.q, c.n, alg)
 
 function call!(b::Backend, c::Case{CongruenceCaseKernel}, ops)
     return bl_congruence!(b, c.kernel.herm, c.kernel.trans, c.alpha, ops.A, ops.U, c.beta,
@@ -104,6 +151,23 @@ function call!(b::Backend, c::Case{CongruenceCaseKernel}, ops)
 end
 call!(b::Backend, c::Case{GeneralizedCaseKernel}, ops) =
     bl_generalized!(b, c.kernel.itype, ops.A, ops.B, case_workspace(c, ops))
+call!(b::Backend, c::Case{Gemm3CaseKernel}, ops) =
+    bl_gemm3!(b, c.kernel, c.alpha, ops.V, ops.A, ops.U, c.beta, ops.y, ops.ws, ops.Y)
+
+bl_gemm3!(b::InnerBLASBackend, k::Gemm3CaseKernel, α, V, A, U, β, C, ws, Y) =
+    ib_call(InnerBLAS.gemm3!, b, :gemm3!, eltype(C), ws, k.order, k.transV, k.transU, α, V,
+            A, U, β, C)
+# The composition of the libraries in the order of the case: Y = op(V) A,
+# then α Y op(U) + β C for 'L'; Y = A op(U), then α op(V) Y + β C for 'R'.
+function bl_gemm3!(b::LibraryBackend, k::Gemm3CaseKernel, α, V, A::AbstractMatrix{T}, U, β,
+                   C, ws, Y) where {T}
+    if k.order == 'L'
+        bl_gemm!(b, k.transV, 'N', one(T), V, A, zero(T), Y, nothing)
+        return bl_gemm!(b, 'N', k.transU, α, Y, U, β, C, nothing)
+    end
+    bl_gemm!(b, 'N', k.transU, one(T), A, U, zero(T), Y, nothing)
+    return bl_gemm!(b, k.transV, 'N', α, V, Y, β, C, nothing)
+end
 
 function bl_congruence!(b::InnerBLASBackend, herm::Bool, trans, α, A, U, β, C, ws, Y)
     T = eltype(C)
@@ -156,6 +220,18 @@ function counts(c::Case{CongruenceCaseKernel,T}; line::Integer=64) where {T}
     bytes = (trim + m * n + tri + (iszero(c.beta) ? 0 : tri)) * s
     return (; flops=(cx ? 8 : 2) * madds, bytes, modeled_bytes=bytes,
             footprint=(m * m + m * n + n * n) * s, kind="sum", terms=tri * (m * m + 1))
+end
+function counts(c::Case{Gemm3CaseKernel,T}; line::Integer=64) where {T}
+    # The multiply-adds of the two products in the order of the case; V, A,
+    # U and C read once, C written once, the intermediate not counted.
+    k = c.kernel
+    m, n, p, q, s, cx = c.m, c.n, k.p, k.q, sizeof(T), T <: Complex
+    madds = k.order == 'L' ? m * p * q + m * q * n : p * q * n + m * p * n
+    inter = k.order == 'L' ? m * q : p * n
+    bytes = (m * p + p * q + q * n + m * n + (iszero(c.beta) ? 0 : m * n)) * s
+    return (; flops=(cx ? 8 : 2) * madds, bytes, modeled_bytes=bytes,
+            footprint=(m * p + p * q + q * n + m * n + inter) * s, kind="sum",
+            terms=m * n * (p * q + 1))
 end
 function counts(c::Case{GeneralizedCaseKernel,T}; line::Integer=64) where {T}
     # The useful work of LAPACK's reduction, n³ multiply-adds; the triangles
@@ -228,6 +304,68 @@ function check_results(b::Backend, c::Case{CongruenceCaseKernel,T}, ops,
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
+# The cross-basis product on the checked rows and columns: the products in
+# the reference precision, with each row of op(V) A formed once. The depth
+# is that of the two gemm! calls of the algorithm of the call; for a
+# library, the classical depth of each product, an assumption about its
+# summation order as for gemm!.
+function check_results(b::Backend, c::Case{Gemm3CaseKernel,T}, ops,
+                       results::AbstractVector; λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    m, n, p, q = c.m, c.n, k.p, k.q
+    if b isa InnerBLASBackend
+        alg = backend_op_algorithm(b, :gemm3!, T)
+        D = InnerBLAS.rounding_depth(InnerBLAS.gemm3!, alg, T, k.order, m, p, q, n)
+    else
+        D = sum(d -> T <: Complex ? 2d + 3 : d + 2, (p, q))
+    end
+    μ = composition_weight(T, c.alpha, m, p, q, n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    opV(i, a) = k.transV == 'N' ? R(ops.V[i, a]) :
+                k.transV == 'C' ? conj(R(ops.V[a, i])) : R(ops.V[a, i])
+    opU(a, j) = k.transU == 'N' ? R(ops.U[a, j]) :
+                k.transU == 'C' ? conj(R(ops.U[j, a])) : R(ops.U[j, a])
+    α, β = R(c.alpha), R(c.beta)
+    worst = worst_prob = 0.0
+    for i in check_lines(m)
+        row = zeros(R, q)
+        rowabs = zeros(real(R), q)
+        for a in 1:p
+            v = opV(i, a)
+            for t in 1:q
+                x = R(ops.A[a, t])
+                row[t] += v * x
+                rowabs[t] += abs(v) * abs(x)
+            end
+        end
+        for j in check_lines(n)
+            s = zero(R)
+            S = zero(real(R))
+            for t in 1:q
+                u = opU(t, j)
+                s += row[t] * u
+                S += rowabs[t] * abs(u)
+            end
+            exact = α * s
+            S *= abs(α)
+            if !iszero(c.beta)
+                y0 = R(ops.y0[i, j])
+                exact += β * y0
+                S += abs(β) * abs(y0)
+            end
+            for result in results
+                err = abs(R(result[i, j]) - exact)
+                worst = max_ratio(worst, ratio(err, bound(S)))
+                worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+            end
+        end
+    end
+    return finish(D, true, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
                   length(results))
 end
 

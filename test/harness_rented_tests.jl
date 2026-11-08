@@ -99,6 +99,11 @@ end
         for itype in (1, 2)
             push!(list, H.Case(H.GeneralizedCaseKernel(itype), T, 13, 13))
         end
+        tv = T <: Complex ? 'C' : 'T'
+        for order in ('L', 'R'), (tV, tU) in (('N', 'N'), (tv, 'T')), β in (0.5, 0.0)
+            push!(list, H.Case(H.Gemm3CaseKernel(order, tV, tU, 11, 6), T, 9, 7; alpha=0.75,
+                               beta=β))
+        end
     end
     for b in (H.InnerBLASBackend(), H.InnerBLASBackend{:fast}(), H.OpenBLASBackend()),
         (index, c) in enumerate(list)
@@ -115,8 +120,16 @@ end
         result[end, 1] *= 1 + 1e-6
         @test !H.check_results(H.InnerBLASBackend(), c, ops, [result]).passed
     end
-    @test H.kernel_name(list[1]) == "sycong!" && H.kernel_name(list[end]) == "hegst!"
-    @test H.case_fields(list[end])["itype"] == 2
+    g3 = findfirst(c -> c.kernel isa H.Gemm3CaseKernel, list)
+    ops = H.make_operands(list[g3], H.input_rng(1, 1))
+    result = H.snapshot(H.call!(H.InnerBLASBackend(), list[g3], H.restore!(list[g3], ops)))
+    @test H.check_results(H.InnerBLASBackend(), list[g3], ops, [result]).passed
+    result[1, 1] *= 1 + 1e-6
+    @test !H.check_results(H.InnerBLASBackend(), list[g3], ops, [result]).passed
+    @test H.kernel_name(list[1]) == "sycong!" && H.kernel_name(list[g3]) == "gemm3!"
+    gi = findlast(c -> c.kernel isa H.GeneralizedCaseKernel, list)
+    @test H.kernel_name(list[gi]) == "hegst!" && H.case_fields(list[gi])["itype"] == 2
+    @test H.case_fields(list[g3])["order"] == "L" && H.case_fields(list[g3])["q"] == 6
 end
 
 @testitem "harness: clock resolution, cache fallback and placement" tags = [:other] setup = [

@@ -123,11 +123,13 @@ function base_label(row)
     alpha = get(row, "alpha", "")
     flags = join(get(row, f, "") for f in ("uplo", "trans", "transA", "transB", "diag"))
     haskey(row, "itype") && (flags = "itype $(row["itype"]) " * flags)
+    haskey(row, "order") && (flags = "order $(row["order"]) " * flags)
     scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
     k == "axpby!" && (scalars *= " β=$(row["beta"])")
     k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
     dims = row["m"] == 0 ? "n=$(row["n"])" : "$(row["m"])×$(row["n"])"
     haskey(row, "k") && (dims *= "×$(row["k"])")
+    haskey(row, "q") && (dims *= "×$(row["q"])")
     row["m"] == 0 || (scalars = " α=$alpha β=$(row["beta"])")
     return (isempty(flags) ? "" : flags * " ") * dims * layout_text(row) * scalars
 end
@@ -163,7 +165,7 @@ end
 # with the sizes first, which order the rows of a table.
 const CASE_FIELDS = ("m", "n", "stride", "offset", "trans", "alpha", "beta", "chunk", "transA",
                      "transB", "k", "uplo", "side", "diag", "layout", "workspace", "form",
-                     "itype")
+                     "itype", "order", "q")
 case_key(row) = Tuple(get(row, f, "") for f in CASE_FIELDS)
 
 function headline(row)
