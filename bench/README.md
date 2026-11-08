@@ -52,7 +52,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
 | `bench/trsm_callers.jl` | Validate right-solve candidates with concurrent callers and dense, padded or row-strided matrices |
-| `bench/trsm_profiles.jl` | Compare portable, NEON, packed and unpacked TRSM algorithms, one type/side/transpose batch per process |
+| `bench/trsm_profiles.jl` | Compare portable, profile (`--profile=`, by default the host's register file), packed and unpacked TRSM algorithms, one type/side/transpose batch per process |
 | `bench/m1_focus.jl` | Default algorithms on a fixed single-caller set of GEMM, GEMV, SYMV, POTRF, GEQRF, SYRK and TRMM cases |
 | `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
 | `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
@@ -694,7 +694,13 @@ records fresh first calls, package-image size and build costs for the catalogue 
 `julia --project=bench bench/trsm_profiles.jl Float64 L N` compares existing
 solve algorithms on well-conditioned lower triangles of orders 191/384/767
 and right-hand-side widths 8/32/96, with alpha 0.75 and a non-unit diagonal.
-Use `ComplexF64`, side `R` or transpose `T` for separate batches. Matrices are
+Use `ComplexF64`, side `R` or transpose `T` for separate batches. The
+profile variant is the `trsm` algorithm of `gemm_profile(T, file)` for
+`--profile=<file>`, by default the register file of the host: `neon` on
+AArch64, `avx512` on x86 with AVX-512F and `avx2` on other x86 CPUs
+(`default_register_file`). `trsm_callers.jl`, `audit_followup.jl trsm`,
+`sycong_profiles.jl`, `simplification_study.jl row_shapes` and
+`m1_variants.jl` take the same option. Matrices are
 dense; these batches do not establish stride or upper-triangle performance.
 Variants use their own workspace sizes and are warmed before calibration.
 No kernel starts threads or selects a profile from the host.
@@ -712,8 +718,8 @@ side, multiplied by four for complex arithmetic; it is an estimate rather
 than a count of instructions in robust complex division.
 
 `bench/trsm_callers.jl 2 padded Float64 N`, run with `--threads=2`, compares
-portable TRSM with NEON for Float32, Float64 and ComplexF32, and portable
-unpacked for ComplexF64 on
+portable TRSM with the profile of `--profile` for Float32, Float64 and
+ComplexF32, and portable unpacked for ComplexF64 on
 right solves of orders 255/513 and row counts 7/16/48. Its four arguments are
 caller count, layout, element type and transpose flag N or T. Layouts are
 `dense`, `padded`, `strided-a`, `strided-b` and `strided-ab`.
@@ -977,7 +983,8 @@ persistent and scratch byte counts are recorded. Inputs are identical across
 variants and restored before each sample. Shared fixtures bound setup memory.
 
 `bench/simplification_study.jl row_shapes ComplexF32 0.03` compares the portable
-and NEON profiles with two measured profiles: micro-panel row selection and
+profile and that of `--profile` (by default the host's register file) with two
+measured profiles: micro-panel row selection and
 weighted complete-product row selection. Training shapes and weights, selected
 algorithms and setup times are retained. Timed shapes are held out. The public
 measurement can choose a different register tile on each run, so differences

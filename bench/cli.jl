@@ -77,3 +77,42 @@ function validate_options(opts)
     end
     return nothing
 end
+
+"""
+    default_register_file() -> Symbol
+
+The register file of the profile that a study script compares with the
+portable defaults when no `--profile` is given: `:neon` on AArch64, `:avx512`
+on x86 with AVX-512F and `:avx2` on other x86 CPUs. It reads the host's CPU
+features, not the code variant that Julia loaded; pass `--profile` for an
+image built for a narrower target.
+"""
+function default_register_file()
+    Sys.ARCH === :aarch64 && return :neon
+    if Sys.ARCH === :x86_64
+        cpuid = Base.BinaryPlatforms.CPUID
+        return cpuid.test_cpu_feature(cpuid.JL_X86_avx512f) ? :avx512 : :avx2
+    end
+    error("no default register file for $(Sys.ARCH); pass --profile=<register file>")
+end
+
+"""
+    profile_option(args) -> (register_file::Symbol, rest::Vector{String})
+
+The register file of an option `--profile=<file>` among `args`, a key of
+`InnerBLAS.GEMM_TILES` such as `avx512`, `avx2` or `neon`, or
+`default_register_file()` without one, and the other arguments in order.
+"""
+function profile_option(args::AbstractVector{<:AbstractString})
+    rest = String[]
+    file = nothing
+    for a in args
+        if startswith(a, "--profile=")
+            file === nothing || error("--profile is repeated")
+            file = Symbol(a[(length("--profile=") + 1):end])
+        else
+            push!(rest, String(a))
+        end
+    end
+    return (something(file, default_register_file()), rest)
+end

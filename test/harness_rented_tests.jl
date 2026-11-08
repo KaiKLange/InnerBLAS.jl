@@ -1,7 +1,8 @@
 # The harness parts for other machines: the InnerBLAS backends of the Fast
 # and profile algorithms, the vendor library backends, the composition
-# cases, the clock resolution of the rows, the cache metadata fallback, and
-# the placement and core identity of the records.
+# cases, the clock resolution of the rows, the cache metadata fallback, the
+# placement and core identity of the records and the profile option of the
+# study scripts.
 
 @testsetup module RentedHarness
 include(joinpath(@__DIR__, "..", "bench", "run.jl"))
@@ -185,4 +186,16 @@ end
     end
     @test settings["julia_llvm_args"] == "-x86-branches-within-32B-boundaries"
     @test haskey(settings, "julia_image_threads")
+end
+
+@testitem "harness: profile option of the study scripts" tags = [:other] setup = [
+    RentedHarness,
+] begin
+    const H = RentedHarness
+    file, rest = H.profile_option(["Float64", "--profile=avx2", "L", "N"])
+    @test file === :avx2 && rest == ["Float64", "L", "N"]
+    file, rest = H.profile_option(["Float64"])
+    @test file === H.default_register_file() && rest == ["Float64"]
+    @test file in keys(InnerBLAS.GEMM_TILES)
+    @test_throws ErrorException H.profile_option(["--profile=neon", "--profile=avx2"])
 end

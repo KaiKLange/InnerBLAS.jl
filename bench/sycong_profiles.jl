@@ -3,8 +3,12 @@
 # allocations and the untouched triangle, then times three shuffled passes.
 # Repeated timed updates use beta=0.5 and converge to a bounded fixed point.
 # Usage: julia -t1 --project=bench bench/sycong_profiles.jl Float64 T [small|large] [sample]
+#        [--profile=neon]
 # Quick harness calibration brackets the timings; these are screening results,
-# not evidence for changing portable defaults. The optional sample argument collects CPU samples for Fast() and Fast(neon).
+# not evidence for changing portable defaults. The profile of `Fast(profile)` is
+# that of the register file of --profile, by default the host's
+# (`default_register_file`). The optional sample argument collects CPU samples
+# for Fast() and Fast(profile).
 module SycongCalibration
 include("harness.jl")
 end
@@ -19,7 +23,7 @@ end
 
 sycong_profile_allocations(args::Tuple) = @allocated call_loop(sycong_profile_call, args, 1)
 
-function sycong_profile_case(T, trans, m, n, rng)
+function sycong_profile_case(T, trans, m, n, rng; file::Symbol=:neon)
     A = randn(rng, T, m, m)
     U = randn(rng, T, trans == 'T' ? m : n, trans == 'T' ? n : m)
     C = randn(rng, T, n, n)
@@ -28,7 +32,7 @@ function sycong_profile_case(T, trans, m, n, rng)
     expected = 0.75 * V * M * transpose(V) + 0.5 * C
     scale = 0.75 * norm(U)^2 * norm(M) + 0.5 * norm(C)
     tolerance = 32 * max(m, n) * eps(real(T)) * scale
-    policies = ("fast" => IB.Fast(), "fast-neon" => IB.Fast(IB.gemm_profile(T, :neon)),
+    policies = ("fast" => IB.Fast(), "fast-$file" => IB.Fast(IB.gemm_profile(T, file)),
                 "composition" => IB.default_gemm(T),
                 "split" => IB.Split(IB.default_gemm(T)))
     variants = []
@@ -57,6 +61,7 @@ function sycong_profile_work(jobs)
 end
 
 function sycong_profiles_main(args)
+    file, args = SC.profile_option(args)
     T = Dict("Float64" => Float64, "ComplexF64" => ComplexF64)[args[1]]
     trans = only(args[2])
     trans in ('N', 'T') || error("expected N or T")
@@ -69,7 +74,8 @@ function sycong_profiles_main(args)
     source = SC.measurement_source_state()
     rng = Xoshiro(1)
     println("Warm and validate $T $trans $group"); flush(stdout)
-    cases = [Base.invokelatest(sycong_profile_case, T, trans, m, n, rng) for (m, n) in shapes]
+    cases = [Base.invokelatest(sycong_profile_case, T, trans, m, n, rng; file)
+             for (m, n) in shapes]
     println("Validated and warmed $(length(cases)) shapes, four policies each"); flush(stdout)
     buffers = Base.invokelatest(SC.calibration_buffers; callers=1, quick=true)
     before = Base.invokelatest(SC.calibrate; callers=[1], quick=true, buffers)
@@ -85,7 +91,7 @@ function sycong_profiles_main(args)
     drift = SC.calibration_drift(before, after)
     suite = "sycong-profiles-$T-$trans-$group"
     header = SC.record_header(; suite, backend="innerblas", backend_version="",
-        backend_config="Fast, Fast(neon), composition, split", callers=1,
+        backend_config="Fast, Fast($file), composition, split", callers=1,
         t_min=before["t_min"], input_seed=1, order_seed=1,
         calibration_before=before, calibration_after=after, source_state=source,
         extra=Dict("quick" => true, "calibration_drift" => drift,

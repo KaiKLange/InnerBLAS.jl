@@ -1,6 +1,7 @@
 # Calibrated evidence for optional setup APIs. Each invocation uses one type.
 # julia --project=bench -t1 bench/simplification_study.jl triangle Float64 0.03
 # julia --project=bench -t1 bench/simplification_study.jl row_shapes ComplexF32 0.03
+#   [--profile=neon]
 include("level2_study.jl")
 
 function triangle_persistent_call(side, trans, A, outputs, ws, p, buffer)
@@ -70,13 +71,14 @@ function triangle_reuse_trials(T; shapes=((64, 7), (256, 16), (512, 48)), counts
     return list
 end
 
-function row_shape_trials(T; heldout=((33, 9, 129), (65, 19, 259), (129, 35, 511)))
+function row_shape_trials(T; heldout=((33, 9, 129), (65, 19, 259), (129, 35, 511)),
+                          file::Symbol=:neon)
     training = [(31, 7, 127, 3.0), (63, 17, 257, 1.0), (127, 33, 513, 1.0)]
-    plain = @timed IB.measure_gemm_profile(T; register_files=(:neon,), rounds=7)
-    weighted = @timed IB.measure_gemm_profile(T; register_files=(:neon,), rounds=7,
+    plain = @timed IB.measure_gemm_profile(T; register_files=(file,), rounds=7)
+    weighted = @timed IB.measure_gemm_profile(T; register_files=(file,), rounds=7,
                                             row_shapes=training)
     profiles = (("portable", IB.default_gemm(T).unpacked, 0.0),
-                ("neon", IB.gemm_profile(T, :neon).unpacked, 0.0),
+                (string(file), IB.gemm_profile(T, file).unpacked, 0.0),
                 ("micro_panel", plain.value[1].unpacked, plain.time),
                 ("weighted_shapes", weighted.value[1].unpacked, weighted.time))
     list = []
@@ -94,7 +96,10 @@ function row_shape_trials(T; heldout=((33, 9, 129), (65, 19, 259), (129, 35, 511
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__()
-    level2_study_main(ARGS; builders=Dict("triangle"=>triangle_reuse_trials,
-                                        "row_shapes"=>row_shape_trials),
+    # --profile=<register file> names the profile of the row-shape study,
+    # by default the host's (`default_register_file`).
+    file, args = profile_option(ARGS)
+    level2_study_main(args; builders=Dict("triangle"=>triangle_reuse_trials,
+                                        "row_shapes"=>T -> row_shape_trials(T; file)),
                      seeds=Dict("triangle"=>711, "row_shapes"=>712), prefix="simplification")
 end

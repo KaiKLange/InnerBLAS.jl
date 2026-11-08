@@ -61,15 +61,16 @@ function variant_operands(b::FocusVariant, c, index)
     return merge(o, (; ws=Vector{UInt8}(undef, bytes)))
 end
 
-function variant_cases()
+function variant_cases(file::Symbol=:neon)
     list = Tuple{Case,Vector{FocusVariant}}[]
+    name = string(file)
     for T in (Float64, ComplexF64)
-        p = IB.gemm_profile(T, :neon)
+        p = IB.gemm_profile(T, file)
         d = IB.gemm_profile(T, :default)
         variants = FocusVariant[FocusVariant("default", d.bysize, true),
-            FocusVariant("neon", p.bysize, true),
+            FocusVariant(name, p.bysize, true),
             FocusVariant("default-packed", d.packed, true),
-            FocusVariant("neon-packed", p.packed, true),
+            FocusVariant("$name-packed", p.packed, true),
             FocusVariant("default-unpacked", d.unpacked, true)]
         for n in (32, 128, 512), (ta, tb) in (('N', 'N'), ('T', 'T'))
             push!(list, (Case(GemmKernel(ta, tb, n), T, n, n; beta=0.5), variants))
@@ -90,13 +91,13 @@ function variant_cases()
                     FocusVariant[FocusVariant("no-workspace", alg, false),
                                  FocusVariant("workspace", alg, true),
                                  FocusVariant("default-packed", d.packed, true),
-                                 FocusVariant("neon-packed", p.packed, true)]))
+                                 FocusVariant("$name-packed", p.packed, true)]))
             end
             blocked = IB.blocked_geqrf(T)
             push!(list, (Case(GeqrfKernel(), T, n, n),
                 FocusVariant[FocusVariant("unblocked-default", IB.vectorized_geqrf(T), true),
                     FocusVariant("blocked", blocked, true),
-                    FocusVariant("blocked-neon", IB.Blocked(blocked.nb, p.bysize,
+                    FocusVariant("blocked-$name", IB.Blocked(blocked.nb, p.bysize,
                         blocked.solve, blocked.panel; crossover=blocked.crossover), true)]))
         end
     end
@@ -176,4 +177,7 @@ function variants_main(list=variant_cases(); suite="m1-variants", prewarm=false)
     end
 end
 
-abspath(PROGRAM_FILE) == @__FILE__() && variants_main()
+# --profile=<register file> names the profile of the variants, by default the
+# host's (`default_register_file`).
+abspath(PROGRAM_FILE) == @__FILE__() &&
+    variants_main(variant_cases(first(profile_option(ARGS))))
