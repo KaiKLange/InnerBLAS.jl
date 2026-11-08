@@ -165,9 +165,10 @@ end
 end
 # The rows `keep` of the vector at row `i` for a complex type, as
 # `gemv_t_masked`, with the parts of x and of A zero in the other lanes.
-@inline function gemv_t_masked(conj_a::Val, keep::Vec{W,Bool}, res::NTuple{C,V},
-                               ims::NTuple{C,V}, lay::Layout, A, x, i::Int,
-                               j::Int) where {W,C,V<:Vec{W}}
+@inline function gemv_t_masked(conj_a::Val, keep::Vec{W,Bool}, res::Tuple{V,Vararg{V,N}},
+                               ims::Tuple{V,Vararg{V,N}}, lay::Layout, A, x, i::Int,
+                               j::Int) where {W,N,V<:Vec{W}}
+    C = N + 1
     sr, si = sget(lay, V, x, i)
     xr = vifelse(keep, sr, zero(V))
     xi = vifelse(keep, si, zero(V))

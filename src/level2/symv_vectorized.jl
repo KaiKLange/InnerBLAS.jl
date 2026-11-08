@@ -779,7 +779,8 @@ end
 end
 @inline transposed_parts(::Val{W}, cols::NTuple{W,Vec}) where {W} =
     transpose_square(Val(W), cols)
-@inline function transposed_parts(::Val{W}, cols::NTuple{W,Tuple{V,V}}) where {W,V<:Vec}
+@inline function transposed_parts(::Val{W},
+                                  cols::Tuple{Tuple{V,V},Vararg{Tuple{V,V}}}) where {W,V<:Vec}
     re = transpose_square(Val(W), map(first, cols))
     im = transpose_square(Val(W), map(last, cols))
     return map(tuple, re, im)
