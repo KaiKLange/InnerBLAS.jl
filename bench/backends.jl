@@ -698,6 +698,12 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
                                                                    zeros(T, 0, 0))
     op === :gemm3! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0),
                                                          zeros(T, 0, 0), zeros(T, 0, 0))
+    op === :gemmw! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(real(T), 0),
+                                                         zeros(T, 0, 0), zeros(T, 0, 0))
+    op in (:syrkw!, :herkw!) &&
+        return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(real(T), 0), zeros(T, 0, 0))
+    op === :pocong! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0),
+                                                          zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end
 

@@ -104,6 +104,17 @@ end
             push!(list, H.Case(H.Gemm3CaseKernel(order, tV, tU, 11, 6), T, 9, 7; alpha=0.75,
                                beta=β))
         end
+        for tA in ('N', tv), β in (0.5, 0.0)
+            push!(list, H.Case(H.WeightedCaseKernel(false, false, tA, 10), T, 9, 7;
+                               alpha=0.75, beta=β))
+        end
+        for herm in (false, true), β in (0.5, 0.0)
+            push!(list, H.Case(H.WeightedCaseKernel(true, herm, 'N', 10), T, 9, 9;
+                               alpha=0.75, beta=β))
+        end
+        for (m, n) in ((12, 9), (5, 14)), β in (1.0, 0.0)
+            push!(list, H.Case(H.PocongCaseKernel(), T, m, n; alpha=-1.0, beta=β))
+        end
     end
     for b in (H.InnerBLASBackend(), H.InnerBLASBackend{:fast}(), H.OpenBLASBackend()),
         (index, c) in enumerate(list)
@@ -130,6 +141,22 @@ end
     gi = findlast(c -> c.kernel isa H.GeneralizedCaseKernel, list)
     @test H.kernel_name(list[gi]) == "hegst!" && H.case_fields(list[gi])["itype"] == 2
     @test H.case_fields(list[g3])["order"] == "L" && H.case_fields(list[g3])["q"] == 6
+    # The weighted products and the inverse congruence see a changed element
+    # of the checked lower triangle, and name their kernels.
+    for K in (H.WeightedCaseKernel, H.PocongCaseKernel)
+        for c in filter(c -> c.kernel isa K, list)
+            ops = H.make_operands(c, H.input_rng(1, 1))
+            result = H.snapshot(H.call!(H.InnerBLASBackend(), c, H.restore!(c, ops)))
+            @test H.check_results(H.InnerBLASBackend(), c, ops, [result]).passed
+            result[end, 1] *= 1 + 1e-3
+            @test !H.check_results(H.InnerBLASBackend(), c, ops, [result]).passed
+        end
+    end
+    names = Set(H.kernel_name(c) for c in list)
+    @test issubset(("gemmw!", "syrkw!", "herkw!", "pocong!"), names)
+    @test H.algorithm_op("herkw!") === :herkw! && H.algorithm_op("pocong!") === :pocong!
+    @test H.innerblas_algorithm(:pocong!, Float64) ==
+          InnerBLAS.default_algorithm(InnerBLAS.pocong!, zeros(0, 0), zeros(0, 0), zeros(0, 0))
 end
 
 @testitem "harness: clock resolution, cache fallback and placement" tags = [:other] setup = [

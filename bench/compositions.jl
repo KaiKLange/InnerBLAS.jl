@@ -439,3 +439,272 @@ function check_results(b::Backend, c::Case{GeneralizedCaseKernel,T}, ops,
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
                   length(results))
 end
+
+"""
+Diagonal-weighted products with real weights `d` of length `k`: for
+`rank = false`, `gemmw!`, `C = α op(A) Diagonal(d) B + β C` with `op(A)`
+`m × k` and `B` `k × n`; for `rank = true`, the lower triangle of
+`C = α A Diagonal(d) op(A) + β C` with `A` `n × k`, by `syrkw!` (transpose)
+or `herkw!` (`herm`, adjoint). The libraries scale `B` (`W = Diagonal(d) B`)
+or `A` (`W = A Diagonal(d)`) into a preallocated `W` and call gemm or gemmt,
+the operations that the package composes.
+"""
+struct WeightedCaseKernel <: BenchKernel
+    rank::Bool
+    herm::Bool
+    transA::Char
+    k::Int
+end
+
+"""
+Inverse congruence `C = α Uᴴ A⁻¹ U + β C` of `pocong!` on the lower
+triangle of `C` (order `n`), with `A = F Fᴴ` given by its lower Cholesky
+factor `F` of order `m` and `U` `m × n`. The libraries copy `U` into a
+preallocated `Y`, solve `Y = F⁻¹ U` with trsm and form the triangle with
+syrk or herk, the operations that the package composes.
+"""
+struct PocongCaseKernel <: BenchKernel end
+
+kernel_name(c::Case{WeightedCaseKernel}) =
+    !c.kernel.rank ? "gemmw!" : c.kernel.herm ? "herkw!" : "syrkw!"
+kernel_name(::Case{PocongCaseKernel}) = "pocong!"
+
+function case_fields(c::Case{WeightedCaseKernel})
+    d = invoke(case_fields, Tuple{Case}, c)
+    d["transA"] = string(c.kernel.transA)
+    d["k"] = c.kernel.k
+    return d
+end
+
+function make_operands(c::Case{WeightedCaseKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel
+    m, n, kk = c.m, c.n, k.k
+    d = stable_randn(rng, real(T), kk)
+    if k.rank
+        A = stable_randn(rng, T, n, kk)
+        B = A
+        y = stored_symmetric(rng, T, n, k.herm)
+        ws = Vector{UInt8}(undef, InnerBLAS.syrkw_workspace_size(T, n, kk))
+        W = zeros(T, n, kk)
+    else
+        A = k.transA == 'N' ? stable_randn(rng, T, m, kk) : stable_randn(rng, T, kk, m)
+        B = stable_randn(rng, T, kk, n)
+        y = stable_randn(rng, T, m, n)
+        ws = Vector{UInt8}(undef, InnerBLAS.gemmw_workspace_size(T, m, n, kk))
+        W = zeros(T, kk, n)
+    end
+    return (; A, d, B, y, y0=copy(y), ws, W)
+end
+
+function make_operands(c::Case{PocongCaseKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    # The factor of G Gᴴ / m + I, whose eigenvalues lie in [1, 5], from the
+    # reference potrf!, as for the generalized reduction.
+    m, n = c.m, c.n
+    G = stable_randn(rng, T, m, m)
+    F = G * G'
+    for j in 1:m, i in 1:m
+        F[i, j] = F[i, j] / m + (i == j ? one(T) : zero(T))
+    end
+    InnerBLAS.potrf!('L', F, InnerBLAS.Reference())
+    U = stable_randn(rng, T, m, n)
+    y = stored_symmetric(rng, T, n, true)
+    ws = Vector{UInt8}(undef, InnerBLAS.pocong_workspace_size(T, m, n))
+    # The solve of the libraries' composition.
+    Y = zeros(T, m, n)
+    return (; F, U, y, y0=copy(y), ws, Y)
+end
+
+reads_output(c::Case{<:Union{WeightedCaseKernel,PocongCaseKernel}}) = !iszero(c.beta)
+function restore!(::Case{<:Union{WeightedCaseKernel,PocongCaseKernel}}, ops)
+    restore_output!(ops.y, ops.y0)
+    return ops
+end
+
+workspace_bytes(c::Case{WeightedCaseKernel,T}, alg) where {T} =
+    c.kernel.rank ? InnerBLAS.syrkw_workspace_size(T, c.n, c.kernel.k, alg) :
+    InnerBLAS.gemmw_workspace_size(T, c.m, c.n, c.kernel.k, alg)
+workspace_bytes(c::Case{PocongCaseKernel,T}, alg) where {T} =
+    InnerBLAS.pocong_workspace_size(T, c.m, c.n, alg)
+
+# Both kernels require their workspace, so every case passes one.
+call!(b::Backend, c::Case{WeightedCaseKernel}, ops) =
+    bl_weighted!(b, c.kernel, c.alpha, ops.A, ops.d, ops.B, c.beta, ops.y, ops.ws, ops.W)
+call!(b::Backend, c::Case{PocongCaseKernel}, ops) =
+    bl_pocong!(b, c.alpha, ops.F, ops.U, c.beta, ops.y, ops.ws, ops.Y)
+
+function bl_weighted!(b::InnerBLASBackend, k::WeightedCaseKernel, α, A, d, B, β, C, ws, W)
+    T = eltype(C)
+    k.rank || return ib_call(InnerBLAS.gemmw!, b, :gemmw!, T, ws, k.transA, 'N', α, A, d, B,
+                             β, C)
+    k.herm && return ib_call(InnerBLAS.herkw!, b, :herkw!, T, ws, 'L', 'N', α, A, d, β, C)
+    return ib_call(InnerBLAS.syrkw!, b, :syrkw!, T, ws, 'L', 'N', α, A, d, β, C)
+end
+# The libraries' composition: the weighted copy W, then one gemm or gemmt.
+function bl_weighted!(b::LibraryBackend, k::WeightedCaseKernel, α, A::AbstractMatrix{T}, d, B,
+                      β, C, ws, W) where {T}
+    if !k.rank
+        @inbounds for j in axes(W, 2), p in axes(W, 1)
+            W[p, j] = d[p] * B[p, j]
+        end
+        return bl_gemm!(b, k.transA, 'N', α, A, W, β, C, nothing)
+    end
+    @inbounds for p in axes(W, 2), i in axes(W, 1)
+        W[i, p] = A[i, p] * d[p]
+    end
+    return bl_gemmt!(b, 'L', 'N', k.herm && T <: Complex ? 'C' : 'T', α, W, A, β, C)
+end
+
+bl_pocong!(b::InnerBLASBackend, α, F, U, β, C, ws, Y) =
+    ib_call(InnerBLAS.pocong!, b, :pocong!, eltype(C), ws, 'L', 'L', α, F, U, β, C)
+function bl_pocong!(b::LibraryBackend, α, F::AbstractMatrix{T}, U, β, C, ws, Y) where {T}
+    copyto!(Y, U)
+    bl_trsm!(b, 'L', 'L', 'N', 'N', one(T), F, Y, nothing)
+    return bl_syrk!(b, T <: Complex, 'L', T <: Complex ? 'C' : 'T', α, Y, β, C, nothing)
+end
+
+function counts(c::Case{WeightedCaseKernel,T}; line::Integer=64) where {T}
+    # The multiply-adds of the product and the k n (k n for the rank form)
+    # multiplications of the weights; A, d, B and C (its triangle) read once
+    # and C written once, the weighted copy not counted.
+    k = c.kernel
+    m, n, kk, s, cx = c.m, c.n, k.k, sizeof(T), T <: Complex
+    if k.rank
+        tri = n * (n + 1) ÷ 2
+        madds = tri * kk
+        bytes = (n * kk + tri + (iszero(c.beta) ? 0 : tri)) * s + kk * sizeof(real(T))
+        return (; flops=(cx ? 8 : 2) * madds + (cx ? 2 : 1) * n * kk, bytes,
+                modeled_bytes=bytes, footprint=(2 * n * kk + n * n) * s, kind="sum",
+                terms=tri * (kk + 1))
+    end
+    madds = m * n * kk
+    bytes = (m * kk + kk * n + m * n + (iszero(c.beta) ? 0 : m * n)) * s +
+            kk * sizeof(real(T))
+    return (; flops=(cx ? 8 : 2) * madds + (cx ? 2 : 1) * kk * n, bytes, modeled_bytes=bytes,
+            footprint=(m * kk + 2 * kk * n + m * n) * s, kind="sum", terms=m * n * (kk + 1))
+end
+function counts(c::Case{PocongCaseKernel,T}; line::Integer=64) where {T}
+    # The solve, m² n / 2 multiply-adds, and the triangle, m n (n + 1) / 2;
+    # F's triangle, U and C's triangle read once, the triangle written once.
+    m, n, s, cx = c.m, c.n, sizeof(T), T <: Complex
+    tri, trim = n * (n + 1) ÷ 2, m * (m + 1) ÷ 2
+    madds = n * trim + m * tri
+    bytes = (trim + m * n + tri + (iszero(c.beta) ? 0 : tri)) * s
+    return (; flops=(cx ? 8 : 2) * madds, bytes, modeled_bytes=bytes,
+            footprint=(m * m + 2 * m * n + n * n) * s, kind="sum", terms=tri * (m + 1))
+end
+
+# The depth of a composition of the libraries: that of the package's default,
+# an assumption about the libraries' summation order, as for gemm!.
+function composition_depth(b::Backend, op::Symbol, ::Type{T}, dims::Integer...) where {T}
+    alg = b isa InnerBLASBackend ? backend_op_algorithm(b, op, T) : innerblas_algorithm(op, T)
+    return InnerBLAS.rounding_depth(getfield(InnerBLAS, op), alg, T, dims...)
+end
+
+# The weighted products on the checked rows and columns (the lower triangle
+# for the rank form): the products in the reference precision and the bound
+# of the depth of the product with the rounding of the weights.
+function check_results(b::Backend, c::Case{WeightedCaseKernel,T}, ops,
+                       results::AbstractVector; λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    m, n, kk = c.m, c.n, k.k
+    op = Symbol(kernel_name(c))
+    D = k.rank ? composition_depth(b, op, T, n, kk) : composition_depth(b, op, T, m, n, kk)
+    μ = composition_weight(T, c.alpha, m, n, kk)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    herm = k.herm && T <: Complex
+    opA(i, p) = k.rank || k.transA == 'N' ? R(ops.A[i, p]) :
+                k.transA == 'C' ? conj(R(ops.A[p, i])) : R(ops.A[p, i])
+    second(p, j) = !k.rank ? R(ops.B[p, j]) : herm ? conj(R(ops.A[j, p])) : R(ops.A[j, p])
+    α, β = R(c.alpha), R(c.beta)
+    worst = worst_prob = 0.0
+    rows = k.rank ? check_lines(n) : check_lines(m)
+    for i in rows, j in check_lines(n)
+        k.rank && j > i && continue
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:kk
+            w = R(ops.d[p])
+            t = opA(i, p) * w
+            s += t * second(p, j)
+            S += abs(t) * abs(second(p, j))
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = k.rank ? lower_element(ops.y0, i, j, herm, R) : R(ops.y0[i, j])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, true, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
+# The inverse congruence on the checked elements of the lower triangle, from
+# the columns y = F⁻¹ u of the checked columns of U, solved in the reference
+# precision. The solve's backward error (F + ΔF) ŷ = u, |ΔF| ≤ γ |F|, makes
+# |ŷ - y| ≤ γ G |y| with G = |F⁻¹| |F|, which is computed in Float64; with
+# the depth of the solve and the product together, the error of an element
+# is bounded to first order by γ(D) times |α| (gᵢᵀ|yⱼ| + |yᵢ|ᵀgⱼ + |yᵢ|ᵀ|yⱼ|)
+# + |β c|, with g = G |y|. The inputs have a factor whose condition is at
+# most √5.
+function check_results(b::Backend, c::Case{PocongCaseKernel,T}, ops,
+                       results::AbstractVector; λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    m, n = c.m, c.n
+    D = composition_depth(b, :pocong!, T, m, n)
+    μ = composition_weight(T, c.alpha, m, n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    herm = T <: Complex
+    F64 = T <: Complex ? ComplexF64 : Float64
+    L = LinearAlgebra.LowerTriangular(F64.(ops.F))
+    G = abs.(inv(L)) * abs.(L)
+    lines = check_lines(n)
+    Y = Dict{Int,Vector{R}}()
+    for j in lines
+        y = R.(ops.U[:, j])
+        for p in 1:m
+            for q in 1:(p - 1)
+                y[p] -= R(ops.F[p, q]) * y[q]
+            end
+            y[p] /= R(ops.F[p, p])
+        end
+        Y[j] = y
+    end
+    absY = Dict(j => Float64.(abs.(y)) for (j, y) in Y)
+    g = Dict(j => G * a for (j, a) in absY)
+    α, β = R(c.alpha), R(c.beta)
+    worst = worst_prob = 0.0
+    for i in lines, j in lines
+        j <= i || continue
+        s = zero(R)
+        for p in 1:m
+            s += (herm ? conj(Y[i][p]) : Y[i][p]) * Y[j][p]
+        end
+        S = real(R)(abs(c.alpha) * sum(p -> g[i][p] * absY[j][p] + absY[i][p] * g[j][p] +
+                                            absY[i][p] * absY[j][p], 1:m; init=0.0))
+        exact = α * s
+        if !iszero(c.beta)
+            y0 = lower_element(ops.y0, i, j, true, R)
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, true, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end

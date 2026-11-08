@@ -2,9 +2,11 @@
 # for complex types hecong!) with each orientation, `C = α op(U) A op(U)ᴴ +
 # β C` with A of order m and C of order n, against the composition of the
 # libraries with symm or hemm and gemmt; the cross-basis product gemm3!,
-# `C = α op(V) A op(U) + β C`, in both orders against two gemm calls; and
+# `C = α op(V) A op(U) + β C`, in both orders against two gemm calls;
 # the reductions sygst! (hegst! for complex types) of both kinds against
-# LAPACK's sygst/hegst. The shapes are
+# LAPACK's sygst/hegst; the weighted products gemmw!, syrkw! and herkw!
+# against a scaling and gemm or gemmt; and the inverse congruence pocong!
+# against trsm and syrk or herk. The shapes are
 # square, a few columns of a large A (n much smaller than m), and the small
 # orders where the Fast routes differ. The InnerBLAS backends pass the
 # workspace of their algorithm; run with innerblas, innerblas-fast and the
@@ -22,6 +24,15 @@ function cases(; quick::Bool=false, eltypes=[Float64])
     products = quick ? [(64, 64, 64, 64), (16, 256, 256, 16)] :
                [(16, 16, 16, 16), (64, 64, 64, 64), (256, 256, 256, 256),
                 (256, 256, 256, 32), (16, 256, 256, 16), (32, 512, 512, 32)]
+    # gemmw! (m, n, k) and syrkw!/herkw! (n, k): square, few columns of many
+    # weighted rows (least squares), and a long sum (quadrature).
+    weighted = quick ? [(64, 64, 64), (16, 16, 512)] :
+               [(16, 16, 16), (64, 64, 64), (256, 256, 256), (32, 32, 1024), (256, 16, 256)]
+    rank = quick ? [(64, 64), (16, 512)] : [(16, 16), (64, 64), (256, 256), (32, 1024)]
+    # pocong! (m, n): the Schur complement C - Uᴴ A⁻¹ U of a square and of a
+    # large A with few columns.
+    inverse = quick ? [(64, 64), (256, 16)] :
+              [(16, 16), (64, 64), (256, 256), (256, 16), (512, 32)]
     list = Case[]
     for T in eltypes
         forms = T <: Complex ? ((false, 'N'), (false, 'T'), (true, 'N'), (true, 'C')) :
@@ -39,6 +50,17 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         end
         for itype in (1, 2), n in orders
             push!(list, Case(GeneralizedCaseKernel(itype), T, n, n))
+        end
+        for (m, n, k) in weighted, transA in ('N', T <: Complex ? 'C' : 'T')
+            push!(list, Case(WeightedCaseKernel(false, false, transA, k), T, m, n;
+                             alpha=0.75, beta=0.5))
+        end
+        for herm in (T <: Complex ? (false, true) : (false,)), (n, k) in rank
+            push!(list, Case(WeightedCaseKernel(true, herm, 'N', k), T, n, n; alpha=0.75,
+                             beta=0.5))
+        end
+        for (m, n) in inverse
+            push!(list, Case(PocongCaseKernel(), T, m, n; alpha=-1.0, beta=1.0))
         end
     end
     return list
