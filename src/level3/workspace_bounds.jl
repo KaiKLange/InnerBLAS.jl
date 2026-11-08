@@ -143,11 +143,13 @@ function trtri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where 
     return max(trsm_side_bound(T, 'R', alg.solve), trmm_left_bound(T, alg.panel))
 end
 # The bound of the query of trmm! on the left: its packed blocks, which grow
-# with the dimensions up to the blocks of the packed algorithm.
+# with the dimensions up to the blocks of the packed algorithm, from the
+# order at which the product packs.
 function trmm_left_bound(::Type{T}, alg::Algorithm) where {T}
     (T <: BlasFloat && alg isa Union{Packed,Vectorized,BySize}) || return 0
     p = alg isa Packed ? alg : trmm_gemm(alg, T).packed
-    d = max(block_bound(p), TRMM_DIAGONAL_ORDER + 1)
+    d = max(block_bound(p), TRMM_DIAGONAL_ORDER + 1,
+            alg isa Packed || T <: Real ? 0 : TRMM_LEFT_PACK_ORDER)
     return trmm_workspace_size(T, 'L', d, d, alg)
 end
 function potri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}

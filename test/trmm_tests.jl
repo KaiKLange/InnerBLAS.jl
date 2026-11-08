@@ -276,8 +276,8 @@ end
         p = last(algs)
         @test IB.trmm_workspace_size(T, 'L', 65, 9, p) > 0
         @test IB.trmm_workspace_size(T, 'L', 64, 9, p) == 0
-        @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', one(T), zeros(T, 65, 65),
-                                            zeros(T, 65, 9), UInt8[], p)
+        @test_throws ArgumentError IB.trmm!('L', 'U', T <: Real ? 'N' : 'C', 'N', one(T),
+                                            zeros(T, 65, 65), zeros(T, 65, 9), UInt8[], p)
         @test IB.rounding_depth(IB.trmm!, p, T, 70) ==
               IB.rounding_depth(IB.trmm!, IB.default_triangular(T), T, 70)
         @test IB.underflow_weight(IB.trmm!, p, T, 2, 70) ==
@@ -438,5 +438,52 @@ end
                 @test bits_equal(IB.trmm!('R', uplo, trans, diag, α, Av, copy(B)), reference)
             end
         end
+    end
+end
+
+@testitem "trmm!: complex left tiles of 64-byte vectors give the bits of the reference" tags = [:structured] setup = [TestUtils, TrmmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3303)
+    # The complex left products with op(A) = A without the packed driver
+    # take tiles of 2 vectors of 64 bytes by 4 columns from order 2W, and
+    # the tile of the default gemm! below. Every order up to three vectors
+    # and larger ones, columns in full groups and after them, an infinite
+    # and a negative zero in B, every flag, with and without a workspace,
+    # give the bits of the reference order.
+    for T in (ComplexF32, ComplexF64)
+        W = IB.default_width(T)
+        @test IB.trmm_left_tile(T, IB.NoTrans()) === IB.RegisterTile{W,2,4,1}()
+        @test !IB.trmm_wide_tile(T, IB.NoTrans(), 2W - 1)
+        @test IB.trmm_wide_tile(T, IB.NoTrans(), 2W)
+        orders = vcat(0:(3W + 1), [64, 65, 100, 129, 200])
+        for m in orders, uplo in ('U', 'L'), trans in ('N', 'T', 'C')
+            n = m <= 3W + 1 ? rand(rng, (1, 4, 8, 9, 13, 17)) : rand(rng, (8, 21))
+            diag = rand(rng, ('U', 'N'))
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, 'L', uplo, diag, m, n)
+            if m * n > 2
+                B[rand(rng, eachindex(B))] = T(Inf, 0)
+                B[rand(rng, eachindex(B))] = -zero(T)
+            end
+            reference = trmm_reference('L', uplo, trans, diag, α, A, B)
+            @test bits_equal(IB.trmm!('L', uplo, trans, diag, α, A, copy(B)), reference)
+            ws = fill(0xff, IB.trmm_workspace_size(T, 'L', m, n))
+            @test bits_equal(IB.trmm!('L', uplo, trans, diag, α, A, copy(B), ws), reference)
+            # Strided operands: A by its address and strides or the reference
+            # loops, B as a view of a larger matrix.
+            m in (1, W, 2W + 1, 3W + 1, 100) || continue
+            for (_, Av) in matrix_variants(A)
+                @test bits_equal(IB.trmm!('L', uplo, trans, diag, α, Av, copy(B)), reference)
+            end
+            for (_, Bv) in matrix_variants(B)
+                @test bits_equal(collect(IB.trmm!('L', uplo, trans, diag, α, A, Bv)), reference)
+            end
+        end
+        # From TRMM_LEFT_PACK_ORDER, op(A) = A packs with a workspace.
+        k = IB.TRMM_LEFT_PACK_ORDER
+        @test IB.trmm_packs(T, true, IB.NoTrans(), k, 1)
+        @test !IB.trmm_packs(T, true, IB.NoTrans(), k - 1, 1000)
+        @test IB.trmm_packs(T, true, IB.ConjTrans(), 65, 1)
     end
 end

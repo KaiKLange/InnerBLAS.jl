@@ -803,13 +803,19 @@ end
 # Use the packed driver only where it preserves the Vectorized arithmetic:
 # all right products, and left products with stored A or complex elements.
 # The size thresholds amortize packing over enough rows and inner steps. A
+# real left product with stored A packs above order 64, and a complex one
+# from order `TRMM_LEFT_PACK_ORDER`, below which the unpacked tiles of 64-byte
+# vectors take less time; a complex one with op(A) transposed above order 64. A
 # right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
 # the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
 # groups load across rows of A, from fewer rows or bytes.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
                             n::Integer) where {T}
     T <: BlasFloat || return false
-    left && return (fa isa NoTrans || trmm_transposed_tiles(T)) && m > TRMM_DIAGONAL_ORDER
+    if left
+        fa isa NoTrans || return trmm_transposed_tiles(T) && m > TRMM_DIAGONAL_ORDER
+        return m > (T <: Complex ? TRMM_LEFT_PACK_ORDER - 1 : TRMM_DIAGONAL_ORDER)
+    end
     n > TRMM_RIGHT_PACK_ORDER || return false
     th = T <: Complex ? TRMM_RIGHT_PACK.complex : TRMM_RIGHT_PACK.real
     stored = fa isa NoTrans
@@ -822,6 +828,18 @@ end
 @inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
     trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n)
 const TRMM_RIGHT_PACK_ORDER = 256
+
+"""
+    TRMM_LEFT_PACK_ORDER
+
+The order from which a complex left `trmm!` with `op(A) = A` and a workspace
+takes the packed driver, 2048. Below it the unpacked tiles of 64-byte vectors
+(`trmm_left_tile`) took 0.56-0.72 of the packed time on the Xeon W-2145 at
+orders 65-768 and 0.67-1.1 at 1024-1536, while at order 2048, with a column
+stride of `A` of 32 KiB, they took up to 1.5 times the packed time. It
+changes the speed and not the bits.
+"""
+const TRMM_LEFT_PACK_ORDER = 2048
 
 """
     TRMM_RIGHT_PACK

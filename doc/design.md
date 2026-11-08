@@ -813,7 +813,10 @@ broadcasts, or 512 including the swapped input. These counts do not imply
 simultaneous live registers: broadcasts can occupy one hardware register, and
 temporaries can reuse dead values. Both defaults retain a 64-byte nominal
 width; narrowing either requires performance evidence. GEMM counts its 384
-bytes of accumulators separately from operand and broadcast registers.
+bytes of accumulators separately from operand and broadcast registers. The
+complex TRMM tiles of the right groups and of the left side with
+`op(A) = A` take 2 vectors of 64 bytes of each part by 4 columns, 1024 bytes
+of accumulators (section 12).
 
 Loads into reduction lanes preserve their grouping across supported layouts.
 Elementwise kernels can use scalar loops for strided data without changing
@@ -1732,7 +1735,11 @@ For arrays of unit stride the vectorized algorithms run these forms:
   which it would not change
   ([measurements](../bench/results/design_measurements.md#trmm)). The inputs
   of block `K` are read before it is written, so the product runs in place.
-  The tile is that of the unpacked default `gemm!`.
+  The tile is that of the unpacked default `gemm!`, except for a complex
+  type from order `2 default_width(T)`: 2 vectors of 64 bytes of each part
+  by 4 columns (`trmm_left_tile`), which took 0.38-0.5 of the time of the
+  32-byte GEMM tile at orders 32-768 on the Xeon. At smaller orders the
+  GEMM tile, whose whole vectors cover more of the rows, takes less time.
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
   on groups of `trmm_columns(T)`, 4, columns, 2 elements at a time, in blocks
   of elements whose columns of `A` take 512 KiB, each block for all the
@@ -1759,15 +1766,19 @@ For arrays of unit stride the vectorized algorithms run these forms:
 
 With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
-the left with `op(A) = A`, or every flag for a complex type, for an order
-above 64, and on the right for an
+the left for an order above 64 with `op(A) = A` for a real type and with
+`op(A)` transposed for a complex type, from order 2048 with `op(A) = A` for
+a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right for an
 order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
 rows with `op(A)` transposed) for a real type and 2 MiB in at least 128
 rows (1.5 MiB with `op(A)` transposed) for a complex type
 (`TRMM_RIGHT_PACK`). Smaller right products retain
 the unpacked schedule: while the rows of `B` that its groups share stay in
 cache, its wider register blocks take less time than the portable packed
-tile, by up to 1.9 times on the Xeon in cache. The
+tile, by up to 1.9 times on the Xeon in cache. The complex left products
+with `op(A) = A` and tiles of 64-byte vectors took 0.56-0.72 of the packed
+time at orders 65-768 and 0.67-1.1 at 1024-1536; at order 2048, a column
+stride of `A` of 32 KiB, they took up to 1.5 times the packed time. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
 for every side and flag, with the bits of `Reference`, and the reference
 loops for other layouts. The packed driver (`src/level3/trmm_packed.jl`)
