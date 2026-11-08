@@ -37,13 +37,14 @@ AVX512-FP16 extension, LLVM converts `Float64` to `Float16` with a call to
 function rounds `x` to odd at the 24 significant bits of `Float32`: it
 clears the 29 lower significand bits of `x` and sets the lowest kept bit
 when a cleared bit was set. The result converts to `Float32` exactly, and the
-hardware conversion from `Float32` rounds it to `Float16`. Rounding to odd
-with at least two more significand bits than the target gives the correctly
-rounded result of the second rounding: 24 bits against 11. Below the normal
-range of `Float32`, where the conversion to `Float32` rounds again, and above
-its range, every result is a signed zero or an infinity in `Float16` either
-way. A NaN stays a NaN, with an unspecified payload. On AArch64 the direct
-conversion is one instruction and is used instead.
+conversion from `Float32`, one instruction with the F16C extension, rounds it
+to `Float16`. Rounding to odd with at least two more significand bits than
+the target gives the correctly rounded result of the second rounding: 24
+bits against 11. Below the normal range of `Float32`, where the conversion
+to `Float32` rounds again, and above its range, every result is a signed
+zero or an infinity in `Float16` either way. A NaN stays a NaN, with an
+unspecified payload. On AArch64 the direct conversion is one instruction
+and is used instead.
 """
 @inline function float16_round(x::Float64)
     @static if Sys.ARCH === :aarch64

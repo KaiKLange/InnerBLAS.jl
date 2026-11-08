@@ -877,11 +877,13 @@ stated in its docstring and in the reference loops of `src/reference/`.
 
 The reference paths of `Float16` and `ComplexF16` round every fused
 multiply-add once: they compute it in `Float64` and round the result to
-`Float16` with integer operations and the hardware conversion from
-`Float32`, without a call to a conversion routine, so the elementwise
-kernels such as `axpy!` vectorize. A reduction such as `dot` rounds its
-accumulator to `Float16` at every step, which bounds its speed; for long
-vectors `Widened{Float32}(Fast())` computes it in Float32 at the speed of
+`Float16`. On x86-64 the rounding uses integer operations and the
+conversion from `Float32`, one instruction with the F16C extension, instead
+of a call to a conversion routine, so the elementwise kernels such as
+`axpy!` vectorize; on AArch64 the conversion from `Float64` is one
+instruction. A reduction such as `dot` rounds its accumulator to `Float16`
+at every step, which bounds its speed; for long vectors
+`Widened{Float32}(Fast())` computes it in Float32, close to the speed of
 the Float32 kernel.
 
 The kernels round a result to BFloat16 themselves, with integer arithmetic:
