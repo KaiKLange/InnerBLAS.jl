@@ -60,18 +60,17 @@ function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMat
     GC.@preserve ws begin
         W, rest = pullback_buffer(T, ws, n, n)
         # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
-        @inbounds for j in 1:n, i in 1:n
+        @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
             if i == j
                 # Converted before the doubling, which can leave the range
                 # of a narrower storage type.
                 c = convert(real(T), real(C̄[i, i]))
                 W[i, i] = T(c + c)
-            elseif lower ? i > j : i < j
-                W[i, j] = convert(T, C̄[i, j])
             else
-                W[i, j] = conj(convert(T, C̄[j, i]))
+                W[i, j] = convert(T, C̄[i, j])
             end
         end
+        mirror_conj!(W, n, lower)
         if lower
             trsm!('L', 'L', 'N', 'N', one_, F, W, rest, alg)
             trsm!('L', 'L', 'C', 'N', one_, F, W, rest, alg)

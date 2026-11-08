@@ -86,14 +86,8 @@ function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMat
         # 3. H from the triangle, with the real part of the diagonal.
         @inbounds for j in 1:n
             W[j, j] = T(real(W[j, j]))
-            for i in (j + 1):n
-                if lower
-                    W[j, i] = conj(W[i, j])
-                else
-                    W[i, j] = conj(W[j, i])
-                end
-            end
         end
+        mirror_conj!(W, n, lower)
         # 4. L⁻ᴴ H L⁻¹ or U⁻¹ H U⁻ᴴ.
         trsm!('L', u, lower ? 'C' : 'N', 'N', one(real(T)), F, W, rest, alg)
         trsm!('R', u, lower ? 'N' : 'C', 'N', one(real(T)), F, W, rest, alg)

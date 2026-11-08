@@ -49,3 +49,20 @@ end
 @inline same_eltype(::Type{T}, a::AbstractArray, rest::AbstractArray...) where {T} =
     eltype(a) === T && same_eltype(T, rest...)
 
+# The strictly upper triangle of the order-n matrix W from the conjugates of
+# the strictly lower one (`lower`), or the reverse. The writes run along the
+# columns and the reads along the rows, which is faster than the reverse
+# once the matrix leaves the L1 cache. Each element is a copy, so the order
+# does not change the result.
+function mirror_conj!(W::AbstractMatrix, n::Int, lower::Bool)
+    @inbounds if lower
+        for i in 2:n, j in 1:(i - 1)
+            W[j, i] = conj(W[i, j])
+        end
+    else
+        for j in 1:(n - 1), i in (j + 1):n
+            W[i, j] = conj(W[j, i])
+        end
+    end
+    return W
+end
