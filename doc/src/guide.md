@@ -240,7 +240,12 @@ result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
 intermediate in their workspace (`sycong_workspace_size`) followed by
 `gemmt!`, with the bits of those two calls; the intermediate holds the part
 of up to 256 columns of `C` at a time, which `gemmt!` on the diagonal block
-and `gemm!` beside it apply with the same bits. `Split(inner)` is the
+and `gemm!` beside it apply with the same bits. For `trans = 'N'`, orders
+`m` and `n` of at most 64 and one BLAS element type, the default runs the
+register tiles of the small `Fast` routes instead, except at the complex
+orders where `Fast` composes: they compute `(U*A)*op(U)` in the order of
+the composition, with its bits, at 0.33 to 0.97 of its time on a Xeon
+W-2145. `Split(inner)` is the
 explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
 and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
 bits; `Fast()` selects it for a tall `U` of one BLAS element type. The

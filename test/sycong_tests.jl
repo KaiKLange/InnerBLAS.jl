@@ -65,6 +65,76 @@ end
     end
 end
 
+@testitem "sycong!, hecong!: 'N' at small orders has the bits of the composition" tags = [:compositions] setup = [
+    TestUtils, CongruenceCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4611)
+    # Orders up to 64 take the small register tiles when the algorithm sums
+    # the inner dimension in one block; the default Packed tile with `kc = 8`
+    # composes from m = 9. Every case must give the bits of symm! or hemm!
+    # followed by gemmt!. Strided views take the default algorithm only,
+    # which bounds the number of compiled compositions.
+    function composition(f, uploC, uploA, α, A, U, β, C, alg)
+        herm = f === IB.hecong! && eltype(A) <: Complex
+        inner = zeros(UInt8, 1 << 20)
+        n, m = size(U)
+        Y = (herm ? IB.hemm! : IB.symm!)('R', uploA, 1, A, U, 0, zeros(eltype(A), n, m), inner,
+                                          alg)
+        IB.gemmt!(uploC, 'N', herm ? 'C' : 'T', α, Y, U, β, C, inner, alg)
+        herm && for i in 1:n
+            C[i, i] = real(C[i, i])
+        end
+        return C
+    end
+    orders = (1, 2, 3, 4, 5, 7, 8, 9, 13, 16, 17, 24, 31, 33, 48, 64, 65)
+    routes = Set{Symbol}()
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        d = IB.default_algorithm(IB.gemm!, T)
+        algs = (d, d.unpacked, typeof(d.packed)(d.packed.mc, 8, d.packed.nc))
+        for m in orders, n in orders, f in (IB.sycong!, IB.hecong!)
+            herm = f === IB.hecong! && T <: Complex
+            for (k, alg) in enumerate(algs)
+                # The other algorithms on a sample of the shapes.
+                k > 1 && (m + n) % 3 != 0 && continue
+                route = IB.congruence_small_route(alg, T, false, m, n)
+                push!(routes, route)
+                uploA, uploC = rand(rng, ('U', 'L')), rand(rng, ('U', 'L'))
+                # Unit-stride arrays, and views with other strides.
+                strided = k == 1 && isodd(m + n)
+                A = test_randn(rng, T, m, m)
+                U = test_randn(rng, T, n, m)
+                if strided
+                    A = view(test_randn(rng, T, 2m, m), 1:2:(2m), :)
+                    U = view(test_randn(rng, T, n + 3, 2m), 2:(n + 1), 1:2:(2m))
+                end
+                α = herm ? 0.75 : T(0.75)
+                for β in (herm ? (0.0, -1.25) : (zero(T), T(-1.25)))
+                    C0 = iszero(β) ? fill(T(NaN), n, n) : test_randn(rng, T, n, n)
+                    ws = zeros(UInt8, IB.sycong_workspace_size(T, 'N', m, n, alg))
+                    got = f(uploC, 'N', uploA, α, A, U, β, copy(C0), ws, alg)
+                    expected = composition(f, uploC, uploA, α, A, U, β, copy(C0), alg)
+                    @test bits_equal(triangle_of(got, uploC), triangle_of(expected, uploC))
+                    # The other triangle is not written.
+                    other = [uploC == 'U' ? i > j : i < j for i in 1:n, j in 1:n]
+                    @test isequal(got[other], C0[other])
+                end
+            end
+        end
+    end
+    @test routes == Set([:direct, :columns, :tiled, :composition])
+    # The query covers the tiles, and the transposed form keeps composing.
+    for T in (Float64, ComplexF64), (m, n) in ((3, 3), (16, 2), (40, 40), (64, 64))
+        d = IB.default_algorithm(IB.gemm!, T)
+        route = IB.congruence_small_route(d, T, false, m, n)
+        @test IB.congruence_small_route(d, T, true, m, n) === :composition
+        route === :composition && continue
+        @test IB.sycong_workspace_size(T, 'N', m, n) >=
+              IB.small_congruence_bytes(T, route, m, n)
+    end
+end
+
 @testitem "sycong!, hecong!: accuracy" tags = [:compositions] setup = [TestUtils, CongruenceCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

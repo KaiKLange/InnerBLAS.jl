@@ -27,7 +27,13 @@ The intermediate uses the compute type. Panels of at most 256 output
 columns (rows for `'N'`) limit its workspace; GEMM handles off-diagonal
 panels with the same arithmetic. The result has the bits of the composed
 calls, and their depths add in [`rounding_depth`](@ref). The work is
-`2m²n + mn²` floating-point operations.
+`2m²n + mn²` floating-point operations. For `trans = 'N'` with arrays of
+one BLAS type, orders `m` and `n` of at most 64, and an algorithm that sums
+the inner dimension in one block (`Unpacked`, or `m <= kc` for `Packed` and
+`BySize`), the call computes the triangle with the register tiles of the
+small [`Fast`](@ref) routes instead, except at the complex orders where Fast
+composes: they compute `(U*A)*op(U)` in the same order, with the same bits,
+without the entry checks and packing of the composed kernels.
 
 `alg` accepts Reference, Unpacked, Packed, BySize, Tuned, Fast, or the
 supported Widened forms of Reference and Fast. The default is that of
@@ -174,11 +180,39 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         h === Val(true) && real_diagonal!(C, n)
         return C
     end
-    GC.@preserve ws panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, alg, m,
-                                      n, CONGRUENCE_PANEL)
+    route = congruence_small_route(alg, T, left, m, n)
+    if route === :composition
+        GC.@preserve ws panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, alg,
+                                          m, n, CONGRUENCE_PANEL)
+    else
+        GC.@preserve ws small_congruence!(route, h, left, uploC, uploA, αT, A, U, βT, C, ws,
+                                          m, n)
+    end
     h === Val(true) && real_diagonal!(C, n)
     return C
 end
+
+# The small route of `congruence_fast_route` that a call with the algorithm
+# `alg` takes, or `:composition`. For `trans = 'N'` the small routes compute
+# `(U*A)*op(U)`, the association of the composition, and each element of Y
+# and of C from zero over all `m` steps of the inner dimension, as the
+# reference kernel of `gemm!`. So does the composition when `alg` sums the
+# inner dimension in one block: `Unpacked` always, and `Packed` and `BySize`
+# for `m <= kc`. The route then gives the bits of the composition without
+# the entry checks, workspace queries and packing of the composed kernels.
+# `alg` accepts only arrays of one BLAS type `T`.
+function congruence_small_route(alg::Union{Unpacked,Packed,BySize}, ::Type{T}, left::Bool,
+                                m::Int, n::Int) where {T}
+    (left || max(m, n) > CONGRUENCE_FAST_ORDER || m > congruence_inner_block(alg)) &&
+        return :composition
+    return congruence_fast_route(T, false, m, n)
+end
+congruence_small_route(::Algorithm, ::Type, ::Bool, ::Int, ::Int) = :composition
+
+# The steps of the inner dimension that `alg` sums in one block.
+congruence_inner_block(::Unpacked) = typemax(Int)
+congruence_inner_block(alg::Packed) = alg.kc
+congruence_inner_block(alg::BySize) = alg.packed.kc
 
 # The composition in panels of `panel` columns of C (rows for U on the
 # right), with the part of Y of one panel at the start of the workspace.
@@ -380,16 +414,21 @@ compute type `T`: the part of the intermediate `Y` of one panel, `m b`
 elements of `T` for `b = min(n, 256)` (`CONGRUENCE_PANEL`), at a 64-byte
 boundary, and after it the largest of the workspaces of the composed
 `symm!` (`symm_workspace_size`), `gemmt!` (`gemmt_workspace_size`) and
-`gemm!` (`gemm_workspace_size`) on the panel. `alg` defaults to the default
-algorithm for arrays of element type `T`. Negative dimensions or a byte
-count above `typemax(Int)` raise an `ArgumentError`, as does an algorithm
-that the kernels do not accept.
+`gemm!` (`gemm_workspace_size`) on the panel, and for the calls with `'N'`
+that take the register tiles, at least the bytes of the tiles. `alg`
+defaults to the default algorithm for arrays of element type `T`. Negative
+dimensions or a byte count above `typemax(Int)` raise an `ArgumentError`, as
+does an algorithm that the kernels do not accept.
 """
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                                alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
     alg isa Split && return split_workspace_size(T, trans, m, n, alg)
-    return panel_workspace_size(T, trans, m, n, alg, CONGRUENCE_PANEL)
+    bytes = panel_workspace_size(T, trans, m, n, alg, CONGRUENCE_PANEL)
+    is_blas_type(T) || return bytes
+    route = congruence_small_route(alg, T, !(op_flag(trans, T) isa NoTrans), Int(m), Int(n))
+    route === :composition && return bytes
+    return max(bytes, small_congruence_bytes(T, route, Int(m), Int(n)))
 end
 
 # The composition in panels of `panel` columns or rows of C.

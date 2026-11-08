@@ -168,7 +168,10 @@ the split composition under these conditions:
 When both orders are at most 64, scalar loops, column routes, direct tiles,
 or the default composition are selected by the explicit cutoffs in
 `src/fast_congruence.jl`. Direct tiles follow the left-associated GEMM3 order;
-the scalar and composition routes follow the default congruence order.
+the scalar and composition routes follow the default congruence order. For
+`'N'` the left-associated order is that of the default composition, so the
+default call takes the same small routes, with the bits of the composition,
+when its algorithm sums the inner dimension in one block.
 Profiles can select the composition at additional small orders. Larger ordinary
 compositions use panels of 1024 output columns (rows for `'N'`). The split
 form needs `m² + mn` workspace elements; wider panels can need four times the
