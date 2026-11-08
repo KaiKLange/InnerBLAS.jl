@@ -200,14 +200,16 @@ of shapes on a host and prints candidate entries.
 const GEMM_THRESHOLDS = let t = PackThreshold, s = StrideThreshold, K = 1024,
     none = GEMM_NO_STRIDES,
     # Complex products pack blocks of columns 32 KiB apart from 24^3. The
-    # fits had no output of fewer than 16 rows or columns; the least rows and
-    # columns let a small call fail the first comparison.
+    # fits had no output of fewer than 16 rows or columns, and outputs of 1 to
+    # 8 rows or columns ran up to 2.4 times slower packed, so every stride
+    # threshold takes at least 16 of each; they also let a small call fail
+    # the first comparison.
     complex_strides(unaligned) = s(32K, t(16, 16, 0, 24^3), unaligned),
     default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(32, 12, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 24, 96^3),
                         rank_k_transposed=t(16, 0, 0, 0),
                         rank_k_small=t(48, 0, 0, 0),
-                        strides=(nn=s(768K, t(0, 48, 0, 0)), nt=s(192K, t(24, 0, 0, 32^3)),
+                        strides=(nn=s(768K, t(16, 48, 0, 0)), nt=s(192K, t(24, 16, 0, 32^3)),
                                  tt=s(32K, t(64, 32, 0, 0)))),
                Float64=(a_columns=t(0, 6, 12, 96^3), a_rows=t(32, 24, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 12, 96^3),
@@ -215,7 +217,7 @@ const GEMM_THRESHOLDS = let t = PackThreshold, s = StrideThreshold, K = 1024,
                         rank_k_small=t(48, 0, 6, 0),
                         strides=(nn=s(192K, t(24, 48, 0, 0), t(24, 24, 0, 64^3)),
                                  nt=s(192K, t(16, 16, 0, 24^3)),
-                                 tt=s(768K, t(0, 24, 0, 0), t(96, 96, 0, 0)))),
+                                 tt=s(768K, t(16, 24, 0, 0), t(96, 96, 0, 0)))),
                ComplexF32=(a_columns=t(24, 24, 12, 24^3), a_rows=t(32, 24, 12, 48^3),
                            both=t(32, 6, 0, 0), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3),

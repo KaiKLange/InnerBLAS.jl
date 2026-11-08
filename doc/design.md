@@ -1295,9 +1295,10 @@ vectors. On the Xeon W-2145, blocks of a parent with columns 4 KiB apart ran
 1.2 to 2.3 times faster packed for real `NT` and `TT` products of order 32 to
 160 and up to 2 times for `NN`, while packed dense blocks of order 16 to 64
 ran up to twice as slow. The default entries take the spans and sizes at
-which no measured block lost more than 3 %; entries fitted as a work size
-alone take at least 16 rows and columns, the least of the fitted shapes, so
-that a small call fails the first comparisons before the strides are read.
+which no measured block lost more than 3 %, with at least 16 rows and
+columns, the least of the fitted shapes: outputs of 1 to 8 rows or columns
+ran up to 2.4 times slower packed, and a small call fails the first
+comparisons before the strides are read.
 On other shapes (order 20 to
 112 and rectangles), the blocks that they pack took 0.71 (Float32), 0.74
 (Float64) and 0.82 (ComplexF64) of the time of the unpacked driver in

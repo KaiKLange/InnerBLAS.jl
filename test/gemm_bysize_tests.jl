@@ -219,6 +219,13 @@ end
     never = IB.GEMM_NO_STRIDES.nn
     @test never.unaligned == never.aliased == IB.PackThreshold(typemax(Int), 0, 0, 0)
     @test IB.StrideThreshold(1, never.aliased).unaligned == never.unaligned
+    # Every stride threshold of the tables needs 16 rows and columns: outputs
+    # of a few rows or columns run slower packed.
+    for file in keys(IB.GEMM_THRESHOLDS), T in (Float32, Float64, ComplexF32, ComplexF64),
+        s in IB.gemm_thresholds(T, file).strides, p in (s.aliased, s.unaligned)
+
+        @test p === never.aliased || (p.rows >= 16 && p.cols >= 16)
+    end
     U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(192, 256, 2048)
     t = IB.PackThreshold(0, 0, 0, typemax(Int))
     @test IB.BySize(U, P, t, t, t).strides === IB.GEMM_NO_STRIDES
