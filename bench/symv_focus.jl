@@ -33,7 +33,7 @@ end
 @noinline function scalar_row_baseline!(::Val{W}, upper, herm, alpha,
                                         A::AbstractMatrix{T}, x, beta, y, n) where {W,T}
     a = IB.ColumnAddress(A)
-    V = IB.SYMV_ROW_VECTORS
+    V = IB.symv_row_vectors(T)
     GC.@preserve A begin
         r = 1
         while r + V * W - 1 <= n

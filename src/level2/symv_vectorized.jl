@@ -484,7 +484,7 @@ end
 rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, loop_algorithm(alg), T, n)
 
-# Without a workspace: blocks of SYMV_ROW_VECTORS vectors of W rows, then
+# Without a workspace: blocks of `SYMV_ROW_VECTORS` vectors of W rows, then
 # single vectors, then vectors of halving width. Each block sums the
 # terms of its rows over the columns of the dense matrix in increasing order
 # from zero, in registers (`symv_block_sums`), and stores its elements as
@@ -498,7 +498,7 @@ rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:N
                                     y::AbstractVector, n::Int) where {W,T}
     a = ColumnAddress(A)
     h = herm === Val(true)
-    V = SYMV_ROW_VECTORS
+    V = symv_row_vectors(T)
     GC.@preserve A x y begin
         r = 1
         while r + V * W - 1 <= n
@@ -531,11 +531,16 @@ end
 """
     SYMV_ROW_VECTORS
 
-The vectors of rows that the vectorized `symv!` and `hemv!` sum at once
-without a workspace, when `y` cannot hold the sums: independent chains, one
-per vector. Their number changes the speed and not the bits.
+The vectors of rows that the vectorized `symv!` and `hemv!` sum at once in
+blocks of rows, per BLAS element type: independent chains, one per vector.
+Their number changes the speed and not the bits. Float64 takes 2: its
+blocks of 4 vectors spill registers in the transposes and took 1.03 to 1.25
+times as long at orders 32 to 160 on AVX-512 (Xeon W-2145). The other types,
+and element types other than the BLAS types, take 4.
 """
-const SYMV_ROW_VECTORS = 4
+const SYMV_ROW_VECTORS = (Float32=4, Float64=2, ComplexF32=4, ComplexF64=4)
+@inline symv_row_vectors(::Type{T}) where {T} =
+    T <: BlasFloat ? type_entry(SYMV_ROW_VECTORS, T) : 4
 
 """
     SYMV_ROW_ORDERS

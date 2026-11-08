@@ -31,7 +31,7 @@ end
         # Full row blocks and their remainders, including every halving width,
         # and the orders around those up to which the default takes the
         # blocks of rows with a workspace or with y as the accumulators.
-        V = IB.SYMV_ROW_VECTORS
+        V = IB.symv_row_vectors(T)
         orders = IB.symv_row_orders(T)
         for n in [0:(3W + 1); (V * W - 1):(V * W + 1); V * W + W - 1;
                   2V * W + 3; 2V * W + W - 1; random_sizes(rng, 2, 40, 150);

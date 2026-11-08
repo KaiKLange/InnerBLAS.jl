@@ -7,7 +7,7 @@
 
     function check_width(::Type{T}, alg::IB.Vectorized{W}) where {T,W}
         rng = StableRNG(2310)
-        V = IB.SYMV_ROW_VECTORS
+        V = IB.symv_row_vectors(T)
         # Every remainder after a full row block; one-vector and repeated
         # row-block boundaries also exercise the other driver loops.
         sizes = unique([0; 1; W - 1; W; W + 1; V * W - 1;

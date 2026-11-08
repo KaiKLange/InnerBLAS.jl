@@ -966,7 +966,8 @@ keeps its operations and their order. The fixed byte threshold selects the
 paired schedule; it is not a cache query. The
 accumulators are `y` when `β == 0`, `y` has unit stride and holds the compute
 type, and otherwise a `symv_workspace_size` buffer. Without one, an `A` of
-unit stride takes blocks of `SYMV_ROW_VECTORS = 4` vectors of rows, whose sums
+unit stride takes blocks of `SYMV_ROW_VECTORS` vectors of rows (2 for Float64,
+4 for the other types), whose sums
 run over the columns of the dense matrix in increasing order in registers and
 are stored at the end of the block: a block of W columns on the stored side of
 a vector of rows is W columns of `A`, one on the other side a block of rows
