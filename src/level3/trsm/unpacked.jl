@@ -314,7 +314,8 @@ function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::T
                     m::Int, n::Int, ::Type{S}=Nothing,
                     rs::Union{Nothing,Int}=nothing) where {W,R,NR,KU,T,S}
     column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
-        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S, rs)
+        trsm_left_columns!(tile, Val(NR), fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S,
+                           rs)
     end
     return nothing
 end
@@ -349,7 +350,7 @@ end
 # The blocks of rows of the columns j0, ... of the tile, in the order of the
 # substitution: block i0, ..., i1 subtracts the k rows solved before it, the
 # rows above it (forward) or below it (backward), read from the nearest.
-@inline function trsm_left_columns!(tile::RegisterTile{W,R}, fwd::Bool,
+@inline function trsm_left_columns!(tile::RegisterTile{W,R}, group::Val, fwd::Bool,
                                     form::TileProduct, unit::Bool, fa::OpFlag, α,
                                     pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
                                     j0::Int, ::Type{S}=Nothing,
@@ -367,7 +368,31 @@ end
                             ldb)
         d = read_as(T, op_vector_panel(fa, pa, lda, i0, i0, 1))
         c = lane_solve_panel(S, pb + ((i0 - 1) * u + (j0 - 1) * ldb) * sizeof(T), rs, ldb)
-        trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
+        trsm_block_left!(tile, group, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
+    end
+    return nothing
+end
+
+# A block of at most half the W rows of a tile of one vector takes the tile
+# of half or a quarter of its width, at least 2, that holds them: the row
+# solve of a tile transposes all its W lanes, whatever the rows. The rows
+# take the same operations in every width, so the bits do not change. To
+# limit the compiled tiles, only the groups of the full `group` columns of a
+# `B` with unit-stride columns, solved in its own type, take the narrower
+# tiles.
+@inline function trsm_block_left!(tile::RegisterTile{W,R,NR,KU}, ::Val{G},
+                                  form::TileProduct, fwd::Bool, unit::Bool, k::Int, α, a,
+                                  b, d, c, rows::Int) where {W,R,NR,KU,G}
+    if R == 1 && NR == G && NR > 1 && W >= 4 && c isa ColumnPanel && 2rows <= W
+        if W >= 8 && 4rows <= W
+            trsm_tile_left!(RegisterTile{W ÷ 4,1,NR,KU}(), form, fwd, unit, k, α, a, b, d,
+                            c, rows)
+        else
+            trsm_tile_left!(RegisterTile{W ÷ 2,1,NR,KU}(), form, fwd, unit, k, α, a, b, d,
+                            c, rows)
+        end
+    else
+        trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, rows)
     end
     return nothing
 end

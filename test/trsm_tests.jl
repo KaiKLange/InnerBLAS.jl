@@ -613,6 +613,31 @@ end
     end
 end
 
+@testitem "trsm!: left blocks of few rows take narrower tiles" tags = [:structured] setup = [TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5129)
+    # A block of at most half or a quarter of the rows of the left tile is
+    # solved by a tile of that width in the full groups of columns; every
+    # order up to three blocks of the default and of a custom tile, with
+    # full and partial groups, gives the bits of the reference.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        d = IB.default_trsm(T).left.unpacked
+        W = typeof(d).parameters[1]
+        for (alg, ks) in ((IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)),
+                           0:(3W + 1)), (IB.Unpacked{8,1,3,1}(), 0:25)),
+            uplo in ('L', 'U'), flag in ('N', 'T', 'C'), diag in ('N', 'U'), m in ks
+
+            n = rand(rng, (2, 6, 7, 13))
+            A, B = trsm_operands(rng, T, 'L', uplo, diag, m, n)
+            m > 0 && (B[rand(rng, 1:m), :] .= -zero(T))
+            alpha = T <: Complex ? T(0.6, -0.2) : T(0.7)
+            expected = IB.trsm!('L', uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+            @test bits_equal(IB.trsm!('L', uplo, flag, diag, alpha, A, B, alg), expected)
+        end
+    end
+end
+
 @testitem "trsm!: Packed workspace" tags = [:structured] setup = [TestUtils, TrsmCases] begin
     const IB = InnerBLAS
     alg = IB.Packed{8,2,6,1}(20, 10, 14)

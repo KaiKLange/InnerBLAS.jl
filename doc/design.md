@@ -1572,6 +1572,14 @@ Unpacked tiles load accumulators from B. Left solves transpose vectors into
 rows of columns and solve those rows in order. One-column tiles and tiles
 whose real-component vectors exceed 64 bytes solve by lanes; the loop avoids
 quadratic growth of generated row-solve code for wide custom tiles.
+The row solve transposes all `W` lanes of a tile whatever its rows, so a
+left block of at most `W/2` or `W/4` rows of a tile of one vector takes the
+tile of that width, at least 2 lanes, in the full groups of columns of a
+`B` with unit-stride columns solved in its own type; other groups keep the
+tile, which limits the compiled tiles (6.6 MB of the package image). On the
+Xeon, a Float32 solve of 4 rows and 256 columns takes 0.30-0.38 of the time
+of the 16-lane tile, one of 8 rows 0.48-0.62, and a Float64 solve of 2 or 4
+rows 0.52-0.75 of the time of the 8-lane tile.
 Right solves advance by columns, with independent vectors of rows. Exact-width
 remainder groups are used except for Float32 NR=3 and complex NR>3, which
 use single-column tails. Backward
