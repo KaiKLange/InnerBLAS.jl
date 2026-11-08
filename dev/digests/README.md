@@ -21,9 +21,10 @@ From the repository root, with the package image of one partition:
     JULIA_IMAGE_THREADS=1 julia --project=bench dev/hash_outputs.jl \
         dev/digests/<commit>_<cpu>.tsv
 
-The run takes about 15 minutes on one core of a Xeon W-2145 and needs no
-calibration. Patterns split it across processes (`'^gemm' '^trsm'`); then
-concatenate the case lines of the parts, which the comparison reads by name.
+The run takes about 30 minutes on one core of a Xeon W-2145, half of it in
+`trsm!`, and needs no calibration. Patterns split it across processes
+(`'^gemm' '^trsm'`); then concatenate the case lines of the parts, which the
+comparison reads by name.
 
 ## Comparing machines
 

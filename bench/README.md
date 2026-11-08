@@ -1097,7 +1097,7 @@ decision on x86, run the alignment studies again in a second checkout with
 
 Durations measured on the Xeon W-2145 at 4c7bbc7, which scale with the core:
 the package image with one partition 10 min 12 s (395.8 MB), the
-bounds-checked test image about as long again, the digests about 15 minutes,
+bounds-checked test image about as long again, the digests about 30 minutes,
 the comparisons with three backends, four types, one caller and two passes
 about 32 min (`level1_focus`), 33 min (`level2_focus`) and 75 min
 (`level3_focus`), each further backend about a third more. On the M1 the 19
