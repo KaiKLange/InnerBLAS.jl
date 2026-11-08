@@ -350,9 +350,22 @@ end
                                                                q + (min(l, rows) - 1) *
                                                                    step)), Val(W))))
 end
-@inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int, p::Int,
-                    rows::Int) where {W,F} =
-    deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), lane_mask(Val(2W), 2rows)))
+# The masked load of the 2W interleaved parts from a column takes two masked
+# loads of W lanes when the parts are 32-byte vectors, as in the default
+# complex tile. As one masked load of 64 bytes, LLVM emitted a 512-bit
+# masked load and a lane extraction for AVX-512, the only 512-bit
+# instructions in the loop of a tile of 256-bit vectors, and the masked tile
+# took 1.27 times as long as with the two loads (ComplexF64 1 × 128 × 128 on
+# a Xeon W-2145). The loaded lanes are the same.
+@inline function panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    q = Ptr{F}(pointer(a, i, p))
+    W * sizeof(F) == 32 ||
+        return deinterleave(vload(Vec{2W,F}, q, lane_mask(Val(2W), 2rows)))
+    lo = vload(Vec{W,F}, q, lane_mask(Val(W), 2rows))
+    hi = vload(Vec{W,F}, q + W * sizeof(F), lane_mask(Val(W), 2rows - W))
+    return deinterleave(concat2(lo, hi))
+end
 @inline function panel_parts(::Type{Vec{W,F}}, a::SplitPanel{F}, i::Int, p::Int,
                              rows::Int) where {W,F}
     q = pointer(a, i, p)

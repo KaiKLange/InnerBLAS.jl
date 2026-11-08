@@ -1159,7 +1159,11 @@ default's KB, clamped to W, because full and edge tiles both use scalar loads.
 ComplexF32 keeps the requested KB: an edge tile can use block loads even when
 the full tile falls back to scalar loads.
 
-Column-panel row edges use a tile with a masked final vector. Row-panel edges
+Column-panel row edges use a tile with a masked final vector. The complex
+tile of 32-byte part vectors loads the 64 bytes of interleaved parts of that
+vector by two masked 32-byte loads: as one masked 64-byte load, AVX-512 code
+put 512-bit instructions into the loop of 256-bit vectors, and ComplexF64
+products of 1 to 7 rows and 128 columns took 1.15 to 1.27 times as long. Row-panel edges
 use smaller tiles and vector widths. Column edges use a full-width tile with
 restricted stores when the input columns are available; narrow products use
 specialized smaller column counts. With A by columns of a real type and a
