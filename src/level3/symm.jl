@@ -679,7 +679,8 @@ whose rules apply with the checks of `symm!`, except that for a
 [`BySize`](@ref) it is that of its packed algorithm at every size, which
 the kernels run when they have a workspace, and for a small order also
 covers the dense matrix of `A` with the workspace of `gemm!` on it, which
-the kernels use when the workspace holds them. The packed algorithm's
+the kernels use when the workspace holds them. The order limit is larger
+for a `B` with at most 16 columns (`side = 'L'`) or rows (`'R'`). The packed algorithm's
 size is the least a call accepts, including with `Fast()`. Widened calls
 do not reserve the dense copy. A widened `BySize`, including the one that
 `Widened{F}(Fast())` selects, and a widened `Packed` run the widened packed
