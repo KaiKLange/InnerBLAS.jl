@@ -431,6 +431,12 @@ end
             A, B = trmm_operands(rng, T, 'R', uplo, diag, m, n)
             reference = trmm_reference('R', uplo, trans, diag, α, A, B)
             @test bits_equal(IB.trmm!('R', uplo, trans, diag, α, A, copy(B)), reference)
+            # The groups read A by its address and strides; an A of the
+            # generic layout leaves every column to the column form.
+            m in (1, W, 2W + 1, 4W + 1) || continue
+            for (_, Av) in matrix_variants(A)
+                @test bits_equal(IB.trmm!('R', uplo, trans, diag, α, Av, copy(B)), reference)
+            end
         end
     end
 end
