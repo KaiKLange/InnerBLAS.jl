@@ -2054,6 +2054,13 @@ factors at the sum of the depths of the two solves, with the result of the
 first solve, which a test computes by that solve alone; with the residual
 of the factorization it bounds the residual against the matrix.
 
+The interchanges of GETRS, and those of the pullbacks of GETRF and GETRS,
+run row by row over all columns for a `B` of at most 16 KiB
+(`SWAP_GROUP_BYTES`), column by column when one column has at least a quarter
+of that, and otherwise in groups of columns of about 16 KiB, so that a large
+`B` is not crossed once per pivot. Each column takes the moves of the whole
+order, so the result does not depend on the grouping.
+
 ## 14. Rules for changing a kernel
 
 ### Policy resolution

@@ -127,9 +127,8 @@ end
         @test isempty(allocations(IB.gemm!, Char, Char, T, Rv, Rv, T, M, V))
         @test IB.gemm_workspace_size(T, 5, 5, 5, V()) == 0
     end
-    # A matrix of a workspace at an odd address takes the generic layout, and
-    # a call of each layout gives the bits of the reference algorithm's
-    # copy of the same layout.
+    # A matrix of a workspace at an odd address takes the generic layout and
+    # gives the bits of the same algorithm on a Matrix copy.
     bytes = zeros(UInt8, 8 * 64 + 1)
     A = IB.workspace_matrix(Float64, bytes, 1, 8, 8)
     A .= reshape(1:64, 8, 8) ./ 7
