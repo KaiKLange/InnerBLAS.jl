@@ -1153,7 +1153,13 @@ for narrower edge tiles. Scalar row loads handle short inner tails and complex
 tiles where block transposes would need too many registers: multiple vectors,
 vectors of complex elements wider than 64 bytes, and ComplexF64. The portable
 default uses 32-byte row blocks for Float64 and whole-vector settings for the
-other types; scalar fallbacks still apply. `GEMM_ROW_BLOCK_BYTES` defines
+other types; scalar fallbacks still apply. The scalar loads of the default
+ComplexF64 tile put elements l and l + 2 of its four rows into one 32-byte
+vector and separate the parts by two-input shuffles: built in row order, the
+AVX-512 code inserted halves into an undefined register that held an
+accumulator, which made each step wait for the previous one; 'T','N' products
+took 1.3 to 1.6 times as long. Block transposes of ComplexF64 took 1.07 to 1.39
+times as long as these loads with AVX2 code. `GEMM_ROW_BLOCK_BYTES` defines
 profile settings. KB does not alter association. ComplexF64 profiles use the
 default's KB, clamped to W, because full and edge tiles both use scalar loads.
 ComplexF32 keeps the requested KB: an edge tile can use block loads even when

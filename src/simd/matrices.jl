@@ -340,6 +340,25 @@ end
     q = pointer(a, i, p)
     return (vload(Vec{W,F}, q), vload(Vec{W,F}, q + a.mr * sizeof(F)))
 end
+# Four elements of 16 bytes from a row panel, the vector of the default
+# ComplexF64 tile: elements l and l + 2 share a 32-byte vector, whose parts
+# two-input shuffles separate (`quad_parts`); the parts are the same. From the
+# four elements in order joined into 64 bytes, LLVM for AVX-512 inserted their
+# 16-byte halves into an undefined register, to which it assigned an
+# accumulator of the tile: each step's loads waited for the last chain of the
+# step before. The tile took 1.3 to 1.6 times as long ('T','N' products of
+# order 8 to 64 on a Xeon W-2145, 1.9 with two columns); the AVX2 code had no
+# such dependency.
+@inline function panel_parts(::Type{Vec{4,Float64}}, a::RowPanel{ComplexF64}, i::Int, p::Int)
+    q = Ptr{Float64}(pointer(a, i, p))
+    step = a.rs * sizeof(ComplexF64)
+    return quad_parts(vload(Vec{2,Float64}, q), vload(Vec{2,Float64}, q + step),
+                      vload(Vec{2,Float64}, q + 2step), vload(Vec{2,Float64}, q + 3step))
+end
+@inline function quad_parts(e1::Vec{2,F}, e2::Vec{2,F}, e3::Vec{2,F}, e4::Vec{2,F}) where {F}
+    u, v = concat2(e1, e3), concat2(e2, e4)
+    return (shufflevector(u, v, Val((0, 4, 2, 6))), shufflevector(u, v, Val((1, 5, 3, 7))))
+end
 @inline panel_parts(::Type{V}, a, i::Int, p::Int, ::Nothing) where {V<:Vec} =
     panel_parts(V, a, i, p)
 @inline function panel_parts(::Type{Vec{W,F}}, a::RowPanel{Complex{F}}, i::Int, p::Int,
@@ -349,6 +368,15 @@ end
     return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
                                                                q + (min(l, rows) - 1) *
                                                                    step)), Val(W))))
+end
+@inline function panel_parts(::Type{Vec{4,Float64}}, a::RowPanel{ComplexF64}, i::Int, p::Int,
+                             rows::Int)
+    q = Ptr{Float64}(pointer(a, i, p))
+    step = a.rs * sizeof(ComplexF64)
+    return quad_parts(vload(Vec{2,Float64}, q),
+                      vload(Vec{2,Float64}, q + (min(2, rows) - 1) * step),
+                      vload(Vec{2,Float64}, q + (min(3, rows) - 1) * step),
+                      vload(Vec{2,Float64}, q + (min(4, rows) - 1) * step))
 end
 # The masked load of the 2W interleaved parts from a column takes two masked
 # loads of W lanes when the parts are 32-byte vectors, as in the default
