@@ -226,10 +226,10 @@ function panel_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     uc = uploC isa Upper ? 'U' : 'L'
     product = h === Val(true) ? hemm! : symm!
     t = h === Val(true) ? 'C' : 'T'
+    # One panel takes views of the same types as several panels, so that a
+    # call compiles the composed kernels for one set of array types.
     if b == n
-        # One panel takes the arrays themselves: a view costs each composed
-        # kernel some entry time.
-        congruence_block!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg)
+        congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg, 1, n, n)
         return nothing
     end
     for j in 1:b:n
@@ -324,7 +324,8 @@ end
 # then the triangle of the diagonal block by `gemmt!` and the rest of the
 # columns or rows in the triangle by `gemm!`. Each element of C receives the
 # operations of `gemmt!` on the whole of Y, the bits of `gemm!` with the
-# same flags and inner dimension.
+# same flags and inner dimension. Every view takes two ranges, so that the
+# parts of U and of C have one type.
 function congruence_panel!(product::F, t::Char, left::Bool, uc::Char, ua::Char, αT, A, U,
                            βT, C, Y, rest, alg::Algorithm, j::Int, l::Int,
                            n::Int) where {F}
@@ -332,14 +333,21 @@ function congruence_panel!(product::F, t::Char, left::Bool, uc::Char, ua::Char, 
     upper = uc == 'U'
     # The other columns (left) or rows (right) of the panel in the triangle.
     K = upper == left ? (1:(j - 1)) : ((l + 1):n)
+    M = 1:size(A, 1)
+    # The ranges lie within the checked dimensions of U and C.
+    CJ = @inbounds view(C, J, J)
     if left
-        congruence_block!(product, t, true, uc, ua, αT, A, view(U, :, J), βT, view(C, J, J),
+        congruence_block!(product, t, true, uc, ua, αT, A, (@inbounds view(U, M, J)), βT, CJ,
                           Y, rest, alg)
-        isempty(K) || gemm!(t, 'N', αT, view(U, :, K), Y, βT, view(C, K, J), rest, alg)
+        isempty(K) ||
+            gemm!(t, 'N', αT, (@inbounds view(U, M, K)), Y, βT, (@inbounds view(C, K, J)),
+                  rest, alg)
     else
-        congruence_block!(product, t, false, uc, ua, αT, A, view(U, J, :), βT, view(C, J, J),
+        congruence_block!(product, t, false, uc, ua, αT, A, (@inbounds view(U, J, M)), βT, CJ,
                           Y, rest, alg)
-        isempty(K) || gemm!('N', t, αT, Y, view(U, K, :), βT, view(C, J, K), rest, alg)
+        isempty(K) ||
+            gemm!('N', t, αT, Y, (@inbounds view(U, K, M)), βT, (@inbounds view(C, J, K)),
+                  rest, alg)
     end
     return nothing
 end
