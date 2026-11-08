@@ -75,8 +75,18 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
         check_workspace(kernel, ws, symm_minimum_workspace(kernel, T, left ? 'L' : 'R', m, n,
                                                           fast_tiles(alg, default_gemm(T), T)))
     f = herm === Val(true) ? hemm! : symm!
-    return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
-                         fast_tiles(alg, default_algorithm(f, A, B, C), T))
+    d = fast_tiles(alg, default_algorithm(f, A, B, C), T)
+    # Arrays of one BLAS type resolve to the tiles whose query the check
+    # above used, so the entry checks and the query run once; others take
+    # the checks of the reference algorithm.
+    d isa ReferenceAlgorithm &&
+        return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws, d)
+    check_symm_algorithm(kernel, d, A, B, C)
+    check_result_type(kernel, T, C, :C)
+    αT = convert_scalar(kernel, :α, T, alpha)
+    βT = convert_scalar(kernel, :β, T, beta)
+    requires_workspace(d) && ws === nothing && throw_symm_workspace(kernel, d)
+    return symm_run!(herm, left, uplo, αT, A, B, βT, C, ws, d, T, m, n)
 end
 
 # Structured products pack at every size with workspace; keep their own query.
@@ -98,8 +108,14 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Numbe
         return C
     end
     f = herm === Val(true) ? herk! : syrk!
-    return rank_k!(kernel, herm, uplo, fa, alpha, A, beta, C, ws,
-                   fast_tiles(alg, default_algorithm(f, A, C), T))
+    d = fast_tiles(alg, default_algorithm(f, A, C), T)
+    # Arrays of one BLAS type resolve to the tiles whose query the check
+    # above used, so the entry checks and the query run once; others take
+    # the checks of the reference algorithm.
+    d isa ReferenceAlgorithm && return rank_k!(kernel, herm, uplo, fa, alpha, A, beta, C, ws, d)
+    check_rank_k_algorithm(kernel, d, A, C)
+    requires_workspace(d) && ws === nothing && throw_rank_k_workspace(kernel, d)
+    return rank_k_run!(herm, uplo, fa, αT, A, βT, C, ws, d, T, n, k)
 end
 
 syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
@@ -110,11 +126,16 @@ syrk_workspace_size(::Type{T}, alg::Fast) where {T} =
 function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
                   A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                   ws::Union{Workspace,Nothing}, alg::Fast)
-    n, k, T = rank_2k_entry(kernel, herm, fa, alpha, A, B, beta, C, nothing)
+    n, k, T, αT, βT = rank_2k_entry(kernel, herm, fa, alpha, A, B, beta, C, nothing)
     ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
     f = herm === Val(true) ? her2k! : syr2k!
-    return rank_2k!(kernel, herm, uplo, fa, alpha, A, B, beta, C, ws,
-                    fast_tiles(alg, default_algorithm(f, A, B, C), T))
+    d = fast_tiles(alg, default_algorithm(f, A, B, C), T)
+    # One entry check and one query, as for `rank_k!`.
+    d isa ReferenceAlgorithm &&
+        return rank_2k!(kernel, herm, uplo, fa, alpha, A, B, beta, C, ws, d)
+    check_rank_k_algorithm(kernel, d, A, B, C)
+    requires_workspace(d) && ws === nothing && throw_rank_2k_workspace(kernel, d)
+    return rank_2k_run!(herm, uplo, fa, αT, A, B, βT, C, ws, d, T, n, k)
 end
 
 gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
@@ -144,8 +165,13 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
                      k)
         return C
     end
-    return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws,
-                          fast_tiles(alg, default_algorithm(gemmt!, A, B, C), T))
+    d = fast_tiles(alg, default_algorithm(gemmt!, A, B, C), T)
+    # One entry check and one query, as for `rank_k!`.
+    d isa ReferenceAlgorithm &&
+        return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws, d)
+    check_rank_k_algorithm(:gemmt!, d, A, B, C)
+    requires_workspace(d) && ws === nothing && throw_gemmt_workspace(d)
+    return gemmt_run!(uplo, fa, fb, αT, A, B, βT, C, ws, d, T, n, k)
 end
 
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,

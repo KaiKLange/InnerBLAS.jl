@@ -144,6 +144,14 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
     n, k, T, αT, βT = rank_k_entry(kernel, herm, fa, α, A, β, C, alg)
     requires_workspace(alg) && ws === nothing && throw_rank_k_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
+    return rank_k_run!(herm, uplo, fa, αT, A, βT, C, ws, alg, T, n, k)
+end
+
+# The product of `rank_k!` after the entry checks and the check of the
+# workspace, with the converted scalars.
+function rank_k_run!(herm::Val, uplo::UpLo, fa::OpFlag, αT, A::AbstractMatrix, βT,
+                     C::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm,
+                     ::Type{T}, n::Int, k::Int) where {T}
     n == 0 && return C
     # For a real type herk! is syrk!, and compiles to the same methods.
     h = T <: Real ? Val(false) : herm

@@ -99,6 +99,14 @@ function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
     n, k, T, αT, βT = rank_2k_entry(kernel, herm, fa, α, A, B, β, C, alg)
     requires_workspace(alg) && ws === nothing && throw_rank_2k_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
+    return rank_2k_run!(herm, uplo, fa, αT, A, B, βT, C, ws, alg, T, n, k)
+end
+
+# The products of `rank_2k!` after the entry checks and the check of the
+# workspace, with the converted scalars.
+function rank_2k_run!(herm::Val, uplo::UpLo, fa::OpFlag, αT, A::AbstractMatrix,
+                      B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
+                      alg::Algorithm, ::Type{T}, n::Int, k::Int) where {T}
     n == 0 && return C
     # For a real type her2k! is syr2k!.
     h = T <: Real ? Val(false) : herm

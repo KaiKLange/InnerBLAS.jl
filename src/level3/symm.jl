@@ -430,11 +430,20 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     T = compute_type(alg, A, B, C)
     check_result_type(kernel, T, C, :C)
     αT = convert_scalar(kernel, :α, T, α)
-    convert_scalar(kernel, :β, T, β)
+    βT = convert_scalar(kernel, :β, T, β)
     requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing ||
         check_workspace(kernel, ws,
                         symm_minimum_workspace(kernel, T, left ? 'L' : 'R', m, n, alg))
+    return symm_run!(herm, left, uplo, αT, A, B, βT, C, ws, alg, T, m, n)
+end
+
+# The product of `symm_checked!` after the entry checks and the check of the
+# workspace, with the scalars converted to the compute type `T`.
+function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
+                   B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
+                   alg::Algorithm, ::Type{T}, m::Int, n::Int) where {T}
+    k = left ? m : n
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
     # algorithm takes the view in the storage type, whose floating-point
@@ -447,7 +456,7 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
         d = symm_dense_algorithm(alg, A, B, C)
         if d !== nothing && symm_dense(T, A, k, d) &&
            length(ws) >= symm_dense_bytes(T, k) + gemm_minimum_workspace(T, m, n, k, d)
-            symm_dense!(h, left, uplo isa Upper, α, A, B, β, C, ws, d, k)
+            symm_dense!(h, left, uplo isa Upper, αT, A, B, βT, C, ws, d, k)
             return C
         end
     end
@@ -455,9 +464,9 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
     if left
-        gemm_checked!(NoTrans(), NoTrans(), α, M, B, β, C, ws, p)
+        gemm_checked!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p)
     else
-        gemm_checked!(NoTrans(), NoTrans(), α, B, M, β, C, ws, p)
+        gemm_checked!(NoTrans(), NoTrans(), αT, B, M, βT, C, ws, p)
     end
     return C
 end
@@ -496,18 +505,27 @@ panel_rows(::Packed{W,R}) where {W,R} = W * R
 # The dense matrix at a 64-byte boundary.
 symm_dense_bytes(::Type{T}, k::Integer) where {T} = Int(k) * Int(k) * sizeof(T) + 63
 
+# The caller has checked the arrays, the workspace for the dense matrix and
+# the least workspace of `gemm!` after it, and that no dimension is zero
+# and `α` is not zero; `α` and `β` are converted to the compute type `T`, a
+# real scalar to `real(T)`. The product enters the driver of `gemm!`
+# directly, with the arithmetic of `gemm!`.
 @noinline function symm_dense!(::Val{H}, left::Bool, upper::Bool, α::Number,
                                A::AbstractMatrix{T}, B::AbstractMatrix, β::Number,
                                C::AbstractMatrix, ws::Workspace, alg::BySize,
                                k::Int) where {H,T}
     D, rest = workspace_buffer(T, ws, k, k)
+    m, n = size(C)
+    a, b = driver_scalar(alg, T, α), driver_scalar(alg, T, β)
     GC.@preserve ws A begin
         symm_mirror!(Val(H), upper, ColumnAddress(D), ColumnAddress(A), k)
     end
     if left
-        gemm_checked!(NoTrans(), NoTrans(), α, D, B, β, C, rest, alg)
+        gemm_kernel!(alg, layout(D, B, C), NoTrans(), NoTrans(), a, D, B, b, C, m, n, k,
+                     rest)
     else
-        gemm_checked!(NoTrans(), NoTrans(), α, B, D, β, C, rest, alg)
+        gemm_kernel!(alg, layout(B, D, C), NoTrans(), NoTrans(), a, B, D, b, C, m, n, k,
+                     rest)
     end
     return nothing
 end

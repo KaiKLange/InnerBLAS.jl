@@ -87,6 +87,14 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, α::Number, A::Abstr
     n, k, T, αT, βT = gemmt_entry(fa, fb, α, A, B, β, C, alg)
     requires_workspace(alg) && ws === nothing && throw_gemmt_workspace(alg)
     ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
+    return gemmt_run!(uplo, fa, fb, αT, A, B, βT, C, ws, alg, T, n, k)
+end
+
+# The product of `gemmt_checked!` after the entry checks and the check of
+# the workspace, with the converted scalars.
+function gemmt_run!(uplo::UpLo, fa::OpFlag, fb::OpFlag, αT, A::AbstractMatrix,
+                    B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
+                    alg::Algorithm, ::Type{T}, n::Int, k::Int) where {T}
     n == 0 && return C
     if k == 0 || exact_zero(αT)
         scale_triangle!(alg, Val(false), uplo, C, βT, n)
