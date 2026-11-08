@@ -27,9 +27,11 @@ explicit algorithm or an explicit `Fast` choice.
 - Add targeted JET checks, a source audit for reassociation primitives, and IR
   checks for reductions. Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
-- Commit versioned arithmetic digests from `dev/hash_outputs.jl` and compare
-  them on x86 and AArch64. Keep explicit `Fast` results outside the cross-machine
-  bitwise contract.
+- Commit the Apple M1 arithmetic digest (`dev/digests/README.md`) at the
+  commit to be measured on rented machines, and compare the digests of every
+  rented CPU with the committed files. On CPUs with AVX512-BF16 (Zen 4,
+  Sapphire Rapids), the BFloat16 cases must equal the Xeon's. Keep explicit
+  `Fast` results outside the cross-machine bitwise contract.
 - Extend the operand catalogue to complex reinterpretations, `Memory`,
   read-only arrays, reversed strides and zero strides, with per-kernel
   allocation checks. Add deterministic interior-tile checks and projection
@@ -67,7 +69,8 @@ explicit algorithm or an explicit `Fast` choice.
   layouts, and repeat isolated SYMV row-driver measurements with full cache
   metadata before changing stores, tails or vector widths.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
-  a second x86 CPU and a second AArch64 CPU. Validate cache-sensitive TRSM
+  a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
+  `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
   column-order and left-solve thresholds with NEON and AVX2 tiles; include
   transposed AVX-512 solves and narrow Float64 left solves near order 1536.
   Extend GEMM cache-block sweeps to held-out shapes, layouts and caller counts,
@@ -88,6 +91,27 @@ explicit algorithm or an explicit `Fast` choice.
   one/two-column GEMM tiles, GEMV unroll counts, and Fast shared-A batch size
   bounds. Measure footprint assumptions for complex packed tiles.
 
+- Validate on the M1 and a rented x86 and AArch64 CPU the choices fitted only
+  on the Xeon W-2145: `TRSV_REFERENCE_ORDERS`, `TRSV_FAST_BLOCK`,
+  `FAST_SYMV_DEFAULT_ORDERS`, the Float64 `SYMV_ROW_VECTORS`, the narrow left
+  TRSM tiles, the partial row blocks of TRSM and TRMM tiles, `TRMM_RIGHT_PACK`
+  and the leftover blocks of the right TRMM groups, `TRTRI_FAST_UNBLOCKED_ORDER`,
+  `SYMM_DENSE_PANELS` and `SYMM_DENSE_THIN`, `SWAP_GROUP_BYTES`, the column
+  blocks of the GETRF panel, and the stride thresholds of the default and
+  `:avx2` GEMM families. Time the small default `sycong!`/`hecong!` routes
+  on the M1.
+- On the M1, time the `Val(:maximum)` IAMAX form against `Val(:select)` for
+  the four types, n = 16 to 8192, unit stride and stride 2, and keep the
+  faster form for AArch64. Time `nrm2` for n = 1 to 16 against OpenBLAS and
+  test a short path without the masked partial load.
+- Measure on a Graviton whether LLVM lowers fixed-width masked loads and
+  stores to SVE predicated instructions (`--codegen` and the native code of a
+  masked GEMV and AXPY remainder), with masked edges on and off.
+- Find the cause of the 1.25–1.33 time ratio of ComplexF64 `nrm2` on
+  non-`Vector` unit-stride operands to a `Vector` on the Xeon. Identical IR
+  runs at different speeds, which suggests code placement; use hardware
+  counters or a Zen 4 or Sapphire Rapids comparison.
+
 ## Candidate algorithms and thresholds
 
 - Evaluate persistent outer packing for repeated triple products against the
@@ -95,6 +119,25 @@ explicit algorithm or an explicit `Fast` choice.
   factors, triangle-only congruences, layouts and concurrent callers. A public
   API needs explicit flags, compute type, packing parameters, buffer ownership,
   scratch lifetime, generic fallbacks, accuracy and derivative support.
+- Fit the default GEMM threshold families on the Xeon with
+  `bench/fit_thresholds.jl` over a full grid, validated on held-out shapes. A
+  quick grid suggests `both = t(48,48,0,0)` for Float64 at dense leading
+  dimensions. Fit stride thresholds for the `:avx512` family on the Xeon and
+  the `:neon` family on the M1, and sweep `a_block_bytes`: `mc = 96` was 3–5%
+  faster than 192 on two shapes. Refit the spans and stride thresholds on the
+  rented CPUs. On Zen 4, compare the measured profile with the `:avx512`
+  profile on packed and L2-sized products before changing the tile tie-break of
+  `measure_gemm_profile`.
+- Refit or drop the Fast GETRF recursion: after the column-block panel, it is
+  slower than the default for ComplexF64 (up to 1.37 at 512×64), ComplexF32,
+  Float32 and tall Float64, and gains 3–6% only for square Float64 of order
+  64–128. Measure the same register-tile column blocks in the lower POTRF
+  panel.
+- Decide whether right TRMM with op(A) transposed requires a workspace when
+  the column stride of A is a multiple of 4 KiB: at orders 512–1024 with
+  32–64 rows, the unpacked groups take up to 1.41 times the packed time
+  because of L1 set conflicts, and the workspace query does not know the
+  stride.
 - Validate `Fast(trmm_pack_columns=32)` with four Float64 callers and on other
   CPUs. Refit real transposed-left TRMM tile and packing thresholds on held-out
   shapes. Evaluate a packed diagonal-block kernel separately from whole-call
@@ -108,6 +151,25 @@ explicit algorithm or an explicit `Fast` choice.
   advantage from a single nearly tied QR case.
 - Prototype fused rank-2k for short inner dimensions. Share access, arithmetic
   and register-tile code, derive accuracy bounds, and measure compilation cost.
+- Complex left TRMM takes 2.4–3.1 times the time of the right groups at
+  orders 64–192: the portable complex tile accounts for 2.4–2.8 and the
+  in-place diagonal blocks for 1.15–1.9. Evaluate a left group form for stored
+  complex A with the per-element order of the right groups, and validate it on
+  the M1. Using the profile tile for complex transposed left products without
+  a workspace measured 0.81–1.00 for ComplexF64 but 1.14–1.33 for ComplexF32.
+- Reduce the remaining cost of n mod 8 ≠ 0 in the default SYMV column form:
+  misaligned upper columns (14–17%), the scalar rows after each lower group
+  (5–27%) and about 40 cycles per column of fixed cost. Same-bits masked
+  tails measured 0.91–1.10 and moved ±7% between builds. Fast transposed TRSV
+  with blocks of 8 would gain about 5% for Float64 and ComplexF64 at orders
+  40–64.
+- Remove the remaining per-call copy of BySize tables in resolved `Blocked`
+  policies (about 45 ns of default `trtri!` at order 4). Evaluate a whole-order
+  half-width ComplexF32 left TRSM tile at 8–20 rows (0.67–0.85) against its
+  image size.
+- Speed up the default real lower `potri!`, which runs the dot-lane TRMM
+  (1.6–1.9 times MKL; Fast uses the transposed LAUUM), and the remaining
+  scalar loops of `potrf_pullback!`.
 - Extend blocked Fast TRSM, fused SYMV/HEMV, blocked TRSV, shared-A batched GEMV,
   recursive LU, transposed lower-POTRI copies, interleaved complex dots and
   masked tails to concurrent callers and x86 library comparisons. Measure
@@ -137,22 +199,47 @@ explicit algorithm or an explicit `Fast` choice.
   shared padded remainder solve against both compilation and package-image cost.
 - Measure reduced inlining, substitution-direction specialization, narrow
   column tiles and image preferences against startup, retained code and warmed
-  execution. Extend first-use probes to flag pairs, views, wrappers and full AD
+  execution. Extend first-use probes to flag pairs, wrappers and full AD
   calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records.
+- Complex compositions remain outside the package image: first calls take
+  171 s for ComplexF64 `hecong!`, 45 s for `gemm3!`, 16 s for `hegst!` and
+  `potrf_pullback!` and 13 s for `pocong!`; precompiling them costs about
+  80 MB and 300 s of build per type. The cost is the compilation of the Level 3
+  drivers on workspace matrices; a pointer-matrix workspace type did not reduce
+  it. First calls of Fast `sycong!` (9–15 s), `pocong!`, `syrkw!` and `gemmw!`
+  remain. Measure the package-image size and build time on the M1 and the
+  bounds-checked image's build memory on CI.
 
 ## Harness, CI and documentation
 
 - Decide whether x86 comparison images should use
-  `-x86-branches-within-32B-boundaries`; record the setting and measure its cost
-  on CPUs without the relevant erratum.
+  `-x86-branches-within-32B-boundaries` and measure its cost on CPUs without the
+  relevant erratum. With Julia 1.13.2 the option crashed LLVM
+  (`MCAssembler::layout`) while building the package image.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
 - Add weekly smoke coverage and retained reports for symmetric, triangular and
-  factorization suites, with meaningful budget limits.
+  factorization suites, with meaningful budget limits. Add pullback rows
+  (time relative to the primal), widened GEMM/TRSM rows, no-workspace
+  composition rows and first-call compilation per type to the composition
+  and factorization suites. Split the slowest default test items (default
+  small `sycong!` bits, about 12 min; Fast factorization pullbacks, 20–25 min)
+  if their groups exceed the CI limit.
+- Time the in-place Level 1 rows above 50 clock ticks per sample; they are
+  now flagged and excluded from ratios, and raising their batch needs a
+  protocol change.
+- Run the `innerblas-fast`, `innerblas-tuned` and `innerblas-profile` backends
+  on the Xeon and the M1 as a baseline. On macOS, run `dev/test_run_queue.py`,
+  the M1 queue and `Pkg.instantiate()` of the bench environment with the
+  AOCL, BLISBLAS and BFloat16s entries. Smoke-test the ArmPL backend on a
+  Graviton.
+- Run the rented-machine measurements of
+  [the harness](../bench/README.md#3-rented-machines) on a Zen 4 and a
+  Graviton 3 or 4 bare-metal host, optionally Sapphire Rapids and Zen 5.
 - Define one output description per benchmark kernel, version the record
   schema, validate records, and test `bench/run.jl` end to end.
-- Add cold-cache operand rings and isolated Accelerate, BLIS, Octavian and
+- Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
   jobs. Complete current-source M1 codegen, package-image and allowance checks,
