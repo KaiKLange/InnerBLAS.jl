@@ -114,22 +114,29 @@ end
     assert_fp_environment()
     rng = StableRNG(106)
     # The w < NR columns after the last group of NR columns take tiles of
-    # NR ÷ w vectors for A by columns of a real type, tiles of one vector and
-    # w <= NARROW_TILE_COLUMNS, then tiles of one vector and the masked edge:
-    # every number of rows up to past three of
-    # the widest of those tiles, for w = 1, 2, 3 alone and after a group, for
-    # A stored with B stored and transposed, for both transposed (the store of
-    # transpose(C) into rows of C, whose narrow side is the rows of C), and
-    # for a C with strided rows. The default tile, one of 8 columns, and one
-    # of several vectors, which keeps its tiles.
+    # NR ÷ w vectors, at most NARROW_COMPLEX_VECTORS for a complex type, for
+    # A by columns, tiles of one vector and w <= NARROW_TILE_COLUMNS, then
+    # tiles of one vector and the masked edge: every number of rows up to
+    # past three of the widest of those tiles, for w = 1, 2, 3 alone and
+    # after a group, for A stored with B stored, transposed and conjugated,
+    # for both transposed (the store of transpose(C) into rows of C, whose
+    # narrow side is the rows of C), and for a C with strided rows. The
+    # default tile, one of 8 columns, and one of several vectors, which keeps
+    # its tiles.
     tiles(T) = (IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0),
                                      zeros(T, 0, 0)),
-                IB.Unpacked{64 ÷ sizeof(T),1,8,1}(), IB.Unpacked{64 ÷ sizeof(T),2,6,1}())
-    for T in (Float32, Float64), alg in tiles(T)
+                IB.Unpacked{W1(T),1,8,1}(), IB.Unpacked{W1(T),2,6,1}())
+    # The lanes of a vector of the default tile.
+    W1(T) = tile_rows(IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0),
+                                           zeros(T, 0, 0)))
+    vectors(T, NR, w) = T <: Complex ? min(IB.NARROW_COMPLEX_VECTORS, NR ÷ w) : NR ÷ w
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in tiles(T)
         MR, NR = tile_rows(alg), tile_columns(alg)
-        for w in 1:3, n in (w, NR + w), (ta, tb) in (('N', 'N'), ('N', 'T'), ('T', 'T'))
-            wide = MR == 64 ÷ sizeof(T) && w <= IB.NARROW_TILE_COLUMNS
-            t = MR * max(1, (wide ? NR : 1) ÷ w)
+        flags = T <: Real ? (('N', 'N'), ('N', 'T'), ('T', 'T')) :
+                (('N', 'N'), ('N', 'T'), ('N', 'C'), ('T', 'T'), ('C', 'C'))
+        for w in 1:3, n in (w, NR + w), (ta, tb) in flags
+            wide = MR == W1(T) && w <= IB.NARROW_TILE_COLUMNS
+            t = MR * max(1, wide ? vectors(T, NR, w) : 1)
             edges = [j * t + d for j in 1:3 for d in -1:1]
             for m in unique([0:(2MR + 1); edges; rand(rng, 1:(3t), 4)])
                 k = rand(rng, 1:9)

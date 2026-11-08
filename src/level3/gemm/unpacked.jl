@@ -24,9 +24,10 @@
 # number of columns from 1 to `NR`, and with `A` by rows 4 for Float64, 5
 # for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
 # one, and 1 with 2 to `NR - 1` columns, whose rows after the whole vectors
-# take the tiles of one column. With `A` by columns of a real type, a tile of
-# one vector adds a tile of `NR ÷ w` vectors for 1 and 2 columns where that
-# is more than one vector (`narrow_vectors`). The nine pairs of
+# take the tiles of one column. With `A` by columns, a tile of one vector
+# adds a tile of `NR ÷ w` vectors for 1 and 2 columns, at most 4 for a
+# complex type, where that is more than one vector (`narrow_vectors`). The
+# nine pairs of
 # flags of a complex type give nine forms and layouts.
 #
 # The four flag pairs of a real type, all with columns with unit stride:
@@ -209,7 +210,7 @@ end
 end
 
 # An exact-width tile shares A across the remaining n < NR columns.
-# For a real column panel with one vector per tile, narrow outputs can use
+# For a column panel with one vector per tile, narrow outputs can use
 # more row vectors while keeping the original accumulator count. Finish
 # remaining rows with one-vector tiles. Wider original tiles keep their row
 # shape to bound register pressure. Every sum keeps its arithmetic order.
@@ -230,13 +231,24 @@ end
 end
 
 # The vectors of the tiles of `w` columns that run before those of `R`
-# vectors: `Q ÷ w` for a tile of one vector, `R = 1` and `Q = NR`, with `A`
-# by columns of a real type and `w <= NARROW_TILE_COLUMNS`, and none (0)
-# otherwise or when that is not more than one.
+# vectors, for a tile of one vector, `R = 1` and `Q = NR`, with `A` by
+# columns and `w <= NARROW_TILE_COLUMNS`: `Q ÷ w` for a real type, and
+# `min(NARROW_COMPLEX_VECTORS, Q ÷ w)` for a complex one; none (0) otherwise
+# or when that is not more than one. A complex accumulator of the default
+# tile takes two dependent `fma` per step, so 4 vectors of one column give
+# the chains of the 6 columns of the tile; on the Xeon W-2145, with
+# AVX-512 and AVX2 code, 6 vectors of one column took 1.04 to 1.28 times
+# as long as 4, except for products of 24 rows.
 const NARROW_TILE_COLUMNS = 2
+const NARROW_COMPLEX_VECTORS = 4
 @inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
                                 ::ColumnPanel{<:Real}) where {R,w,Q}
     V = R == 1 && w <= NARROW_TILE_COLUMNS ? Q ÷ w : 0
+    return V > 1 ? Val(V) : Val(0)
+end
+@inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
+                                ::ColumnPanel{<:Complex}) where {R,w,Q}
+    V = R == 1 && w <= NARROW_TILE_COLUMNS ? min(NARROW_COMPLEX_VECTORS, Q ÷ w) : 0
     return V > 1 ? Val(V) : Val(0)
 end
 @inline narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q}, a) where {R,w,Q} = Val(0)

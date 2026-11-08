@@ -112,16 +112,17 @@
         # Float64 NEON right-TRSM and Fast left-transposed TRMM image calls
         # add 28 unpacked and 16 packed driver instances; their register tiles
         # reuse the existing specializations. The narrow tiles of several
-        # vectors of the real types with A by columns (`narrow_vectors`) add
-        # 16 tiles and 8 stores. The default calls on views of the workload
+        # vectors with A by columns (`narrow_vectors`) add 16 tiles and 8
+        # stores for the real types and 32 tiles and 56 stores for the
+        # complex types. The default calls on views of the workload
         # add 26 unpacked driver and 4 rank-k block instances. The image
         # calls of sycong! and gemm3! for Float32 and Float64 add drivers on
         # the matrices and views in their byte workspace; sygst! and
         # potrf_pullback! add none.
         bounds = Dict("gemm_unpacked_blocks!" => 310, "gemm_kernel!" => 246,
-                      "rank_k_blocks!" => 90, "rank_k_packed!" => 86, "gemm_tile!" => 290,
+                      "rank_k_blocks!" => 90, "rank_k_packed!" => 86, "gemm_tile!" => 322,
                       "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 352,
-                      "gemm_tile_store!" => 668)
+                      "gemm_tile_store!" => 724)
         for (name, bound) in bounds
             @test haskey(counts, name)
             @test get(counts, name, 0) <= bound

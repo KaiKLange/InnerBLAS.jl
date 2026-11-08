@@ -1172,11 +1172,16 @@ put 512-bit instructions into the loop of 256-bit vectors, and ComplexF64
 products of 1 to 7 rows and 128 columns took 1.15 to 1.27 times as long. Row-panel edges
 use smaller tiles and vector widths. Column edges use a full-width tile with
 restricted stores when the input columns are available; narrow products use
-specialized smaller column counts. With A by columns of a real type and a
-tile of one vector, 1 and 2 columns left (`NARROW_TILE_COLUMNS`) first take
-tiles of `NR ÷ w` vectors when that is more than one, which keep the
-accumulators of the tile and give each column more independent chains, then
-tiles of one vector for the remaining rows. Three-column edges and tiles
+specialized smaller column counts. With A by columns and a tile of one
+vector, 1 and 2 columns left (`NARROW_TILE_COLUMNS`) first take tiles of
+`NR ÷ w` vectors when that is more than one, at most 4 for a complex type
+(`NARROW_COMPLEX_VECTORS`), which give each column more independent chains,
+then tiles of one vector for the remaining rows. A complex accumulator takes
+two dependent `fma` per step, so 4 vectors of one column give the chains of
+the 6 columns of the default complex tile; on the Xeon W-2145 the complex
+tiles took 0.52 to 0.65 of the time with one column and 0.76 to 0.96 with
+two, with AVX-512 and with AVX2 code, and 6 vectors of one column took up to
+1.28 times as long as 4. Three-column edges and tiles
 that already contain several vectors retain their ordinary tile shape.
 Edge loads must
 stay within the input or allocated padded panel. Edge tests check all
