@@ -154,7 +154,7 @@ type_entry(table, ::Type{ComplexF64}) = table.ComplexF64
 # `alg` with the thresholds of `trsm!` `(trsm, trsm_transposed)`.
 with_trsm(alg::BySize, (plain, transposed)) =
     BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, plain, transposed,
-           alg.rank_k, alg.rank_k_transposed, alg.rank_k_small)
+           alg.rank_k, alg.rank_k_transposed, alg.rank_k_small, alg.strides)
 
 """
     PROFILE_KC = 256
@@ -177,7 +177,10 @@ values for these matrix layouts:
 - `both`: both operands transposed;
 - `rank_k`: untransposed SYRK/HERK;
 - `rank_k_transposed`: transposed SYRK/HERK;
-- `rank_k_small`: transposed SYRK/HERK using one-vector column groups.
+- `rank_k_small`: transposed SYRK/HERK using one-vector column groups;
+- `strides`: the [`StrideThreshold`](@ref)s `(nn, nt, tt)` of `gemm!` with
+  operands whose columns are a large power of two of bytes apart or do not
+  start at multiples of 64 bytes.
 
 For `both`, threshold rows refer to columns of C and threshold columns to
 rows of C. Rank-k checks use `(n, n, k)`. Row panels retain the unpacked
@@ -187,60 +190,87 @@ alternative drivers form or repeatedly convert an operand.
 
 Thresholds are explicit, identical on every machine, and preserve arithmetic
 order. They select a driver for a region of shapes, not an optimal driver for
-every shape. [`measure_gemm_profile`](@ref) measures tiles and row blocks;
-it does not refit these tables.
+every shape. The stride thresholds of `default` were fitted on the Xeon
+W-2145 from blocks of a parent matrix with leading dimensions of 512 bytes
+to 32 KiB; `avx512` and `neon` have none ([`GEMM_NO_STRIDES`](@ref)).
+[`measure_gemm_profile`](@ref) measures tiles and row blocks; it does not
+refit these tables.
 """
-const GEMM_THRESHOLDS = let t = PackThreshold,
+const GEMM_THRESHOLDS = let t = PackThreshold, s = StrideThreshold, K = 1024,
+    none = GEMM_NO_STRIDES,
+    # Complex products pack blocks of columns 32 KiB apart from 24^3. The
+    # fits had no output of fewer than 16 rows or columns; the least rows and
+    # columns let a small call fail the first comparison.
+    complex_strides(unaligned) = s(32K, t(16, 16, 0, 24^3), unaligned),
     default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(32, 12, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 24, 96^3),
                         rank_k_transposed=t(16, 0, 0, 0),
-                        rank_k_small=t(48, 0, 0, 0)),
+                        rank_k_small=t(48, 0, 0, 0),
+                        strides=(nn=s(768K, t(0, 48, 0, 0)), nt=s(192K, t(24, 0, 0, 32^3)),
+                                 tt=s(32K, t(64, 32, 0, 0)))),
                Float64=(a_columns=t(0, 6, 12, 96^3), a_rows=t(32, 24, 0, 0),
                         both=t(192, 32, 0, 0), rank_k=t(48, 0, 12, 96^3),
                         rank_k_transposed=t(48, 0, 6, 0),
-                        rank_k_small=t(48, 0, 6, 0)),
+                        rank_k_small=t(48, 0, 6, 0),
+                        strides=(nn=s(192K, t(24, 48, 0, 0), t(24, 24, 0, 64^3)),
+                                 nt=s(192K, t(16, 16, 0, 24^3)),
+                                 tt=s(768K, t(0, 24, 0, 0), t(96, 96, 0, 0)))),
                ComplexF32=(a_columns=t(24, 24, 12, 24^3), a_rows=t(32, 24, 12, 48^3),
                            both=t(32, 6, 0, 0), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3),
-                           rank_k_small=t(48, 0, 3, 32^3)),
+                           rank_k_small=t(48, 0, 3, 32^3),
+                           strides=(nn=complex_strides(t(16, 16, 0, 24^3)),
+                                    nt=complex_strides(t(16, 16, 0, 24^3)),
+                                    tt=s(768K, t(16, 16, 0, 0)))),
                ComplexF64=(a_columns=t(32, 24, 0, 40^3), a_rows=t(8, 12, 8, 12^3),
                            both=t(48, 6, 0, 0), rank_k=t(24, 0, 6, 0),
                            rank_k_transposed=t(8, 0, 0, 0),
-                           rank_k_small=t(12, 0, 0, 0)))
+                           rank_k_small=t(12, 0, 0, 0),
+                           strides=(nn=complex_strides(t(16, 16, 0, 48^3)),
+                                    nt=complex_strides(t(16, 16, 0, 48^3)),
+                                    tt=complex_strides(t(16, 16, 0, 48^3)))))
 
     (default=default, avx2=default,
      avx512=(Float32=(a_columns=t(128, 6, 48, 192^3), a_rows=t(64, 0, 0, 0),
                       both=t(192, 64, 0, 0), rank_k=t(192, 0, 24, 160^3),
                       rank_k_transposed=t(64, 0, 3, 0),
-                      rank_k_small=t(64, 0, 3, 0)),
+                      rank_k_small=t(64, 0, 3, 0),
+                      strides=none),
              Float64=(a_columns=t(96, 6, 24, 160^3), a_rows=t(32, 12, 0, 0),
                       both=t(256, 32, 0, 0), rank_k=t(192, 0, 12, 128^3),
                       rank_k_transposed=t(48, 0, 0, 32^3),
-                      rank_k_small=t(48, 0, 0, 32^3)),
+                      rank_k_small=t(48, 0, 0, 32^3),
+                      strides=none),
              ComplexF32=(a_columns=t(96, 6, 12, 96^3), a_rows=t(28, 8, 0, 32^3),
                          both=t(32, 32, 0, 0), rank_k=t(64, 0, 0, 64^3),
                          rank_k_transposed=t(32, 0, 0, 0),
-                         rank_k_small=t(32, 0, 0, 0)),
+                         rank_k_small=t(32, 0, 0, 0),
+                         strides=none),
              ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
                          both=t(128, 16, 0, 0), rank_k=t(128, 0, 8, 0),
                          rank_k_transposed=t(32, 0, 0, 0),
-                         rank_k_small=t(32, 0, 0, 0))),
+                         rank_k_small=t(32, 0, 0, 0),
+                         strides=none)),
      neon=(Float32=(a_columns=t(0, 0, 0, 192^3), a_rows=t(128, 32, 0, 0),
                      both=t(0, 48, 0, 8^3), rank_k=t(0, 0, 0, 384^3),
                      rank_k_transposed=t(64, 0, 0, 96^3),
-                     rank_k_small=t(64, 0, 0, 96^3)),
+                     rank_k_small=t(64, 0, 0, 96^3),
+                     strides=none),
            Float64=(a_columns=t(0, 160, 0, 128^3), a_rows=t(32, 24, 2, 0),
                      both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 384^3),
                      rank_k_transposed=t(128, 0, 12, 0),
-                     rank_k_small=t(128, 0, 12, 0)),
+                     rank_k_small=t(128, 0, 12, 0),
+                     strides=none),
            ComplexF32=(a_columns=t(0, 0, 0, 512^3), a_rows=t(48, 24, 0, 0),
                         both=t(0, 128, 0, 8^3), rank_k=t(0, 0, 0, 768^3),
                         rank_k_transposed=t(256, 0, 0, 128^3),
-                        rank_k_small=t(256, 0, 0, 128^3)),
+                        rank_k_small=t(256, 0, 0, 128^3),
+                        strides=none),
            ComplexF64=(a_columns=t(24, 128, 0, 0), a_rows=t(24, 24, 0, 0),
                         both=t(0, 0, 0, 256^3), rank_k=t(0, 0, 0, 384^3),
                         rank_k_transposed=t(160, 0, 4, 0),
-                        rank_k_small=t(160, 0, 4, 0))))
+                        rank_k_small=t(160, 0, 4, 0),
+                        strides=none)))
 end
 
 # `BySize` of `unpacked` and `packed` with the thresholds `th`, an entry of
@@ -248,7 +278,7 @@ end
 default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
     BySize(unpacked, packed, th.a_columns, th.a_rows, th.both,
            TrsmThreshold(TRSM_PACK_THRESHOLD), TrsmThreshold(TRSM_PACK_THRESHOLD), th.rank_k,
-           th.rank_k_transposed, th.rank_k_small)
+           th.rank_k_transposed, th.rank_k_small, get(th, :strides, GEMM_NO_STRIDES))
 
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one
@@ -411,7 +441,8 @@ end
 # `alg` with the algorithms `unpacked` and `packed`.
 with_drivers(alg::BySize, unpacked::Unpacked, packed::Packed) =
     BySize(unpacked, packed, alg.a_columns, alg.a_rows, alg.both, alg.trsm,
-           alg.trsm_transposed, alg.rank_k, alg.rank_k_transposed, alg.rank_k_small)
+           alg.trsm_transposed, alg.rank_k, alg.rank_k_transposed, alg.rank_k_small,
+           alg.strides)
 
 # The block sizes that the profiles take as keywords.
 function check_blocks(blocks)
@@ -484,7 +515,7 @@ gemm_row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
     gemm_thresholds(T, register_file) -> NamedTuple
 
 The thresholds `(a_columns, a_rows, both, rank_k, rank_k_transposed,
-rank_k_small)` of
+rank_k_small, strides)` of
 [`GEMM_THRESHOLDS`](@ref) for the element type `T`, one of the four BLAS
 types, and the register file `register_file`, or `:default` for the entry
 of the default algorithms. Another register file or element type raises an

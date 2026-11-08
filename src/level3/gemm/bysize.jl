@@ -42,6 +42,57 @@ end
 @inline packs_some(alg::BySize, m::Integer, n::Integer, k::Integer) =
     packs(alg.a_columns, m, n, k) || packs(alg.a_rows, m, n, k) || packs(alg.both, n, m, k)
 
+# Whether a product with unit-stride columns of `A`, `B` and `C` takes the
+# packed algorithm by the strides of its operands: when it reaches the
+# `StrideThreshold` of its flags in `alg.strides` and the workspace holds the
+# packed blocks. A product below both sizes of the threshold, which most small
+# calls are, returns before the strides are read.
+@inline function packs_aliased(alg::BySize, ws::Workspace, lay::Layout, fa::OpFlag,
+                               fb::OpFlag, A::AbstractMatrix, B::AbstractMatrix, m::Int,
+                               n::Int, k::Int)
+    lay isa UnitStride || return false
+    s = stride_threshold(alg.strides, fa, fb, m, n)
+    s === nothing && return false
+    t, rows, cols = s
+    (packs(t.aliased, rows, cols, k) || packs(t.unaligned, rows, cols, k)) || return false
+    return packs_by_strides(alg, ws, lay, fa, fb, A, B, m, n, k)
+end
+@noinline function packs_by_strides(alg::BySize, ws::Workspace, lay::Layout, fa::OpFlag,
+                                    fb::OpFlag, A::AbstractMatrix{T}, B::AbstractMatrix,
+                                    m::Int, n::Int, k::Int) where {T}
+    return reaches_strides(alg.strides, lay, fa, fb, A, B, m, n, k) &&
+           length(ws) >= gemm_minimum_workspace(T, m, n, k, alg.packed)
+end
+# The threshold of the flags with the rows and columns that it takes, or
+# `nothing` for `op(A)` transposed with `op(B) = B`.
+@inline stride_threshold(s::GemmStrides, ::NoTrans, ::NoTrans, m::Int, n::Int) = (s.nn, m, n)
+@inline stride_threshold(s::GemmStrides, ::NoTrans, ::OpFlag, m::Int, n::Int) = (s.nt, m, n)
+@inline stride_threshold(::GemmStrides, ::OpFlag, ::NoTrans, ::Int, ::Int) = nothing
+@inline stride_threshold(s::GemmStrides, ::OpFlag, ::OpFlag, m::Int, n::Int) = (s.tt, n, m)
+# Whether the product reaches its threshold in `strides`: by the columns of
+# `A` for `op(A) = A`, of `A` and `B` for `op(B)` transposed as well, and of
+# `B` for both transposed, whose threshold takes the rows and columns of
+# `transpose(C)`. Of two operands, the stride with the larger power of two
+# and the alignment of both count.
+@inline function reaches_strides(strides::GemmStrides, lay::Layout, fa::OpFlag, fb::OpFlag,
+                                 A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int,
+                                 k::Int)
+    lay isa UnitStride || return false
+    if fa isa NoTrans
+        fb isa NoTrans &&
+            return packs(strides.nn, m, n, k, column_bytes(lay, A),
+                         columns_aligned(lay, A))
+        a, b = column_bytes(lay, A), column_bytes(lay, B)
+        return packs(strides.nt, m, n, k, trailing_zeros(a) >= trailing_zeros(b) ? a : b,
+                     columns_aligned(lay, A) && columns_aligned(lay, B))
+    end
+    fb isa NoTrans && return false
+    return packs(strides.tt, n, m, k, column_bytes(lay, B), columns_aligned(lay, B))
+end
+@inline packs(t::StrideThreshold, rows::Int, cols::Int, k::Int, bytes::Int, aligned::Bool) =
+    (packs(t.aliased, rows, cols, k) && spans(k, bytes, t.span)) ||
+    (!aligned && packs(t.unaligned, rows, cols, k))
+
 @noinline function gemm_kernel!(alg::BySize, lay::Layout, fa::OpFlag, fb::OpFlag,
                                 α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                                 β::DriverScalar, C::AbstractMatrix, m::Int, n::Int, k::Int,
@@ -49,7 +100,8 @@ end
     if ws !== nothing && copies_a(alg, lay, fa, fb, A, m, n, k, ws)
         gemm_copied_a!(alg, fa, α, A, B, β, C, m, n, k, ws)
     elseif ws !== nothing &&
-       (packs(alg, fa, fb, m, n, k) || packs_strided(alg, ws, A, B, C, m, n, k))
+       (packs(alg, fa, fb, m, n, k) || packs_strided(alg, ws, A, B, C, m, n, k) ||
+        packs_aliased(alg, ws, lay, fa, fb, A, B, m, n, k))
         gemm_kernel!(alg.packed, lay, fa, fb, α, A, B, β, C, m, n, k, ws)
     else
         gemm_unpacked_blocks!(alg.unpacked, alg.packed.kc, lay, fa, fb, α, A, B, β, C, m,

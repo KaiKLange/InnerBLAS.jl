@@ -38,7 +38,7 @@ using SIMD: SIMD, Vec, shufflevector, vifelse, vload, vstore, vstorent
 
 public Algorithm, Reference, Fast, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
        Unblocked, Sided, Widened, Split, Checked, Saturating, CheckedInt, SaturatingInt
-public PackThreshold, TrsmThreshold
+public PackThreshold, TrsmThreshold, StrideThreshold, GEMM_NO_STRIDES
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
 public rounding_depth, underflow_weight, storage_roundings, check_environment

@@ -480,9 +480,62 @@ end
 TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING) =
     TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING; large)
 
+# A threshold of the stride conditions that no product reaches: no array has
+# typemax(Int) rows, and the first comparison fails.
+const STRIDE_NEVER = PackThreshold(typemax(Int), 0, 0, 0)
+
+"""
+    StrideThreshold(span, aliased[, unaligned])
+
+The products for which the [`BySize`](@ref) algorithm of `gemm!` runs its
+packed algorithm for one pair of flags because of the column strides of the
+operands that its unpacked tiles read across the steps of the inner
+dimension: a product at least as large as the [`PackThreshold`](@ref)
+`aliased` for which `k` times the largest power of two that divides the
+stride of the columns of such an operand in bytes is at least `span`, and a
+product at least as large as `unaligned` with such an operand whose columns
+do not all start at a multiple of 64 bytes. The thresholds take the rows,
+columns and `k` of the shape threshold of the same pair of flags. `span` must
+be a positive `Int`; `unaligned` defaults to `PackThreshold(typemax(Int), 0,
+0, 0)`, which no product reaches. A product below the rows, columns and `k`
+of both thresholds fails at their first comparisons, before the strides are
+read, so that the condition costs little in small calls.
+
+The unpacked tiles read the columns of such an operand again for each group
+of rows or columns of `C`. Columns `2^p` bytes apart fall into a part of the
+cache sets that shrinks as `p` grows, and `k` of them overflow it once
+`k 2^p` approaches the size of the cache; a column that does not start at a
+multiple of 64 bytes splits vectors across cache lines. The packed algorithm
+copies the operands into contiguous blocks.
+"""
+struct StrideThreshold
+    span::Int
+    aliased::PackThreshold
+    unaligned::PackThreshold
+    function StrideThreshold(span::Integer, aliased::PackThreshold,
+                             unaligned::PackThreshold=STRIDE_NEVER)
+        1 <= span <= typemax(Int) ||
+            throw(ArgumentError("StrideThreshold needs a positive Int span, got $span"))
+        return new(Int(span), aliased, unaligned)
+    end
+end
+
+"""
+    GEMM_NO_STRIDES
+
+The stride thresholds `(nn, nt, tt)` of a [`BySize`](@ref) constructed
+without them: [`StrideThreshold`](@ref)s that no product reaches, so that
+the algorithm packs by shape only.
+"""
+const GEMM_NO_STRIDES = let never = StrideThreshold(typemax(Int), STRIDE_NEVER)
+    (nn=never, nt=never, tt=never)
+end
+const GemmStrides = typeof(GEMM_NO_STRIDES)
+
 """
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
-           trsm_transposed[, rank_k, rank_k_transposed[, rank_k_small]]]) <: Algorithm
+           trsm_transposed[, rank_k, rank_k_transposed[, rank_k_small[, strides]]]])
+        <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
@@ -497,6 +550,21 @@ otherwise:
 - `both`, for both operands transposed: the driver computes `transpose(C)`,
   and its tiles run down the columns of `C`, which are the rows of the
   threshold.
+
+With `A`, `B` and `C` of unit-stride columns, it also runs `packed` for a
+product that reaches the [`StrideThreshold`](@ref) of its flags in
+`strides`, a named tuple `(nn, nt, tt)`: `nn` for `op(A) = A` and
+`op(B) = B`, which concerns the columns of `A`; `nt` for `op(A) = A` and
+`op(B)` transposed, which concerns those of `A` and `B`, the stride with
+the larger power of two and the alignment of both; and `tt` for both
+transposed, which concerns those of `B`, with the rows and columns of
+`both`. `op(A)` transposed with `op(B) = B` has no stride threshold. The
+condition holds when the workspace holds the packed blocks,
+`gemm_workspace_size(T, m, n, k, packed)` bytes. The workspace query does
+not see the strides: it gives 0 for a product that no shape threshold
+packs, so such a call packs by stride only with a larger workspace.
+Without `strides`, it is [`GEMM_NO_STRIDES`](@ref), which packs by shape
+only.
 
 It also runs `packed`, at every size, for an `A` or `B` without unit-stride
 columns and a strided `C` when the workspace holds the packed blocks,
@@ -561,7 +629,14 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     rank_k::PackThreshold
     rank_k_transposed::PackThreshold
     rank_k_small::PackThreshold
+    strides::GemmStrides
 end
+BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
+       both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold,
+       rank_k::PackThreshold, rank_k_transposed::PackThreshold,
+       rank_k_small::PackThreshold) =
+    BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
+           rank_k_transposed, rank_k_small, GEMM_NO_STRIDES)
 BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold) =
     BySize(unpacked, packed, a_columns, a_rows, both, TrsmThreshold(TRSM_PACK_THRESHOLD),
@@ -579,7 +654,7 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
 """
     BySize(unpacked, packed; a_columns, a_rows, both, trsm, trsm_transposed,
            rank_k = a_columns, rank_k_transposed = a_rows,
-           rank_k_small = rank_k_transposed)
+           rank_k_small = rank_k_transposed, strides = GEMM_NO_STRIDES)
 
 The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
 `a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
@@ -589,9 +664,9 @@ BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::Pac
        both::PackThreshold, trsm::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
        trsm_transposed::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
        rank_k::PackThreshold=a_columns, rank_k_transposed::PackThreshold=a_rows,
-       rank_k_small::PackThreshold=rank_k_transposed) =
+       rank_k_small::PackThreshold=rank_k_transposed, strides::GemmStrides=GEMM_NO_STRIDES) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
-           rank_k_transposed, rank_k_small)
+           rank_k_transposed, rank_k_small, strides)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

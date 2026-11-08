@@ -1036,7 +1036,8 @@ end
     s = IB.TrsmThreshold(IB.PackThreshold(5, 6, 7, 8))
     @test IB.BySize(d.unpacked, d.packed; a_columns=d.a_columns, a_rows=d.a_rows, both=d.both,
                     trsm=d.trsm, trsm_transposed=d.trsm_transposed, rank_k=d.rank_k,
-                    rank_k_transposed=d.rank_k_transposed, rank_k_small=d.rank_k_small) === d
+                    rank_k_transposed=d.rank_k_transposed, rank_k_small=d.rank_k_small,
+                    strides=d.strides) === d
     @test IB.BySize(d.unpacked, d.packed; a_columns=t, a_rows=t, both=t) ===
           IB.BySize(d.unpacked, d.packed, t, t, t)
     @test IB.BySize(d.unpacked, d.packed; a_columns=t, a_rows=d.a_rows, both=t, trsm=s,

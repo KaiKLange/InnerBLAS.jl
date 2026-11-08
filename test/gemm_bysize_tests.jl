@@ -132,7 +132,7 @@ end
         d = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
         g = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
         @test (d.a_columns, d.a_rows, d.both, d.rank_k, d.rank_k_transposed,
-               d.rank_k_small) == values(g)
+               d.rank_k_small, d.strides) == values(g)
         # The default is a constant built at load time, equal to a new build.
         @test d === IB.default_gemm(T) === IB.build_default_gemm(T)
         @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.default
@@ -206,5 +206,97 @@ end
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Ws))
         @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, Ws))
         @test isempty(allocations(IB.gemm!, Char, Char, real(T), M, M, real(T), Ms, Ws))
+    end
+end
+
+@testitem "gemm!: BySize packs blocks of a parent by their strides with the same bits" tags = [:products, :allocation] setup = [
+    TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(20261108)
+    @test_throws ArgumentError IB.StrideThreshold(0, IB.PackThreshold(0, 0, 0, 0))
+    never = IB.GEMM_NO_STRIDES.nn
+    @test never.unaligned == never.aliased == IB.PackThreshold(typemax(Int), 0, 0, 0)
+    @test IB.StrideThreshold(1, never.aliased).unaligned == never.unaligned
+    U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(192, 256, 2048)
+    t = IB.PackThreshold(0, 0, 0, typemax(Int))
+    @test IB.BySize(U, P, t, t, t).strides === IB.GEMM_NO_STRIDES
+    @test IB.BySize(U, P; a_columns=t, a_rows=t, both=t).strides === IB.GEMM_NO_STRIDES
+    stride_alg = IB.BySize(U, P; a_columns=t, a_rows=t, both=t,
+                           strides=IB.GEMM_THRESHOLDS.default.Float64.strides)
+    @test stride_alg.strides === IB.GEMM_THRESHOLDS.default.Float64.strides
+    # The parent of `rows` rows, its blocks of rows and columns, and the flags
+    # of the threshold that each pair of flags takes.
+    block(P, rows, cols, offset) = view(P, 1:rows, (offset + 1):(offset + cols))
+    flags(T) = T <: Complex ? (('N', 'N'), ('N', 'T'), ('N', 'C'), ('T', 'N'), ('T', 'T'),
+                               ('C', 'C')) : (('N', 'N'), ('N', 'T'), ('T', 'N'), ('T', 'T'))
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        R = real(T)
+        d = IB.default_algorithm(IB.gemm!, T)
+        @test d.strides === IB.gemm_thresholds(T, :default).strides
+        @test IB.gemm_profile(T, :default).bysize.strides === d.strides
+        @test IB.gemm_profile(T, :avx512).bysize.strides === IB.GEMM_NO_STRIDES
+        W = 64 ÷ sizeof(R)
+        shapes = ((0, 5, 4), (5, 0, 4), (5, 4, 0), (1, 1, 1), (W - 1, 7, 5),
+                  (3W + 1, 19, 13), (48, 48, 48), (64, 64, 64), (24, 64, 96), (64, 24, 300))
+        reached = 0
+        for (m, n, k) in shapes, (ta, tb) in flags(T)
+            ra, ca = ta == 'N' ? (m, k) : (k, m)
+            rb, cb = tb == 'N' ? (k, n) : (n, k)
+            rows = max(ra, rb, m, 1)
+            # Dense, odd, 4 KiB and 32 KiB between columns.
+            for ld in unique((rows, rows + 1, max(rows, 4096 ÷ sizeof(T)),
+                              max(rows, 32768 ÷ sizeof(T))))
+                ld * sizeof(T) * (ca + cb) > 2^24 && continue
+                PA = test_randn(rng, T, ld, ca + cb)
+                A, B = block(PA, ra, ca, 0), block(PA, rb, cb, ca)
+                α, β = ((R(0.7), zero(R)), (T(0.3), R(0.5)))[rand(rng, 1:2)]
+                PC = iszero(β) ? nan_filled(T, ld, max(n, 1)) : test_randn(rng, T, ld, max(n, 1))
+                Cof(Q) = block(Q, m, n, 0)
+                fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
+                lay = IB.layout(A, B, Cof(PC))
+                big = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, d.packed))
+                reaches = IB.reaches_strides(d.strides, lay, fa, fb, A, B, m, n, k)
+                reached += reaches && !IB.packs(d, fa, fb, m, n, k)
+                # The workspace of the packed blocks is needed; the condition
+                # holds for the dense, aligned columns of no shape.
+                @test IB.packs_aliased(d, big, lay, fa, fb, A, B, m, n, k) == reaches
+                IB.packs(d, fa, fb, m, n, k) ||
+                    IB.gemm_minimum_workspace(T, m, n, k, d.packed) == 0 ||
+                    @test !IB.packs_aliased(d, UInt8[], lay, fa, fb, A, B, m, n, k)
+                expected = blocked_reference(ta, tb, α, A, B, β, collect(Cof(PC)), d.packed.kc)
+                # The workspace of the query, which does not see the strides.
+                query = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, d))
+                for ws in (nothing, query, big)
+                    Q = copy(PC)
+                    if ws === nothing
+                        IB.gemm!(ta, tb, α, A, B, β, Cof(Q))
+                    else
+                        IB.gemm!(ta, tb, α, A, B, β, Cof(Q), ws, d)
+                    end
+                    @test bits_equal(collect(Cof(Q)), expected)
+                    # Rows of the parent outside C keep their values.
+                    @test bits_equal(Q[(m + 1):end, :], PC[(m + 1):end, :])
+                end
+                k <= d.packed.kc && @test bits_equal(expected,
+                                                     IB.gemm!(ta, tb, α, A, B, β,
+                                                              collect(Cof(PC)),
+                                                              IB.Reference()))
+            end
+        end
+        # Some blocks pack by their strides alone.
+        @test reached > 0
+        # Real columns 32 KiB apart, but not dense columns of 512 bytes.
+        if T <: Real
+            for (ld, expected) in ((64, false), (32768 ÷ sizeof(T), true))
+                PA = zeros(T, ld, 128)
+                A, B = block(PA, 64, 64, 0), block(PA, 64, 64, 64)
+                @test IB.reaches_strides(d.strides, IB.layout(A, B), IB.NoTrans(), IB.Trans(),
+                                         A, B, 64, 64, 64) == expected
+            end
+        end
+        M = typeof(view(zeros(T, 4, 4), 1:2, 1:2))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Vector{UInt8}))
     end
 end

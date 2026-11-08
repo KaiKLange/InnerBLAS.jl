@@ -25,6 +25,8 @@ BySize
 PackThreshold
 Sided
 TrsmThreshold
+StrideThreshold
+GEMM_NO_STRIDES
 Blocked
 Unblocked
 Widened

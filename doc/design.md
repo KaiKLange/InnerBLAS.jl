@@ -1281,6 +1281,30 @@ transposes, while the copy costs the `m k` elements of `op(A)` and the
 unpacked driver of `op(A) = A` streams the columns of `B`. The query covers
 the copy, and the
 least workspace that a call accepts is still that of the packed driver.
+With unit-stride columns, `BySize` also packs a product that reaches the
+`StrideThreshold` of its flags (`strides`, `nn`, `nt` or `tt`; `op(A)`
+transposed with a stored `B` packs from small sizes by `a_rows` and has
+none), the rule of the stride thresholds of `trsm!`: `k` times the largest
+power of two that divides the column stride in bytes of an operand that the
+unpacked tiles read across the steps, `A` for `op(A) = A`, `B` for `op(B)`
+transposed, reaches a span, or the columns of such an operand do not start
+at multiples of 64 bytes, each from a size. The unpacked tiles read these
+columns again for each group of `C`; columns a large power of two apart
+share a few cache sets, and columns that start inside a cache line split
+vectors. On the Xeon W-2145, blocks of a parent with columns 4 KiB apart ran
+1.2 to 2.3 times faster packed for real `NT` and `TT` products of order 32 to
+160 and up to 2 times for `NN`, while packed dense blocks of order 16 to 64
+ran up to twice as slow. The default entries take the spans and sizes at
+which no measured block lost more than 3 %; entries fitted as a work size
+alone take at least 16 rows and columns, the least of the fitted shapes, so
+that a small call fails the first comparisons before the strides are read.
+On other shapes (order 20 to
+112 and rectangles), the blocks that they pack took 0.71 (Float32), 0.74
+(Float64) and 0.82 (ComplexF64) of the time of the unpacked driver in
+geometric mean. The condition holds when the workspace
+holds the packed blocks; the query does not see strides, so a product that
+no shape threshold packs needs a workspace of the packed driver's size to
+pack by its strides. `avx512` and `neon` have no stride thresholds.
 Otherwise it applies the unpacked driver to the same blocks of `packed.kc`
 steps. Workspace presence and thresholds change speed only. The default `kc`
 is `PROFILE_KC = 256`; a product with `k <= 256` matches the single reference
