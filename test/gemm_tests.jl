@@ -381,3 +381,64 @@ end
         @test_throws ArgumentError IB.rounding_depth(IB.gemm!, alg, Float64, -1, 2, 5)
     end
 end
+
+@testitem "gemm!: Unpacked spans and profile block sizes change the speed only" tags = [:products] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(20261107)
+    # Spans of one tile and of a few rows force blocks of rows for every
+    # flag pair, with blocks that end inside a tile and at its edge; the bits
+    # stay those of Reference (k <= kc) or of BySize on blocks of kc steps.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = 64 ÷ sizeof(real(T))
+        spans = ((IB.GEMM_ROW_BLOCK_SPAN, IB.GEMM_COLUMN_BLOCK_SPAN), (1, 1),
+                 (3W * 5 * sizeof(T), 1), (1, 7W * 5 * sizeof(T)))
+        for (row_span, column_span) in spans,
+            (ta, tb) in (('N', 'N'), ('N', 'T'), ('T', 'N'), ('T', 'T'), ('C', 'C')),
+            (m, n, k) in ((0, 3, 5), (1, 1, 1), (W - 1, 7, 5), (3W + 1, 13, 9), (5W, 6, 300))
+
+            alg = IB.Unpacked{W,1,6,1}(; row_span, column_span)
+            @test (alg.row_span, alg.column_span) == (row_span, column_span)
+            A = test_randn(rng, T, (ta == 'N' ? (m, k) : (k, m))...)
+            B = test_randn(rng, T, (tb == 'N' ? (k, n) : (n, k))...)
+            C = nan_filled(T, m, n)
+            expected = IB.gemm!(ta, tb, 0.7, A, B, 0, copy(C), IB.Unpacked{W,1,6,1}())
+            k <= 256 && @test bits_equal(expected,
+                                         IB.gemm!(ta, tb, 0.7, A, B, 0, copy(C), IB.Reference()))
+            @test bits_equal(IB.gemm!(ta, tb, 0.7, A, B, 0, copy(C), alg), expected)
+            d = IB.default_algorithm(IB.gemm!, T)
+            s = IB.gemm_profile(T, :default; row_span, column_span).bysize
+            @test bits_equal(IB.gemm!(ta, tb, 0.7, A, B, 0, copy(C), s),
+                             IB.gemm!(ta, tb, 0.7, A, B, 0, copy(C), d))
+        end
+    end
+    # The profile keywords: the spans of the unpacked algorithm and the
+    # bytes of the packed block of op(A) from which mc follows.
+    for T in (Float64, ComplexF32), file in (:default, :avx512, :neon)
+        p = IB.gemm_profile(T, file; a_block_bytes=64 * 1024, row_span=4096,
+                            column_span=8192)
+        q = IB.gemm_profile(T, file)
+        @test (p.unpacked.row_span, p.unpacked.column_span) == (4096, 8192)
+        @test p.bysize.unpacked === p.unpacked && p.bysize.packed === p.packed
+        @test p.packed.kc == q.packed.kc == IB.PROFILE_KC
+        @test p.packed.mc < q.packed.mc
+        @test p.bysize.a_columns == q.bysize.a_columns
+        # The trsm! of a named profile takes its packed blocks; that of the
+        # default keeps the default algorithm of trsm!.
+        @test file === :default ? p.trsm === q.trsm :
+              p.trsm.left.packed === p.trsm.right.packed === p.packed
+        @test (q.unpacked.row_span, q.unpacked.column_span) ==
+              (IB.GEMM_ROW_BLOCK_SPAN, IB.GEMM_COLUMN_BLOCK_SPAN)
+    end
+    # One tile of 4 vectors of 8 rows at least, and 384 KiB of 256 steps.
+    @test IB.gemm_profile(Float64, :avx512; a_block_bytes=1).packed.mc == 32
+    @test IB.gemm_profile(Float64, :avx512).packed.mc == 192
+    for bad in ((; row_span=0), (; column_span=-1), (; a_block_bytes=0), (; nc=3),
+                (; row_span=1.5))
+        @test_throws ArgumentError IB.gemm_profile(Float64, :avx2; bad...)
+        @test_throws ArgumentError IB.measure_gemm_profile(Float64; bad...)
+    end
+    @test_throws ArgumentError IB.Unpacked{8,1,6,1}(; row_span=0)
+    @test_throws ArgumentError IB.Unpacked{8,1,6,1,8}(; column_span=typemin(Int))
+end

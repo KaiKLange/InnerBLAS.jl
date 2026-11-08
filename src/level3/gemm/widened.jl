@@ -120,10 +120,12 @@ gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
         both = !(fa isa NoTrans) && !(fb isa NoTrans)
         if !both && (lc isa UnitStride || rows_contiguous_by_type(C))
             c = ColumnPanel{eltype(C)}(first_address(C), stride(C, 2))
-            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), S, kc, fa, fb, α,
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), S,
+                                 block_spans(alg.inner), kc, fa, fb, α,
                                  a, b, β, c, m, n, k)
         else
-            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), S, kc, fa, fb, α,
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), S,
+                                 block_spans(alg.inner), kc, fa, fb, α,
                                  a, b, β, ColumnAddress(C), m, n, k)
         end
     end

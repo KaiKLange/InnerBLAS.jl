@@ -1130,11 +1130,13 @@ four-parameter constructor sets `KB = W`.
   takes the instructions per step of NT
   ([measurements](../bench/results/design_measurements.md#unpacked-tiles)). A
   complex B keeps its stride. The tiles take the groups of `NR` columns over
-  all rows while the columns of A in a block of steps span less than 1 MiB
-  (`GEMM_COLUMN_BLOCK_SPAN`), and otherwise
-  blocks of rows of 256 KiB of A (`GEMM_ROW_BLOCK_SPAN`), each for all the
-  groups, which keeps the block in cache. The order changes the speed and not
-  the bits.
+  all rows while the columns of A in a block of steps span less than the
+  `column_span` of the algorithm, and otherwise blocks of rows of A of at most
+  its `row_span`, each for all the groups, which keeps the block in cache.
+  The defaults, 1 MiB (`GEMM_COLUMN_BLOCK_SPAN`) and 256 KiB
+  (`GEMM_ROW_BLOCK_SPAN`), fit the 1 MiB level 2 cache of the Xeon W-2145;
+  the spans are fields of `Unpacked`, so a profile carries its own. The order
+  changes the speed and not the bits.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped
@@ -1339,8 +1341,12 @@ in the timing sweep. The returned profile is labeled `:measured`.
 All profiles use `PROFILE_KC = 256`. Their unpacked algorithm matches Reference;
 their packed and BySize algorithms match reference accumulation in those inner
 blocks. Tile selection and row-block measurement therefore preserve results.
-Packed A targets about 384 KiB and `nc` is 2048; these are table choices,
-not a measurement of each caller's available cache.
+Packed A targets about 384 KiB (`PACKED_A_BYTES`) and `nc` is 2048; these
+are table choices, not a measurement of each caller's available cache.
+`gemm_profile` and `measure_gemm_profile` take `a_block_bytes`, `row_span`
+and `column_span` keywords, which set `mc` and the spans of the unpacked
+traversal of a profile for a cache of another size; they change the speed
+only, and `kc` stays `PROFILE_KC`. `bench/tune_gemm.jl` sweeps them.
 
 `tuned_profile(T)` caches one measured profile per element type and process.
 A `Base.OncePerProcess` slot and lock serialize initialization; only success

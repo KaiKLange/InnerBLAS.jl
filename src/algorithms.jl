@@ -281,8 +281,9 @@ Streaming(::Type{T}; bytes::Integer=DEFAULT_VECTOR_BYTES, unroll::Integer,
     Streaming{lanes_of(T, bytes),Int(unroll)}(min_bytes)
 
 """
-    Unpacked{W,R,NR,KU,KB}() <: Algorithm
-    Unpacked{W,R,NR,KU}() <: Algorithm
+    Unpacked{W,R,NR,KU,KB}(; row_span=GEMM_ROW_BLOCK_SPAN,
+                           column_span=GEMM_COLUMN_BLOCK_SPAN) <: Algorithm
+    Unpacked{W,R,NR,KU}(; row_span, column_span) <: Algorithm
 
 The unpacked driver of `gemm!`: register tiles of `R` vectors of `W` lanes by
 `NR` columns of `C`, with `KU` steps of the inner loop per iteration
@@ -309,20 +310,60 @@ named profiles. A complex tile of several vectors,
 of more than 64 bytes of rows, or of `ComplexF64` loads one element at a
 time for every `KB`.
 
+The traversal visits the groups of `NR` columns of `C` over all its rows,
+or over blocks of its rows that bound the bytes of `A` read again for each
+group: with `op(A) = A`, all rows while the columns of a block of steps
+of `A` take fewer than `column_span` bytes, and otherwise, as for `op(A)`
+transposed, blocks of rows of `A` of at most `row_span` bytes, at least one
+tile. The spans change the speed only; their defaults are
+[`GEMM_ROW_BLOCK_SPAN`](@ref) and [`GEMM_COLUMN_BLOCK_SPAN`](@ref).
+
 `W` must be a power of two in `1:64`, `R` and `NR` positive with
-`R*W <= 256` and `R*NR <= 64`, and `KU` in `1:8`; all are `Int`s.
-Other parameters raise an `ArgumentError`. `symm!`, `hemm!`, `syrk!`, `herk!`,
+`R*W <= 256` and `R*NR <= 64`, `KU` in `1:8`, all `Int`s, and the spans
+positive integers that fit `Int`. Other parameters raise an `ArgumentError`. `symm!`, `hemm!`, `syrk!`, `herk!`,
 `gemmt!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!` and the weighted products run
 the same tiles; other kernels, `trmm!` among them, do not accept it.
 """
 struct Unpacked{W,R,NR,KU,KB} <: Algorithm
-    function Unpacked{W,R,NR,KU,KB}() where {W,R,NR,KU,KB}
+    row_span::Int
+    column_span::Int
+    function Unpacked{W,R,NR,KU,KB}(; row_span::Integer=GEMM_ROW_BLOCK_SPAN,
+                                    column_span::Integer=GEMM_COLUMN_BLOCK_SPAN) where {W,R,
+                                                                                        NR,KU,
+                                                                                        KB}
         check_tile_parameters(:Unpacked, W, R, NR, KU)
         (KB isa Int && ispow2(KB) && KB <= W) || throw_row_block(W, KB)
-        return new{W,R,NR,KU,KB}()
+        (1 <= row_span <= typemax(Int) && 1 <= column_span <= typemax(Int)) ||
+            throw_block_spans(row_span, column_span)
+        return new{W,R,NR,KU,KB}(Int(row_span), Int(column_span))
     end
 end
-Unpacked{W,R,NR,KU}() where {W,R,NR,KU} = Unpacked{W,R,NR,KU,W}()
+Unpacked{W,R,NR,KU}(; row_span::Integer=GEMM_ROW_BLOCK_SPAN,
+                    column_span::Integer=GEMM_COLUMN_BLOCK_SPAN) where {W,R,NR,KU} =
+    Unpacked{W,R,NR,KU,W}(; row_span, column_span)
+
+@noinline throw_block_spans(row_span, column_span) =
+    throw(ArgumentError("Unpacked needs a positive Int row_span and column_span, got " *
+                        "row_span = $row_span, column_span = $column_span"))
+
+"""
+    GEMM_ROW_BLOCK_SPAN = 262144
+
+The default `row_span` of [`Unpacked`](@ref), 256 KiB of the rows of `A`
+in a block of rows, chosen for the 1 MiB level 2 cache of the Xeon W-2145
+on which it was measured. It changes the speed only.
+"""
+const GEMM_ROW_BLOCK_SPAN = 256 * 1024
+
+"""
+    GEMM_COLUMN_BLOCK_SPAN = 1048576
+
+The default `column_span` of [`Unpacked`](@ref), 1 MiB: with `op(A) = A`,
+the traversal keeps all rows of `C` together while a block of steps of `A`
+takes fewer bytes, the level 2 cache of the Xeon W-2145 on which it was
+measured. It changes the speed only.
+"""
+const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
 
 @noinline throw_row_block(W, KB) =
     throw(ArgumentError("Unpacked{W,R,NR,KU,KB} needs KB a power of two of at most " *

@@ -120,7 +120,7 @@ end
     return symmetric_unpacked!(alg, kc, false, fa, fb, α, A, B, β, C, m, n, k)
 end
 
-function symmetric_unpacked!(::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::OpFlag,
+function symmetric_unpacked!(alg::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::OpFlag,
                              fb::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
                              B::AbstractMatrix{T}, β::DriverScalar, C::AbstractMatrix,
                              m::Int, n::Int, k::Int) where {W,R,NR,KU,KB,T}
@@ -142,11 +142,13 @@ function symmetric_unpacked!(::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::
         d = ColumnPanel{T}(first_address(D), stride(D, 2))
         a, b = left ? (s, d) : (d, s)
         if lc isa UnitStride
-            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α,
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T,
+                                 block_spans(alg), kc, fa, fb, α,
                                  a, b, β, ColumnPanel{T}(first_address(C), stride(C, 2)), m,
                                  n, k)
         else
-            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α,
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T,
+                                 block_spans(alg), kc, fa, fb, α,
                                  a, b, β, ColumnAddress(C), m, n, k)
         end
     end

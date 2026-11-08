@@ -286,8 +286,16 @@ function default_trsm(::Type{T}) where {T}
                            th.right))
 end
 
-# Target bytes in the packed block of op(A), used to derive mc. This is an
-# explicit portable blocking parameter, not a query of the host cache.
+"""
+    PACKED_A_BYTES = 393216
+
+The bytes of the packed block of `op(A)`, 384 KiB, from which the profiles of
+`gemm!` take `mc` of [`Packed`](@ref): the largest multiple of `R W` rows
+whose `PROFILE_KC` steps fit in it, at least `R W`. It is an explicit
+blocking parameter, not a query of the host cache, and changes the speed
+only; [`gemm_profile`](@ref) and [`measure_gemm_profile`](@ref) take another
+as `a_block_bytes`.
+"""
 const PACKED_A_BYTES = 384 * 1024
 
 # The columns of the packed block of op(B): the workspace grows with them.
@@ -337,7 +345,8 @@ GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
     GemmProfile(register_file, Reference(), Reference(), Reference(), Reference())
 
 """
-    gemm_profile(T, register_file::Symbol) -> GemmProfile
+    gemm_profile(T, register_file::Symbol; a_block_bytes, row_span, column_span)
+        -> GemmProfile
 
 The profile of `gemm!` for element type `T` from the table [`GEMM_TILES`](@ref):
 its first tile for `register_file`, as [`Unpacked`](@ref) with the blocks of
@@ -351,6 +360,17 @@ type other than the four BLAS types, both algorithms are [`Reference`](@ref).
 `default_algorithm(trsm!, T)`, without reference to a register file. An
 unknown register file raises an `ArgumentError`.
 
+The keywords `a_block_bytes = PACKED_A_BYTES`, `row_span =
+GEMM_ROW_BLOCK_SPAN` and `column_span = GEMM_COLUMN_BLOCK_SPAN` set the
+block sizes of `unpacked`, `packed` and `bysize`: the bytes of the packed
+block of `op(A)` from which `mc` follows ([`PACKED_A_BYTES`](@ref)) and the
+spans of the unpacked traversal ([`Unpacked`](@ref)). They change the speed
+only; `kc` stays [`PROFILE_KC`](@ref). The `trsm` of a named register file,
+built from `packed` and on the right from `unpacked` where it shares that
+tile, takes them as well; that of `:default` is `default_algorithm(trsm!,
+T)`. Values
+that are not positive `Int`s and other keywords raise an `ArgumentError`.
+
 The first call of `gemm!` with a profile's algorithm can compile it. The
 package image covers the default product algorithms and a bounded set of
 explicit triangular calls, including right-side Float32 and Float64 TRSM
@@ -359,13 +379,14 @@ Run-time character flags can compile all four real or nine complex operation
 pairs at once. The matrix-wrapper form specializes on the requested pair and
 defers other pairs until used. Warm the chosen entry form before timing.
 """
-function gemm_profile(::Type{T}, register_file::Symbol) where {T}
-    register_file === :default && return default_profile(T)
+function gemm_profile(::Type{T}, register_file::Symbol; blocks...) where {T}
+    check_blocks(blocks)
+    register_file === :default && return default_profile(T; blocks...)
     entry = gemm_tiles(register_file)
     is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
     row_bytes = row_block_bytes(T, register_file)
-    unpacked, packed = profile_algorithms(T, tile, row_bytes)
+    unpacked, packed = profile_algorithms(T, tile, row_bytes; blocks...)
     return GemmProfile(register_file, unpacked, packed,
                        trsm_left_unpacked(T, register_file),
                        type_entry(GEMM_THRESHOLDS[register_file], T),
@@ -373,11 +394,34 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
                        right=trsm_right_unpacked(T, register_file, unpacked, row_bytes))
 end
 
-# The profile of the default algorithms of `gemm!` and `trsm!`.
-function default_profile(::Type{T}) where {T}
+# The profile of the default algorithms of `gemm!` and `trsm!`; with `blocks`,
+# the default tiles and thresholds of `gemm!` with those block sizes.
+function default_profile(::Type{T}; blocks...) where {T}
     is_blas_type(T) || return GemmProfile(:default, Reference(), Reference())
     bysize = default_gemm(T)
+    if !isempty(blocks)
+        tile = T <: Complex ? BUDGET_TILES.complex : BUDGET_TILES.real
+        unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, :default); blocks...)
+        bysize = with_drivers(bysize, unpacked, packed)
+    end
     return GemmProfile(:default, bysize.unpacked, bysize.packed, bysize, default_trsm(T))
+end
+
+# `alg` with the algorithms `unpacked` and `packed`.
+with_drivers(alg::BySize, unpacked::Unpacked, packed::Packed) =
+    BySize(unpacked, packed, alg.a_columns, alg.a_rows, alg.both, alg.trsm,
+           alg.trsm_transposed, alg.rank_k, alg.rank_k_transposed, alg.rank_k_small)
+
+# The block sizes that the profiles take as keywords.
+function check_blocks(blocks)
+    for (name, value) in pairs(blocks)
+        name in (:a_block_bytes, :row_span, :column_span) ||
+            throw(ArgumentError("unknown block size $name; known: a_block_bytes, " *
+                                "row_span, column_span"))
+        value isa Integer && 1 <= value <= typemax(Int) ||
+            throw(ArgumentError("$name must be a positive Int, got $value"))
+    end
+    return nothing
 end
 
 # Unpacked right-TRSM tile for a profile. Complex NEON profiles use a 2 × 4
@@ -475,14 +519,21 @@ end
 # `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T, and
 # blocks of `row_bytes` of each row of `A` (`GEMM_ROW_BLOCK_BYTES`), whole
 # vectors without it, with equivalent scalar-fallback settings canonicalized.
+# `a_block_bytes`, `row_span` and `column_span` set the bytes of the packed
+# block of `op(A)` from which `mc` follows and the spans of the unpacked
+# traversal.
 function profile_algorithms(::Type{T}, (bytes, R, NR, KU),
-                            row_bytes::Union{Int,Nothing}=nothing) where {T}
+                            row_bytes::Union{Int,Nothing}=nothing;
+                            a_block_bytes::Integer=PACKED_A_BYTES,
+                            row_span::Integer=GEMM_ROW_BLOCK_SPAN,
+                            column_span::Integer=GEMM_COLUMN_BLOCK_SPAN) where {T}
     W = bytes ÷ sizeof(real(T))
     MR = R * W
-    mc = MR * max(1, PACKED_A_BYTES ÷ (PROFILE_KC * sizeof(T) * MR))
+    mc = MR * max(1, a_block_bytes ÷ (PROFILE_KC * sizeof(T) * MR))
     KB = row_bytes === nothing ? W : row_block_steps(T, W, row_bytes)
     KB = effective_row_block_steps(T, W, KB)
-    return (Unpacked{W,R,NR,KU,KB}(), Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
+    return (Unpacked{W,R,NR,KU,KB}(; row_span, column_span),
+            Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
 end
 
 # The steps of a block of `row_bytes` of the rows of `A`, from 1 to W.
@@ -509,7 +560,8 @@ row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
 
 """
     measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7,
-                         threshold_file=nothing, row_shapes=nothing)
+                         threshold_file=nothing, row_shapes=nothing, a_block_bytes,
+                         row_span, column_span)
         -> (profile, seconds)
 
 Time every tile of [`GEMM_TILES`](@ref) for the given register files on this
@@ -541,6 +593,9 @@ matrices are dense, deterministic, and reused between calls; this measures a
 warm workload, not streaming data or other scalar/transpose/layout patterns.
 Supplying many or large shapes increases setup memory and compilation cost.
 
+The keywords `a_block_bytes`, `row_span` and `column_span` set the block
+sizes as for [`gemm_profile`](@ref); they are not measured.
+
 `threshold_file` selects the packing-threshold family independently of the
 measured tile. Its default is `:neon` on AArch64 and the winning tile's first
 register file elsewhere. All requested tile candidates remain eligible.
@@ -553,7 +608,8 @@ four BLAS types, the profile of `Reference` is returned without timing.
 """
 function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                               rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing,
-                              row_shapes=nothing) where {T}
+                              row_shapes=nothing, blocks...) where {T}
+    check_blocks(blocks)
     # The first listed file that holds the winning tile supplies the default
     # thresholds, so the collection must have an order.
     register_files isa Union{Tuple,AbstractVector} ||
@@ -581,7 +637,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     steps = profile_row_steps(T, tile, register_files)
     kb = length(steps) == 1 ? only(steps) :
          steps[within_margin(row_block_scores(T, tile, steps, shapes, rounds))]
-    unpacked, packed = profile_algorithms(T, tile, kb * sizeof(T))
+    unpacked, packed = profile_algorithms(T, tile, kb * sizeof(T); blocks...)
     profile = GemmProfile(:measured, unpacked, packed, trsm_left_unpacked(T, file),
                           type_entry(GEMM_THRESHOLDS[file], T),
                           type_entry(TRSM_THRESHOLDS[file], T);

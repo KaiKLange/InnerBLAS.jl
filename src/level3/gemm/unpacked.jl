@@ -57,12 +57,16 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
              m::Int, n::Int, k::Int) =
     gemm_unpacked_blocks!(alg, k, lay, fa, fb, α, A, B, β, C, m, n, k)
 
+# The spans of `A` of the traversal of an unpacked algorithm in bytes:
+# `(row_span, column_span)`.
+@inline block_spans(alg::Unpacked) = (alg.row_span, alg.column_span)
+
 # The unpacked driver on blocks of kc steps of the inner dimension, one after
 # the other: the first block with β, the later ones with a real 1, whose
 # product with C is exact, as the packed driver adds them (`BySize`). With
 # kc >= k, one block: the bits of the reference kernel. Other layouts run the
 # loops of the reference kernel on the same blocks.
-@noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout,
+@noinline function gemm_unpacked_blocks!(alg::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout,
                                          fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                          A::AbstractMatrix{T}, B::AbstractMatrix,
                                          β::DriverScalar, C::AbstractMatrix, m::Int, n::Int,
@@ -74,14 +78,14 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
     if T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B C begin
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
-                                  B, β, c, m, n, k)
+            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), block_spans(alg),
+                                  kc, fa, fb, α, A, B, β, c, m, n, k)
         end
     elseif T <: BlasFloat && lay isa NonUnitStride && !rows_contiguous_by_type(C) &&
            layout(A, B) isa UnitStride
         GC.@preserve A B C begin
-            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
-                                  B, β, ColumnAddress(C), m, n, k)
+            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), block_spans(alg),
+                                  kc, fa, fb, α, A, B, β, ColumnAddress(C), m, n, k)
         end
     else
         reference_blocks!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
@@ -93,22 +97,23 @@ end
 # and the tile of `C` at `c`: a `ColumnPanel`, or a `ColumnAddress` for a `C`
 # whose rows are not contiguous, which the tiles store one element at a time.
 @inline function gemm_unpacked_panels!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB},
-                                       kc::Int, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                                       spans::NTuple{2,Int}, kc::Int, fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                        A::AbstractMatrix{T}, B::AbstractMatrix,
                                        β::DriverScalar, c, m::Int, n::Int,
                                        k::Int) where {W,R,NR,KU,KB,T}
     a = ColumnPanel{T}(first_address(A), stride(A, 2))
     b = ColumnPanel{T}(first_address(B), stride(B, 2))
-    gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α, a, b,
-                         β, c, m, n, k)
+    gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, spans, kc, fa, fb, α, a,
+                         b, β, c, m, n, k)
     return nothing
 end
 
 # The blocks of steps on the panels `a` and `b` of `A` and `B` by columns, in
 # the compute type `T`: panels of `T`, or converted panels of a widened
-# product (`ConvertedPanel`).
+# product (`ConvertedPanel`), with the spans `(row_span, column_span)` of the
+# unpacked algorithm (`block_spans`).
 @inline function gemm_unpacked_loops!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB},
-                                      ::Type{T}, kc::Int, fa::OpFlag, fb::OpFlag,
+                                      ::Type{T}, spans::NTuple{2,Int}, kc::Int, fa::OpFlag, fb::OpFlag,
                                       α::DriverScalar, a, b, β::DriverScalar, c, m::Int,
                                       n::Int, k::Int) where {W,R,NR,KU,KB,T}
     αt = tile_scalar(T, α)
@@ -117,7 +122,7 @@ end
         # Steps pc, ..., pc + kb - 1: the columns of the vector
         # operand and the rows of the broadcast operand from pc on.
         if fa isa NoTrans
-            mb = column_block_rows(Val(W), Val(R), T, kb, m)
+            mb = column_block_rows(Val(W), Val(R), T, kb, m, spans)
             i = 1
             while i <= m
                 rows = min(mb, m - i + 1)
@@ -129,7 +134,7 @@ end
                 i += rows
             end
         elseif fb isa NoTrans
-            gemm_row_blocks!(Val(W), Val(R), Val(NR), Val(KU), T,
+            gemm_row_blocks!(Val(W), Val(R), Val(NR), Val(KU), T, spans[1],
                              tile_product(T, fa, fb, Val(false)), kb, αt,
                              panel_at(transposed(a, Val(KB)), 1, pc),
                              panel_at(b, pc, 1), βt, c, m, n)
@@ -145,13 +150,14 @@ end
     return nothing
 end
 
-# Keep at most GEMM_ROW_BLOCK_SPAN bytes of the vector operand live across
-# all output columns. Round row blocks to whole register tiles. Tiles are
-# independent within an inner block, so this scheduling preserves results.
-@inline function gemm_row_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Type{T}, form,
-                                  kb::Int, α, a, b, β, c, m::Int,
+# Keep at most `span` bytes of the vector operand, the `row_span` of the
+# algorithm, live across all output columns. Round row blocks to whole
+# register tiles. Tiles are independent within an inner block, so this
+# scheduling preserves results.
+@inline function gemm_row_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Type{T},
+                                  span::Int, form, kb::Int, α, a, b, β, c, m::Int,
                                   n::Int) where {W,R,NR,KU,T}
-    mb = row_block_rows(Val(W), Val(R), T, kb)
+    mb = row_block_rows(Val(W), Val(R), T, kb, span)
     mb >= m && return gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, a, b, β,
                                      c, m, n)
     i = 1
@@ -163,15 +169,15 @@ end
     end
     return nothing
 end
-const GEMM_ROW_BLOCK_SPAN = 256 * 1024
-@inline row_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int) where {W,R,T} =
-    max(R * W, fld(GEMM_ROW_BLOCK_SPAN ÷ (kb * sizeof(T)), R * W) * R * W)
+@inline row_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int, span::Int) where {W,R,T} =
+    max(R * W, fld(span ÷ (kb * sizeof(T)), R * W) * R * W)
 # Stored A streams by columns. Keep all rows together while its kb columns
-# fit GEMM_COLUMN_BLOCK_SPAN; otherwise use row blocks to reuse a smaller
-# part of A across output columns.
-@inline column_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int, m::Int) where {W,R,T} =
-    m * kb * sizeof(T) < GEMM_COLUMN_BLOCK_SPAN ? m : row_block_rows(Val(W), Val(R), T, kb)
-const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
+# fit the `column_span`; otherwise use row blocks of the `row_span` to reuse a
+# smaller part of A across output columns.
+@inline column_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int, m::Int,
+                          (row_span, column_span)::NTuple{2,Int}) where {W,R,T} =
+    m * kb * sizeof(T) < column_span ? m :
+    row_block_rows(Val(W), Val(R), T, kb, row_span)
 
 # The form of the tile's products for the flag of the vector operand, the
 # flag of the broadcast operand, and whether the broadcast operand is the

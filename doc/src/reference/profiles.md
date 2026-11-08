@@ -17,6 +17,7 @@ measure_gemm_profile
 Tuned
 tuned_profile
 PROFILE_KC
+PACKED_A_BYTES
 gemm_tiles
 trsm_left_tile
 gemm_row_block_bytes

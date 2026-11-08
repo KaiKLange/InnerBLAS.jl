@@ -18,6 +18,8 @@ Nrm2Sequential
 Streaming
 DEFAULT_STREAMING_BYTES
 Unpacked
+GEMM_ROW_BLOCK_SPAN
+GEMM_COLUMN_BLOCK_SPAN
 Packed
 BySize
 PackThreshold
