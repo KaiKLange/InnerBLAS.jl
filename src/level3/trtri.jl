@@ -43,7 +43,9 @@ changing reproducible arithmetic.
 
 The default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
 [`Fast`](@ref) selects that algorithm, or the profile's solve and panel
-algorithms, retaining the singularity check and workspace requirements.
+algorithms, retaining the singularity check and workspace requirements; for
+a BLAS type up to order 384 it inverts unblocked with the default
+Vectorized algorithm, which changes the bits from order 65.
 Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
 invalid flags, offset axes, unsupported types or algorithms, or a missing
 required or short supplied workspace.

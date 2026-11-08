@@ -417,23 +417,59 @@ function fast_inversion(alg::Fast, d::Algorithm, ::Type{T}) where {T}
     return Blocked(blk.nb, blk.update, blk.solve, fast_triangular(alg, blk.panel, T);
                    crossover=blk.crossover)
 end
-trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
-                ws::Union{Workspace,Nothing}, alg::Fast) =
-    trtri_checked!(uplo, unit, A, ws,
-                   fast_inversion(alg, default_algorithm(trtri!, A), eltype(A)))
+
+"""
+    TRTRI_FAST_UNBLOCKED_ORDER
+
+The largest order at which [`Fast`](@ref) inverts a triangular matrix of a
+BLAS type unblocked, with the inversion kernel of the diagonal blocks of
+the blocked default: in `trtri!`, and in the inversion step of `potri!`,
+whose product keeps the algorithm of `Fast`. Up to this order the matrix
+stays in the caches, where the unblocked kernel avoids the overhead of the
+block products. On the Xeon W-2145 it took 0.64-0.97 of the time of the
+blocked default with a workspace in `trtri!` at orders 96-384 and 0.79-1.0
+in `potri!`; from order 448 to 512 it took more time. It changes the
+association of the products beside the diagonal blocks, and so the bits,
+not the rounding of each step.
+"""
+const TRTRI_FAST_UNBLOCKED_ORDER = 384
+
+# Whether `Fast` inverts the triangle of order `n` unblocked, for the
+# `Blocked` algorithm `blk` that it selects otherwise. The callers branch on
+# it, so that each call has one algorithm type.
+fast_unblocked_inverse(blk::Algorithm, ::Type{T}, n::Integer) where {T} =
+    blk isa Blocked && is_blas_type(T) && n <= TRTRI_FAST_UNBLOCKED_ORDER
+function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
+                        ws::Union{Workspace,Nothing}, alg::Fast)
+    T = eltype(A)
+    blk = fast_inversion(alg, default_algorithm(trtri!, A), T)
+    fast_unblocked_inverse(blk, T, size(A, 1)) &&
+        return trtri_checked!(uplo, unit, A, ws, inversion_panel(blk.panel, T))
+    return trtri_checked!(uplo, unit, A, ws, blk)
+end
+# The lower product of a real type with a workspace takes copied adjoints of
+# the diagonal blocks (`TransposedLauum`).
 function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Fast)
-    blk = fast_inversion(alg, default_algorithm(potri!, A), eltype(A))
-    # The lower product of a real type takes copied adjoints of the diagonal
-    # blocks (`TransposedLauum`).
-    if uplo isa Lower && eltype(A) <: Union{Float32,Float64} && blk isa Blocked &&
-       ws !== nothing
-        return potri_checked!(uplo, A, ws, TransposedLauum(blk))
+    T = eltype(A)
+    blk = fast_inversion(alg, default_algorithm(potri!, A), T)
+    unblocked = fast_unblocked_inverse(blk, T, size(A, 1))
+    if uplo isa Lower && T <: Union{Float32,Float64} && blk isa Blocked && ws !== nothing
+        inner = TransposedLauum(blk)
+        unblocked && return potri_checked!(uplo, A, ws, UnblockedInverse(inner))
+        return potri_checked!(uplo, A, ws, inner)
     end
+    unblocked && return potri_checked!(uplo, A, ws, UnblockedInverse(blk))
     return potri_checked!(uplo, A, ws, blk)
 end
-trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
-    trtri_workspace_size(T, n, fast_inversion(alg, default_trtri(T), T))
+function trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T}
+    n >= 0 || throw_named_workspace_dims(:trtri_workspace_size, :n => n)
+    blk = fast_inversion(alg, default_trtri(T), T)
+    fast_unblocked_inverse(blk, T, n) && return 0
+    return trtri_workspace_size(T, n, blk)
+end
+# The lower product of a real type with a workspace has the largest
+# requirement; the unblocked inverse keeps that of the product.
 function potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T}
     blk = fast_inversion(alg, default_trtri(T), T)
     T <: Union{Float32,Float64} && blk isa Blocked &&
@@ -450,10 +486,22 @@ trtri_workspace_size(::Type{T}, n::Integer, alg::Fast{Tuned}) where {T} =
     with_tuned(a -> trtri_workspace_size(T, n, a), alg, T)
 potri_workspace_size(::Type{T}, n::Integer, alg::Fast{Tuned}) where {T} =
     with_tuned(a -> potri_workspace_size(T, n, a), alg, T)
-rounding_depth(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
-                n::Integer) where {T<:Number} = rounding_depth(f, default_trtri(T), T, n)
-underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
-                  n::Integer) where {T<:Number} = underflow_weight(f, default_trtri(T), T, n)
+# The inverse of `Fast` has the bounds of the algorithm that it selects for
+# the order; the product of `potri!` keeps those of the default.
+function rounding_depth(::typeof(trtri!), ::Fast, ::Type{T}, n::Integer) where {T<:Number}
+    d = default_trtri(T)
+    fast_unblocked_inverse(d, T, n) && return rounding_depth(trtri!, d.panel, T, n)
+    return rounding_depth(trtri!, d, T, n)
+end
+function underflow_weight(::typeof(trtri!), ::Fast, ::Type{T}, n::Integer) where {T<:Number}
+    d = default_trtri(T)
+    fast_unblocked_inverse(d, T, n) && return underflow_weight(trtri!, d.panel, T, n)
+    return underflow_weight(trtri!, d, T, n)
+end
+rounding_depth(::typeof(potri!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
+    rounding_depth(potri!, default_trtri(T), T, n)
+underflow_weight(::typeof(potri!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(potri!, default_trtri(T), T, n)
 
 # Resolve the selected side before querying its dimension-independent bound.
 side_algorithm(::Fast) = true

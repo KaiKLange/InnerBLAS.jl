@@ -144,7 +144,13 @@ alignment heads from 512 rows. Other element types retain the default.
 GETRF uses recursion for BLAS matrices with at least as many rows as columns
 and at most 128 columns for real types or 64 for complex types. Lower POTRI of
 Float32 or Float64 with workspace multiplies through copied adjoints of its
-diagonal blocks. SYGST and HEGST from order 96 use a blocked reduction with
+diagonal blocks. TRTRI, and the inversion step of POTRI, of a BLAS type up to
+order 384 (`TRTRI_FAST_UNBLOCKED_ORDER`) take the unblocked default
+Vectorized inverse, whose products beside the diagonal blocks differ in
+association from the blocked default above order 64; the matrix of that
+order stays in the caches, where the unblocked kernel took 0.64-0.97 of the
+blocked time on the Xeon. The rounding-depth and underflow queries of TRTRI
+with Fast follow the selected algorithm. SYGST and HEGST from order 96 use a blocked reduction with
 block size 64 and the policy's update and solve tiles. Pivot and failure rules
 remain those of the public kernels.
 

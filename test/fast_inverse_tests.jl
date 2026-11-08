@@ -17,11 +17,14 @@
             ws = zeros(UInt8, query(T, n, IB.Fast()))
             rest = workspace ? (ws,) : ()
             # The lower product of a real type with a workspace takes copied
-            # adjoints of the diagonal blocks (TransposedLauum).
+            # adjoints of the diagonal blocks (TransposedLauum). A BLAS type
+            # up to order TRTRI_FAST_UNBLOCKED_ORDER inverts unblocked.
             d = IB.default_algorithm(f, zeros(T, 0, 0))
             copied = f === IB.potri! && u == 'L' && workspace && T <: Union{Float32,Float64}
-            expected = copied ? f(prefix..., copy(F), rest..., IB.TransposedLauum(d)) :
-                       f(prefix..., copy(F), rest...)
+            inner = copied ? IB.TransposedLauum(d) : d
+            alg = T === Float16 ? d : f === IB.trtri! ? IB.default_triangular(T) :
+                  IB.UnblockedInverse(inner)
+            expected = f(prefix..., copy(F), rest..., alg)
             @test isequal(f(prefix..., copy(F), rest..., IB.Fast()), expected)
         end
     end
@@ -34,14 +37,25 @@
         before = copy(singular)
         @test f(prefix..., singular, IB.Fast())[2] == 2
         @test isequal(singular, before)
-        @test IB.rounding_depth(f, IB.Fast(), T, 129) == IB.rounding_depth(f, IB.default_trtri(T), T, 129)
-        @test IB.underflow_weight(f, IB.Fast(), T, 129) == IB.underflow_weight(f, IB.default_trtri(T), T, 129)
+        # The bounds of TRTRI follow the unblocked inverse up to order 384;
+        # the product of POTRI keeps the default.
+        o = IB.TRTRI_FAST_UNBLOCKED_ORDER
+        for n in (129, o, o + 1)
+            unblocked = f === IB.trtri! && n <= o
+            alg = unblocked ? IB.default_triangular(T) : IB.default_trtri(T)
+            @test IB.rounding_depth(f, IB.Fast(), T, n) == IB.rounding_depth(f, alg, T, n)
+            @test IB.underflow_weight(f, IB.Fast(), T, n) == IB.underflow_weight(f, alg, T, n)
+            # The requirement of POTRI is that of its product.
+            d = IB.default_trtri(T)
+            inner = f === IB.potri! && T <: Real ? IB.TransposedLauum(d) : d
+            @test query(T, n, IB.Fast()) == (unblocked ? 0 : query(T, n, inner))
+        end
         for rest in ((), (Vector{UInt8},))
             @test isempty(allocations(f, map(typeof, prefix)..., Matrix{T}, rest..., typeof(IB.Fast())))
         end
-        bytes = query(T, 129, IB.Fast())
+        bytes = query(T, o + 1, IB.Fast())
         @test bytes > 0
-        F = Matrix{T}(I, 129, 129)
+        F = Matrix{T}(I, o + 1, o + 1)
         @test_throws ArgumentError f(prefix..., F, zeros(UInt8, bytes - 1), IB.Fast())
         @test F == I
         @test_throws DimensionMismatch f(prefix..., ones(T, 2, 3), IB.Fast())
@@ -61,15 +75,17 @@ end
         alg = IB.TransposedLauum(d)
         ws = zeros(UInt8, IB.potri_workspace_size(T, n, IB.Fast()))
         @test length(ws) == IB.potri_workspace_size(T, n, alg)
+        # These orders take the unblocked inverse (TRTRI_FAST_UNBLOCKED_ORDER).
         r, info = IB.potri!('L', copy(F), ws, IB.Fast())
         @test info == 0
-        @test bits_equal(r, first(IB.potri!('L', copy(F), ws, alg)))
+        @test bits_equal(r, first(IB.potri!('L', copy(F), ws, IB.UnblockedInverse(alg))))
         @test all(isnan, r[i, j] for j in 1:n for i in 1:(j - 1))
-        # Without a workspace, and for the upper triangle: the default.
-        @test bits_equal(first(IB.potri!('L', copy(F), IB.Fast())), first(IB.potri!('L', copy(F))))
-        # The product of the inverse of trtri! with its adjoint within the
-        # bound of the depth of the inner algorithm.
-        X = Matrix(LowerTriangular(to_reference(first(IB.trtri!('L', 'N', copy(F), ws, d)))))
+        # Without a workspace: the default product.
+        @test bits_equal(first(IB.potri!('L', copy(F), IB.Fast())),
+                         first(IB.potri!('L', copy(F), IB.UnblockedInverse(d))))
+        # The product of the inverse of trtri! with Fast with its adjoint
+        # within the bound of the depth of the inner algorithm.
+        X = Matrix(LowerTriangular(to_reference(first(IB.trtri!('L', 'N', copy(F), ws, IB.Fast())))))
         P = X' * X
         SP = abs.(X)' * abs.(X)
         EB = product_bound(SP, IB.rounding_depth(IB.potri!, IB.Fast(), T, n), 1,
@@ -78,5 +94,35 @@ end
         stored = [i >= j for i in 1:n, j in 1:n]
         @test residual_ratio((Zh - P)[stored], EB[stored]) <= 1
         @test isempty(allocations(IB.potri!, Char, Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
+    end
+end
+
+@testitem "Fast inverses: unblocked inverse up to the threshold order" tags = [:other] setup = [
+    TestUtils, PotriCases,
+] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2362)
+    o = IB.TRTRI_FAST_UNBLOCKED_ORDER
+    for T in (Float32, ComplexF64), u in ('U', 'L'), n in (o, o + 1)
+        F = cholesky_factor(rng, T, u, n)
+        d = IB.default_trtri(T)
+        ws = zeros(UInt8, max(IB.trtri_workspace_size(T, n, IB.Fast()),
+                              IB.potri_workspace_size(T, n, IB.Fast())))
+        # TRTRI: the unblocked default Vectorized up to the order, then the
+        # blocked default, with and without a workspace.
+        alg = n <= o ? IB.default_triangular(T) : d
+        expected = first(IB.trtri!(u, 'N', copy(F), alg))
+        @test bits_equal(first(IB.trtri!(u, 'N', copy(F), IB.Fast())), expected)
+        @test bits_equal(first(IB.trtri!(u, 'N', copy(F), ws, IB.Fast())), expected)
+        # POTRI: the same inverse, then the product of Fast.
+        copied = u == 'L' && T <: Real
+        inner = copied ? IB.TransposedLauum(d) : d
+        alg = n <= o ? IB.UnblockedInverse(inner) : inner
+        @test bits_equal(first(IB.potri!(u, copy(F), ws, IB.Fast())),
+                         first(IB.potri!(u, copy(F), ws, alg)))
+        alg = n <= o ? IB.UnblockedInverse(d) : d
+        @test bits_equal(first(IB.potri!(u, copy(F), IB.Fast())), first(IB.potri!(u, copy(F), alg)))
     end
 end

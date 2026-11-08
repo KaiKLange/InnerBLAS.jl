@@ -43,8 +43,9 @@ An inner algorithm that requires workspace raises an error without it;
 only the right side of a Sided solve is used. The default is TRTRI's default
 algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
 but for lower Float32/Float64 factors with workspace it can copy diagonal
-adjoints and change the product association. A profile supplies its update,
-solve and BySize panel algorithms.
+adjoints and change the product association, and for a BLAS type up to
+order 384 it inverts the factor as `trtri!` with `Fast` does, unblocked. A
+profile supplies its update, solve and BySize panel algorithms.
 
 Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
 invalid flags, offset axes, unsupported types or outer/inner algorithms,
@@ -566,6 +567,36 @@ end
 rounding_depth(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, alg.inner, T, n)
 underflow_weight(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(f, alg.inner, T, n)
+
+"""
+    UnblockedInverse(inner)
+
+Internal POTRI algorithm selected by Fast up to order
+`TRTRI_FAST_UNBLOCKED_ORDER` for BLAS types. Invert the factor in one step
+with the inversion kernel of the diagonal blocks of `inner`, a `Blocked` or
+`TransposedLauum` algorithm, then form the product with `inner`. The checks
+and the workspace requirement are those of `inner`.
+"""
+struct UnblockedInverse{B<:Union{Blocked,TransposedLauum}} <: Algorithm
+    inner::B
+end
+blocked_inverse(alg::Blocked) = alg
+blocked_inverse(alg::TransposedLauum) = alg.inner
+check_potri_algorithm(alg::UnblockedInverse, A::AbstractMatrix) =
+    check_potri_algorithm(alg.inner, A)
+needs_workspace(alg::UnblockedInverse, side::Val) = needs_workspace(alg.inner, side)
+trtri_kernel!(alg::UnblockedInverse, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
+              ::Union{Workspace,Nothing}) =
+    trtri_kernel!(inversion_panel(blocked_inverse(alg.inner).panel, eltype(A)), lower, unit,
+                  A, n, nothing)
+lauum_kernel!(alg::UnblockedInverse, lower::Bool, A::AbstractMatrix, n::Int,
+              ws::Union{Workspace,Nothing}) = lauum_kernel!(alg.inner, lower, A, n, ws)
+potri_workspace_size(::Type{T}, n::Integer, alg::UnblockedInverse) where {T} =
+    potri_workspace_size(T, n, alg.inner)
+rounding_depth(f::typeof(potri!), alg::UnblockedInverse, ::Type{T}, n::Integer) where {T<:Number} =
+    rounding_depth(f, alg.inner, T, n)
+underflow_weight(f::typeof(potri!), alg::UnblockedInverse, ::Type{T}, n::Integer) where {T<:Number} =
     underflow_weight(f, alg.inner, T, n)
 
 function lauum_kernel!(alg::TransposedLauum, lower::Bool, A::AbstractMatrix{T}, n::Int,
