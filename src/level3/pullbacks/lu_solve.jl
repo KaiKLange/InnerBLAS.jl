@@ -40,7 +40,10 @@ of the kernels; it is required, must be exclusive to the call and must not
 alias the arrays. `alg` is the algorithm of `trsm!` and `gemmt!`:
 `Reference()`, `Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of
 `gemm!`; `trmm!` runs `alg` itself for the reference algorithm and its
-default algorithm otherwise. As `getrs!`, the pullback takes arrays of one
+default algorithm otherwise, with the workspace for the product with `U`,
+which keeps its bits. With [`Fast`](@ref) on arrays of one BLAS type, every step runs `Fast`,
+the products of `trmm!` included, which can change the bits; on other
+arrays `Fast` selects the default. As `getrs!`, the pullback takes arrays of one
 element type, which `getrs!` accepts, and computes in it; it does not
 widen. `X̄` and `F̄` must not alias each other or the other arrays.
 
@@ -50,10 +53,14 @@ arrays of more than one element type or of a type that `getrs!` does not
 take, a widened or other algorithm that the kernels do not accept and a
 workspace of fewer bytes than the query, all before any write.
 """
-function getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractVector,
-                         X::AbstractMatrix, X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix,
-                         ws::Workspace,
-                         alg::Algorithm=default_algorithm(getrs_pullback!, F, ipiv, X, X̄, F̄))
+getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractVector, X::AbstractMatrix,
+                X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(getrs_pullback!, F, ipiv, X, X̄, F̄)) =
+    getrs_pullback_checked!(trans, F, ipiv, X, X̄, β, F̄, ws, alg)
+
+function getrs_pullback_checked!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractVector,
+                                 X::AbstractMatrix, X̄::AbstractMatrix, β::Number,
+                                 F̄::AbstractMatrix, ws::Workspace, alg::Algorithm)
     kernel = :getrs_pullback!
     check_arrays(kernel, F, ipiv, X, X̄, F̄)
     n, r = size(X)
@@ -67,7 +74,7 @@ function getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractV
     T = eltype(F)
     tr = pullback_flag(trans)
     βT = convert_scalar(kernel, :β, T, β)
-    check_workspace(kernel, ws, getrs_pullback_workspace_size(T, n, r, alg))
+    check_workspace(kernel, ws, getrs_pullback_bytes(T, n, r, alg))
     n == 0 && return X̄
     tconj = T <: Complex && tr == 'T'
     GC.@preserve ws begin
@@ -101,7 +108,6 @@ function getrs_pullback_steps!(solve::Char, F::AbstractMatrix, ipiv::AbstractVec
     T = eltype(V)
     r = size(X̄, 2)
     one_ = one(real(T))
-    p = triangular_product_algorithm(alg, T)
     # 1. B̄ on X̄.
     getrs!(solve, F, ipiv, X̄, ws, alg)
     # 2. The strictly lower triangle: P times the first factor of M̄ and U
@@ -109,11 +115,11 @@ function getrs_pullback_steps!(solve::Char, F::AbstractMatrix, ipiv::AbstractVec
     copy_converted!(V, first_, n, r)
     swap_pivot_rows!(V, ipiv, 1:n)
     copy_converted!(Y, second, n, r)
-    trmm!('L', 'U', 'N', 'N', one_, F, Y, p)
+    pullback_trmm!('L', 'U', 'N', 'N', one_, F, Y, ws, alg, T)
     gemmt!('L', 'N', 'C', -one_, view(V, 2:n, 1:r), view(Y, 1:(n - 1), 1:r), β,
            view(F̄, 2:n, 1:(n - 1)), ws, alg)
     # 3. The upper triangle.
-    trmm!('L', 'L', 'C', 'U', one_, F, V, p)
+    pullback_trmm!('L', 'L', 'C', 'U', one_, F, V, ws, alg, T)
     gemmt!('U', 'N', 'C', -one_, V, second, β, F̄, ws, alg)
     return nothing
 end
@@ -124,16 +130,21 @@ end
 The bytes of workspace of `getrs_pullback!` for factors of order `n`, `r`
 right-hand sides and the compute type `T`: three matrices of `n r` elements
 of `T`, each at a 64-byte boundary, and after them the larger of the
-workspaces of `getrs!` (`getrs_workspace_size`) and of `gemmt!` of order
-`n` with inner dimension `r` (`gemmt_workspace_size`). The rules of
+workspaces of `getrs!` (`getrs_workspace_size`), of `gemmt!` of order
+`n` with inner dimension `r` (`gemmt_workspace_size`) and of `trmm!` from
+the left for an `n × r` right-hand side (`trmm_workspace_size`). The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function getrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+getrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
+                              alg::Algorithm=default_gemm(T)) where {T} =
+    getrs_pullback_bytes(T, n, r, alg)
+function getrs_pullback_bytes(::Type{T}, n::Integer, r::Integer, alg::Algorithm) where {T}
     (n >= 0 && r >= 0) ||
         throw_named_workspace_dims(:getrs_pullback_workspace_size, :n => n, :r => r)
     check_pullback_algorithm(:getrs_pullback!, alg, NoElements{T}())
-    kernels = max(getrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg))
+    kernels = max(getrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'N', n, r, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'C', n, r, alg))
     total = 3 * (bytes_product(n, r, sizeof(T)) + 63) + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:getrs_pullback_workspace_size, :n => n, :r => r)

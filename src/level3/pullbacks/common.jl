@@ -49,6 +49,34 @@ end
 @inline same_eltype(::Type{T}, a::AbstractArray, rest::AbstractArray...) where {T} =
     eltype(a) === T && same_eltype(T, rest...)
 
+# A triangular product of the pullback of a factorization, an inverse or a
+# factor solve. `Fast` runs the Fast product with the workspace. Another
+# algorithm runs `triangular_product_algorithm`, with the workspace for a
+# product from the left with `op(A) = A`, which packs a large one with the
+# same bits, and without it otherwise: the transposed products from the left
+# do not pack for a real type and gain nothing for a complex one, and those
+# from the right pack only above order 256.
+@inline function pullback_trmm!(side::Char, uplo::Char, trans::Char, diag::Char, α::Real,
+                                A::AbstractMatrix, B::AbstractMatrix, ws::Workspace,
+                                alg::Algorithm, ::Type{T}) where {T}
+    alg isa Fast && return trmm!(side, uplo, trans, diag, α, A, B, ws, alg)
+    p = triangular_product_algorithm(alg, T)
+    pullback_trmm_workspace(side, trans, p) &&
+        return trmm!(side, uplo, trans, diag, α, A, B, ws, p)
+    return trmm!(side, uplo, trans, diag, α, A, B, p)
+end
+pullback_trmm_workspace(side::Char, trans::Char, p::Algorithm) =
+    side == 'L' && trans == 'N' && p isa Union{Vectorized,BySize}
+
+# The bytes of workspace of a call of `pullback_trmm!` with `B` of size m × n.
+function pullback_trmm_workspace_size(::Type{T}, side::Char, trans::Char, m::Integer,
+                                      n::Integer, alg::Algorithm) where {T}
+    alg isa Fast && return trmm_workspace_size(T, side, m, n, alg)
+    p = triangular_product_algorithm(alg, T)
+    pullback_trmm_workspace(side, trans, p) || return 0
+    return trmm_workspace_size(T, side, m, n, p)
+end
+
 # The strictly upper triangle of the order-n matrix W from the conjugates of
 # the strictly lower one (`lower`), or the reverse. The writes run along the
 # columns and the reads along the rows, which is faster than the reverse

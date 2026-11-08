@@ -2141,7 +2141,15 @@ factorizations and inverses, factor solves and their pullbacks, and QR
 pullbacks. Native factorization inner roles cannot widen.
 
 Derivative products select their own supported algorithms while retaining
-primal compute precision. QR reverse reconstructs the primal's blocked,
+primal compute precision. The pullbacks of the factorizations, inverses and
+factor solves run every step with `Fast` on arrays of one BLAS type, the
+products of `trmm!` included, and without the profile of the policy; their
+workspace queries with `Fast` cover the workspace of those products. With
+another algorithm, the products of `trmm!` run the default algorithm of
+`trmm!`, and those from the left with `op(A) = A` (the product with `U` of
+`getrs_pullback!` and the upper factor of `potrs_pullback!`) take the
+workspace, which packs a large triangle with the same bits; the other
+products gain nothing from it. QR reverse reconstructs the primal's blocked,
 unblocked or reference schedule, including workspace availability and the
 crossover. A direct Fast QR pullback therefore requires `primal_workspace`;
 its factors and cotangents must have the same element type. Packed operands

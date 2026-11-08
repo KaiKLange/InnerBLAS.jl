@@ -46,7 +46,9 @@ must be exclusive to the call and must not alias `F` or `F̄`. `alg` is the
 algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
 `Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
 runs `alg` itself for a reference algorithm and its default algorithm
-otherwise, as [`sygst!`](@ref) does. `F̄` must not alias `F`.
+otherwise, as [`sygst!`](@ref) does. With [`Fast`](@ref) on arrays of one BLAS type, every step runs `Fast`,
+the products of `trmm!` included, which can change the bits; on other
+arrays `Fast` selects the default. `F̄` must not alias `F`.
 
 Raises a `DimensionMismatch` unless `F` and `F̄` are square of one order, an
 `ArgumentError` for an invalid flag, a compute type whose components are
@@ -58,8 +60,12 @@ The compute type must be one that the factorizations take
 ([`factorization_supported`](@ref)); another raises an `ArgumentError`
 before any write.
 """
-function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMatrix,
-                         ws::Workspace, alg::Algorithm=default_algorithm(potrf_pullback!, F, F̄))
+potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(potrf_pullback!, F, F̄)) =
+    potrf_pullback_checked!(uplo, F, F̄, ws, alg)
+
+function potrf_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMatrix,
+                                 ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     kernel = :potrf_pullback!
     lower = uplo_flag(uplo) isa Lower
@@ -70,7 +76,7 @@ function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMat
     T = compute_type(alg, F, F̄)
     factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, F̄, :F̄)
-    check_workspace(kernel, ws, potrf_pullback_workspace_size(T, n, alg))
+    check_workspace(kernel, ws, potrf_pullback_bytes(T, n, alg))
     n == 0 && return F̄
     u = lower ? 'L' : 'U'
     GC.@preserve ws begin
@@ -81,8 +87,7 @@ function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMat
             W[i, j] = !stored ? zero(T) : i == j ? T(real(F̄[i, i])) : convert(T, F̄[i, j])
         end
         # 2. Lᴴ L̄ or Ū Uᴴ.
-        trmm!(lower ? 'L' : 'R', u, 'C', 'N', one(real(T)), F, W,
-              triangular_product_algorithm(alg, T))
+        pullback_trmm!(lower ? 'L' : 'R', u, 'C', 'N', one(real(T)), F, W, rest, alg, T)
         # 3. H from the triangle, with the real part of the diagonal.
         @inbounds for j in 1:n
             W[j, j] = T(real(W[j, j]))
@@ -106,14 +111,18 @@ end
 The bytes of workspace of `potrf_pullback!` for a factor of order `n` and
 the compute type `T`: the matrix `W` of `n²` elements of `T` at a 64-byte
 boundary, and after it the workspace of `trsm!` for an `n × n` right-hand
-side on the larger of the two sides (`trsm_workspace_size`). The rules of
+side on the larger of the two sides (`trsm_workspace_size`), and with
+`Fast` that of `trmm!` (`trmm_workspace_size`) if larger. The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function potrf_pullback_workspace_size(::Type{T}, n::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+potrf_pullback_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemm(T)) where {T} =
+    potrf_pullback_bytes(T, n, alg)
+function potrf_pullback_bytes(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:potrf_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:potrf_pullback!, alg, NoElements{T}())
-    kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
+    kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'C', n, n, alg),
+                  pullback_trmm_workspace_size(T, 'R', 'C', n, n, alg))
     total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:potrf_pullback_workspace_size, :n => n)

@@ -35,7 +35,10 @@ required, must be exclusive to the call and must not alias the arrays.
 `alg` is the algorithm of `trsm!` and `gemmt!`: `Reference()`,
 `Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
 runs `alg` itself for the reference algorithm and its default algorithm
-otherwise. As `potrs!`, the pullback takes arrays of one element type,
+otherwise, with the workspace for the products with an upper factor, which
+keeps their bits. With [`Fast`](@ref) on arrays of one BLAS type, every step runs `Fast`,
+the products of `trmm!` included, which can change the bits; on other
+arrays `Fast` selects the default. As `potrs!`, the pullback takes arrays of one element type,
 which `potrs!` accepts, and computes in it; it does not widen. `X̄` and `F̄`
 must not alias each other or the other arrays.
 
@@ -45,9 +48,14 @@ invalid flag, for arrays of more than one element type or of a type that
 do not accept and for a workspace of fewer bytes than the query, all before
 any write.
 """
-function potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatrix,
-                         X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix, ws::Workspace,
-                         alg::Algorithm=default_algorithm(potrs_pullback!, F, X, X̄, F̄))
+potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatrix, X̄::AbstractMatrix,
+                β::Number, F̄::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(potrs_pullback!, F, X, X̄, F̄)) =
+    potrs_pullback_checked!(uplo, F, X, X̄, β, F̄, ws, alg)
+
+function potrs_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatrix,
+                                 X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix,
+                                 ws::Workspace, alg::Algorithm)
     kernel = :potrs_pullback!
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, F, X, X̄, F̄)
@@ -58,7 +66,7 @@ function potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatri
     check_pullback_algorithm(kernel, alg, F, X, X̄, F̄)
     T = eltype(F)
     βT = convert_scalar(kernel, :β, T, β)
-    check_workspace(kernel, ws, potrs_pullback_workspace_size(T, n, r, alg))
+    check_workspace(kernel, ws, potrs_pullback_bytes(T, n, r, alg))
     n == 0 && return X̄
     u = lower ? 'L' : 'U'
     GC.@preserve ws begin
@@ -66,21 +74,20 @@ function potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatri
         # 1. B̄ = A⁻¹ X̄.
         potrs!(u, F, X̄, rest, alg)
         # 2. The triangle of the cotangent of the factor.
-        p = triangular_product_algorithm(alg, T)
         one_ = one(real(T))
         if lower
             copy_converted!(V, X, n, r)
-            trmm!('L', 'L', 'C', 'N', one_, F, V, p)
+            pullback_trmm!('L', 'L', 'C', 'N', one_, F, V, rest, alg, T)
             gemmt!('L', 'N', 'C', -one_, X̄, V, βT, F̄, rest, alg)
             copy_converted!(V, X̄, n, r)
-            trmm!('L', 'L', 'C', 'N', one_, F, V, p)
+            pullback_trmm!('L', 'L', 'C', 'N', one_, F, V, rest, alg, T)
             gemmt!('L', 'N', 'C', -one_, X, V, one(T), F̄, rest, alg)
         else
             copy_converted!(V, X̄, n, r)
-            trmm!('L', 'U', 'N', 'N', one_, F, V, p)
+            pullback_trmm!('L', 'U', 'N', 'N', one_, F, V, rest, alg, T)
             gemmt!('U', 'N', 'C', -one_, V, X, βT, F̄, rest, alg)
             copy_converted!(V, X, n, r)
-            trmm!('L', 'U', 'N', 'N', one_, F, V, p)
+            pullback_trmm!('L', 'U', 'N', 'N', one_, F, V, rest, alg, T)
             gemmt!('U', 'N', 'C', -one_, V, X̄, one(T), F̄, rest, alg)
         end
     end
@@ -93,16 +100,22 @@ end
 The bytes of workspace of `potrs_pullback!` for a factor of order `n`, `r`
 right-hand sides and the compute type `T`: the matrix `V` of `n r` elements
 of `T` at a 64-byte boundary, and after it the larger of the workspaces of
-`potrs!` (`potrs_workspace_size`) and of `gemmt!` of order `n` with inner
-dimension `r` (`gemmt_workspace_size`). The rules of
+`potrs!` (`potrs_workspace_size`), of `gemmt!` of order `n` with inner
+dimension `r` (`gemmt_workspace_size`) and of `trmm!` from the left for an
+`n × r` right-hand side (`trmm_workspace_size`). The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function potrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+potrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
+                              alg::Algorithm=default_gemm(T)) where {T} =
+    potrs_pullback_bytes(T, n, r, alg)
+function potrs_pullback_bytes(::Type{T}, n::Integer, r::Integer, alg::Algorithm) where {T}
     (n >= 0 && r >= 0) ||
         throw_named_workspace_dims(:potrs_pullback_workspace_size, :n => n, :r => r)
     check_pullback_algorithm(:potrs_pullback!, alg, NoElements{T}())
-    kernels = max(potrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg))
+    # The upper factor takes U B̄ and U X, the lower one Lᴴ X and Lᴴ B̄.
+    kernels = max(potrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'N', n, r, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'C', n, r, alg))
     total = bytes_product(n, r, sizeof(T)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:potrs_pullback_workspace_size, :n => n, :r => r)

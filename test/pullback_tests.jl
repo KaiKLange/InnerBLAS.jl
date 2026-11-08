@@ -634,11 +634,13 @@ end
         # The stated composition.
         W = [mask[i, j] ? (i == j ? T(real(F̄0[i, i])) : F̄0[i, j]) : zero(T)
              for i in 1:n, j in 1:n]
-        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
-        IB.trmm!(lower ? 'L' : 'R', uplo, 'C', 'N', 1, F, W, p)
+        # Fast runs the Fast products; the others the default ones, whose
+        # bits the workspace does not change.
+        p = alg isa Union{IB.Reference,IB.Fast} ? alg : IB.default_algorithm(IB.trmm!, T)
+        inner = zeros(UInt8, 1 << 20)
+        IB.trmm!(lower ? 'L' : 'R', uplo, 'C', 'N', 1, F, W, inner, p)
         H = [i == j ? T(real(W[i, i])) : mask[i, j] ? W[i, j] : conj(W[j, i])
              for i in 1:n, j in 1:n]
-        inner = zeros(UInt8, 1 << 20)
         IB.trsm!('L', uplo, lower ? 'C' : 'N', 'N', 1, F, H, inner, alg)
         IB.trsm!('R', uplo, lower ? 'N' : 'C', 'N', 1, F, H, inner, alg)
         e = copy(F̄0)
@@ -720,7 +722,7 @@ end
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5109)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (6, 2), (23, 9)),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (6, 2), (23, 9), (70, 3)),
         uplo in ('L', 'U'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
         β in (zero(T), T(0.5))
 
@@ -742,17 +744,19 @@ end
         inner = zeros(UInt8, 1 << 20)
         eX = IB.potrs!(uplo, F, copy(X̄0), inner, alg)
         @test bits_equal(X̄, eX)
-        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        # Fast runs the Fast products; the others the default ones, whose
+        # bits the workspace does not change.
+        p = alg isa Union{IB.Reference,IB.Fast} ? alg : IB.default_algorithm(IB.trmm!, T)
         eF = copy(F̄0)
         if lower
-            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(X), p)
+            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(X), inner, p)
             IB.gemmt!('L', 'N', 'C', -1, eX, V, β, eF, inner, alg)
-            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(eX), p)
+            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(eX), inner, p)
             IB.gemmt!('L', 'N', 'C', -1, X, V, 1, eF, inner, alg)
         else
-            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(eX), p)
+            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(eX), inner, p)
             IB.gemmt!('U', 'N', 'C', -1, V, X, β, eF, inner, alg)
-            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(X), p)
+            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(X), inner, p)
             IB.gemmt!('U', 'N', 'C', -1, V, eX, 1, eF, inner, alg)
         end
         @test bits_equal(F̄, eF)
@@ -808,16 +812,18 @@ end
         ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, m, n, alg))
         F̄ = IB.getrf_pullback!(F, ipiv, copy(F̄0), ws, alg)
         # The stated composition.
-        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        # Fast runs the Fast products; the others the default ones, whose
+        # bits the workspace does not change.
+        p = alg isa Union{IB.Reference,IB.Fast} ? alg : IB.default_algorithm(IB.trmm!, T)
         inner = zeros(UInt8, 1 << 20)
         F1 = F[1:k, 1:k]
         L2, U2 = F[(k + 1):m, 1:k], F[1:k, (k + 1):n]
         B = m >= n ? F̄0[(k + 1):m, :] : F̄0[:, (k + 1):n]
         W = [i <= j ? F̄0[i, j] : zero(T) for i in 1:k, j in 1:k]
-        IB.trmm!('R', 'U', 'C', 'N', 1, F1, W, p)
+        IB.trmm!('R', 'U', 'C', 'N', 1, F1, W, inner, p)
         m < n && IB.gemm!('N', 'C', 1, B, U2, 1, W, inner, alg)
         V = [i > j ? F̄0[i, j] : zero(T) for i in 1:k, j in 1:k]
-        IB.trmm!('L', 'L', 'C', 'U', 1, F1, V, p)
+        IB.trmm!('L', 'L', 'C', 'U', 1, F1, V, inner, p)
         m > n && IB.gemm!('C', 'N', 1, L2, B, 1, V, inner, alg)
         W = [i > j ? V[i, j] : W[i, j] for i in 1:k, j in 1:k]
         if m >= n
@@ -911,7 +917,7 @@ end
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5112)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (5, 2), (21, 8)),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (5, 2), (21, 8), (70, 3)),
         tr in ('N', 'T', 'C'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
         β in (zero(T), T(0.5))
 
@@ -926,7 +932,9 @@ end
         X̄ = IB.getrs_pullback!(tr, F, ipiv, X, copy(X̄0), β, F̄, ws, alg)
         # The stated composition.
         inner = zeros(UInt8, 1 << 20)
-        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        # Fast runs the Fast products; the others the default ones, whose
+        # bits the workspace does not change.
+        p = alg isa Union{IB.Reference,IB.Fast} ? alg : IB.default_algorithm(IB.trmm!, T)
         tconj = T <: Complex && tr == 'T'
         t = tr == 'N' ? 'N' : 'C'
         Xe, X̄e = tconj ? (conj.(X), conj.(X̄0)) : (copy(X), copy(X̄0))
@@ -936,12 +944,12 @@ end
         for j in 1:n
             V[[j, ipiv[j]], :] = V[[ipiv[j], j], :]
         end
-        Y = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(second), p)
+        Y = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(second), inner, p)
         eF = copy(F̄0)
         Fv = eF[2:n, 1:(n - 1)]
         IB.gemmt!('L', 'N', 'C', -1, V[2:n, :], Y[1:(n - 1), :], β, Fv, inner, alg)
         eF[2:n, 1:(n - 1)] .= Fv
-        IB.trmm!('L', 'L', 'C', 'U', 1, F, V, p)
+        IB.trmm!('L', 'L', 'C', 'U', 1, F, V, inner, p)
         IB.gemmt!('U', 'N', 'C', -1, V, second, β, eF, inner, alg)
         tconj && (X̄e .= conj.(X̄e))
         @test bits_equal(X̄, X̄e)
@@ -1056,7 +1064,9 @@ end
 
         lower = uplo == 'L'
         full = triangle_mask(n, uplo, false)
-        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        # Fast runs the Fast products; the others the default ones, whose
+        # bits the workspace does not change.
+        p = alg isa Union{IB.Reference,IB.Fast} ? alg : IB.default_algorithm(IB.trmm!, T)
         R = reference_type(T)
         for diag in ('N', 'U')
             unit = diag == 'U'
@@ -1071,8 +1081,9 @@ end
             X̄ = IB.trtri_pullback!(uplo, diag, X, copy(X̄0), ws, alg)
             @test bits_equal(X̄[.!mask], X̄0[.!mask])
             W = ifelse.(mask, X̄0, zero(T))
-            IB.trmm!('L', uplo, 'C', diag, 1, X, W, p)
-            IB.trmm!('R', uplo, 'C', diag, 1, X, W, p)
+            inner = zeros(UInt8, 1 << 20)
+            IB.trmm!('L', uplo, 'C', diag, 1, X, W, inner, p)
+            IB.trmm!('R', uplo, 'C', diag, 1, X, W, inner, p)
             @test bits_equal(X̄[mask], -W[mask])
             # <X̄, dX> = <Ā, dA> with dX = -X dA X, in a higher precision.
             Xr = R.(ifelse.(full, X, zero(T)))

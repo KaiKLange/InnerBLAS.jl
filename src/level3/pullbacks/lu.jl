@@ -50,7 +50,10 @@ arrays. `alg` is the algorithm of `trsm!` and `gemm!`: `Reference()`,
 `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
 `Packed`, `BySize` or [`Fast`](@ref), defaulting to
 that of `gemm!`; `trmm!` runs `alg` itself for a reference algorithm and
-its default algorithm otherwise. `F̄` must not alias `F` or `ipiv`.
+its default algorithm otherwise. With [`Fast`](@ref) on arrays of one BLAS type, every step runs `Fast`,
+the products of `trmm!` included, which can change the bits; on other
+arrays `Fast` selects the default. `F̄` must not alias `F`
+or `ipiv`.
 
 Raises a `DimensionMismatch` unless `F̄` has the size of `F` and `ipiv`
 `min(m, n)` elements, and an `ArgumentError` for pivots that are not `Int`
@@ -62,9 +65,12 @@ The compute type must be one that the factorizations take
 ([`factorization_supported`](@ref)); another raises an `ArgumentError`
 before any write.
 """
-function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix,
-                         ws::Workspace,
-                         alg::Algorithm=default_algorithm(getrf_pullback!, F, ipiv, F̄))
+getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(getrf_pullback!, F, ipiv, F̄)) =
+    getrf_pullback_checked!(F, ipiv, F̄, ws, alg)
+
+function getrf_pullback_checked!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix,
+                                 ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     kernel = :getrf_pullback!
     check_arrays(kernel, F, ipiv, F̄)
@@ -78,10 +84,9 @@ function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractM
     T = compute_type(alg, F, F̄)
     factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, F̄, :F̄)
-    check_workspace(kernel, ws, getrf_pullback_workspace_size(T, m, n, alg))
+    check_workspace(kernel, ws, getrf_pullback_bytes(T, m, n, alg))
     k == 0 && return F̄
     one_ = one(real(T))
-    p = triangular_product_algorithm(alg, T)
     tall = m >= n
     br, bc = tall ? (m - k, n) : (m, n - k)
     GC.@preserve ws begin
@@ -99,13 +104,13 @@ function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractM
         @inbounds for j in 1:k, i in 1:k
             W[i, j] = i <= j ? convert(T, F̄[i, j]) : zero(T)
         end
-        trmm!('R', 'U', 'C', 'N', one_, U1, W, p)
+        pullback_trmm!('R', 'U', 'C', 'N', one_, U1, W, rest, alg, T)
         tall || gemm!('N', 'C', one_, B, U2, one_, W, rest, alg)
         # 2. Lᴴ L̄, whose strictly lower triangle replaces that of W.
         @inbounds for j in 1:k, i in 1:k
             V[i, j] = i > j ? convert(T, F̄[i, j]) : zero(T)
         end
-        trmm!('L', 'L', 'C', 'U', one_, L1, V, p)
+        pullback_trmm!('L', 'L', 'C', 'U', one_, L1, V, rest, alg, T)
         tall && m > n && gemm!('C', 'N', one_, L2, B, one_, V, rest, alg)
         @inbounds for j in 1:k, i in (j + 1):k
             W[i, j] = V[i, j]
@@ -145,11 +150,14 @@ The bytes of workspace of `getrf_pullback!` for `m × n` factors and the
 compute type `T`, `k = min(m, n)`: the matrices `W` and `V` of `k²`
 elements of `T` and `B` of `(m - k) n + m (n - k)` elements, each at a
 64-byte boundary, and after them the largest workspace of the `trsm!` and
-`gemm!` calls (`trsm_workspace_size`, `gemm_workspace_size`). The rules of
+`gemm!` calls (`trsm_workspace_size`, `gemm_workspace_size`) and with `Fast`
+of the `trmm!` calls (`trmm_workspace_size`). The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
+                              alg::Algorithm=default_gemm(T)) where {T} =
+    getrf_pullback_bytes(T, m, n, alg)
+function getrf_pullback_bytes(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     check_pullback_algorithm(:getrf_pullback!, alg, NoElements{T}())
     (m <= typemax(Int) && n <= typemax(Int)) ||
@@ -158,7 +166,9 @@ function getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
     br, bc = m >= n ? (Int(m) - k, Int(n)) : (Int(m), Int(n) - k)
     kernels = max(trsm_workspace_size(T, 'L', k, k, alg), trsm_workspace_size(T, 'R', k, k, alg),
                   trsm_workspace_size(T, m >= n ? 'R' : 'L', br, bc, alg),
-                  gemm_workspace_size(T, k, k, m >= n ? br : bc, alg))
+                  gemm_workspace_size(T, k, k, m >= n ? br : bc, alg),
+                  pullback_trmm_workspace_size(T, 'R', 'C', k, k, alg),
+                  pullback_trmm_workspace_size(T, 'L', 'C', k, k, alg))
     total = 2 * (bytes_product(k, k, sizeof(T)) + 63) + (bytes_product(br, bc, sizeof(T)) + 63) + kernels
     total <= typemax(Int) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     return Int(total)

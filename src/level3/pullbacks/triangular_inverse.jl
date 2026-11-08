@@ -20,12 +20,15 @@ triangle of `X̄` is `-W` there. Each product has the bits of `trmm!`, and
 the negation is exact.
 
 The workspace `ws`, of at least [`trtri_pullback_workspace_size`](@ref)`(T,
-n)` bytes, holds `W`; it is required, must be exclusive to the call and
-must not alias `X` or `X̄`. `alg` selects the algorithm of `trmm!` as for
+n, alg)` bytes, holds `W` and with `Fast` the workspace of `trmm!`; it is
+required, must be exclusive to the call and must not alias `X` or `X̄`.
+`alg` selects the algorithm of `trmm!` as for
 [`trmm_pullback!`](@ref): `Reference()` and `Widened{F}(Reference())` run
 themselves, and `Unpacked`, `Packed` and `BySize` select the default algorithm
-of `trmm!` for the compute type. `Fast()` selects the existing derivative
-composition; `Widened{F}(Fast())` selects its widened reference form.
+of `trmm!` for the compute type. `Fast()` runs the products with `Fast` and
+the workspace on arrays of one BLAS type, which can change the bits, and
+selects the default on other arrays; `Widened{F}(Fast())` selects the
+widened reference form.
 The default is that of `gemm!`. `X̄` must not
 alias `X`.
 
@@ -38,9 +41,12 @@ The compute type must be one that the factorizations take
 ([`factorization_supported`](@ref)); another raises an `ArgumentError`
 before any write.
 """
-function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
-                         X̄::AbstractMatrix, ws::Workspace,
-                         alg::Algorithm=default_algorithm(trtri_pullback!, X, X̄))
+trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix, X̄::AbstractMatrix,
+                ws::Workspace, alg::Algorithm=default_algorithm(trtri_pullback!, X, X̄)) =
+    trtri_pullback_checked!(uplo, diag, X, X̄, ws, alg)
+
+function trtri_pullback_checked!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
+                                 X̄::AbstractMatrix, ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     kernel = :trtri_pullback!
     lower = uplo_flag(uplo) isa Lower
@@ -53,20 +59,19 @@ function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatr
     T = compute_type(alg, X, X̄)
     factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, X̄, :X̄)
-    check_workspace(kernel, ws, trtri_pullback_workspace_size(T, n, alg))
+    check_workspace(kernel, ws, trtri_pullback_bytes(T, n, alg))
     n == 0 && return X̄
     u, d = lower ? 'L' : 'U', unit ? 'U' : 'N'
-    p = triangular_product_algorithm(alg, T)
     GC.@preserve ws begin
         # Ignore cotangents outside the stored triangle and on an implicit
         # diagonal: those input degrees of freedom were never read or written.
-        W, _ = pullback_buffer(T, ws, n, n)
+        W, rest = pullback_buffer(T, ws, n, n)
         @inbounds for j in 1:n, i in 1:n
             stored = (lower ? i >= j : i <= j) && !(unit && i == j)
             W[i, j] = stored ? convert(T, X̄[i, j]) : zero(T)
         end
-        trmm!('L', u, 'C', d, one(real(T)), X, W, p)
-        trmm!('R', u, 'C', d, one(real(T)), X, W, p)
+        pullback_trmm!('L', u, 'C', d, one(real(T)), X, W, rest, alg, T)
+        pullback_trmm!('R', u, 'C', d, one(real(T)), X, W, rest, alg, T)
         @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
             unit && i == j && continue
             X̄[i, j] = -W[i, j]
@@ -79,14 +84,18 @@ end
     trtri_pullback_workspace_size(T, n[, alg]) -> Int
 
 The bytes of workspace of `trtri_pullback!` for order `n` and the compute
-type `T`: the matrix `W` of `n²` elements of `T` at a 64-byte boundary. The
+type `T`: the matrix `W` of `n²` elements of `T` at a 64-byte boundary, and
+with `Fast` after it the workspace of `trmm!` (`trmm_workspace_size`). The
 rules of [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function trtri_pullback_workspace_size(::Type{T}, n::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+trtri_pullback_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemm(T)) where {T} =
+    trtri_pullback_bytes(T, n, alg)
+function trtri_pullback_bytes(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:trtri_pullback!, alg, NoElements{T}())
-    total = bytes_product(n, n, sizeof(T)) + 63
+    kernels = max(pullback_trmm_workspace_size(T, 'L', 'C', n, n, alg),
+                  pullback_trmm_workspace_size(T, 'R', 'C', n, n, alg))
+    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     return Int(total)

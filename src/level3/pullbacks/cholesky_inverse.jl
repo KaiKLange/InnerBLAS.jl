@@ -29,8 +29,10 @@ The workspace `ws`, of at least [`potri_pullback_workspace_size`](@ref)`(T,
 n, alg)` bytes, holds `W` and the workspace of `trsm!`; it is required,
 must be exclusive to the call and must not alias `F` or `C̄`. `alg` is the
 algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
-`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`. `C̄` must
-not alias `F`.
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`.
+With `Fast` on arrays of one BLAS type, the solves run `Fast`, which can
+change the bits; on other arrays `Fast` selects the default. `C̄` must not
+alias `F`.
 
 Raises a `DimensionMismatch` unless `F` and `C̄` are square of one order,
 and an `ArgumentError` for an invalid flag, a compute type whose components
@@ -41,8 +43,12 @@ The compute type must be one that the factorizations take
 ([`factorization_supported`](@ref)); another raises an `ArgumentError`
 before any write.
 """
-function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix,
-                         ws::Workspace, alg::Algorithm=default_algorithm(potri_pullback!, F, C̄))
+potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(potri_pullback!, F, C̄)) =
+    potri_pullback_checked!(uplo, F, C̄, ws, alg)
+
+function potri_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix,
+                                 ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     kernel = :potri_pullback!
     lower = uplo_flag(uplo) isa Lower
@@ -54,7 +60,7 @@ function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMat
     T = compute_type(alg, F, C̄)
     factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, C̄, :C̄)
-    check_workspace(kernel, ws, potri_pullback_workspace_size(T, n, alg))
+    check_workspace(kernel, ws, potri_pullback_bytes(T, n, alg))
     n == 0 && return C̄
     one_ = one(real(T))
     GC.@preserve ws begin
@@ -96,8 +102,9 @@ after it the workspace of `trsm!` for an `n × n` right-hand side on the
 larger of the two sides (`trsm_workspace_size`). The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
 """
-function potri_pullback_workspace_size(::Type{T}, n::Integer,
-                                       alg::Algorithm=default_gemm(T)) where {T}
+potri_pullback_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemm(T)) where {T} =
+    potri_pullback_bytes(T, n, alg)
+function potri_pullback_bytes(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:potri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:potri_pullback!, alg, NoElements{T}())
     kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))

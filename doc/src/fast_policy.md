@@ -62,6 +62,10 @@ algorithm. Reuse calls take the packed operand without another Fast argument.
 Fast triangle packing requires `Val('L')` or `Val('R')`; its size query also
 accepts a character side. Packing retains its native-type restrictions and has
 no Enzyme rules. Direct pullbacks select their supported derivative compositions.
+The pullbacks of the factorizations, inverses and factor solves run every
+step with `Fast`, the triangular products included, on arrays of one BLAS
+type, and the default otherwise; their workspace queries with `Fast` cover
+those steps.
 The QR pullback requires `primal_workspace=true` or `false` to match the primal
 call and requires factors and cotangents of one element type.
 
