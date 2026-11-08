@@ -85,16 +85,35 @@ end
     # the view for small orders, from the blocks of the stored triangle and
     # their transposes; the bits are those of its packed algorithm, which
     # packs the view, and of gemm! on the dense matrix. The orders cross the
-    # blocks of the copy and the order limit of each tile.
+    # blocks of the copy and the order limits of each tile: up to `wide` for
+    # every B, and up to `limit` for a B with at most 16 columns (A on the
+    # left) or rows, which the shapes with 17 take beyond `wide`.
     for T in (Float32, Float64, ComplexF32, ComplexF64), profile in (:default, :avx512)
         alg = profile === :default ? IB.default_gemm(T) : IB.gemm_profile(T, profile).bysize
         P = 64 ÷ sizeof(T)
         limit = IB.symm_dense_max_order(T, alg)
+        wide = IB.symm_dense_wide_order(T, alg)
+        @test wide <= limit <= max(wide, 64)
+        @test IB.symm_dense_order(T, wide, 1000, alg)
+        @test IB.symm_dense_order(T, limit, 16, alg)
+        @test !IB.symm_dense_order(T, limit + 1, 1, alg)
+        if limit > wide
+            @test !IB.symm_dense_order(T, wide + 1, 17, alg)
+            # The query covers the copy only for the shapes that take it.
+            @test IB.symm_workspace_size(T, 'L', limit, 17, alg) ==
+                  IB.symm_minimum_workspace(:symm_workspace_size, T, 'L', limit, 17, alg)
+            @test IB.symm_workspace_size(T, 'L', limit, 16, alg) >=
+                  IB.symm_dense_bytes(T, limit) +
+                  IB.gemm_workspace_size(T, limit, 16, limit, alg)
+        end
         orders = filter(<=(limit + 1), unique([1:(P + 2); 2P - 1; 2P; 2P + 1; 3P + 2;
-                                                limit - 1; limit; limit + 1]))
-        for k in orders, side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!)
+                                                wide; wide + 1; limit - 1; limit; limit + 1]))
+        for k in orders, other in (5, 17), side in ('L', 'R'), uplo in ('U', 'L'),
+            f in (IB.symm!, IB.hemm!)
+
+            other == 17 && k ∉ (wide, wide + 1, limit) && continue
             herm = f === IB.hemm! && T <: Complex
-            m, n = side == 'L' ? (k, 5) : (3, k)
+            m, n = side == 'L' ? (k, other) : (other == 5 ? 3 : other, k)
             A = symmetric_matrix(rng, T, uplo, k)
             B, C = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
             α, β = T <: Complex ? (T(0.3, -1.1), T(-0.5, 0.25)) : (T(0.7), T(-0.5))

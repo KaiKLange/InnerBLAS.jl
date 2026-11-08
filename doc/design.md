@@ -1532,8 +1532,15 @@ element at a time, all of them for an order of at most the rows of the
 micro-panel, while the copy takes blocks of 64 bytes per column, transposed in
 registers, with loads masked to the stored triangle. It applies to an `A` of a
 BLAS type equal to the compute type with unit-stride columns, up to 4 times
-the rows of the micro-panel of the packed tile for a real type and 2 times for
-a complex one and up to 256 KiB of dense matrix. Each range is a function of
+the rows of the micro-panel of the packed tile and up to 256 KiB of dense
+matrix (`SYMM_DENSE_PANELS`). For a `B` with at most 16 columns (`A` on the
+left) or rows, it also applies up to 8 times those rows and order 64
+(`SYMM_DENSE_THIN`): such a product does not amortize the structured packing
+of `A`, and a taller `B` does. On a Xeon W-2145 the copy takes 0.4 to 1.0 of
+the time of the structured packing within these limits, about 1.02 to 1.07
+in a few corners (an `A` of order 12 on the right of ComplexF64 with 192 or
+more rows), and up to 1.14 beyond them; the limits need a refit on CPUs with
+other caches and tiles. Each range is a function of
 its own rather than inlined into every tile, limiting duplicate generated code. The default is the `BySize` of GEMM, and
 `symm_workspace_size` is the query of GEMM for the product's shape with the
 packed algorithm of a `BySize` or, for a small order of a BLAS type, the dense

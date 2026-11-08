@@ -454,7 +454,7 @@ function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
     # its packed algorithm at every size.
     if ws !== nothing && m > 0 && n > 0 && !exact_zero(αT)
         d = symm_dense_algorithm(alg, A, B, C)
-        if d !== nothing && symm_dense(T, A, k, d) &&
+        if d !== nothing && symm_dense(T, A, k, left ? n : m, d) &&
            length(ws) >= symm_dense_bytes(T, k) + gemm_minimum_workspace(T, m, n, k, d)
             symm_dense!(h, left, uplo isa Upper, αT, A, B, βT, C, ws, d, k)
             return C
@@ -486,21 +486,40 @@ symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
 # workspace matrix before calling GEMM. This avoids scalar packing at every
 # diagonal crossing. The limits on panel count and bytes bound the copy;
 # BySize then selects the GEMM driver using its ordinary thresholds.
-# Copying values leaves the blocked arithmetic unchanged.
+# Copying values leaves the blocked arithmetic unchanged. Up to
+# `SYMM_DENSE_PANELS` micro-panels the copy applies to every B; up to
+# `SYMM_DENSE_THIN.panels`, and order `SYMM_DENSE_THIN.order`, only to a B
+# with at most `SYMM_DENSE_THIN.other` columns (A on the left) or rows,
+# whose product does not amortize the structured packing of A. The limits
+# are measured on a Xeon W-2145 with the default and AVX-512 tiles.
 const SYMM_DENSE_BYTES = 256 * 1024
-const SYMM_DENSE_PANELS = (real=4, complex=2)
+const SYMM_DENSE_PANELS = (real=4, complex=4)
+const SYMM_DENSE_THIN = (panels=8, order=64, other=16)
 symm_dense_algorithm(alg::BySize, arrays...) = alg
 symm_dense_algorithm(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
     symm_dense_algorithm(tuned_algorithm(A, B, C), A, B, C)
 symm_dense_algorithm(::Tuned, ::Type{T}) where {T} = symm_dense_algorithm(tuned_algorithm(T), T)
 symm_dense_algorithm(::Algorithm, arrays...) = nothing
-@inline symm_dense(::Type{T}, A::AbstractMatrix, k::Int, alg::BySize) where {T} =
-    T <: BlasFloat && eltype(A) === T && layout(A) isa UnitStride && symm_dense_order(T, k, alg)
-@inline symm_dense_order(::Type{T}, k::Integer, alg::BySize) where {T} =
-    is_blas_type(T) && 0 < k <= symm_dense_max_order(T, alg)
-symm_dense_max_order(::Type{T}, alg::BySize) where {T} =
+@inline symm_dense(::Type{T}, A::AbstractMatrix, k::Int, other::Int, alg::BySize) where {T} =
+    T <: BlasFloat && eltype(A) === T && layout(A) isa UnitStride &&
+    symm_dense_order(T, k, other, alg)
+# Whether an A of order `k` with `other` columns (A on the left) or rows of B
+# takes the dense copy.
+@inline function symm_dense_order(::Type{T}, k::Integer, other::Integer,
+                                  alg::BySize) where {T}
+    is_blas_type(T) && k > 0 || return false
+    k <= symm_dense_wide_order(T, alg) && return true
+    return other <= SYMM_DENSE_THIN.other && k <= symm_dense_max_order(T, alg)
+end
+# The largest order with the copy for every B.
+symm_dense_wide_order(::Type{T}, alg::BySize) where {T} =
     min((T <: Complex ? SYMM_DENSE_PANELS.complex : SYMM_DENSE_PANELS.real) *
         panel_rows(alg.packed), isqrt(SYMM_DENSE_BYTES ÷ sizeof(T)))
+# The largest order with the copy.
+symm_dense_max_order(::Type{T}, alg::BySize) where {T} =
+    max(symm_dense_wide_order(T, alg),
+        min(SYMM_DENSE_THIN.panels * panel_rows(alg.packed), SYMM_DENSE_THIN.order,
+            isqrt(SYMM_DENSE_BYTES ÷ sizeof(T))))
 panel_rows(::Packed{W,R}) where {W,R} = W * R
 # The dense matrix at a 64-byte boundary.
 symm_dense_bytes(::Type{T}, k::Integer) where {T} = Int(k) * Int(k) * sizeof(T) + 63
@@ -678,7 +697,8 @@ function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     k = left ? m : n
     bytes = symm_minimum_workspace(:symm_workspace_size, T, side, m, n, alg)
     d = symm_dense_algorithm(alg, T)
-    (d === nothing || m == 0 || n == 0 || !symm_dense_order(T, k, d)) && return bytes
+    (d === nothing || m == 0 || n == 0 || !symm_dense_order(T, k, left ? n : m, d)) &&
+        return bytes
     return max(bytes, symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d))
 end
 
