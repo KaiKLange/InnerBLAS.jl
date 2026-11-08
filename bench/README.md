@@ -477,10 +477,33 @@ controls and calibration.
 
 ### 2.1 Backends
 
-The general harness implements `innerblas`, `openblas`, and `mkl` (x86 only)
-in `bench/backends.jl`. Library backends run with one BLAS thread. Reference
-kernels provide higher-precision correctness results, not a separate selectable
-backend. Real scaling of complex vectors uses `csscal`/`zdscal`; complex
+The general harness implements these backends in `bench/backends.jl`:
+
+| backend | kernels |
+|---|---|
+| `innerblas` | the default algorithms, called without an algorithm argument |
+| `innerblas-fast` | `Fast()` on every kernel, including the Level 1 and Level 2 selections |
+| `innerblas-tuned` | `Fast(tuned_profile(T))` for the four BLAS types, `Fast()` for others |
+| `innerblas-profile` | the same-bits algorithms of `tuned_profile(T)` for the kernels that `Tuned()` serves, defaults otherwise |
+| `openblas` | OpenBLAS, the library that Julia loads |
+| `mkl` | MKL through MKL.jl; x86 only |
+| `aocl` | AMD AOCL-BLAS and AOCL-LAPACK through AOCL.jl; Linux x86-64 only |
+| `armpl` | Arm Performance Libraries, forwarded from the path in `ARMPL_LIB` |
+| `blis` | BLIS through BLISBLAS.jl, with the reference LAPACK of LAPACK_jll |
+
+The `innerblas-tuned` and `innerblas-profile` processes measure
+`tuned_profile(T)` once for each element type before their calibration, store
+the profiles in the backend so that every call takes a concrete algorithm,
+and name the profile parameters (register file, tiles, solve algorithms) in
+`backend_config`; each row names its algorithm. A mode other than the default
+passes each kernel a workspace of the size that its algorithm queries. The
+library packages load only in the process of their backend. ArmPL has no
+Julia package: download it from Arm, and set `ARMPL_LIB` to its ILP64 library,
+for example `/opt/arm/armpl_24.10_gcc/lib/libarmpl_ilp64.so`;
+`backend_version` reads `armplversion` from it. A library without `gemmt` or
+a LAPACK routine fails those rows, which the report leaves out. Library
+backends run with one BLAS thread. Reference kernels provide higher-precision
+correctness results, not a separate selectable backend. Real scaling of complex vectors uses `csscal`/`zdscal`; complex
 scalars use `cscal`/`zscal`. The adapter preserves the library's arithmetic,
 including its exceptional-value behavior. Measurement-specific scripts do
 not imply general harness support.
@@ -489,9 +512,10 @@ not imply general harness support.
 
 `bench/compare.jl` runs one process at a time per backend and caller count.
 Its default two passes reverse backend order. Processes set library thread
-controls before loading the library; a failed process does not prevent other
-backends from running. Records share a comparison identifier and state pass
-and position. Backend adapters report and validate their configuration.
+controls (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `BLIS_NUM_THREADS` 1,
+`MKL_THREADING_LAYER=SEQUENTIAL`) before loading the library; a failed process
+does not prevent other backends from running. Records share a comparison
+identifier and state pass and position. Backend adapters report and validate their configuration.
 Children inherit the launcher's Julia compilation settings, including
 `--compiled-modules=existing`, bounds checks and optimization level. Use
 the same settings for every backend in a comparison.

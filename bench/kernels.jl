@@ -304,15 +304,86 @@ function kernel_name(c::Case{K,T}) where {K,T}
 end
 
 """
-    case_algorithm(case) -> InnerBLAS.Algorithm
+    case_algorithm(case[, backend]) -> InnerBLAS.Algorithm
 
 The algorithm of the InnerBLAS call of `case`, which its record row states:
+the algorithm of the backend's mode (`backend_algorithm`), or else
 `innerblas_algorithm` of its kernel, and for `geqrf!` the form of the case.
 """
-function case_algorithm(c::Case{K,T}) where {K,T}
+function case_algorithm(c::Case{K,T}, b::InnerBLASBackend=InnerBLASBackend()) where {K,T}
+    op = algorithm_op(kernel_name(c))
+    if op !== nothing
+        alg = backend_algorithm(b, op, T)
+        alg === nothing || return alg
+    end
     c.kernel isa GeqrfKernel && !c.kernel.blocked &&
         return InnerBLAS.default_algorithm(InnerBLAS.geqrf!, zeros(T, 0, 0), zeros(T, 0))
-    return innerblas_algorithm(algorithm_op(kernel_name(c)), T)
+    return innerblas_algorithm(op, T)
+end
+
+"""
+    algorithm_label(alg) -> String
+
+The text of an algorithm in a record row: `string(alg)`, except that a
+profile inside `Fast` is named by its register file, since the backend
+configuration of the record states its parameters.
+"""
+algorithm_label(alg) = string(alg)
+algorithm_label(alg::InnerBLAS.Fast{<:InnerBLAS.GemmProfile}) =
+    "Fast(tuned_profile, register_file=$(alg.profile.register_file))"
+
+"""
+    workspace_bytes(case, alg) -> Int
+
+The workspace in bytes that the InnerBLAS kernel of `case` takes with the
+algorithm `alg`, for the kernels whose operands hold a workspace `ws`.
+"""
+workspace_bytes(c::Case{GemvKernel,T}, alg) where {T} =
+    InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg)
+workspace_bytes(c::Case{GemmKernel,T}, alg) where {T} =
+    InnerBLAS.gemm_workspace_size(T, c.m, c.n, c.kernel.k, alg)
+workspace_bytes(c::Case{SyrkKernel,T}, alg) where {T} =
+    InnerBLAS.syrk_workspace_size(T, c.n, c.kernel.k, alg)
+workspace_bytes(c::Case{<:Union{Syr2kKernel,GemmtKernel},T}, alg) where {T} =
+    InnerBLAS.gemmt_workspace_size(T, c.n, c.kernel.k, alg)
+workspace_bytes(c::Case{PotrfKernel,T}, alg) where {T} = InnerBLAS.potrf_workspace_size(T, c.n, alg)
+workspace_bytes(c::Case{TrtriKernel,T}, alg) where {T} = InnerBLAS.trtri_workspace_size(T, c.n, alg)
+workspace_bytes(c::Case{PotriKernel,T}, alg) where {T} = InnerBLAS.potri_workspace_size(T, c.n, alg)
+workspace_bytes(c::Case{PotrsKernel,T}, alg) where {T} =
+    InnerBLAS.potrs_workspace_size(T, c.m, c.n, alg)
+workspace_bytes(c::Case{GetrsKernel,T}, alg) where {T} =
+    InnerBLAS.getrs_workspace_size(T, c.m, c.n, alg)
+workspace_bytes(c::Case{GetrfKernel,T}, alg) where {T} =
+    InnerBLAS.getrf_workspace_size(T, c.m, c.n, alg)
+workspace_bytes(c::Case{GeqrfKernel,T}, alg) where {T} =
+    InnerBLAS.geqrf_workspace_size(T, c.m, c.n, alg)
+workspace_bytes(c::Case{SymmKernel,T}, alg) where {T} =
+    InnerBLAS.symm_workspace_size(T, c.kernel.side, c.m, c.n, alg)
+workspace_bytes(c::Case{TrmmKernel,T}, alg) where {T} =
+    InnerBLAS.trmm_workspace_size(T, c.kernel.side, c.m, c.n, alg)
+workspace_bytes(c::Case{TrsmKernel,T}, alg) where {T} =
+    InnerBLAS.trsm_workspace_size(T, c.kernel.side, c.m, c.n, alg)
+workspace_bytes(c::Case{SymvKernel,T}, alg) where {T} =
+    InnerBLAS.symv_workspace_size(T, c.n, alg)
+
+"""
+    backend_operands(backend, case, ops) -> NamedTuple
+
+The operands of `make_operands` for the backend: unchanged for the default
+InnerBLAS mode and the libraries; for another InnerBLAS mode, with a
+workspace `ws` of at least the bytes that the backend's algorithm takes
+(`workspace_bytes`), so that every mode runs with the workspace that a
+caller would pass to it. The query runs here, outside the timed calls.
+"""
+function backend_operands(b::Backend, c::Case, ops)
+    (b isa InnerBLASBackend && haskey(ops, :ws)) || return ops
+    op = algorithm_op(kernel_name(c))
+    op === nothing && return ops
+    alg = backend_algorithm(b, op, eltype_of(c))
+    alg === nothing && return ops
+    bytes = workspace_bytes(c, alg)
+    bytes <= length(ops.ws) && return ops
+    return merge(ops, (; ws=Vector{UInt8}(undef, bytes)))
 end
 
 """

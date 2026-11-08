@@ -66,10 +66,11 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     row["protocol_version"] = 2
     op = algorithm_op(row["kernel"])
     row["algorithm"] = b isa InnerBLASBackend && op !== nothing ?
-                       string(case_algorithm(c)) : ""
+                       algorithm_label(case_algorithm(c, b)) : ""
     composed = c.kernel isa ComposedKernel
     worker_results = Any[]
-    ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)
+    ops = backend_operands(b, c,
+                           make_operands(c, input_rng(seed, index); callers=composed ? callers : 1))
     if composed
         rounds = quick ? 3 : opts["rounds"]
         timing = time_composed_rounds(b, c, ops; rounds)
@@ -81,7 +82,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "allocation_scope" => "one-caller workload, excluding worker orchestration"))
         merge!(row, clock_fields(timing.seconds_min, m.clock_tick))
         if callers > 1
-            ops1 = make_operands(c, input_rng(seed, index); callers=1)
+            ops1 = backend_operands(b, c, make_operands(c, input_rng(seed, index); callers=1))
             single = time_composed_rounds(b, c, ops1; rounds)
             row["seconds_min_one_caller"] = single.seconds_min
             row["speedup"] = single.seconds_min / timing.seconds_min
@@ -95,7 +96,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
 
     else
         rounds = quick ? 3 : opts["rounds"]
-        make = () -> make_operands(c, input_rng(seed, index))
+        make = () -> backend_operands(b, c, make_operands(c, input_rng(seed, index)))
         single = time_rounds(b, c, make, 1; rounds)
         many = time_rounds(b, c, make, callers; rounds)
         merge!(row, Dict{String,Any}(
@@ -188,7 +189,8 @@ function main(args)
     # have one.
     opts["no-workspace"] && (list = without_workspace.(list))
     Base.Checked.checked_add(Base.Checked.checked_mul(opts["input-seed"], 1_000_003), length(list))
-    backend = backend_from_name(opts["backend"])
+    # A tuned backend measures its profiles here, before the calibration.
+    backend = resolve_backend(backend_from_name(opts["backend"]), eltypes)
     counts_c = unique([1, callers])
 
     # The calibration measures the empty call of the library that

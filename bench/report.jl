@@ -224,9 +224,10 @@ function tables(records)
 end
 
 """
-    time_ratios(cases, other) -> (; ratios, excluded)
+    time_ratios(cases, other; ours = "innerblas") -> (; ratios, excluded)
 
-The ratios of the InnerBLAS time to the time of backend `other` in the first
+The ratios of the time of the InnerBLAS backend `ours` (`innerblas`,
+`innerblas-fast`, ...) to the time of backend `other` in the first
 pass, by the holding level of the other backend's case, with latency cases
 separate, over the cases of one table. A pair enters only if neither record is
 disturbed, both results passed a certified accuracy check without allocating,
@@ -242,12 +243,12 @@ on either side
 `CLOCK_TICK_FLOOR` clock ticks on either side (`clock_resolution_limited`),
 and `"unresolved"` for a time below the timer resolution or undefined.
 """
-function time_ratios(cases, other::AbstractString)
+function time_ratios(cases, other::AbstractString; ours::AbstractString="innerblas")
     ratios = Dict{String,Vector{Float64}}()
     excluded = Dict{String,Int}()
     for entries in values(cases)
-        haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
-        a = entries["innerblas p1"]
+        haskey(entries, "$ours p1") && haskey(entries, "$other p1") || continue
+        a = entries["$ours p1"]
         b = entries["$other p1"]
         if get(a, "disturbed", false) || get(b, "disturbed", false)
             excluded["disturbed"] = get(excluded, "disturbed", 0) + 1
@@ -364,16 +365,17 @@ function print_group(key, records)
             end
             println("| $(case_label(first(values(entries)))) | ", join(cells, " | "), " |")
         end
-        others = unique(first.(split.(filter(c -> !startswith(c, "innerblas"), cols),
-                                      " p")))
-        for other in others
-            ratios, excluded = time_ratios(t.cases, other)
+        backends = unique(first.(split.(cols, " p")))
+        ours_list = filter(startswith("innerblas"), backends)
+        others = filter(!startswith("innerblas"), backends)
+        for ours in ours_list, other in others
+            ratios, excluded = time_ratios(t.cases, other; ours)
             isempty(ratios) && isempty(excluded) && continue
             summary = ["$cat $(round(geomean(v); sigdigits=3)) ($(length(v)))"
                        for (cat, v) in sort!(collect(ratios))]
-            println("\nTime of InnerBLAS / $other, geometric mean by holding level (latency separate; cases): ",
+            println("\nTime of $ours / $other, geometric mean by holding level (latency separate; cases): ",
                     isempty(summary) ? "none" : join(summary, ", "),
-                    ". Below 1, InnerBLAS is faster.",
+                    ". Below 1, $ours is faster.",
                     excluded_note(excluded))
         end
     end

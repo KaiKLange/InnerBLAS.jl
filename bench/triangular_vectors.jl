@@ -20,10 +20,12 @@ function restore!(::Case{TriangularVectorKernel}, o)
     restore_output!(o.y, o.y0)
     return o
 end
-function call!(::InnerBLASBackend, c::Case{TriangularVectorKernel}, o)
+function call!(b::InnerBLASBackend, c::Case{TriangularVectorKernel}, o)
     k = c.kernel
-    f = k.solve ? InnerBLAS.trsv! : InnerBLAS.trmv!
-    return f(k.uplo, k.trans, k.diag, o.A, o.y)
+    T = eltype(o.y)
+    return k.solve ? ib_call(InnerBLAS.trsv!, b, :trsv!, T, nothing, k.uplo, k.trans, k.diag,
+                             o.A, o.y) :
+           ib_call(InnerBLAS.trmv!, b, :trmv!, T, nothing, k.uplo, k.trans, k.diag, o.A, o.y)
 end
 function call!(::LibraryBackend, c::Case{TriangularVectorKernel}, o)
     k = c.kernel

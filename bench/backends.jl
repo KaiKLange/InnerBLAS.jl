@@ -2,8 +2,9 @@
 # kernels the same calls, reports its version and configuration, confirms that
 # its configuration took effect, and states the rounding depth and underflow
 # weight that justify its accuracy bound (section 3.1). Standard library and
-# InnerBLAS only, so that the test suite can include it; the MKL backend loads
-# MKL.jl from the benchmark environment when it is prepared.
+# InnerBLAS only, so that the test suite can include it; the MKL, AOCL and BLIS
+# backends load MKL.jl, AOCL.jl and BLISBLAS.jl from the benchmark environment
+# when they are prepared, and the ArmPL backend forwards to a library path.
 
 using InnerBLAS
 using LinearAlgebra
@@ -12,11 +13,36 @@ abstract type Backend end
 
 """
     InnerBLASBackend()
+    InnerBLASBackend{M}(profiles)
 
-The InnerBLAS kernels with their default algorithms. Their bounds use the
-depth and underflow weight that the kernels report.
+The InnerBLAS kernels with the algorithms of the mode `M`. Their bounds use
+the depth and underflow weight that the kernels report for the algorithm of
+each call ([`backend_algorithm`](@ref)):
+
+- `:default` (backend `innerblas`): the default algorithms;
+- `:fast` (`innerblas-fast`): `Fast()`, the selections of the explicit Fast
+  policy with the portable tiles, including the Level 1 and Level 2
+  selections;
+- `:tuned` (`innerblas-tuned`): `Fast(tuned_profile(T))`, the Fast policy
+  with the profile measured on the host for each BLAS type `T`, and `Fast()`
+  for other types;
+- `:profile` (`innerblas-profile`): the same-bits algorithms of
+  `tuned_profile(T)` for the kernels that `Tuned()` serves (the `BySize`
+  algorithm, or its `Sided` algorithm for `trsm!`, `potrs!` and `getrs!`),
+  and the defaults for the others.
+
+`profiles` is a named tuple of the measured profiles by element type
+(`type_key`), which [`resolve_backend`](@ref) measures once per process,
+before the calibration; it is empty for the other modes. The profiles are
+fields of the backend, so that every call takes a concrete algorithm without
+dynamic dispatch.
 """
-struct InnerBLASBackend <: Backend end
+struct InnerBLASBackend{M,P<:NamedTuple} <: Backend
+    profiles::P
+end
+InnerBLASBackend{M}(profiles::NamedTuple=(;)) where {M} =
+    InnerBLASBackend{M,typeof(profiles)}(profiles)
+InnerBLASBackend() = InnerBLASBackend{:default}()
 
 """
     LibraryBackend <: Backend
@@ -58,8 +84,48 @@ an error.
 """
 struct MKLBackend <: LibraryBackend end
 
-const BACKENDS = Dict("innerblas" => InnerBLASBackend(), "openblas" => OpenBLASBackend(),
-                      "mkl" => MKLBackend())
+"""
+    AOCLBackend()
+
+AMD AOCL-BLAS and AOCL-LAPACK through AOCL.jl, which forwards
+`LinearAlgebra.BLAS` and LAPACK to AOCL when it loads; only the process of
+this backend loads it. AOCL_jll has Linux x86-64 libraries only; on other
+machines its preparation raises an error. `bench/compare.jl` starts every
+process with `OMP_NUM_THREADS=1` and `BLIS_NUM_THREADS=1`. AOCL selects its
+code paths by CPU model at run time, which `AOCL_ENABLE_INSTRUCTIONS` can
+restrict; the configuration records that setting.
+"""
+struct AOCLBackend <: LibraryBackend end
+
+"""
+    ArmPLBackend()
+
+Arm Performance Libraries, forwarded with `BLAS.lbt_forward` from the
+library at the path in the environment variable `ARMPL_LIB`, which names the
+ILP64 OpenMP or serial library of an ArmPL installation (for example
+`.../lib/libarmpl_ilp64.so`); no Julia package provides it. ArmPL holds BLAS
+and LAPACK. The configuration records the path and, when the library exports
+`armplversion`, its version.
+"""
+struct ArmPLBackend <: LibraryBackend end
+
+"""
+    BLISBackend()
+
+BLIS through BLISBLAS.jl, which forwards the BLAS to BLIS and LAPACK to the
+reference LAPACK of LAPACK_jll, so that its factorization rows time the
+reference LAPACK over BLIS. Available on every platform with blis_jll
+artifacts.
+"""
+struct BLISBackend <: LibraryBackend end
+
+const BACKENDS = Dict("innerblas" => InnerBLASBackend(),
+                      "innerblas-fast" => InnerBLASBackend{:fast}(),
+                      "innerblas-tuned" => InnerBLASBackend{:tuned}(),
+                      "innerblas-profile" => InnerBLASBackend{:profile}(),
+                      "openblas" => OpenBLASBackend(), "mkl" => MKLBackend(),
+                      "aocl" => AOCLBackend(), "armpl" => ArmPLBackend(),
+                      "blis" => BLISBackend())
 
 function backend_from_name(name::AbstractString)
     haskey(BACKENDS, name) ||
@@ -67,28 +133,140 @@ function backend_from_name(name::AbstractString)
     return BACKENDS[name]
 end
 
-backend_name(::InnerBLASBackend) = "innerblas"
+backend_name(::InnerBLASBackend{:default}) = "innerblas"
+backend_name(::InnerBLASBackend{M}) where {M} = "innerblas-$M"
 backend_name(::OpenBLASBackend) = "openblas"
 backend_name(::MKLBackend) = "mkl"
+backend_name(::AOCLBackend) = "aocl"
+backend_name(::ArmPLBackend) = "armpl"
+backend_name(::BLISBackend) = "blis"
 
 # The library's package: its version, and the name that its file names contain.
 const OPENBLAS_JLL = Base.PkgId(Base.UUID("4536629a-c528-5b80-bd46-f80d51c5b363"),
                                 "OpenBLAS_jll")
 const MKL_JLL = Base.PkgId(Base.UUID("856f044c-d86e-5d09-b602-aeab76dc8ba7"), "MKL_jll")
 const MKL_JL = Base.PkgId(Base.UUID("33e6dc65-8f57-5167-99aa-e5a354878fb2"), "MKL")
+const AOCL_JLL = Base.PkgId(Base.UUID("b124843c-0c82-53c8-91a7-62bfdd90e290"), "AOCL_jll")
+const AOCL_JL = Base.PkgId(Base.UUID("f52889c3-24a9-4d04-95e9-8e965a4fc4c7"), "AOCL")
+const BLIS_JLL = Base.PkgId(Base.UUID("6136c539-28a5-5bf0-87cc-b183200dce32"), "blis_jll")
+const BLISBLAS_JL = Base.PkgId(Base.UUID("6f275bd8-fec0-4d39-945b-7e95a765fa1e"), "BLISBLAS")
 library_package(::OpenBLASBackend) = OPENBLAS_JLL
 library_package(::MKLBackend) = MKL_JLL
+library_package(::AOCLBackend) = AOCL_JLL
+library_package(::BLISBackend) = BLIS_JLL
 library_name(::OpenBLASBackend) = "openblas"
 library_name(::MKLBackend) = "mkl"
+library_name(::AOCLBackend) = "aocl"
+library_name(::ArmPLBackend) = "armpl"
+library_name(::BLISBackend) = "blis"
 
 backend_version(::InnerBLASBackend) = string(pkgversion(InnerBLAS))
 function backend_version(b::LibraryBackend)
     mod = get(Base.loaded_modules, library_package(b), nothing)
     return mod === nothing ? "unknown" : string(pkgversion(mod))
 end
+# ArmPL states its version through `armplversion(major, minor, patch, tag)`.
+function backend_version(::ArmPLBackend)
+    for lib in BLAS.get_config().loaded_libs
+        occursin("armpl", lowercase(lib.libname)) || continue
+        ptr = Base.Libc.Libdl.dlsym(lib.handle, :armplversion; throw_error=false)
+        ptr === nothing && continue
+        major, minor, patch = Ref{Cint}(0), Ref{Cint}(0), Ref{Cint}(0)
+        tag = Ref{Cstring}(C_NULL)
+        ccall(ptr, Cvoid, (Ref{Cint}, Ref{Cint}, Ref{Cint}, Ref{Cstring}), major, minor, patch,
+              tag)
+        suffix = tag[] == C_NULL ? "" : "-" * unsafe_string(tag[])
+        return "$(major[]).$(minor[]).$(patch[])$suffix"
+    end
+    return "unknown"
+end
 
-# Each row states the algorithm of its kernel (`innerblas_algorithm`).
-backend_config(::InnerBLASBackend) = "default algorithms"
+# Each row states the algorithm of its kernel (`case_algorithm`); the
+# configuration names the mode and, for a measured profile, its parameters.
+backend_config(::InnerBLASBackend{:default}) = "default algorithms"
+backend_config(::InnerBLASBackend{:fast}) = "Fast() on every kernel"
+function backend_config(b::InnerBLASBackend{M}) where {M}
+    policy = M === :tuned ? "Fast(tuned_profile(T)) on every kernel" :
+             "the algorithms of tuned_profile(T) for the kernels of Tuned(), defaults otherwise"
+    return policy * "; " * join(("$T: $(profile_summary(p))" for (T, p) in pairs(b.profiles)),
+                                "; ")
+end
+
+# The parameters of a profile that a record names: the register file of its
+# tile, its unpacked, packed and trsm algorithms.
+function profile_summary(p::InnerBLAS.GemmProfile)
+    return "register_file=$(p.register_file), unpacked=$(p.unpacked), " *
+           "packed=$(p.packed), trsm_left=$(p.trsm.left.unpacked), " *
+           "trsm_right=$(p.trsm.right.unpacked)"
+end
+
+# The key of an element type in the profiles of a backend.
+type_key(::Type{T}) where {T} = Symbol(T)
+# The profile of `T` among `profiles`, or `nothing`, selected at compile time
+# so that the algorithm of a call has a concrete type.
+@generated function profile_entry(profiles::NamedTuple{names}, ::Type{T}) where {names,T}
+    key = Symbol(T)
+    key in names || return :(nothing)
+    return :(getfield(profiles, $(QuoteNode(key))))
+end
+
+"""
+    resolve_backend(backend, eltypes) -> Backend
+
+The backend with what its mode needs measured before the calibration: for
+`innerblas-tuned` and `innerblas-profile`, `tuned_profile(T)` of each BLAS
+type among `eltypes`, measured once in this process and stored in the
+backend; every other backend unchanged.
+"""
+resolve_backend(b::Backend, eltypes) = b
+function resolve_backend(::InnerBLASBackend{M}, eltypes) where {M}
+    M in (:tuned, :profile) || return InnerBLASBackend{M}()
+    blas = filter(T -> T in (Float32, Float64, ComplexF32, ComplexF64), unique(eltypes))
+    profiles = NamedTuple{Tuple(type_key.(blas))}(Tuple(InnerBLAS.tuned_profile.(blas)))
+    return InnerBLASBackend{M}(profiles)
+end
+
+"""
+    backend_algorithm(backend, op::Symbol, T) -> Union{Nothing,InnerBLAS.Algorithm}
+
+The algorithm that the backend passes to the InnerBLAS function `op` for arrays
+of element type `T`, or `nothing` for a call without one, which takes the
+default: `nothing` for the default mode, so that its calls are those of a
+caller who passes no algorithm; see [`InnerBLASBackend`](@ref) for the
+other modes.
+"""
+backend_algorithm(::InnerBLASBackend{:default}, op::Symbol, ::Type) = nothing
+backend_algorithm(::InnerBLASBackend{:fast}, op::Symbol, ::Type) = InnerBLAS.Fast()
+@inline function backend_algorithm(b::InnerBLASBackend{:tuned}, op::Symbol,
+                                   ::Type{T}) where {T}
+    p = profile_entry(b.profiles, T)
+    return p === nothing ? InnerBLAS.Fast() : InnerBLAS.Fast(p)
+end
+# The kernels that `Tuned()` serves, with the profile's `BySize` algorithm,
+# and the solves, with its `Sided` algorithm of `trsm!`.
+const PROFILE_BYSIZE_OPS = (:gemm!, :symm!, :hemm!, :gemmt!, :syrk!, :herk!, :syr2k!,
+                            :her2k!, :trmm!)
+const PROFILE_TRSM_OPS = (:trsm!, :potrs!, :getrs!)
+@inline function backend_algorithm(b::InnerBLASBackend{:profile}, op::Symbol,
+                                   ::Type{T}) where {T}
+    p = profile_entry(b.profiles, T)
+    p === nothing && return nothing
+    op in PROFILE_BYSIZE_OPS && return p.bysize
+    op in PROFILE_TRSM_OPS && return p.trsm
+    return nothing
+end
+
+# A call of the InnerBLAS function `f` named `op` for element type `T`, with
+# the workspace `ws` when it is not `nothing` and the backend's algorithm
+# when it has one.
+@inline function ib_call(f, b::InnerBLASBackend, op::Symbol, ::Type{T}, ws,
+                         args...) where {T}
+    alg = backend_algorithm(b, op, T)
+    if alg === nothing
+        return ws === nothing ? f(args...) : f(args..., ws)
+    end
+    return ws === nothing ? f(args..., alg) : f(args..., ws, alg)
+end
 function openblas_detail(name::Symbol)
     for lib in BLAS.get_config().loaded_libs
         occursin("openblas", lowercase(lib.libname)) || continue
@@ -114,6 +292,23 @@ function backend_config(::MKLBackend)
            "CPU $(strip(Sys.cpu_info()[1].model))"
 end
 
+function backend_config(::AOCLBackend)
+    return "$(BLAS.get_config()), " *
+           "AOCL_ENABLE_INSTRUCTIONS=$(get(ENV, "AOCL_ENABLE_INSTRUCTIONS", "")), " *
+           "BLIS_ARCH_TYPE=$(get(ENV, "BLIS_ARCH_TYPE", "")), " *
+           "OMP_NUM_THREADS=$(get(ENV, "OMP_NUM_THREADS", "")), " *
+           "CPU $(strip(Sys.cpu_info()[1].model))"
+end
+function backend_config(::ArmPLBackend)
+    return "$(BLAS.get_config()), ARMPL_LIB=$(get(ENV, "ARMPL_LIB", "")), " *
+           "OMP_NUM_THREADS=$(get(ENV, "OMP_NUM_THREADS", "")), CPU $(Sys.CPU_NAME)"
+end
+function backend_config(::BLISBackend)
+    return "$(BLAS.get_config()), LAPACK from LAPACK_jll (reference), " *
+           "BLIS_ARCH_TYPE=$(get(ENV, "BLIS_ARCH_TYPE", "")), " *
+           "BLIS_NUM_THREADS=$(get(ENV, "BLIS_NUM_THREADS", ""))"
+end
+
 """
     prepare_backend!(backend, peak_flops)
 
@@ -132,6 +327,19 @@ end
 
 load_library(::OpenBLASBackend) = nothing
 load_library(::MKLBackend) = (Base.require(MKL_JL); nothing)
+function load_library(::AOCLBackend)
+    (Sys.islinux() && Sys.ARCH === :x86_64) ||
+        error("AOCL has libraries for Linux on x86-64 only")
+    Base.require(AOCL_JL)
+    return nothing
+end
+function load_library(::ArmPLBackend)
+    path = get(ENV, "ARMPL_LIB", "")
+    isfile(path) || error("set ARMPL_LIB to the path of the ILP64 ArmPL library, got \"$path\"")
+    BLAS.lbt_forward(path; clear=true)
+    return nothing
+end
+load_library(::BLISBackend) = (Base.require(BLISBLAS_JL); nothing)
 
 function prepare_backend!(b::LibraryBackend, peak_flops::Real)
     load_library(b)
@@ -159,75 +367,92 @@ end
 # A workspace argument `nothing` calls the kernel without one.
 with_workspace(f, ws::Nothing, args...) = f(args...)
 with_workspace(f, ws, args...) = f(args..., ws)
-bl_dot(::InnerBLASBackend, conj::Bool, x, y) =
-    conj ? InnerBLAS.dotc(x, y) : InnerBLAS.dotu(x, y)
-bl_axpy!(::InnerBLASBackend, α, x, y) = InnerBLAS.axpy!(α, x, y)
-bl_axpby!(::InnerBLASBackend, α, x, β, y) = InnerBLAS.axpby!(α, x, β, y)
-bl_scal!(::InnerBLASBackend, α, y) = InnerBLAS.scal!(α, y)
-bl_copy!(::InnerBLASBackend, y, x) = InnerBLAS.copy!(y, x)
-bl_swap!(::InnerBLASBackend, x, y) = InnerBLAS.swap!(x, y)
-bl_fill!(::InnerBLASBackend, y, a) = InnerBLAS.fill!(y, a)
-bl_asum(::InnerBLASBackend, x) = InnerBLAS.asum(x)
-bl_iamax(::InnerBLASBackend, x) = InnerBLAS.iamax(x)
-bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
-bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
-bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
-bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y, ws) =
-    with_workspace(InnerBLAS.gemv!, ws, trans, α, A, x, β, y)
-bl_gemm!(::InnerBLASBackend, ta, tb, α, A, B, β, C, ws) =
-    with_workspace(InnerBLAS.gemm!, ws, ta, tb, α, A, B, β, C)
-bl_syrk!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, β, C, ws) =
-    with_workspace(herm ? InnerBLAS.herk! : InnerBLAS.syrk!, ws, uplo, trans, α, A, β, C)
-bl_syr2k!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, B, β, C, ws) =
-    with_workspace(herm ? InnerBLAS.her2k! : InnerBLAS.syr2k!, ws, uplo, trans, α, A, B, β,
-                   C)
-bl_gemmt!(::InnerBLASBackend, uplo, ta, tb, α, A, B, β, C, ws) =
-    with_workspace(InnerBLAS.gemmt!, ws, uplo, ta, tb, α, A, B, β, C)
-bl_ger!(::InnerBLASBackend, conj::Bool, α, x, y, A) =
-    conj ? InnerBLAS.gerc!(α, x, y, A) : InnerBLAS.ger!(α, x, y, A)
-function bl_potrf!(::InnerBLASBackend, uplo, A, ws)
-    A, info = with_workspace(InnerBLAS.potrf!, ws, uplo, A)
+bl_dot(b::InnerBLASBackend, conj::Bool, x, y) =
+    conj ? ib_call(InnerBLAS.dotc, b, :dotc, eltype(x), nothing, x, y) :
+    ib_call(InnerBLAS.dotu, b, :dotu, eltype(x), nothing, x, y)
+bl_axpy!(b::InnerBLASBackend, α, x, y) = ib_call(InnerBLAS.axpy!, b, :axpy!, eltype(y), nothing,
+                                                 α, x, y)
+bl_axpby!(b::InnerBLASBackend, α, x, β, y) =
+    ib_call(InnerBLAS.axpby!, b, :axpby!, eltype(y), nothing, α, x, β, y)
+bl_scal!(b::InnerBLASBackend, α, y) = ib_call(InnerBLAS.scal!, b, :scal!, eltype(y), nothing,
+                                              α, y)
+bl_copy!(b::InnerBLASBackend, y, x) = ib_call(InnerBLAS.copy!, b, :copy!, eltype(y), nothing,
+                                              y, x)
+bl_swap!(b::InnerBLASBackend, x, y) = ib_call(InnerBLAS.swap!, b, :swap!, eltype(y), nothing,
+                                              x, y)
+bl_fill!(b::InnerBLASBackend, y, a) = ib_call(InnerBLAS.fill!, b, :fill!, eltype(y), nothing,
+                                              y, a)
+bl_asum(b::InnerBLASBackend, x) = ib_call(InnerBLAS.asum, b, :asum, eltype(x), nothing, x)
+bl_iamax(b::InnerBLASBackend, x) = ib_call(InnerBLAS.iamax, b, :iamax, eltype(x), nothing, x)
+bl_nrm2(b::InnerBLASBackend, x) = ib_call(InnerBLAS.nrm2, b, :nrm2, eltype(x), nothing, x)
+bl_rot!(b::InnerBLASBackend, x, y, c, s) =
+    ib_call(InnerBLAS.rot!, b, :rot!, eltype(y), nothing, x, y, c, s)
+bl_gemv!(b::InnerBLASBackend, trans, α, A, x, β, y, ws=nothing) =
+    ib_call(InnerBLAS.gemv!, b, :gemv!, eltype(y), ws, trans, α, A, x, β, y)
+bl_gemm!(b::InnerBLASBackend, ta, tb, α, A, B, β, C, ws) =
+    ib_call(InnerBLAS.gemm!, b, :gemm!, eltype(C), ws, ta, tb, α, A, B, β, C)
+bl_syrk!(b::InnerBLASBackend, herm::Bool, uplo, trans, α, A, β, C, ws) =
+    herm ? ib_call(InnerBLAS.herk!, b, :herk!, eltype(C), ws, uplo, trans, α, A, β, C) :
+    ib_call(InnerBLAS.syrk!, b, :syrk!, eltype(C), ws, uplo, trans, α, A, β, C)
+bl_syr2k!(b::InnerBLASBackend, herm::Bool, uplo, trans, α, A, B, β, C, ws) =
+    herm ? ib_call(InnerBLAS.her2k!, b, :her2k!, eltype(C), ws, uplo, trans, α, A, B, β, C) :
+    ib_call(InnerBLAS.syr2k!, b, :syr2k!, eltype(C), ws, uplo, trans, α, A, B, β, C)
+bl_gemmt!(b::InnerBLASBackend, uplo, ta, tb, α, A, B, β, C, ws) =
+    ib_call(InnerBLAS.gemmt!, b, :gemmt!, eltype(C), ws, uplo, ta, tb, α, A, B, β, C)
+bl_ger!(b::InnerBLASBackend, conj::Bool, α, x, y, A) =
+    conj ? ib_call(InnerBLAS.gerc!, b, :gerc!, eltype(A), nothing, α, x, y, A) :
+    ib_call(InnerBLAS.ger!, b, :ger!, eltype(A), nothing, α, x, y, A)
+function bl_potrf!(b::InnerBLASBackend, uplo, A, ws)
+    A, info = ib_call(InnerBLAS.potrf!, b, :potrf!, eltype(A), ws, uplo, A)
     info == 0 || error("potrf!: the pivot of column $info is not positive")
     return A
 end
-function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
-    A, ipiv, info = with_workspace(InnerBLAS.getrf!, ws, A, ipiv)
+function bl_getrf!(b::InnerBLASBackend, A, ipiv, ws)
+    A, ipiv, info = ib_call(InnerBLAS.getrf!, b, :getrf!, eltype(A), ws, A, ipiv)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
-function bl_trtri!(::InnerBLASBackend, uplo, diag, A, ws)
-    A, info = with_workspace(InnerBLAS.trtri!, ws, uplo, diag, A)
+function bl_trtri!(b::InnerBLASBackend, uplo, diag, A, ws)
+    A, info = ib_call(InnerBLAS.trtri!, b, :trtri!, eltype(A), ws, uplo, diag, A)
     info == 0 || error("trtri!: the diagonal element $info is zero")
     return A
 end
-function bl_potri!(::InnerBLASBackend, uplo, A, ws)
-    A, info = with_workspace(InnerBLAS.potri!, ws, uplo, A)
+function bl_potri!(b::InnerBLASBackend, uplo, A, ws)
+    A, info = ib_call(InnerBLAS.potri!, b, :potri!, eltype(A), ws, uplo, A)
     info == 0 || error("potri!: the diagonal element $info of the factor is zero")
     return A
 end
-bl_potrs!(::InnerBLASBackend, uplo, A, B, ws) = with_workspace(InnerBLAS.potrs!, ws, uplo, A, B)
-bl_getrs!(::InnerBLASBackend, trans, A, ipiv, B, ws) =
-    with_workspace(InnerBLAS.getrs!, ws, trans, A, ipiv, B)
+bl_potrs!(b::InnerBLASBackend, uplo, A, B, ws) =
+    ib_call(InnerBLAS.potrs!, b, :potrs!, eltype(B), ws, uplo, A, B)
+bl_getrs!(b::InnerBLASBackend, trans, A, ipiv, B, ws) =
+    ib_call(InnerBLAS.getrs!, b, :getrs!, eltype(B), ws, trans, A, ipiv, B)
 # The blocked form with the vectorized panel, an explicit choice that the
-# record states; the suites also time the default algorithm.
+# record states; the suites also time the default algorithm. A backend with
+# an algorithm of its own (`backend_algorithm`) passes it in place of `alg`.
 harness_geqrf(::Type{T}) where {T} = InnerBLAS.blocked_geqrf(T)
-function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work,
+function bl_geqrf!(b::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work,
                    alg=harness_geqrf(T)) where {T}
-    A, tau = ws === nothing ? InnerBLAS.geqrf!(A, tau, alg) : InnerBLAS.geqrf!(A, tau, ws, alg)
+    own = backend_algorithm(b, :geqrf!, T)
+    a = own === nothing ? alg : own
+    A, tau = ws === nothing ? InnerBLAS.geqrf!(A, tau, a) : InnerBLAS.geqrf!(A, tau, ws, a)
     return (A, tau)
 end
-bl_symm!(::InnerBLASBackend, herm::Bool, side, uplo, α, A, B, β, C, ws) =
-    with_workspace(herm ? InnerBLAS.hemm! : InnerBLAS.symm!, ws, side, uplo, α, A, B, β, C)
-bl_trsm!(::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws) =
-    with_workspace(InnerBLAS.trsm!, ws, side, uplo, trans, diag, α, A, B)
-bl_trmm!(::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws=nothing) =
-    with_workspace(InnerBLAS.trmm!, ws, side, uplo, trans, diag, α, A, B)
-bl_symv!(::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
-    with_workspace(herm ? InnerBLAS.hemv! : InnerBLAS.symv!, ws, uplo, α, A, x, β, y)
-bl_syr!(::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
-    herm ? InnerBLAS.her!(uplo, α, x, A) : InnerBLAS.syr!(uplo, α, x, A)
-bl_syr2!(::InnerBLASBackend, herm::Bool, uplo, α, x, y, A) =
-    herm ? InnerBLAS.her2!(uplo, α, x, y, A) : InnerBLAS.syr2!(uplo, α, x, y, A)
+bl_symm!(b::InnerBLASBackend, herm::Bool, side, uplo, α, A, B, β, C, ws) =
+    herm ? ib_call(InnerBLAS.hemm!, b, :hemm!, eltype(C), ws, side, uplo, α, A, B, β, C) :
+    ib_call(InnerBLAS.symm!, b, :symm!, eltype(C), ws, side, uplo, α, A, B, β, C)
+bl_trsm!(b::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws) =
+    ib_call(InnerBLAS.trsm!, b, :trsm!, eltype(B), ws, side, uplo, trans, diag, α, A, B)
+bl_trmm!(b::InnerBLASBackend, side, uplo, trans, diag, α, A, B, ws=nothing) =
+    ib_call(InnerBLAS.trmm!, b, :trmm!, eltype(B), ws, side, uplo, trans, diag, α, A, B)
+bl_symv!(b::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
+    herm ? ib_call(InnerBLAS.hemv!, b, :hemv!, eltype(y), ws, uplo, α, A, x, β, y) :
+    ib_call(InnerBLAS.symv!, b, :symv!, eltype(y), ws, uplo, α, A, x, β, y)
+bl_syr!(b::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
+    herm ? ib_call(InnerBLAS.her!, b, :her!, eltype(A), nothing, uplo, α, x, A) :
+    ib_call(InnerBLAS.syr!, b, :syr!, eltype(A), nothing, uplo, α, x, A)
+bl_syr2!(b::InnerBLASBackend, herm::Bool, uplo, α, x, y, A) =
+    herm ? ib_call(InnerBLAS.her2!, b, :her2!, eltype(A), nothing, uplo, α, x, y, A) :
+    ib_call(InnerBLAS.syr2!, b, :syr2!, eltype(A), nothing, uplo, α, x, y, A)
 
 function bl_dot(::LibraryBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
     T <: Real && return BLAS.dot(x, y)
@@ -471,6 +696,18 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
 end
 
 """
+    backend_op_algorithm(backend, op::Symbol, T) -> InnerBLAS.Algorithm
+
+The algorithm of the call of `op` for element type `T` that an InnerBLAS
+backend makes: its own (`backend_algorithm`), or the default
+(`innerblas_algorithm`).
+"""
+function backend_op_algorithm(b::InnerBLASBackend, op::Symbol, ::Type{T}) where {T}
+    alg = backend_algorithm(b, op, T)
+    return alg === nothing ? innerblas_algorithm(op, T) : alg
+end
+
+"""
     depth_weight(backend, op::Symbol, T, α, dims...; β = 0) -> (D, μ, justified)
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
@@ -479,11 +716,11 @@ The rounding depth `D` and underflow weight `μ` of the backend's `op`
 without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
 whether the bound is justified. The
 dimensions are those of `InnerBLAS.rounding_depth`. For InnerBLAS, `alg` is
-the algorithm of the call, by default that of `innerblas_algorithm`; the
-libraries ignore it.
+the algorithm of the call, by default that of the backend
+(`backend_op_algorithm`); the libraries ignore it.
 """
-function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
-                      β=0, alg=innerblas_algorithm(op, T)) where {T}
+function depth_weight(b::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
+                      β=0, alg=backend_op_algorithm(b, op, T)) where {T}
     f = getfield(InnerBLAS, op)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
     μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :

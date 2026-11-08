@@ -1,6 +1,7 @@
-# The harness parts for other machines: the clock resolution of the rows,
-# the cache metadata fallback, and the placement and core identity of the
-# records.
+# The harness parts for other machines: the InnerBLAS backends of the Fast
+# and profile algorithms, the vendor library backends, the clock resolution
+# of the rows, the cache metadata fallback, and the placement and core
+# identity of the records.
 
 @testsetup module RentedHarness
 include(joinpath(@__DIR__, "..", "bench", "run.jl"))
@@ -18,6 +19,67 @@ function synthetic_calibration()
                                                   [2^23, 10.0]])),
         "t_min" => 50e-9, "clock_tick_seconds" => 40e-9)
 end
+end
+
+@testitem "harness: InnerBLAS backend modes" tags = [:other] setup = [RentedHarness] begin
+    const H = RentedHarness
+    const IB = InnerBLAS
+    @test H.backend_name(H.InnerBLASBackend()) == "innerblas"
+    for name in ("innerblas", "innerblas-fast", "innerblas-tuned", "innerblas-profile",
+                 "openblas", "mkl", "aocl", "armpl", "blis")
+        @test H.backend_name(H.backend_from_name(name)) == name
+    end
+    fast = H.resolve_backend(H.backend_from_name("innerblas-fast"), [Float64])
+    @test H.backend_config(fast) == "Fast() on every kernel"
+    # A tuned backend with a pinned profile in place of a measured one.
+    p = IB.gemm_profile(Float64, :avx2)
+    tuned = H.InnerBLASBackend{:tuned}((Float64=p,))
+    profile = H.InnerBLASBackend{:profile}((Float64=p,))
+    @test occursin("register_file=avx2", H.backend_config(tuned))
+    gemm = H.Case(H.GemmKernel('N', 'T', 40), Float64, 33, 17; beta=0.5)
+    trsm = H.Case(H.TrsmKernel('L', 'L', 'N', 'N'), Float64, 20, 7)
+    dot = H.Case(H.DotKernel(true), Float64, 0, 100)
+    @test H.case_algorithm(gemm) == IB.default_algorithm(IB.gemm!, Float64)
+    @test H.case_algorithm(gemm, fast) === IB.Fast()
+    @test H.case_algorithm(gemm, tuned) == IB.Fast(p)
+    @test H.case_algorithm(gemm, profile) == p.bysize
+    @test H.case_algorithm(trsm, profile) == p.trsm
+    @test H.case_algorithm(dot, profile) == IB.default_algorithm(IB.dotc, Float64)
+    @test H.case_algorithm(dot, fast) === IB.Fast()
+    # Types without a profile take Fast() or the default.
+    c32 = H.Case(H.GemmKernel('N', 'N', 8), ComplexF32, 8, 8)
+    @test H.case_algorithm(c32, tuned) === IB.Fast()
+    @test H.case_algorithm(c32, profile) == IB.default_algorithm(IB.gemm!, ComplexF32)
+    @test H.algorithm_label(IB.Fast(p)) == "Fast(tuned_profile, register_file=avx2)"
+    # Every mode runs the cases with its own algorithm and workspace, passes
+    # the accuracy check and allocates nothing.
+    machine = H.Machine(H.synthetic_calibration())
+    opts = merge(H.DEFAULTS, Dict("quick" => true))
+    cases = (dot, gemm, trsm, H.Case(H.AxpyKernel(), Float64, 0, 37),
+             H.Case(H.GemvKernel('T'), Float64, 30, 20; beta=0.5),
+             H.Case(H.SyrkKernel(false, 'L', 'T', 30), Float64, 25, 25; beta=0.5),
+             H.Case(H.PotrfKernel('L'), Float64, 40, 40),
+             H.Case(H.GetrsKernel('N'), Float64, 12, 30),
+             H.Case(H.TriangularVectorKernel(true, 'U', 'T', 'N'), Float64, 0, 23))
+    for b in (H.InnerBLASBackend(), fast, tuned, profile), (index, c) in enumerate(cases)
+        row = H.run_case(b, c, index, machine, opts, 1, 64)
+        @test row["check_passed"] && !row["allocated"]
+        @test row["algorithm"] == H.algorithm_label(H.case_algorithm(c, b))
+        # The rows state their timed sample in clock ticks.
+        @test row["sample_seconds"] >= 0 && row["clock_ticks"] ≈ row["sample_seconds"] / 40e-9
+    end
+    # A workspace that the algorithm needs beyond the default's.
+    ops = H.make_operands(gemm, H.input_rng(1, 1))
+    bigger = H.backend_operands(fast, gemm, ops)
+    @test length(bigger.ws) == max(length(ops.ws), H.workspace_bytes(gemm, IB.Fast()))
+    @test H.backend_operands(H.InnerBLASBackend(), gemm, ops) === ops
+    # The vendor libraries load only in their own process; ArmPL needs a path.
+    withenv("ARMPL_LIB" => "/nonexistent/libarmpl_ilp64.so") do
+        @test_throws ErrorException H.load_library(H.ArmPLBackend())
+    end
+    @test occursin("ARMPL_LIB=", H.backend_config(H.ArmPLBackend()))
+    @test occursin("AOCL_ENABLE_INSTRUCTIONS=", H.backend_config(H.AOCLBackend()))
+    @test H.backend_version(H.ArmPLBackend()) == "unknown"
 end
 
 @testitem "harness: clock resolution, cache fallback and placement" tags = [:other] setup = [
@@ -39,13 +101,15 @@ end
                                     "level" => "L1", "policy" => "batch", "batch" => 4,
                                     "clock_resolution_limited" => limited,
                                     "input_index" => 1)])
-    cases(a, b) = Dict(1 => Dict("innerblas p1" => a["rows"][1],
+    cases(a, b) = Dict(1 => Dict("innerblas-fast p1" => a["rows"][1],
                                  "openblas p1" => b["rows"][1]))
-    r = H.REPORT.time_ratios(cases(row("innerblas", 1e-7, true),
-                                   row("openblas", 2e-7, false)), "openblas")
+    r = H.REPORT.time_ratios(cases(row("innerblas-fast", 1e-7, true),
+                                   row("openblas", 2e-7, false)), "openblas";
+                             ours="innerblas-fast")
     @test isempty(r.ratios) && r.excluded == Dict("clock" => 1)
-    r = H.REPORT.time_ratios(cases(row("innerblas", 1e-7, false),
-                                   row("openblas", 2e-7, false)), "openblas")
+    r = H.REPORT.time_ratios(cases(row("innerblas-fast", 1e-7, false),
+                                   row("openblas", 2e-7, false)), "openblas";
+                             ours="innerblas-fast")
     @test r.ratios["latency"] == [0.5]
     @test occursin("few clock ticks", H.REPORT.excluded_note(Dict("clock" => 1)))
     # lscpu describes the caches when sysfs lacks a file of an index.

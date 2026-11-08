@@ -1,5 +1,7 @@
 [deps]
+AOCL = "f52889c3-24a9-4d04-95e9-8e965a4fc4c7"
 BFloat16s = "ab4f0b2a-ad5b-11e8-123f-65d77653426b"
+BLISBLAS = "6f275bd8-fec0-4d39-945b-7e95a765fa1e"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"

@@ -7,7 +7,10 @@
 #
 # Options:
 #   --backends=innerblas,openblas   backends, in the order of the first pass:
-#                                   innerblas, openblas, mkl (x86 only)
+#                                   innerblas, innerblas-fast, innerblas-tuned,
+#                                   innerblas-profile, openblas, mkl (x86
+#                                   only), aocl (x86 Linux), armpl (ARMPL_LIB),
+#                                   blis
 #   --callers=1                     caller counts, each a separate set of runs
 #   --passes=2                      1 or 2; the second pass reverses the order
 #   --eltypes, --quick, --seconds, --rounds, --input-seed, --order-seed,
@@ -15,8 +18,10 @@
 #                                   passed to bench/run.jl
 #
 # Each process runs with as many Julia threads as its caller count, with
-# OPENBLAS_NUM_THREADS=1 and with MKL_THREADING_LAYER=SEQUENTIAL, which makes
-# MKL start no threads in the process that loads it.
+# OPENBLAS_NUM_THREADS=1, OMP_NUM_THREADS=1 (AOCL, ArmPL), BLIS_NUM_THREADS=1
+# and MKL_THREADING_LAYER=SEQUENTIAL, which makes MKL start no threads in the
+# process that loads it. The innerblas-tuned and innerblas-profile processes
+# measure the tuned profile of each element type before their calibration.
 
 include("common.jl")
 
@@ -73,7 +78,8 @@ function main(args)
                    --compare-id=$compare_id --pass=$pass --position=$position
                    $(option_args(opts))`
             cmd = addenv(cmd, "OPENBLAS_NUM_THREADS" => "1",
-                         "MKL_THREADING_LAYER" => "SEQUENTIAL")
+                         "MKL_THREADING_LAYER" => "SEQUENTIAL", "OMP_NUM_THREADS" => "1",
+                         "BLIS_NUM_THREADS" => "1")
             println("== $(opts["suite"]) $backend, $c caller(s), " *
                     "pass $pass, position $position")
             ok, path = run_and_collect(ignorestatus(cmd))
