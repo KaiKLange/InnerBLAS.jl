@@ -1,7 +1,7 @@
 # The harness parts for other machines: the InnerBLAS backends of the Fast
-# and profile algorithms, the vendor library backends, the clock resolution
-# of the rows, the cache metadata fallback, and the placement and core
-# identity of the records.
+# and profile algorithms, the vendor library backends, the composition
+# cases, the clock resolution of the rows, the cache metadata fallback, and
+# the placement and core identity of the records.
 
 @testsetup module RentedHarness
 include(joinpath(@__DIR__, "..", "bench", "run.jl"))
@@ -80,6 +80,42 @@ end
     @test occursin("ARMPL_LIB=", H.backend_config(H.ArmPLBackend()))
     @test occursin("AOCL_ENABLE_INSTRUCTIONS=", H.backend_config(H.AOCLBackend()))
     @test H.backend_version(H.ArmPLBackend()) == "unknown"
+end
+
+@testitem "harness: composition cases" tags = [:other] setup = [RentedHarness] begin
+    const H = RentedHarness
+    machine = H.Machine(H.synthetic_calibration())
+    opts = merge(H.DEFAULTS, Dict("quick" => true))
+    list = H.Case[]
+    for T in (Float64, ComplexF32)
+        forms = T <: Complex ? ((false, 'N'), (false, 'T'), (true, 'N'), (true, 'C')) :
+                ((false, 'N'), (false, 'T'))
+        for (herm, trans) in forms, (m, n) in ((9, 9), (20, 7))
+            push!(list, H.Case(H.CongruenceCaseKernel(herm, trans), T, m, n; alpha=0.75,
+                               beta=0.5))
+        end
+        push!(list, H.Case(H.CongruenceCaseKernel(false, 'N'), T, 6, 11; alpha=0.75))
+        for itype in (1, 2)
+            push!(list, H.Case(H.GeneralizedCaseKernel(itype), T, 13, 13))
+        end
+    end
+    for b in (H.InnerBLASBackend(), H.InnerBLASBackend{:fast}(), H.OpenBLASBackend()),
+        (index, c) in enumerate(list)
+
+        row = H.run_case(b, c, index, machine, opts, 1, 64)
+        @test row["check_passed"] && !row["allocated"]
+        @test row["check_flag"] in ("ok", "loose")
+    end
+    # A wrong result fails the check: the residual of the reduction and the
+    # products of the congruence see a changed element.
+    for c in (list[1], list[6])
+        ops = H.make_operands(c, H.input_rng(1, 1))
+        result = H.snapshot(H.call!(H.InnerBLASBackend(), c, H.restore!(c, ops)))
+        result[end, 1] *= 1 + 1e-6
+        @test !H.check_results(H.InnerBLASBackend(), c, ops, [result]).passed
+    end
+    @test H.kernel_name(list[1]) == "sycong!" && H.kernel_name(list[end]) == "hegst!"
+    @test H.case_fields(list[end])["itype"] == 2
 end
 
 @testitem "harness: clock resolution, cache fallback and placement" tags = [:other] setup = [

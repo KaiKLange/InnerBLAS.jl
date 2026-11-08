@@ -1238,3 +1238,4 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
 end
 
 include("triangular_vectors.jl")
+include("compositions.jl")

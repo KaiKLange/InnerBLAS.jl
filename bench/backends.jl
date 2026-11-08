@@ -692,6 +692,10 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:symm!, :hemm!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
                                                                  zeros(T, 0, 0), zeros(T, 0, 0))
     op in (:syr2!, :her2!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
+    op in (:sycong!, :hecong!) &&
+        return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
+    op in (:sygst!, :hegst!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
+                                                                   zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end
 
@@ -723,6 +727,7 @@ function depth_weight(b::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Inte
                       β=0, alg=backend_op_algorithm(b, op, T)) where {T}
     f = getfield(InnerBLAS, op)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
+    op in COMPOSITION_OPS && return (D, composition_weight(T, α, dims...), true)
     μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
         op in (:axpy!, :scal!, :gemv!, :gemm!, :gemmt!, :syrk!, :herk!, :syr2k!, :her2k!,
                :ger!, :gerc!, :syr!, :her!, :syr2!, :her2!, :symv!, :hemv!, :trmm!, :trsm!, :symm!,
@@ -732,9 +737,27 @@ function depth_weight(b::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Inte
     return (D, Float64(μ), true)
 end
 
+# The compositions, whose kernels state a depth but no underflow weight.
+const COMPOSITION_OPS = (:sycong!, :hecong!, :sygst!, :hegst!)
+
+# The underflow weight of a composition: that of the classical product with
+# α applied after the accumulation, `|α| k + 2`, with `k` twice the largest
+# dimension for the two products of the composition. An assumption, as for
+# the libraries: the inputs of the harness do not underflow, and the term
+# `μ η` of the bound is then far below the term of the depth.
+composition_weight(::Type{T}, α, dims::Integer...) where {T} =
+    nextfloat(Float64((abs(α) + 1) * 2 * maximum(dims) + 2) * (T <: Complex ? sqrt(2) : 1))
+
 function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
                       β=0, alg=nothing) where {T}
     complexT = T <: Complex
+    if op in COMPOSITION_OPS
+        # The depth of the package's default composition, an assumption about
+        # the library's: LAPACK's blocked sygst reorders the same products.
+        f = getfield(InnerBLAS, op)
+        D = InnerBLAS.rounding_depth(f, innerblas_algorithm(op, T), T, dims...)
+        return (D, composition_weight(T, α, dims...), true)
+    end
     if op === :nrm2
         # A scaled sum of squares in an unknown order: at most four roundings
         # per real component, then the square root and the scaling. An

@@ -122,6 +122,7 @@ function base_label(row)
     # is nonzero.
     alpha = get(row, "alpha", "")
     flags = join(get(row, f, "") for f in ("uplo", "trans", "transA", "transB", "diag"))
+    haskey(row, "itype") && (flags = "itype $(row["itype"]) " * flags)
     scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
     k == "axpby!" && (scalars *= " β=$(row["beta"])")
     k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
@@ -161,7 +162,8 @@ end
 # and element type: every field that `case_fields` (bench/kernels.jl) writes,
 # with the sizes first, which order the rows of a table.
 const CASE_FIELDS = ("m", "n", "stride", "offset", "trans", "alpha", "beta", "chunk", "transA",
-                     "transB", "k", "uplo", "side", "diag", "layout", "workspace", "form")
+                     "transB", "k", "uplo", "side", "diag", "layout", "workspace", "form",
+                     "itype")
 case_key(row) = Tuple(get(row, f, "") for f in CASE_FIELDS)
 
 function headline(row)
