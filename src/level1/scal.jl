@@ -18,19 +18,27 @@ when `x` is real. `alg` defaults to
 [`default_algorithm(scal!, x)`](@ref default_algorithm).
 """
 function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
+    scal_checked!(α, x, alg)
+    return x
+end
+
+# The checks and the update, apart from the public return: an out-of-line
+# call returns nothing, so that a caller that passes a view need not keep
+# the returned view in a GC frame.
+function scal_checked!(α::Number, x::AbstractVector, alg::Algorithm)
     check_arrays(:scal!, x)
     check_algorithm(:scal!, alg, x)
     T = compute_type(alg, x)
     check_result_type(:scal!, T, x, :x)
     αT = convert_scalar(:scal!, :α, T, α)
     n = vector_length(x)
-    (n == 0 || exact_one(αT)) && return x
+    (n == 0 || exact_one(αT)) && return nothing
     if exact_zero(αT)
         fill_kernel!(alg, layout(x), zero(eltype(x)), x, n)
     else
         scal_kernel!(alg, layout(x), αT, x, n)
     end
-    return x
+    return nothing
 end
 
 """

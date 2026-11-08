@@ -67,14 +67,20 @@ a unit-stride x of at least 16 MiB. Cache behavior is target-dependent; see
 [`Streaming`](@ref).
 """
 function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
+    fill_checked!(x, a, alg)
+    return x
+end
+
+# The checks and the stores, apart from the public return, as `scal_checked!`.
+function fill_checked!(x::AbstractVector, a::Number, alg::Algorithm)
     check_arrays(:fill!, x)
     check_algorithm(:fill!, loop_algorithm(alg), x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))
     n = vector_length(x)
-    n == 0 && return x
+    n == 0 && return nothing
     fill_kernel!(alg, layout(x), aT, x, n)
-    return x
+    return nothing
 end
 
 """

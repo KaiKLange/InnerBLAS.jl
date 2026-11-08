@@ -25,6 +25,13 @@ that cannot hold values of `T` (`check_result_type`): a real `y` for a complex
 """
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
+    axpby_checked!(α, x, β, y, alg)
+    return y
+end
+
+# The checks and the update, apart from the public return, as `scal_checked!`.
+function axpby_checked!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
+                        alg::Algorithm)
     check_arrays(:axpby!, x, y)
     n = check_lengths(:axpby!, x, y)
     check_algorithm(:axpby!, alg, x, y)
@@ -32,7 +39,7 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
     check_result_type(:axpby!, T, y)
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
-    n == 0 && return y
+    n == 0 && return nothing
     # Branch before loading operands: alpha zero excludes x, and beta zero
     # excludes the old y even when either contains NaN or uninitialized data.
     if exact_zero(αT)
@@ -42,7 +49,7 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
     else
         axpby_kernel!(alg, layout(x, y), αT, x, βT, y, n)
     end
-    return y
+    return nothing
 end
 
 """

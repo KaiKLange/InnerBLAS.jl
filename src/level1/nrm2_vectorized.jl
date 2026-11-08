@@ -109,9 +109,16 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S
                           x::AbstractVector{T}, n::Int, out) where {W,U,S,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
+    # One element without the setup of the vector loops and of a view.
+    if n == 1
+        a = @inbounds widen_to(real(S), x[1])
+        T <: Real && return nrm2_single(out, Vectorized{W,U}(), S, abs(a))
+        r = nrm2_one(out, a)
+        r === nothing || return r
+    end
     # Dispatch short vectors before vnrm2 so its main loop does not carry the
     # short-width selection. Strided inputs use the same narrowed lane grouping.
-    short = n < W && !(T <: Real && n == 1)
+    short = n < W
     if lay isa NonUnitStride
         GC.@preserve x begin
             short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Strided(x), n, out)
@@ -170,9 +177,11 @@ end
     nrm2_lane_moves(R, lanes, k) -> Int
 
 An upper bound of the number of moves of one lane that takes `k` squares, as
-`nrm2_moves` with the lane threshold `h_L`.
+`nrm2_moves` with the lane threshold `h_L`. Inlined, so that with constant
+`R` and `lanes` the threshold is computed at compile time; `sumsq` evaluates
+the bound on every call.
 """
-function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFloat}
+@inline function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFloat}
     tsml, tbig, ssml, _ = nrm2_constants(R)
     e = exponent(nrm2_lane_threshold(R, lanes))
     return fld_pow2(Int(k), e - 2 * exponent(tbig)) +
@@ -308,6 +317,20 @@ end
     asml, amed, abig = nrm2_add(zero(R), zero(R), zero(R), a, tsml, tbig, ssml, sbig)
     return (asml, amed, abig, () -> rounding_depth(nrm2, alg, S, 1))
 end
+
+# The norm of one complex element whose parts are medium or zero: the square
+# root of the sum of the rounded squares of the parts, which is what the
+# vector of its two parts gives (`nrm2_partial`: the medium accumulator holds
+# the squares and `hsum` adds the two lanes); `nothing` otherwise, and for
+# the sums of `sumsq`, which take the vector path.
+@inline function nrm2_one(::NormResult, a::Complex{R}) where {R}
+    tsml, tbig, _, _ = nrm2_constants(R)
+    re, im = abs(real(a)), abs(imag(a))
+    medium(c) = ((c >= tsml) | (c == zero(R))) & (c <= tbig)
+    (medium(re) & medium(im)) || return nothing
+    return sqrt(re * re + im * im)
+end
+@inline nrm2_one(::NormSums, a) = nothing
 
 # The norm of 1 <= n < W elements: the vector of the kernel's last elements,
 # which holds them in its lowest lanes and zeros above, narrowed to W/8, W/4

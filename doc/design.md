@@ -849,7 +849,12 @@ on every machine.
 
 `nrm2` uses separate small, medium, and large scaled accumulators, with
 transfers that prevent intermediate overflow on long vectors. Its partial
-final vector has zero-filled missing lanes. `Nrm2Sequential{W,U}` changes load
+final vector has zero-filled missing lanes. One element takes no vector
+setup and gives the same bits: a real one its absolute value, and a complex
+one whose parts are zero or in the medium range the square root of the sum of
+the rounded squares of its parts, which is what the zero-filled vector of the
+two parts gives; other complex elements and `sumsq` take the vector path.
+`Nrm2Sequential{W,U}` changes load
 scheduling, not the arithmetic of `Vectorized{W,U}`. The reference also
 supports types such as `Float16` and `BigFloat`; arithmetic allocation remains
 type-dependent. `sumsq(x, alg)` returns the three accumulators of the kernel

@@ -163,10 +163,17 @@ end
     fast_asum_wide(x) && return asum(x, wide_asum(d))
     return masked_tail(d, x) ? asum(x, masked(d)) : asum(x, d)
 end
+# The norms call `Peeled` out of line: its address test keeps a view's
+# parent in a GC frame, which the short calls would otherwise set up too.
 for f in (:nrm2, :sumsq)
-    @eval @inline $f(x::AbstractVector, ::Fast) =
-        $f(x, fast_peeled(default_algorithm($f, x), peel_size($f, x)))
+    @eval @inline function $f(x::AbstractVector, ::Fast)
+        d = default_algorithm($f, x)
+        peel_size($f, x) && return peeled_norm($f, x, d)
+        return $f(x, d)
+    end
 end
+@noinline peeled_norm(f::F, x::AbstractVector, d::Algorithm) where {F} =
+    f(x, fast_peeled(d, true))
 iamax(x::AbstractVector, ::Fast) = iamax(x, default_algorithm(iamax, x))
 axpy!(alpha::Number, x::AbstractVector, y::AbstractVector, ::Fast) =
     axpy!(alpha, x, y, default_algorithm(axpy!, x, y))

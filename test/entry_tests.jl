@@ -180,6 +180,30 @@ end
     end
 end
 
+@testitem "view entries of level 1 set up no GC frame" tags = [:other] begin
+    # The public methods that return a view argument call an out-of-line
+    # checked function that returns nothing, and the Fast norms branch into
+    # calls of one algorithm type each, so that the calls on views need not
+    # root a returned view or a union of algorithms.
+    using InteractiveUtils
+    const IB = InnerBLAS
+    frame(f, args...) = occursin("gcframe", sprint(io -> code_llvm(io, f, map(typeof, args);
+                                                                   debuginfo=:none)))
+    for T in (Float64, ComplexF32)
+        R = real(T)
+        A, v = zeros(T, 4, 2), zeros(T, 8)
+        col, unit, step, step2 = view(A, :, 1), view(v, 1:4), view(v, 1:2:8), view(zeros(T, 8), 1:2:8)
+        for x in (col, unit)
+            @test !frame(IB.nrm2, x, IB.Fast())
+            @test !frame(IB.sumsq, x, IB.Fast())
+        end
+        @test !frame(IB.scal!, R(2), step)
+        @test !frame(IB.scal!, complex(R(2)), step)
+        @test !frame(IB.fill!, step, R(1))
+        @test !frame(IB.axpby!, R(1), step, R(2), step2)
+    end
+end
+
 @testitem "checked matrix entries set up no GC frame" tags = [:other] begin
     using InteractiveUtils
     const IB = InnerBLAS

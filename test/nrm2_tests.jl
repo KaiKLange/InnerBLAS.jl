@@ -309,6 +309,45 @@ end
     @test concurrent_results_match(_ -> IB.nrm2(x), () -> nothing, (x,))
 end
 
+@testitem "nrm2: one element gives the bits of the vector path" tags = [:other, :allocation] setup = [TestUtils] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(53)
+    # One element takes no vector setup: a real one its absolute value, a
+    # complex one with medium or zero parts the root of the sum of the
+    # rounded squares, others the vector of their parts. Every value of
+    # parts at and around the medium bounds, zeros of both signs,
+    # subnormals, Inf and NaN, on every layout, gives the bits of the vector
+    # path (`nrm2_short`, `vnrm2`), and sumsq the same sums.
+    for R in (Float32, Float64)
+        tsml, tbig, _, _ = IB.nrm2_constants(R)
+        parts = R[0, -0.0, 1, -3, tsml, prevfloat(tsml), nextfloat(tsml), tbig, nextfloat(tbig),
+                  prevfloat(tbig), floatmin(R), nextfloat(zero(R)), floatmax(R), -floatmax(R),
+                  R(Inf), R(-Inf), R(NaN), test_randn(rng, R, 6)...,
+                  R(1e-30) .* test_randn(rng, R, 3)..., R(1e30) .* test_randn(rng, R, 3)...]
+        for T in (R, complex(R))
+            W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
+            values = T <: Real ? parts : [complex(a, b) for a in parts for b in parts]
+            for z in values
+                x = T[z]
+                vec = T <: Real ? IB.vnrm2(Val(W), Val(U), IB.UnitStride(), T, x, 1) :
+                      IB.nrm2_short(Val(W), Val(U), IB.UnitStride(), T, x, 1)
+                T <: Real && @test vec === abs(z)
+                for (_, v) in vector_variants(x)
+                    @test bits_equal(IB.nrm2(v), vec; nan_bits=false)
+                    @test bits_equal(IB.nrm2(v, IB.Fast()), vec; nan_bits=false)
+                end
+                s = IB.sumsq(x)
+                @test bits_equal(IB.nrm2(s), vec; nan_bits=false)
+                @test s.depth == IB.rounding_depth(IB.nrm2, IB.Vectorized{W,U}(), T, 1)
+            end
+            @test isempty(allocations(IB.nrm2, Vector{T}))
+            @test isempty(allocations(IB.sumsq, Vector{T}))
+        end
+    end
+end
+
 @testitem "nrm2: sequential vector groups, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
