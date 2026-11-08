@@ -1884,7 +1884,15 @@ elements above the diagonal by blocks of vectors of rows from the panel's
 first row, each block subtracting the terms of the final rows before it by
 vectors and then those of its own rows from registers, each final lane
 broadcast to the lanes after it, which gives each element its terms in the
-same order; the rows of the block to
+same order. The panel takes its columns in blocks of one vector width: before
+the columns of a block after the first, it applies the deferred interchanges
+of the earlier pivots to the block, solves the rows of the block above it, and
+subtracts the terms of the earlier columns of the panel from its rows below,
+by register tiles of several columns and vectors of rows that load each
+element of an earlier column once for the tile. Each element keeps its terms
+in increasing order, since a later pivot interchanges whole rows of the
+partial sums, so the bits are those of one column at a time. The `Blocked`
+algorithm takes the rows of the block to
 the right by `trsm!` with the unit lower block, and the trailing matrix by
 `gemm!` with `α = -1` and `β = 1`, one term per block; the scalar
 `getrf_reference!` with the same `nb` reproduces the bits of the reproducible

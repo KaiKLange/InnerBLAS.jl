@@ -66,6 +66,14 @@ end
 # Apply each pivot to completed columns immediately. Defer the same swaps
 # on a later column until that column is processed, keeping pivot order.
 # This avoids repeatedly touching every column of the panel.
+#
+# The columns run in blocks of W. Before the columns of a block after the
+# first, the block takes the deferred swaps of the earlier pivots, its rows
+# above the block, and the terms of the earlier columns of the panel in the
+# rows from the block, by register tiles of several columns
+# (`getrf_panel_prefix!`). Each element keeps its chain in increasing q: the
+# later pivots move whole rows, of the earlier columns and of the partial
+# sums alike, so the bits are those of a column at a time.
 @noinline function getrf_panel_vectors!(::Val{W}, A::AbstractMatrix{T}, ipiv::AbstractVector,
                                         m::Int, n::Int, j0::Int, j1::Int,
                                         info::Int) where {W,T}
@@ -73,35 +81,46 @@ end
     GC.@preserve A begin
         # The first pivot of the panel that interchanges rows.
         s = j1 + 1
-        @inbounds for j in j0:j1
-            swap_panel_rows!(A, ipiv, s, j - 1, j, j)
-            getrf_panel_upper!(Val(W), a, j, j0, m)
-            i = j
-            while i + PANEL_VECTORS * W - 1 <= m
-                getrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0)
-                i += PANEL_VECTORS * W
+        @inbounds for b in j0:W:j1
+            e = min(b + W - 1, j1)
+            if b > j0
+                swap_panel_rows!(A, ipiv, s, b - 1, b, e)
+                for j in b:e
+                    getrf_panel_upper!(Val(W), a, j, j0, m, b - 1)
+                end
+                getrf_panel_prefix!(Val(W), a, j0, b, e, m)
             end
-            while i + W - 1 <= m
-                getrf_panel_rows!(Val(W), Val(1), a, i, j, j0)
-                i += W
-            end
-            i <= m && getrf_panel_rows!(Val(W), Val(1), a, i, j, j0, m - i + 1)
-            p = j - 1 + iamax(view(A, j:m, j))
-            ipiv[j] = p
-            if p != j
-                swap_rows!(A, j, p, j0, j)
-                s = min(s, j)
-            end
-            pivot = a[j, j]
-            if iszero(branch_value(pivot))
-                info == 0 && (info = j)
-            else
-                i = j + 1
+            # The columns of the block from their terms of column b on.
+            for j in b:e
+                swap_panel_rows!(A, ipiv, max(s, b), j - 1, j, j)
+                getrf_panel_upper!(Val(W), a, j, b, m)
+                i = j
+                while i + PANEL_VECTORS * W - 1 <= m
+                    getrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, b)
+                    i += PANEL_VECTORS * W
+                end
                 while i + W - 1 <= m
-                    getrf_divide_rows!(Val(W), a, i, j, pivot)
+                    getrf_panel_rows!(Val(W), Val(1), a, i, j, b)
                     i += W
                 end
-                i <= m && getrf_divide_rows!(Val(W), a, i, j, pivot, m - i + 1)
+                i <= m && getrf_panel_rows!(Val(W), Val(1), a, i, j, b, m - i + 1)
+                p = j - 1 + iamax(view(A, j:m, j))
+                ipiv[j] = p
+                if p != j
+                    swap_rows!(A, j, p, j0, j)
+                    s = min(s, j)
+                end
+                pivot = a[j, j]
+                if iszero(branch_value(pivot))
+                    info == 0 && (info = j)
+                else
+                    i = j + 1
+                    while i + W - 1 <= m
+                        getrf_divide_rows!(Val(W), a, i, j, pivot)
+                        i += W
+                    end
+                    i <= m && getrf_divide_rows!(Val(W), a, i, j, pivot, m - i + 1)
+                end
             end
         end
         swap_panel_rows!(A, ipiv, j0, j1, 1, j0 - 1)
@@ -124,15 +143,17 @@ function swap_panel_rows!(A::AbstractMatrix, ipiv::AbstractVector, j0::Int, j1::
     end
     return nothing
 end
-# Solve the part of column j above the diagonal in blocks of W rows.
-# Subtract earlier, completed blocks in increasing q, then solve the current
-# block in registers. A solved lane may update only later lanes. This keeps
-# the scalar panel's arithmetic order and leaves rows beyond the block intact.
+# Solve the part of column j above the diagonal in blocks of W rows, the
+# blocks from row j0 to row p1, whose terms of the columns before j0 are
+# subtracted. Subtract earlier, completed blocks in increasing q, then solve
+# the current block in registers. A solved lane may update only later lanes.
+# This keeps the scalar panel's arithmetic order and leaves rows beyond the
+# block intact.
 @inline function getrf_panel_upper!(::Val{W}, a::ColumnAddress{T}, j::Int, j0::Int,
-                                    m::Int) where {W,T}
+                                    m::Int, p1::Int=j - 1) where {W,T}
     V = Vec{W,real(T)}
     p = j0
-    while p <= j - 1
+    while p <= p1
         rows = min(W, j - p)
         count = p + W - 1 <= m ? nothing : rows
         t0 = panel_load(V, a, p, j, count)
@@ -177,7 +198,8 @@ end
 @inline lane_select(m, x::Tuple, y::Tuple) = (vifelse(m, x[1], y[1]), vifelse(m, x[2], y[2]))
 
 # U vectors of W rows from row i, the first `count` rows of one vector with
-# an Int: U independent chains, each with the operations of one vector.
+# an Int: U independent chains, each with the operations of one vector, the
+# terms of the columns j0, ..., j - 1.
 @inline function getrf_panel_rows!(::Val{W}, ::Val{U}, a::ColumnAddress{T}, i::Int, j::Int,
                                    j0::Int, count=nothing) where {W,U,T}
     V = Vec{W,real(T)}
@@ -231,6 +253,71 @@ end
     vstore(interleave(tr, ti), Ptr{F}(pointer(a, i, j)), lane_mask(Val(2W), 2count))
 @inline panel_broadcast(::Type{V}, b::Real) where {V} = V(b)
 @inline panel_broadcast(::Type{V}, b::Complex) where {V} = (V(real(b)), V(imag(b)))
+
+# The terms of the columns j0, ..., b - 1 of the panel in the rows from b of
+# the columns b, ..., e: register tiles of C columns and R vectors of W rows,
+# sixteen vectors of sums, which load each element of the earlier columns
+# once for C columns. Each sum takes its terms in increasing q with the
+# operations of `panel_rows_step`, and the store keeps its value.
+@inline function getrf_panel_prefix!(::Val{W}, a::ColumnAddress{T}, j0::Int, b::Int, e::Int,
+                                     m::Int) where {W,T}
+    C = prefix_columns(Val(W), T)
+    R = prefix_rows(Val(W), T)
+    c = b
+    while c + C - 1 <= e
+        getrf_prefix_columns!(Val(W), Val(R), Val(C), a, j0, b, c, m)
+        c += C
+    end
+    while c <= e
+        getrf_prefix_columns!(Val(W), Val(1), Val(1), a, j0, b, c, m)
+        c += 1
+    end
+    return nothing
+end
+@inline prefix_columns(::Val{W}, ::Type{T}) where {W,T} = T <: Complex ? min(W, 8) : min(W, 16)
+@inline prefix_rows(::Val{W}, ::Type{T}) where {W,T} =
+    max(1, 16 ÷ (prefix_columns(Val(W), T) * (T <: Complex ? 2 : 1)))
+@inline function getrf_prefix_columns!(::Val{W}, ::Val{R}, ::Val{C}, a::ColumnAddress{T},
+                                       j0::Int, b::Int, c::Int, m::Int) where {W,R,C,T}
+    i = b
+    while i + R * W - 1 <= m
+        getrf_prefix_tile!(Val(W), Val(R), Val(C), a, j0, b, i, c, nothing)
+        i += R * W
+    end
+    while i + W - 1 <= m
+        getrf_prefix_tile!(Val(W), Val(1), Val(C), a, j0, b, i, c, nothing)
+        i += W
+    end
+    i <= m && getrf_prefix_tile!(Val(W), Val(1), Val(C), a, j0, b, i, c, m - i + 1)
+    return nothing
+end
+@inline function getrf_prefix_tile!(::Val{W}, ::Val{R}, ::Val{C}, a::ColumnAddress{T}, j0::Int,
+                                    b::Int, i::Int, c::Int, count) where {W,R,C,T}
+    V = Vec{W,real(T)}
+    ts = ntuple(@inline(k -> ntuple(@inline(r -> panel_load(V, a, i + (r - 1) * W, c + k - 1,
+                                                            count)), Val(R))), Val(C))
+    for q in j0:(b - 1)
+        xs = ntuple(@inline(r -> panel_load(V, a, i + (r - 1) * W, q, count)), Val(R))
+        ts = prefix_steps(V, ts, xs, a, q, c)
+    end
+    for k in 1:C, r in 1:R
+        panel_store!(a, i + (r - 1) * W, c + k - 1, ts[k][r], count)
+    end
+    return nothing
+end
+# Step q of the sums of a tile: the rows `xs` of column q times the
+# broadcast element of row q of each column of the tile.
+@inline prefix_steps(::Type{V}, ts::NTuple{C,NTuple{R,Any}}, xs::NTuple{R,Any},
+                     a::ColumnAddress, q::Int, c::Int) where {V,C,R} =
+    ntuple(@inline(k -> prefix_column_steps(ts[k], xs,
+                                            panel_broadcast(V, @inbounds(a[q, c + k - 1])))),
+           Val(C))
+@inline prefix_column_steps(t::NTuple{R,Any}, xs::NTuple{R,Any}, y) where {R} =
+    ntuple(@inline(r -> prefix_step(t[r], xs[r], y)), Val(R))
+# One term of `panel_rows_step` on a loaded vector of rows.
+@inline prefix_step(t::Vec, x::Vec, y::Vec) = fma(-x, y, t)
+@inline prefix_step(t::Tuple{V,V}, (xr, xi)::Tuple{V,V}, (yr, yi)::Tuple{V,V}) where {V<:Vec} =
+    split_fma(Val(false), t[1], t[2], -xr, -xi, yr, yi)
 
 # The vectors of rows that the vectorized panels of `getrf!` and `potrf!`
 # take at once: independent chains of `fma` that hide its latency. Their

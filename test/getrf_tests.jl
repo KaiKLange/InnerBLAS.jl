@@ -393,3 +393,43 @@ end
         end
     end
 end
+
+
+@testitem "getrf!: the column blocks of the panel and their register tiles" tags = [:structured] setup = [
+    TestUtils, GetrfCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2611)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.panel_width(T)
+        C = IB.prefix_columns(Val(W), T)
+        R = IB.prefix_rows(Val(W), T)
+        d = IB.default_getrf(T)
+        # Panels of one to three blocks of W columns and a last partial
+        # block, tiles of C columns and a column left over, and rows from a
+        # block that end within a tile of R vectors, a vector or a row.
+        for nb in unique([W + 1, 2W - 1, 2W, 2W + C ÷ 2 + 1, 3W])
+            for m in unique([2W + 3, R * W + W + 1, 3W + R * W - 1, 4W + 7])
+                for n in (min(m, nb + 5), m, m + 4)
+                    k = min(m, n)
+                    A = test_randn(rng, T, m, n)
+                    alg = IB.Blocked(nb, d.update, d.solve)
+                    expected, pivots = copy(A), zeros(Int, k)
+                    s = lu_oracle!(expected, pivots, nb)
+                    r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k), alg)
+                    @test info == s && bits_equal(r, expected) && ipiv == pivots
+                    # A zero column in a later block of the panel.
+                    k > W + 2 || continue
+                    Z = copy(A)
+                    Z[:, W + 2] .= 0
+                    expected, pivots = copy(Z), zeros(Int, k)
+                    s = lu_oracle!(expected, pivots, nb)
+                    r, ipiv, info = IB.getrf!(copy(Z), zeros(Int, k), alg)
+                    @test info == s && s > 0 && bits_equal(r, expected; nan_bits=false) &&
+                          ipiv == pivots
+                end
+            end
+        end
+    end
+end
