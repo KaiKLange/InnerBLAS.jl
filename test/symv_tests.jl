@@ -30,12 +30,17 @@ end
         W = alg isa IB.Reference ? 4 : typeof(IB.loop_algorithm(alg)).parameters[1]
         # Full row blocks and their remainders, including every halving width,
         # and the orders around those up to which the default takes the
-        # blocks of rows with a workspace or with y as the accumulators.
+        # blocks of rows with a workspace or with y as the accumulators. In
+        # the column form, every number of columns left after the groups and
+        # pairs of groups of L columns, above these orders and for the
+        # explicit algorithms from 4L.
         V = IB.symv_row_vectors(T)
+        L = min(W, 8)
         orders = IB.symv_row_orders(T)
         for n in [0:(3W + 1); (V * W - 1):(V * W + 1); V * W + W - 1;
                   2V * W + 3; 2V * W + W - 1; random_sizes(rng, 2, 40, 150);
-                  orders.upper; orders.upper + 1; orders.lower; orders.lower + 1],
+                  (4L):(6L); orders.upper:(orders.upper + 8);
+                  orders.lower:(orders.lower + 8)],
             uplo in ('U', 'L'),
             f in (IB.symv!, IB.hemv!), (α, β) in symv_scalars(T)
             herm = f === IB.hemv! && T <: Complex

@@ -959,6 +959,12 @@ sums are independent chains, each in its order, held in the lanes of one
 vector, or a pair of vectors of parts, for unit-stride columns, the rows read
 in blocks of the width transposed in registers; the group updates the other
 rows column by column in order, and vectors of wider algorithms take 8 lanes.
+The columns left after the last group take groups of halving size, except
+in the upper triangle of a real type: there their sums over the rows before
+them run in one pass as one chain fewer than the columns of a group, the
+chains after the last column reading column `n` and discarded, and these
+rows take their updates in groups of halving size. Each element keeps its
+operations and their order.
 For a real type with unit-stride columns and a dense matrix of at most
 `SYMV_PAIR_BYTES = 2^21` bytes, two groups run at once over the rows that both
 take, so that the passes hold two independent chains of sums; each element

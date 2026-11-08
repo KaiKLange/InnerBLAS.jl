@@ -126,8 +126,12 @@ bits.
 const SYMV_COLUMNS = Val(8)
 @inline symv_lanes(::Val{W}) where {W} = Val(min(W, 8))
 
-# Groups of C columns from column j, then of C ÷ 2, and so on to single
-# columns.
+# Groups of C columns from column j, then the n - j + 1 < C columns left:
+# for the upper triangle of a real type as one group (`symv_upper_last!`),
+# whose sums over the rows before it run as independent chains in one pass;
+# otherwise in groups of C ÷ 2, C ÷ 4, ... columns. The lower triangle has
+# no rows after these columns, and a complex type pays for the chains that
+# a group of fewer columns would not run.
 @inline function symv_groups!(::Val{W}, ::Val{C}, alay::Layout, upper::Bool, herm::Val,
                               ::Type{S}, A::GemvMatrix, x, acc, n::Int,
                               j::Int) where {W,C,S}
@@ -149,7 +153,64 @@ const SYMV_COLUMNS = Val(8)
         end
         j += C
     end
-    C > 1 && symv_groups!(Val(W), Val(C ÷ 2), alay, upper, herm, S, A, x, acc, n, j)
+    if upper && S <: Real
+        C > 1 && j <= n && symv_upper_last!(Val(W), Val(C), herm, S, A, x, acc, n, j)
+    else
+        C > 1 && symv_groups!(Val(W), Val(C ÷ 2), alay, upper, herm, S, A, x, acc, n, j)
+    end
+    return nothing
+end
+
+# The k = n - j + 1 < C columns j, ..., n of the upper triangle, with the
+# operations of groups of C ÷ 2, C ÷ 4, ... columns one after the other:
+# the sums over the rows before them as C - 1 scalar chains in one pass, of
+# which those after the k-th read column n and are not used
+# (`symv_last_sums`); the updates of these rows by the columns in groups of
+# C ÷ 2, C ÷ 4, ... (`symv_upper_updates!`); then the rows of the columns
+# (`symv_upper_rest!`). Each element and each sum takes its terms in the
+# order of the groups. The chains run in one pass instead of one pass per
+# group, and the code holds one pass of chains instead of one group per
+# size.
+@inline function symv_upper_last!(::Val{W}, ::Val{C}, herm::Val, ::Type{S}, A::GemvMatrix,
+                                  x, acc, n::Int, j::Int) where {W,C,S}
+    sums = symv_last_sums(Val(C - 1), herm, S, A, x, j - 1, j, n)
+    symv_upper_updates!(Val(W), Val(C ÷ 2), S, A, x, acc, j - 1, j, n)
+    symv_upper_rest!(herm, S, A, x, acc, sums, j, n - j + 1)
+    return nothing
+end
+@inline function symv_last_sums(::Val{K}, herm::Val, ::Type{S}, A::GemvMatrix, x, r1::Int,
+                                j::Int, n::Int) where {K,S}
+    R = real(S)
+    sums = ntuple(_ -> zero(S), Val(K))
+    @inbounds for i in 1:r1
+        sums = symv_last_step(herm, R, A, x, sums, i, j, n)
+    end
+    return sums
+end
+# Row i of the sums: `symv_chain_step` with the columns after n read as
+# column n. A function of its own, since a closure over the loop's sums
+# would box them.
+@inline function symv_last_step(herm::Val, ::Type{R}, A::GemvMatrix, x, sums::NTuple{K},
+                                i::Int, j::Int, n::Int) where {R,K}
+    xi = widen_to(R, @inbounds(x[i]))
+    return ntuple(@inline(c -> fma_dot(sums[c],
+                                       hermitian_conj(herm,
+                                                      widen_to(R,
+                                                               row_element(A, i,
+                                                                           min(j + c - 1,
+                                                                               n)))),
+                                       xi)), Val(K))
+end
+# Rows 1, ..., r1 updated by the columns j, ..., n in groups of C, C ÷ 2, ...
+# columns, as the groups of `symv_rows!` update them.
+@inline function symv_upper_updates!(::Val{W}, ::Val{C}, ::Type{S}, A::GemvMatrix, x, acc,
+                                     r1::Int, j::Int, n::Int) where {W,C,S}
+    if j + C - 1 <= n
+        r1 >= 1 && gemv_columns_group!(Val(W), Val(C), UnitStride(), S, A, x,
+                                       Contiguous{S}(pointer(acc, 1)), r1, j)
+        j += C
+    end
+    C > 1 && symv_upper_updates!(Val(W), Val(C ÷ 2), S, A, x, acc, r1, j, n)
     return nothing
 end
 
@@ -184,6 +245,23 @@ end
         acc[k] = fma_dot(t, symv_diagonal(herm, R, A, k), widen_to(R, x[k]))
     end
     @inbounds for i in j:(j + C - 2), k in (i + 1):(j + C - 1)
+        acc[i] = fma_dot(widen_to(R, acc[i]), widen_to(R, A[i, k]), widen_to(R, x[k]))
+    end
+    return nothing
+end
+# The same for the first `count` of the sums, a number known at run time.
+@inline function symv_upper_rest!(herm::Val, ::Type{S}, A::GemvMatrix, x, acc,
+                                  sums::NTuple, j::Int, count::Int) where {S}
+    R = real(S)
+    @inbounds for c in 1:count
+        k = j + c - 1
+        t = sums[c]
+        for i in j:(k - 1)
+            t = fma_dot(t, hermitian_conj(herm, widen_to(R, A[i, k])), widen_to(R, x[i]))
+        end
+        acc[k] = fma_dot(t, symv_diagonal(herm, R, A, k), widen_to(R, x[k]))
+    end
+    @inbounds for i in j:(j + count - 2), k in (i + 1):(j + count - 1)
         acc[i] = fma_dot(widen_to(R, acc[i]), widen_to(R, A[i, k]), widen_to(R, x[k]))
     end
     return nothing
