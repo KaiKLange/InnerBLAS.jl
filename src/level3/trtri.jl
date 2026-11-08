@@ -81,8 +81,12 @@ end
 function check_square(kernel::Symbol, A::AbstractMatrix)
     m, n = size(A)
     m == n && return n
-    throw(DimensionMismatch("$kernel: A has size $m × $n; A must be square"))
+    throw_square_dims(kernel, m, n)
 end
+
+# Out of line, so that the entries need no GC frame for the message.
+@noinline throw_square_dims(kernel::Symbol, m::Int, n::Int) =
+    throw(DimensionMismatch("$kernel: A has size $m × $n; A must be square"))
 
 # The index of the first diagonal element that is exactly zero, or 0; the
 # value of a dual number decides.

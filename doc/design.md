@@ -2156,7 +2156,11 @@ still rejects widened arguments in those roles. Normalization precedes tuning
 and the internal execution boundary, so an ignored `Tuned()` argument does not
 start a measurement or multiply the internal algorithm types. Workspace and
 accuracy queries use the same normalization. Roles used by other factorizations
-retain their normal behavior.
+retain their normal behavior. A value without a `Tuned` or `Fast` role, such as
+each default, resolves to itself: the entries pass it on without rebuilding
+or copying it, and a discarded role is replaced only when it could tune or
+resolve. Dimension errors are built out of line, so the checked entries set up
+no GC frame.
 
 ### Shared implementation layers
 

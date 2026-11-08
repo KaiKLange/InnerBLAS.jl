@@ -952,4 +952,4 @@ narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeo
 reference_precision(alg::Algorithm) = alg
 reference_precision(alg::Split) = Split(reference_precision(alg.inner))
 
-resolve_factorization(f, alg::Algorithm, ::Type) = alg
+resolve_factorization(f::F, alg::Algorithm, ::Type) where {F} = alg

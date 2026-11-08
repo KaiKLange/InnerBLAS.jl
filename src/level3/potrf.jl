@@ -94,7 +94,7 @@ end
 function check_potrf_dims(A::AbstractMatrix)
     m, n = size(A)
     m == n && return n
-    throw(DimensionMismatch("potrf!: A has size $m × $n; A must be square"))
+    throw_square_dims(:potrf!, m, n)
 end
 
 # The reference and the blocked algorithm only: a widened reference would

@@ -1,29 +1,52 @@
 # Ignore unused roles only after checking their native-precision contract.
-factorization_roles(f, alg::Algorithm) = alg
-function factorization_roles(f, alg::Blocked)
+# The kernel argument `f` is only compared and passed on, never called, so
+# its type is a static parameter: Julia otherwise compiles these methods for
+# `Function` beside each kernel. An unused role that cannot tune or resolve
+# stays as it is, so that the entry does not copy a large default; the
+# unused update of `trtri!` becomes the reference only when it is `Tuned` or
+# holds a `Fast` policy.
+factorization_roles(f::F, alg::Algorithm) where {F} = alg
+@inline function factorization_roles(f::F, alg::Blocked) where {F}
     if f === trtri!
         check_native(:trtri!, alg.update)
+        (alg.update isa Tuned || has_fast_role(typeof(alg.update))) || return alg
         return Blocked(alg.nb, Reference(), alg.solve, alg.panel; crossover=alg.crossover)
     elseif f === getrf! || f === sygst! || f === hegst!
         # GETRF checks native precision even for this unused role. Generalized
         # reductions accept an arbitrary ignored panel and keep that contract.
         f === getrf! && check_native(:getrf!, alg.panel)
+        alg.panel isa Reference && return alg
         return Blocked(alg.nb, alg.update, alg.solve, Reference(); crossover=alg.crossover)
     end
     return alg
 end
 
+# Whether an algorithm has a Fast policy in an inner role, decided by its
+# type: without one, the resolution returns its argument and copies nothing.
+has_fast_role(::Type{<:Algorithm}) = false
+has_fast_role(::Type{<:Fast}) = true
+has_fast_role(::Type{Sided{L,R}}) where {L,R} = has_fast_role(L) || has_fast_role(R)
+has_fast_role(::Type{Blocked{U,S,P}}) where {U,S,P} =
+    has_fast_role(U) || has_fast_role(S) || has_fast_role(P)
+has_fast_role(::Type{Unblocked{N,P,U}}) where {N,P,U} =
+    has_fast_role(N) || has_fast_role(P) || has_fast_role(U)
+
 # Resolve each inner policy by its role before checks, workspace sizing or
 # execution. The caller's block size and crossover remain explicit.
-fast_inner(alg::Fast, f, ::Type{T}) where {T} = fast_tiles(alg, default_algorithm(f, T), T)
-fast_inner(alg::Algorithm, f, ::Type) = alg
-fast_inner(alg::Sided, f, ::Type{T}) where {T} =
-    Sided(fast_inner(alg.left, f, T), fast_inner(alg.right, f, T))
+fast_inner(alg::Fast, f::F, ::Type{T}) where {F,T} = fast_tiles(alg, default_algorithm(f, T), T)
+fast_inner(alg::Algorithm, f::F, ::Type) where {F} = alg
+@inline fast_inner(alg::Sided, f::F, ::Type{T}) where {F,T} =
+    has_fast_role(typeof(alg)) ? Sided(fast_inner(alg.left, f, T), fast_inner(alg.right, f, T)) :
+    alg
 
-function resolve_factorization(f, alg::Blocked, ::Type{T}) where {T}
+@inline function resolve_factorization(f::F, alg::Blocked, ::Type{T}) where {F,T}
     # Remove ignored roles before resolving policies, so an unused Tuned role
     # cannot start a measurement or introduce another specialization.
     alg = factorization_roles(f, alg)
+    has_fast_role(typeof(alg)) || return alg
+    return resolve_fast_roles(f, alg, T)
+end
+function resolve_fast_roles(f::F, alg::Blocked, ::Type{T}) where {F,T}
     update = fast_inner(alg.update, gemm!, T)
     solve = fast_inner(alg.solve, f === geqrf! ? trmm! :
                        f === hegst! || f === sygst! ? gemm! : trsm!, T)

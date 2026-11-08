@@ -18,6 +18,38 @@
     @test_throws ArgumentError IB.getrf_workspace_size(Float64, 0, 0, IB.Blocked(2, ref, ref, wide))
 end
 
+@testitem "factorization roles: defaults resolve to themselves, Fast roles resolve" tags = [:other] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        trsm = IB.default_trsm(T)
+        for (f, d) in ((IB.potrf!, IB.default_potrf(T)), (IB.getrf!, IB.default_getrf(T)),
+                       (IB.potri!, IB.default_trtri(T)), (IB.potrs!, trsm), (IB.getrs!, trsm))
+            @test IB.resolve_factorization(f, d, T) === d
+            @test IB.resolve_tuned(d, T) === d
+        end
+        # trtri! ignores the update role, which becomes the reference only
+        # when it could tune or resolve.
+        d = IB.default_trtri(T)
+        @test IB.resolve_factorization(IB.trtri!, d, T) === d
+        for u in (IB.Tuned(), IB.Fast())
+            r = IB.resolve_factorization(IB.trtri!, IB.Blocked(d.nb, u, d.solve, d.panel), T)
+            @test r.update === IB.Reference() && r.solve === d.solve && r.panel === d.panel
+            @test IB.resolve_factorization(IB.trtri!, r, T) === r
+        end
+        # A Fast role in any position, also within a Sided solve, resolves.
+        fast = IB.Fast()
+        @test !IB.has_fast_role(typeof(d)) && IB.has_fast_role(typeof(IB.Sided(fast, trsm.right)))
+        s = IB.resolve_factorization(IB.potrs!, IB.Sided(fast, trsm.right), T)
+        @test !IB.has_fast_role(typeof(s)) && s.right === trsm.right
+        b = IB.resolve_factorization(IB.potrf!, IB.Blocked(64, fast, IB.Sided(trsm.left, fast)), T)
+        @test !IB.has_fast_role(typeof(b))
+        q = IB.resolve_factorization(IB.geqrf!,
+                                     IB.Blocked(32, IB.Reference(), IB.Reference(),
+                                                IB.Unblocked(fast, IB.Reference(), fast)), T)
+        @test !IB.has_fast_role(typeof(q))
+    end
+end
+
 @testitem "AD helpers: dense scalar products and allocation" tags = [:enzyme, :ad, :allocation] begin
     using EnzymeCore
     const E = Base.get_extension(InnerBLAS, :InnerBLASEnzymeCoreExt)

@@ -235,3 +235,28 @@ end
         end
     end
 end
+
+@testitem "factorization entries set up no GC frame and copy no default" tags = [:other] begin
+    # The message of a dimension error is built out of line, and a default
+    # algorithm without Tuned or Fast roles reaches the driver uncopied.
+    using InteractiveUtils
+    const IB = InnerBLAS
+    function frame_and_copies(f, args)
+        s = sprint(io -> code_llvm(io, f, map(typeof, args); debuginfo=:none))
+        return occursin("gcframe", s), occursin("llvm.memcpy", s)
+    end
+    for T in (Float64, ComplexF32)
+        A, B, ip = zeros(T, 2, 2), zeros(T, 2, 2), [1, 2]
+        trsm = IB.default_trsm(T)
+        for ws in (nothing, zeros(UInt8, 4096))
+            for (f, args) in ((IB.potrf_checked!, (IB.Lower(), A, ws, IB.default_potrf(T))),
+                              (IB.getrf_checked!, (A, ip, ws, IB.default_getrf(T))),
+                              (IB.trtri_checked!, (IB.Upper(), false, A, ws, IB.default_trtri(T))),
+                              (IB.potri_checked!, (IB.Upper(), A, ws, IB.default_trtri(T))),
+                              (IB.potrs_checked!, (IB.Lower(), A, B, ws, trsm)),
+                              (IB.getrs_checked!, ('N', A, ip, B, ws, trsm)))
+                @test frame_and_copies(f, args) == (false, false)
+            end
+        end
+    end
+end

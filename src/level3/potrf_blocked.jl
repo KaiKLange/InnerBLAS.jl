@@ -682,10 +682,12 @@ end
 # kernel, resolved once at the entry as the kernels resolve it
 # (`src/tuned.jl`); a `Tuned` side of a `Sided` solve resolves in `trsm!`.
 resolve_tuned(alg::Algorithm, ::Type{T}) where {T} = alg
-resolve_tuned(alg::Blocked, ::Type{T}) where {T} =
+# Without a `Tuned` role the argument itself, copying nothing.
+@inline resolve_tuned(alg::Blocked{U,S}, ::Type{T}) where {U,S,T} =
+    U <: Tuned || S <: Tuned ?
     Blocked(alg.nb, alg.update isa Tuned ? tuned_algorithm(T) : alg.update,
             alg.solve isa Tuned ? tuned_trsm(T) : alg.solve, alg.panel;
-            crossover=alg.crossover)
+            crossover=alg.crossover) : alg
 check_solve_algorithm(::Tuned, A::AbstractMatrix) = nothing
 
 # The default algorithm: the blocks of DEFAULT_FACTORIZATION_NB columns with the

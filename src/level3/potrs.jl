@@ -108,13 +108,18 @@ rules apply with the checks of `potrs!`.
 function potrs_workspace_size(::Type{T}, n::Integer, m::Integer,
                               alg::Algorithm=default_trsm(T)) where {T}
     (n >= 0 && m >= 0) ||
-        throw_named_workspace_dims(:potrs_workspace_size, :n => n, :m => m)
+        throw_solve_workspace_dims(:potrs_workspace_size, n, m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg
     alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, NoElements{T}())
     return trsm_workspace_size(T, 'L', n, m, alg)
 end
+
+# Out of line, so that the checked entries, which inline the query, hold no
+# boxed names of the dimensions.
+@noinline throw_solve_workspace_dims(query::Symbol, n, m) =
+    throw_named_workspace_dims(query, :n => n, :m => m)
 
 default_algorithm(::typeof(potrs!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_trsm(T)

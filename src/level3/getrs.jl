@@ -165,7 +165,7 @@ rules apply with the checks of `getrs!`.
 function getrs_workspace_size(::Type{T}, n::Integer, m::Integer,
                               alg::Algorithm=default_trsm(T)) where {T}
     (n >= 0 && m >= 0) ||
-        throw_named_workspace_dims(:getrs_workspace_size, :n => n, :m => m)
+        throw_solve_workspace_dims(:getrs_workspace_size, n, m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg
     alg = resolve_factorization(getrs!, alg, T)
     check_native(:getrs!, alg)
