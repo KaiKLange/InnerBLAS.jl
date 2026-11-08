@@ -433,7 +433,9 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
     alg isa Split && return split_workspace_size(T, trans, m, n, alg)
     bytes = panel_workspace_size(T, trans, m, n, alg, CONGRUENCE_PANEL)
-    is_blas_type(T) || return bytes
+    # The small routes take orders up to 64; larger orders, including those
+    # beyond Int, take the composition.
+    (is_blas_type(T) && m <= typemax(Int) && n <= typemax(Int)) || return bytes
     route = congruence_small_route(alg, T, !(op_flag(trans, T) isa NoTrans), Int(m), Int(n))
     route === :composition && return bytes
     return max(bytes, small_congruence_bytes(T, route, Int(m), Int(n)))
