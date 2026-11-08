@@ -82,7 +82,7 @@ floating-point environment; a copy at another address can give different bits.
 | Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
 | SYMV and HEMV | Above the orders of `FAST_SYMV_DEFAULT_ORDERS` (Float32 64 upper and 80 lower, Float64 24, ComplexF32 64, ComplexF64 16), with unit-stride A and x, a compatible output for beta zero or workspace holds accumulators while two stored columns feed fused updates and dot products. Smaller orders keep the default. |
-| Transposed TRSV | Above order 64, eligible calls solve blocks of 32 unknowns and update preceding contributions through GEMV. |
+| Transposed TRSV | Above order 64, eligible calls solve blocks of `TRSV_FAST_BLOCK` unknowns (Float32 16, Float64 8, ComplexF32 32, ComplexF64 8) and update preceding contributions through GEMV. |
 | Transposed TRMV and TRSV | Float32 and ComplexF32 use eight lanes below orders 256 and 128 respectively. Eligible larger TRMV calls can peel their column heads. |
 
 The fused SYMV/HEMV and blocked TRSV reduction orders depend on vector width

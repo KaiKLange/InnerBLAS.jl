@@ -11,11 +11,17 @@
     assert_fp_environment()
     rng = StableRNG(2321)
     worst = WorstRatios()
-    nb, order = IB.TRSV_FAST_BLOCK, IB.TRSV_FAST_ORDER
-    sizes = [1, 7, order - 1, order, order + 1, order + nb - 1, order + nb, order + nb + 1,
-             3nb + 5, random_sizes(rng, 2, 100, 300)...]
+    order = IB.TRSV_FAST_ORDER
+    random = random_sizes(rng, 2, 100, 300)
+    # The block size of each type, the one-block remainders after the order
+    # and a size with a partial last block.
+    blocks(T) = (nb = IB.trsv_fast_block(T); (nb,
+                 unique([1, 7, order - 1, order, order + 1, order + nb - 1, order + nb,
+                         order + nb + 1, max(3nb, order) + 5, random...])))
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
-        trans in ('N', 'T', 'C'), diag in ('U', 'N'), n in sizes
+        trans in ('N', 'T', 'C'), diag in ('U', 'N'), n in blocks(T)[2]
+
+        nb = blocks(T)[1]
 
         R = real(reference_type(T))
         K = T <: Complex ? R(2) : one(R)
@@ -45,7 +51,7 @@
         @test record!(worst, (T, :trsv, :BLAS), error_ratio(y, L, tol)) <= 1
         # The layouts of A and x: unit stride takes the blocks, others the
         # default; the wrappers select as the character form.
-        n in (order + 1, 3nb + 5) || continue
+        n in (order + 1, max(3nb, order) + 5) || continue
         for (_, Av) in matrix_variants(A)
             other = IB.layout(Av, x) isa IB.UnitStride ? expected :
                     IB.trsv!(uplo, trans, diag, Av, copy(x), d)

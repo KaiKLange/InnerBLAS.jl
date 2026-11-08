@@ -32,16 +32,23 @@ check_algorithm(kernel::Symbol, ::BlockedTrsv{W,U}, arrays::AbstractArray...) wh
     check_algorithm(kernel, Vectorized{W,U}(), arrays...)
 
 """
-    TRSV_FAST_BLOCK = 32
+    TRSV_FAST_BLOCK = (Float32=16, Float64=8, ComplexF32=32, ComplexF64=8)
     TRSV_FAST_ORDER = 64
 
-Block size and unblocked cutoff for Fast transposed TRSV. Orders through
-`TRSV_FAST_ORDER` use the default solve; larger eligible calls solve groups
-of `TRSV_FAST_BLOCK` unknowns and update through GEMV. The block size changes
-the reduction order, which is covered by Fast accuracy queries.
+Block sizes per BLAS element type and unblocked cutoff for Fast transposed
+TRSV. Orders through `TRSV_FAST_ORDER` use the default solve; larger
+eligible calls solve groups of `TRSV_FAST_BLOCK` unknowns and update through
+GEMV. Diagonal blocks below `TRSV_REFERENCE_ORDERS` take the loop of the
+reference kernel, so small blocks move work from the transposed register
+blocks into the inner products of GEMV. On AVX-512 (Xeon W-2145) at orders
+96 to 512, blocks of 8 took 0.88-0.97 of the time of blocks of 32 for
+Float64 and ComplexF64, blocks of 16 0.67-0.83 for Float32, and
+ComplexF32 was fastest with 32. The block size changes the reduction order,
+which is covered by Fast accuracy queries.
 """
-const TRSV_FAST_BLOCK = 32
+const TRSV_FAST_BLOCK = (Float32=16, Float64=8, ComplexF32=32, ComplexF64=8)
 const TRSV_FAST_ORDER = 64
+@inline trsv_fast_block(::Type{T}) where {T} = type_entry(TRSV_FAST_BLOCK, T)
 
 @inline fast_trsv(::Vectorized{W,U}, fa::Union{Trans,ConjTrans}) where {W,U} =
     BlockedTrsv{W,U}()
@@ -60,7 +67,7 @@ end
 
 @noinline function trsv_blocks!(alg::Vectorized, flags::TrsmFlags, fa::OpFlag,
                                 A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {T}
-    nb = TRSV_FAST_BLOCK
+    nb = trsv_fast_block(T)
     lay = UnitStride()
     if flags.forward
         j0 = 1
