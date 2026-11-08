@@ -383,3 +383,25 @@ end
         end
     end
 end
+
+@testitem "trmm!: right groups take the full vectors left in one block" tags = [:structured] setup = [TestUtils, TrmmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3302)
+    # The groups of output columns of the right side solve the full vectors
+    # after the blocks of four (two for a complex type) in one block of
+    # fewer vectors; every number of rows up to four blocks, in groups and
+    # in the columns after them, gives the bits of the reference.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        alg = IB.default_algorithm(IB.trmv!, zeros(T, 0, 0), zeros(T, 0))
+        W = typeof(alg).parameters[1]
+        for m in 1:(4W + 1), uplo in ('U', 'L'), trans in ('N', 'T', 'C')
+            n = rand(rng, (9, 14))
+            diag = rand(rng, ('U', 'N'))
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, 'R', uplo, diag, m, n)
+            reference = trmm_reference('R', uplo, trans, diag, α, A, B)
+            @test bits_equal(IB.trmm!('R', uplo, trans, diag, α, A, copy(B)), reference)
+        end
+    end
+end

@@ -1744,7 +1744,10 @@ For arrays of unit stride the vectorized algorithms run these forms:
 - Right: blocks of 4 vectors of rows (2 for a complex type) of 4 output
   columns accumulated in registers over all their terms in the order of
   the column form, the first 3 steps with the terms of only some columns of
-  the group, in blocks of 256 rows across the groups.
+  the group, in blocks of 256 rows across the groups. The full vectors after
+  these blocks form one block of fewer vectors, which loads each element of
+  `op(A)` once for all of them, and the rows after the last full vector one
+  vector by masked loads and stores.
 
 With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
