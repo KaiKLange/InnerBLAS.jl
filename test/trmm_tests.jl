@@ -274,10 +274,14 @@ end
             end
         end
         p = last(algs)
-        @test IB.trmm_workspace_size(T, 'L', 65, 9, p) > 0
-        @test IB.trmm_workspace_size(T, 'L', 64, 9, p) == 0
-        @test_throws ArgumentError IB.trmm!('L', 'U', T <: Real ? 'N' : 'C', 'N', one(T),
-                                            zeros(T, 65, 65), zeros(T, 65, 9), UInt8[], p)
+        # The left side packs above order 64 for a real type and from
+        # TRMM_LEFT_PACK_ORDER for a complex one.
+        k = T <: Real ? 65 : IB.TRMM_LEFT_PACK_ORDER
+        @test IB.trmm_workspace_size(T, 'L', k, 9, p) > 0
+        @test IB.trmm_workspace_size(T, 'L', k - 1, 9, p) == 0
+        T <: Real && @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', one(T),
+                                                         zeros(T, 65, 65), zeros(T, 65, 9),
+                                                         UInt8[], p)
         @test IB.rounding_depth(IB.trmm!, p, T, 70) ==
               IB.rounding_depth(IB.trmm!, IB.default_triangular(T), T, 70)
         @test IB.underflow_weight(IB.trmm!, p, T, 2, 70) ==
@@ -348,7 +352,7 @@ end
         # Workspace sizes: none for the vectorized algorithm on small orders
         # and the packed blocks otherwise.
         @test IB.trmm_workspace_size(T, 'L', 64, 1000) == 0
-        @test IB.trmm_workspace_size(T, 'L', 65, 1) > 0
+        @test (IB.trmm_workspace_size(T, 'L', 65, 1) > 0) == (T <: Real)
         @test IB.trmm_workspace_size(T, 'R', 1000, 256) == 0
         # The right side packs above order 256 from the rows and bytes of B
         # of TRMM_RIGHT_PACK for each flag of op(A); the query needs a
@@ -445,20 +449,25 @@ end
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3303)
-    # The complex left products with op(A) = A without the packed driver
-    # take tiles of 2 vectors of 64 bytes by 4 columns from order 2W, and
-    # the tile of the default gemm! below. Every order up to three vectors
-    # and larger ones, columns in full groups and after them, an infinite
-    # and a negative zero in B, every flag, with and without a workspace,
-    # give the bits of the reference order.
+    # The complex left products without the packed driver take tiles of
+    # 64-byte vectors: 2 vectors by 4 columns in blocks for op(A) = A from
+    # order 2W, and groups of 1 vector by NR columns with all their steps for
+    # op(A) transposed from order 4W; the tile of the default gemm! below.
+    # Every order up to four vectors and larger ones, columns in full groups
+    # and after them, an infinite and a negative zero in B, every flag, with
+    # and without a workspace, give the bits of the reference order.
     for T in (ComplexF32, ComplexF64)
         W = IB.default_width(T)
         @test IB.trmm_left_tile(T, IB.NoTrans()) === IB.RegisterTile{W,2,4,1}()
         @test !IB.trmm_wide_tile(T, IB.NoTrans(), 2W - 1)
         @test IB.trmm_wide_tile(T, IB.NoTrans(), 2W)
-        orders = vcat(0:(3W + 1), [64, 65, 100, 129, 200])
+        NR = typeof(IB.trmm_left_tile(T, IB.Trans())).parameters[3]
+        @test IB.trmm_left_tile(T, IB.ConjTrans()) === IB.RegisterTile{W,1,NR,1}()
+        @test !IB.trmm_wide_tile(T, IB.Trans(), 4W - 1)
+        @test IB.trmm_wide_tile(T, IB.ConjTrans(), 4W)
+        orders = vcat(0:(4W + 1), [100, 129, 200])
         for m in orders, uplo in ('U', 'L'), trans in ('N', 'T', 'C')
-            n = m <= 3W + 1 ? rand(rng, (1, 4, 8, 9, 13, 17)) : rand(rng, (8, 21))
+            n = m <= 4W + 1 ? rand(rng, (1, 4, NR, NR + 1, 13, 17)) : rand(rng, (8, 21))
             diag = rand(rng, ('U', 'N'))
             α = rand(rng, trmm_scalars(T))
             A, B = trmm_operands(rng, T, 'L', uplo, diag, m, n)
@@ -472,7 +481,7 @@ end
             @test bits_equal(IB.trmm!('L', uplo, trans, diag, α, A, copy(B), ws), reference)
             # Strided operands: A by its address and strides or the reference
             # loops, B as a view of a larger matrix.
-            m in (1, W, 2W + 1, 3W + 1, 100) || continue
+            m in (1, W, 2W + 1, 4W + 1, 100) || continue
             for (_, Av) in matrix_variants(A)
                 @test bits_equal(IB.trmm!('L', uplo, trans, diag, α, Av, copy(B)), reference)
             end
@@ -480,10 +489,13 @@ end
                 @test bits_equal(collect(IB.trmm!('L', uplo, trans, diag, α, A, Bv)), reference)
             end
         end
-        # From TRMM_LEFT_PACK_ORDER, op(A) = A packs with a workspace.
+        # From TRMM_LEFT_PACK_ORDER, op(A) = A packs with a workspace; op(A)
+        # transposed does not.
         k = IB.TRMM_LEFT_PACK_ORDER
         @test IB.trmm_packs(T, true, IB.NoTrans(), k, 1)
         @test !IB.trmm_packs(T, true, IB.NoTrans(), k - 1, 1000)
-        @test IB.trmm_packs(T, true, IB.ConjTrans(), 65, 1)
+        @test !IB.trmm_packs(T, true, IB.ConjTrans(), 4k, 4k)
+        @test IB.trmm_workspace_size(T, 'L', k, 1) > 0
+        @test IB.trmm_workspace_size(T, 'L', k - 1, 1000) == 0
     end
 end

@@ -249,8 +249,10 @@ end
                           for (r, b) in ((86, 64), (64, 64), (128, 22))),
                   maximum(IB.trmm_workspace_size(T, 'L', r, b, default.panel)
                           for (r, b) in ((86, 64), (64, 64), (22, 64), (128, 22))))
-        @test IB.trtri_workspace_size(T, n) >=
-              IB.trmm_workspace_size(T, 'L', 86, 64, default.panel) > 0
+        # A complex left product of these orders does not pack.
+        panel_bytes = IB.trmm_workspace_size(T, 'L', 86, 64, default.panel)
+        @test IB.trtri_workspace_size(T, n) >= panel_bytes
+        @test (panel_bytes > 0) == (T <: Real)
         @test IB.trtri_workspace_size(T, n, IB.Reference()) == 0
         @test IB.trtri_workspace_size(T, n, IB.Vectorized{4,2}()) == 0
         @test IB.trtri_workspace_size(T, 0) == 0

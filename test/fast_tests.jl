@@ -181,7 +181,7 @@ end
     @test concurrent_results_match(call, () -> (; B=copy(B), ws=zeros(UInt8, bytes)), (A, B))
 end
 
-@testitem "Fast: complex transposed TRMM packs by default" tags = [:other] setup = [TestUtils] begin
+@testitem "Fast: complex transposed TRMM gives the bits of the default" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261029)

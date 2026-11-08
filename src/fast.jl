@@ -34,7 +34,7 @@ The nonnegative `Int` thresholds control these choices:
 - `qr_crossover`: remaining reflector count for switching blocked QR to its panel;
 - `trmm_pack_order` and `trmm_pack_columns`: packing cutoffs for real left TRMM;
 - `trmm_unpacked_max`: upper bound on both output dimensions for skipping packing
-  in transposed complex left TRMM; zero disables this preference;
+  in transposed complex left TRMM, which the default algorithm does not pack;
 - `gemv_batch_rows`: minimum output rows for the shared-matrix GEMM batch route;
 - `gemm_dots_max`: maximum output rows and columns for the GEMM inner-product
   route; zero disables it for nonempty outputs.

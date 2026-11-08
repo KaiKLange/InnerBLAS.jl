@@ -805,7 +805,8 @@ end
 # The size thresholds amortize packing over enough rows and inner steps. A
 # real left product with stored A packs above order 64, and a complex one
 # from order `TRMM_LEFT_PACK_ORDER`, below which the unpacked tiles of 64-byte
-# vectors take less time; a complex one with op(A) transposed above order 64. A
+# vectors take less time; a complex one with op(A) transposed does not pack,
+# as its unpacked groups took less time at every measured order. A
 # right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
 # the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
 # groups load across rows of A, from fewer rows or bytes.
@@ -813,7 +814,7 @@ end
                             n::Integer) where {T}
     T <: BlasFloat || return false
     if left
-        fa isa NoTrans || return trmm_transposed_tiles(T) && m > TRMM_DIAGONAL_ORDER
+        fa isa NoTrans || return false
         return m > (T <: Complex ? TRMM_LEFT_PACK_ORDER - 1 : TRMM_DIAGONAL_ORDER)
     end
     n > TRMM_RIGHT_PACK_ORDER || return false
@@ -887,6 +888,44 @@ function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool
     end
     return nothing
 end
+# Side 'L' with op(A) transposed and a complex type without the packed
+# driver: the groups of the rows of the tile, in the order of the terms (from
+# the first rows for an upper and from the last for a lower op(A)), each with
+# all its steps from its diagonal on (`trmm_tile!` on the diagonal), for
+# every column group before the next rows, so that the rows of op(A) of a
+# group stay in cache across the columns. The rows of B that a group reads
+# are written only by the groups after it, so the product runs in place.
+function trmm_left_groups!(tile::RegisterTile{W,R}, lower::Bool, unit::Bool, a::TrmmOperand,
+                           b::ColumnAddress, m::Int, n::Int) where {W,R}
+    MR = R * W
+    if lower
+        i1 = m
+        while i1 >= 1
+            i0 = max(1, i1 - MR + 1)
+            trmm_group_rows!(tile, true, unit, a, b, i0, i1 - i0 + 1, n, i1, 1)
+            i1 = i0 - 1
+        end
+    else
+        i0 = 1
+        while i0 <= m
+            rows = min(MR, m - i0 + 1)
+            trmm_group_rows!(tile, false, unit, a, b, i0, rows, n, i0, m)
+            i0 += MR
+        end
+    end
+    return nothing
+end
+# The rows i0, ..., i0 + rows - 1 of every column group, with the steps from
+# p0 to p1; a function of its own, since a closure over the loop's rows would
+# box them.
+function trmm_group_rows!(tile::RegisterTile, lower::Bool, unit::Bool, a::TrmmOperand,
+                          b::ColumnAddress, i0::Int, rows::Int, n::Int, p0::Int, p1::Int)
+    column_groups(tile, 1, n) do t, j0
+        trmm_tile!(t, true, lower, unit, a, b, i0, rows, j0, p0, p1)
+    end
+    return nothing
+end
+
 # Rows ic, ..., ie of every column group; a function of its own, since a
 # closure over the loop's row would box it.
 function trmm_update_groups!(tile::RegisterTile, a::TrmmOperand, b::ColumnAddress, ic::Int,

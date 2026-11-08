@@ -816,7 +816,8 @@ width; narrowing either requires performance evidence. GEMM counts its 384
 bytes of accumulators separately from operand and broadcast registers. The
 complex TRMM tiles of the right groups and of the left side with
 `op(A) = A` take 2 vectors of 64 bytes of each part by 4 columns, 1024 bytes
-of accumulators (section 12).
+of accumulators, and the left groups with `op(A)` transposed 1 vector by 6
+columns, 768 bytes (section 12).
 
 Loads into reduction lanes preserve their grouping across supported layouts.
 Elementwise kernels can use scalar loops for strided data without changing
@@ -1749,9 +1750,20 @@ For arrays of unit stride the vectorized algorithms run these forms:
   each sum unchanged, and transposed in registers, so that each step is one
   `fma` for all the elements in the order of the scalar loop of TRMV, in
   place of scalar loops whose lengths change from element to element.
-- Left with `op(A)` transposed and a complex type: the blocks and tiles of
-  `op(A) = A`, which read `op(A)` from `A` (`TransposedA`), with the bits
-  of the reference order. The triangle of a full tile loads the elements of
+- Left with `op(A)` transposed and a complex type, from order
+  `4 default_width(T)`: groups of the rows of one vector of 64 bytes of each
+  part by 6 columns (`trmm_left_groups!`), each with all its steps from its
+  diagonal on in registers. The groups of rows run in the order of the
+  terms, from the first rows for an upper `op(A)` and from the last for a
+  lower one, each for every column group before the next rows, so that the
+  rows of `op(A)` of a group stay in cache; the rows of `B` that a group
+  reads are written only by the groups after it, so the product runs in
+  place. On the Xeon they took 0.45-0.75 of the time of the blocks of the
+  GEMM tile at orders 32-768, and tiles of two vectors up to 1.4 times as
+  long. Smaller orders, where the rows after the last whole vector are a
+  larger part, take the blocks and tiles of `op(A) = A` with the GEMM tile.
+  Both read `op(A)` from `A` (`TransposedA`), with the bits of the reference
+  order. The triangle of a full tile loads the elements of
   each row of `op(A)` from a column of `A` by vectors masked to the stored
   triangle, without a unit diagonal, and transposes them in registers; that
   of a partial tile loads one element per lane. The other steps read `op(A)`
@@ -1766,10 +1778,9 @@ For arrays of unit stride the vectorized algorithms run these forms:
 
 With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
-the left for an order above 64 with `op(A) = A` for a real type and with
-`op(A)` transposed for a complex type, from order 2048 with `op(A) = A` for
-a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right for an
-order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
+the left with `op(A) = A` for an order above 64 for a real type and from
+order 2048 for a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right for
+an order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
 rows with `op(A)` transposed) for a real type and 2 MiB in at least 128
 rows (1.5 MiB with `op(A)` transposed) for a complex type
 (`TRMM_RIGHT_PACK`). Smaller right products retain
@@ -1779,6 +1790,8 @@ tile, by up to 1.9 times on the Xeon in cache. The complex left products
 with `op(A) = A` and tiles of 64-byte vectors took 0.56-0.72 of the packed
 time at orders 65-768 and 0.67-1.1 at 1024-1536; at order 2048, a column
 stride of `A` of 32 KiB, they took up to 1.5 times the packed time. The
+complex left groups with `op(A)` transposed took 0.3-0.85 of the packed time
+at orders 65-1536 and 0.96-1.03 at 2048, and do not pack. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
 for every side and flag, with the bits of `Reference`, and the reference
 loops for other layouts. The packed driver (`src/level3/trmm_packed.jl`)
@@ -1796,8 +1809,8 @@ triangle.
 A `BySize` of `gemm!` gives the bits of the default `Vectorized`: the same
 inner products and orders, with its unpacked tile for the left products with
 `op(A) = A` and its packed algorithm for the products that pack with a
-workspace; the complex left products with `op(A)` transposed keep the tile
-of the default `gemm!`. `Tuned()` stands
+workspace; the complex left products with `op(A)` transposed keep the
+groups and tiles of the default. `Tuned()` stands
 for the `BySize` of the profile.
 
 ## 13. Factorizations
