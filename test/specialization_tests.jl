@@ -116,13 +116,11 @@
         # 16 tiles and 8 stores. The default calls on views of the workload
         # add 26 unpacked driver and 4 rank-k block instances. The image
         # calls of sycong! and gemm3! for Float32 and Float64 add drivers on
-        # the matrices and views in their byte workspace: per type, sycong!
-        # adds 45 unpacked, 48 packed and 72 instances of each rank-k
-        # driver, and gemm3! 33 unpacked and 30 packed. Their tiles reuse the
-        # existing specializations; sygst! and potrf_pullback! add none.
-        bounds = Dict("gemm_unpacked_blocks!" => 346, "gemm_kernel!" => 284,
-                      "rank_k_blocks!" => 186, "rank_k_packed!" => 182, "gemm_tile!" => 290,
-                      "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 340,
+        # the matrices and views in their byte workspace; sygst! and
+        # potrf_pullback! add none.
+        bounds = Dict("gemm_unpacked_blocks!" => 310, "gemm_kernel!" => 246,
+                      "rank_k_blocks!" => 90, "rank_k_packed!" => 86, "gemm_tile!" => 290,
+                      "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 352,
                       "gemm_tile_store!" => 668)
         for (name, bound) in bounds
             @test haskey(counts, name)
