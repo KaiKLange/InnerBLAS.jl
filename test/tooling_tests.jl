@@ -336,6 +336,18 @@ end
         @test !any(l -> occursin("error:", l), lines)
         @test startswith(lines[end], "all\t")
         @test endswith(lines[end], "\t18 cases")
+        # The cases of a profile of another register file, of the large
+        # orders and of the half storage types run without errors.
+        extra = joinpath(dir, "extra.tsv")
+        redirect_stderr(devnull) do
+            main([extra, "^gemm!_Float64_avx2_packed_NN_ar_br_finite_contiguous_m33_",
+                  "^axpy!_BFloat16_w32ref_t_ar_finite_contiguous_n(7|33)\$",
+                  "^gemv!_Float16_w32vec_t_N_ar_br_finite_contiguous_contiguous_m33_",
+                  "^gemm!_Float32_packed_NN_ar_br_finite_contiguous_m300_"])
+        end
+        lines = readlines(extra)
+        @test length(lines) == 5 + 1
+        @test !any(l -> occursin("error:", l), lines)
         # The hash of the outputs changes with the output.
         @test hash_of(run_rotg(1.0, 2.0)) != hash_of(run_rotg(2.0, 1.0))
     end

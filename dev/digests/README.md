@@ -1,0 +1,38 @@
+# Arithmetic digests
+
+Each file here holds the output of `dev/hash_outputs.jl` for one commit on one
+CPU: one line per case with its name and the SHA-256 of its output bits, and a
+last line with the hash of all lines and the number of cases. The files are
+the reference for the claim that a default call gives the same bits on every
+machine (doc/design.md).
+
+## File names
+
+`<commit>_<cpu>.tsv`, where `<commit>` is the first seven characters of the
+commit hash of the measured tree and `<cpu>` is `Sys.CPU_NAME` of the Julia
+process that wrote it, for example `4c7bbc7_skylake-avx512.tsv` and
+`4c7bbc7_apple-m1.tsv`. Commit a file only for a clean tree at that commit,
+with the committed `bench/Manifest.toml`.
+
+## Writing a file
+
+From the repository root, with the package image of one partition:
+
+    JULIA_IMAGE_THREADS=1 julia --project=bench dev/hash_outputs.jl \
+        dev/digests/<commit>_<cpu>.tsv
+
+The run takes about 15 minutes on one core of a Xeon W-2145 and needs no
+calibration. Patterns split it across processes (`'^gemm' '^trsm'`); then
+concatenate the case lines of the parts, which the comparison reads by name.
+
+## Comparing machines
+
+Compare two files by case name, not by line or by the final digest, which
+depends on the selected cases:
+
+    join -t$'\t' <(sort a.tsv) <(sort b.tsv) | awk -F'\t' '$2 != $3'
+
+prints the cases whose bits differ. A difference in any case is a defect, unless the case name holds an
+algorithm whose contract allows it; the grid has no `Fast` or `Tuned` case.
+A case whose call raised is recorded with its error, so an error on one
+machine only is also a difference.

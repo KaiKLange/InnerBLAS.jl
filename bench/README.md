@@ -59,7 +59,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, and the bounded `level1_focus`, `level2_focus`, `symv_focus` and `level3_focus` grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
-| `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
+| `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid; `dev/digests/` holds the files of committed machines |
 | `doc/measurements/` | Default output directory of records; ignored by git |
 
 Each command's header lists its options. Measurement-specific scripts are

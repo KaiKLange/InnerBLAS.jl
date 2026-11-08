@@ -26,8 +26,20 @@
 # Disjoint name patterns, such as '^gemv' and '^trsm', can split compilation
 # across processes. Compare their output lines by case name; the final digest
 # depends on which cases each process selected.
+#
+# Beyond the four BLAS types on small sizes, the grid has the cases of the
+# profiles of every register file of `GEMM_TILES` (`gemm_profile`), so that
+# the claim that the same parameters give the same bits on every machine is
+# checked for tiles wider than the host's registers; products, rank-k updates
+# and solves with `k` and orders of about 300, more than one `PROFILE_KC`
+# block of the packed drivers and more than one block of rows of `A`; and
+# Float16, ComplexF16 and BFloat16 storage computed in Float32 (`Widened`),
+# with inputs scaled so that results fall in the subnormal range of the
+# storage type (scale `t`) or not (scale `u`). dev/digests/README.md states
+# how the digests of a commit are stored and compared.
 
 using InnerBLAS
+using BFloat16s
 using LinearAlgebra
 using SHA
 using StableRNGs
@@ -503,6 +515,328 @@ function level3_cases!()
     end
 end
 
+# The profiles of the register files of `GEMM_TILES`. The `:neon` profile
+# also has the older cases named `neon_*` above.
+const REGISTER_FILES = (:avx512, :avx2, :neon)
+# The flags of the products and solves of the profile and large cases: both
+# real flags, and for a complex type also a conjugated operand.
+product_flags(::Type{T}) where {T} =
+    T <: Complex ? (('N', 'N'), ('T', 'N'), ('N', 'C'), ('C', 'T')) :
+    (('N', 'N'), ('T', 'N'), ('N', 'T'), ('T', 'T'))
+solve_flags(::Type{T}) where {T} = T <: Complex ? ('N', 'C') : ('N', 'T')
+function profile_gemm_algorithms(::Type{T}, files) where {T}
+    algs = Any[]
+    for file in files
+        p = IB.gemm_profile(T, file)
+        push!(algs, "$(file)_unpacked" => p.unpacked, "$(file)_packed" => p.packed,
+              "$(file)_bysize" => p.bysize)
+    end
+    return algs
+end
+
+# The profiles of the register files on the small sizes: products, rank-k
+# updates and solves with finite contiguous operands, with the last kind of
+# scalar.
+function profile_cases!()
+    files = filter(!=(:neon), REGISTER_FILES)
+    for T in TYPES, (m, n, k) in PRODUCT_SIZES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0, At0 = draw(rng, T, m, k), draw(rng, T, k, m)
+        B0, Bt0 = draw(rng, T, k, n), draw(rng, T, n, k)
+        C0 = draw(rng, T, m, n)
+        α, β = scalars(T)[end], scalars(T)[end]
+        tail = "finite_contiguous_m$(m)_n$(n)_k$(k)"
+        for (ta, tb) in product_flags(T), (an, alg) in profile_gemm_algorithms(T, files)
+            a = ta == 'N' ? A0 : At0
+            b = tb == 'N' ? B0 : Bt0
+            add!("gemm!_$(tn)_$(an)_$(ta)$(tb)_$(pair_name(α, β))_$(tail)", run_gemm, ta, tb,
+                 "contiguous", α, a, b, β, C0, alg)
+        end
+    end
+    for T in TYPES, (n, k) in ((5, 4), (33, 20), (70, 67))
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0, At0 = draw(rng, T, n, k), draw(rng, T, k, n)
+        C0 = draw(rng, T, n, n)
+        tail = "finite_contiguous_n$(n)_k$(k)"
+        for (f, name, flags, S) in ((IB.syrk!, "syrk!", ('N', 'T'), T),
+                                    (IB.herk!, "herk!", ('N', 'C'), real(T))),
+            uplo in ('U', 'L'), trans in flags, file in files,
+            (an, alg) in ("$(file)_unpacked" => IB.gemm_profile(T, file).unpacked,
+                          "$(file)_packed" => IB.gemm_profile(T, file).packed)
+
+            α, β = scalars(S)[end], scalars(S)[end]
+            add!("$(name)_$(tn)_$(an)_$(uplo)$(trans)_$(pair_name(α, β))_$(tail)", run_rank_k,
+                 f, uplo, trans, "contiguous", α, trans == 'N' ? A0 : At0, β, C0, alg)
+        end
+    end
+    for T in TYPES, (m, n) in ((5, 3), (33, 17), (70, 66))
+        rng = StableRNG(SEED)
+        tn = string(T)
+        AL, AR = draw(rng, T, m, m) + m * I, draw(rng, T, n, n) + n * I
+        B0 = draw(rng, T, m, n)
+        α = scalars(T)[end]
+        tail = "finite_contiguous_m$(m)_n$(n)"
+        for side in ('L', 'R'), uplo in ('U', 'L'), trans in solve_flags(T), diag in ('U', 'N'),
+            file in REGISTER_FILES
+
+            add!("trsm!_$(tn)_$(file)_trsm_$(side)$(uplo)$(trans)$(diag)_$(alpha_name(α))_$(tail)",
+                 run_trsm, side, uplo, trans, diag, "contiguous", α, side == 'L' ? AL : AR, B0,
+                 IB.gemm_profile(T, file).trsm)
+        end
+    end
+end
+
+# Products, rank-k updates and solves of order about 300 with `k = 300`:
+# two blocks of `PROFILE_KC = 256` steps in the packed drivers, and more than
+# one block of rows of `A`, with the default algorithm, its packed and
+# unpacked parts and the profiles of every register file.
+const LARGE_PRODUCT = (300, 280, 300)
+const LARGE_ORDER = 300
+function large_cases!()
+    for T in TYPES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        m, n, k = LARGE_PRODUCT
+        A0, At0 = draw(rng, T, m, k), draw(rng, T, k, m)
+        B0, Bt0 = draw(rng, T, k, n), draw(rng, T, n, k)
+        C0 = draw(rng, T, m, n)
+        s = scalars(T)
+        tail = "finite_contiguous_m$(m)_n$(n)_k$(k)"
+        # gemm_algorithms has the unpacked and packed algorithms of `:neon`.
+        algs = unique(first, [gemm_algorithms(T); profile_gemm_algorithms(T, REGISTER_FILES)])
+        for (ta, tb) in product_flags(T), (α, β) in ((s[end], s[end]), (s[end], s[1])),
+            (an, alg) in algs
+
+            add!("gemm!_$(tn)_$(an)_$(ta)$(tb)_$(pair_name(α, β))_$(tail)", run_gemm, ta, tb,
+                 "contiguous", α, ta == 'N' ? A0 : At0, tb == 'N' ? B0 : Bt0, β, C0, alg)
+        end
+        n = k = LARGE_ORDER
+        A0, At0 = draw(rng, T, n, k), draw(rng, T, k, n)
+        C0 = draw(rng, T, n, n)
+        tail = "finite_contiguous_n$(n)_k$(k)"
+        for (f, name, flags, S) in ((IB.syrk!, "syrk!", ('N', 'T'), T),
+                                    (IB.herk!, "herk!", ('N', 'C'), real(T))),
+            uplo in ('U', 'L'), trans in flags,
+            (an, alg) in [rank_k_algorithms(f, T);
+                          ["$(file)_packed" => IB.gemm_profile(T, file).packed
+                           for file in REGISTER_FILES]]
+
+            α, β = scalars(S)[end], scalars(S)[end]
+            add!("$(name)_$(tn)_$(an)_$(uplo)$(trans)_$(pair_name(α, β))_$(tail)", run_rank_k,
+                 f, uplo, trans, "contiguous", α, trans == 'N' ? A0 : At0, β, C0, alg)
+        end
+        m, n = LARGE_ORDER, LARGE_PRODUCT[2]
+        AL, AR = draw(rng, T, m, m) + m * I, draw(rng, T, n, n) + n * I
+        B0 = draw(rng, T, m, n)
+        α = s[end]
+        tail = "finite_contiguous_m$(m)_n$(n)"
+        algs = [trsm_algorithms(T);
+                ["$(file)_trsm" => IB.gemm_profile(T, file).trsm for file in REGISTER_FILES]]
+        for side in ('L', 'R'), uplo in ('U', 'L'), trans in solve_flags(T), (an, alg) in algs
+            add!("trsm!_$(tn)_$(an)_$(side)$(uplo)$(trans)N_$(alpha_name(α))_$(tail)", run_trsm,
+                 side, uplo, trans, 'N', "contiguous", α, side == 'L' ? AL : AR, B0, alg)
+        end
+    end
+end
+
+# Storage in Float16, ComplexF16 and BFloat16 computed in Float32 or
+# ComplexF32 (`Widened{Float32}`). The inputs are drawn in the compute type
+# and rounded to the storage type here, BFloat16 by integer rounding to
+# nearest even, so that they do not depend on the conversions of the host.
+const HALF_TYPES = ((Float16, "Float16"), (ComplexF16, "ComplexF16"),
+                    (Core.BFloat16, "BFloat16"))
+function bf16(x::Float32)
+    b = reinterpret(UInt32, x)
+    isnan(x) && return reinterpret(Core.BFloat16, ((b >> 16) | 0x0040) % UInt16)
+    return reinterpret(Core.BFloat16, ((b + 0x7fff + ((b >> 16) & 1)) >> 16) % UInt16)
+end
+to_storage(::Type{Core.BFloat16}, x::Float32) = bf16(x)
+to_storage(::Type{T}, x) where {T} = T(x)
+# The draws of `draw` in the compute type, multiplied by `scale`, a power of
+# two, and rounded to the storage type `T`.
+function half_draw(rng, ::Type{T}, scale, dims...) where {T}
+    S = T <: Complex ? ComplexF32 : Float32
+    return to_storage.(T, draw(rng, S, dims...) .* real(S)(scale))
+end
+# The scale `t` of an operand of a kernel whose result has degree `d` in the
+# scaled operands: the product of `d` scaled values of size one is below the
+# smallest normal number of the storage type, in the subnormal range of
+# Float32 for BFloat16 and of Float16 for the Float16 types.
+tiny_scale(::Type{Core.BFloat16}, d) = 2.0^-(132 ÷ d)
+tiny_scale(::Type{T}, d) where {T} = 2.0^-(18 ÷ d)
+half_scales(::Type{T}, d, kind) where {T} =
+    kind == "finite" ? (("u", 1.0), ("t", tiny_scale(T, d))) : (("u", 1.0),)
+compute_of(::Type{T}) where {T} = T <: Complex ? ComplexF32 : Float32
+const W32 = IB.Widened{Float32}
+# The widened algorithms of a kernel: over Reference, and over the default
+# algorithm of the compute type where the kernel widens it (`vec`: a
+# Vectorized default; `default`, `packed`, `unpacked`: the tiled drivers).
+function widened_algorithms(f, ::Type{S}; tiled=false) where {S}
+    algs = Any["w32ref" => W32(IB.Reference())]
+    d = IB.default_algorithm(f, S)
+    if tiled
+        push!(algs, "w32default" => W32(d))
+        d isa IB.BySize &&
+            push!(algs, "w32packed" => W32(d.packed), "w32unpacked" => W32(d.unpacked))
+        d isa IB.Sided && push!(algs, "w32packed" => W32(IB.Sided(d.left.packed, d.right.packed)))
+    elseif d isa IB.Vectorized
+        push!(algs, "w32vec" => W32(d))
+    end
+    return algs
+end
+function run_triangular_ws(f, uplo, trans, diag, lay, vlay, A, x, alg)
+    v = layout_copy(vlay, x)
+    ws = zeros(UInt8, IB.trsv_workspace_size(eltype(x), length(x), alg))
+    f(uplo, trans, diag, layout_copy(lay, A), v, ws, alg)
+    return v
+end
+function run_trmm(side, uplo, trans, diag, lay, α, A, B, alg)
+    m, n = size(B)
+    ws = zeros(UInt8, IB.trmm_workspace_size(eltype(B), side, m, n, alg))
+    M = layout_copy(lay, B)
+    IB.trmm!(side, uplo, trans, diag, α, layout_copy(lay, A), M, ws, alg)
+    return M
+end
+
+const HALF_VECTOR_LAYOUTS = ("contiguous", "stride2")
+const HALF_MATRIX_LAYOUTS = ("contiguous", "submatrix")
+function half_cases!()
+    for (T, tn) in HALF_TYPES
+        S = compute_of(T)
+        flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
+        # Level 1.
+        for n in LENGTHS, kind in INPUT_KINDS, lay in HALF_VECTOR_LAYOUTS,
+            (sn, scale) in half_scales(T, 1, kind)
+
+            # The dots have degree 2, the updates degree 1.
+            rng = StableRNG(SEED)
+            x = exceptional(half_draw(rng, T, scale, n), kind)
+            y = half_draw(rng, T, scale, n)
+            dx = exceptional(half_draw(rng, T, sqrt(scale), n), kind)
+            dy = half_draw(rng, T, sqrt(scale), n)
+            c, s = 0.6f0, T <: Complex ? ComplexF32(0.8, 0.1) : 0.8f0
+            tail = "$(kind)_$(lay)_n$(n)"
+            for (f, name) in ((IB.dot, "dot"), (IB.dotc, "dotc"), (IB.dotu, "dotu")),
+                (an, alg) in widened_algorithms(f, S)
+
+                add!("$(name)_$(tn)_$(an)_$(sn)_$(tail)", run_dot, f, lay, dx, dy, alg)
+            end
+            for (f, name) in ((IB.nrm2, "nrm2"), (IB.asum, "asum"), (IB.iamax, "iamax"))
+                add!("$(name)_$(tn)_w32ref_$(sn)_$(tail)", run_reduce, f, lay, x, W32(IB.Reference()))
+            end
+            alg = W32(IB.Reference())
+            add!("rot!_$(tn)_w32ref_$(sn)_$(tail)", run_rot, lay, x, y, c, s, alg)
+            for α in scalars(T)
+                add!("scal!_$(tn)_w32ref_$(sn)_$(alpha_name(α))_$(tail)", run_scal, lay, x, α,
+                     alg)
+                add!("axpy!_$(tn)_w32ref_$(sn)_$(alpha_name(α))_$(tail)", run_axpy, lay, x, y,
+                     α, alg)
+            end
+            for (α, β) in scalar_pairs(T, kind != "finite")
+                add!("axpby!_$(tn)_w32ref_$(sn)_$(pair_name(α, β))_$(tail)", run_axpby, lay, x,
+                     y, α, β, alg)
+            end
+        end
+        # Level 2: gemv! and ger! have degree 2, the solves degree 1 in x.
+        for (m, n, _) in PRODUCT_SIZES, kind in INPUT_KINDS, lay in HALF_MATRIX_LAYOUTS
+            vlay = lay == "contiguous" ? "contiguous" : "stride2"
+            for (sn, scale) in half_scales(T, 2, kind)
+                rng = StableRNG(SEED)
+                A = exceptional(half_draw(rng, T, scale, m, n), kind)
+                x0, y0 = half_draw(rng, T, scale, n), half_draw(rng, T, scale, m)
+                tail = "$(kind)_$(lay)_$(vlay)_m$(m)_n$(n)"
+                for (α, β) in scalar_pairs(T, kind != "finite"), trans in flags
+                    x, y = trans == 'N' ? (x0, y0) : (y0, x0)
+                    for (an, alg) in widened_algorithms(IB.gemv!, S)
+                        add!("gemv!_$(tn)_$(an)_$(sn)_$(trans)_$(pair_name(α, β))_$(tail)",
+                             run_gemv, trans, lay, vlay, α, A, x, β, y, alg)
+                    end
+                end
+                for α in scalars(T)
+                    add!("ger!_$(tn)_w32ref_$(sn)_$(alpha_name(α))_$(tail)", run_ger, IB.ger!,
+                         lay, vlay, α, y0, x0, A, W32(IB.Reference()))
+                end
+            end
+        end
+        for n in TRIANGLE_SIZES, kind in INPUT_KINDS, lay in HALF_MATRIX_LAYOUTS,
+            (sn, scale) in half_scales(T, 1, kind)
+
+            vlay = lay == "contiguous" ? "contiguous" : "stride2"
+            rng = StableRNG(SEED)
+            A = exceptional(to_storage.(T, draw(rng, S, n, n) + n * I), kind)
+            x = half_draw(rng, T, scale, n)
+            tail = "$(kind)_$(lay)_$(vlay)_n$(n)"
+            for (f, name) in ((IB.trsv!, "trsv!"), (IB.trmv!, "trmv!")), uplo in ('U', 'L'),
+                trans in flags, diag in ('U', 'N'), (an, alg) in widened_algorithms(f, S)
+
+                add!("$(name)_$(tn)_$(an)_$(sn)_$(uplo)$(trans)$(diag)_$(tail)",
+                     run_triangular_ws, f, uplo, trans, diag, lay, vlay, A, x, alg)
+            end
+        end
+        # Level 3: products of degree 2, solves and triangular products of
+        # degree 1 in B. The product with k = 300 runs two blocks of the
+        # packed driver, each stored into C.
+        for (m, n, k) in (PRODUCT_SIZES..., (33, 17, 300)), kind in INPUT_KINDS,
+            lay in HALF_MATRIX_LAYOUTS, (sn, scale) in half_scales(T, 2, kind)
+
+            rng = StableRNG(SEED)
+            A0, At0 = half_draw(rng, T, scale, m, k), half_draw(rng, T, scale, k, m)
+            B0, Bt0 = half_draw(rng, T, scale, k, n), half_draw(rng, T, scale, n, k)
+            C0 = half_draw(rng, T, scale^2, m, n)
+            A, At = exceptional(A0, kind), exceptional(At0, kind)
+            tail = "$(kind)_$(lay)_m$(m)_n$(n)_k$(k)"
+            for (α, β) in scalar_pairs(T, kind != "finite"), ta in flags, tb in flags,
+                (an, alg) in widened_algorithms(IB.gemm!, S; tiled=true)
+
+                add!("gemm!_$(tn)_$(an)_$(sn)_$(ta)$(tb)_$(pair_name(α, β))_$(tail)", run_gemm,
+                     ta, tb, lay, α, ta == 'N' ? A : At, tb == 'N' ? B0 : Bt0, β, C0, alg)
+            end
+        end
+        for (n, k) in ((5, 4), (33, 20), (33, 300)), kind in INPUT_KINDS,
+            lay in HALF_MATRIX_LAYOUTS, (sn, scale) in half_scales(T, 2, kind)
+
+            rng = StableRNG(SEED)
+            A = exceptional(half_draw(rng, T, scale, n, k), kind)
+            At = exceptional(half_draw(rng, T, scale, k, n), kind)
+            C0 = half_draw(rng, T, scale^2, n, n)
+            tail = "$(kind)_$(lay)_n$(n)_k$(k)"
+            for (f, name, tflags) in ((IB.syrk!, "syrk!", ('N', 'T')),
+                                      (IB.herk!, "herk!", ('N', 'C'))),
+                (α, β) in scalar_pairs(real(T), kind != "finite"), uplo in ('U', 'L'),
+                trans in tflags, (an, alg) in widened_algorithms(f, S; tiled=true)
+
+                add!("$(name)_$(tn)_$(an)_$(sn)_$(uplo)$(trans)_$(pair_name(α, β))_$(tail)",
+                     run_rank_k, f, uplo, trans, lay, α, trans == 'N' ? A : At, β, C0, alg)
+            end
+        end
+        for (m, n) in ((5, 3), (33, 17), (70, 66)), kind in INPUT_KINDS,
+            lay in HALF_MATRIX_LAYOUTS, (sn, scale) in half_scales(T, 1, kind)
+
+            rng = StableRNG(SEED)
+            AL = exceptional(to_storage.(T, draw(rng, S, m, m) + m * I), kind)
+            AR = exceptional(to_storage.(T, draw(rng, S, n, n) + n * I), kind)
+            B0 = half_draw(rng, T, scale, m, n)
+            tail = "$(kind)_$(lay)_m$(m)_n$(n)"
+            α = scalars(T)[end]
+            for side in ('L', 'R'), uplo in ('U', 'L'), trans in flags, diag in ('U', 'N')
+                A = side == 'L' ? AL : AR
+                for (an, alg) in widened_algorithms(IB.trsm!, S; tiled=true)
+                    add!("trsm!_$(tn)_$(an)_$(sn)_$(side)$(uplo)$(trans)$(diag)_" *
+                         "$(alpha_name(α))_$(tail)", run_trsm, side, uplo, trans, diag, lay, α,
+                         A, B0, alg)
+                end
+                for (an, alg) in widened_algorithms(IB.trmm!, S)
+                    add!("trmm!_$(tn)_$(an)_$(sn)_$(side)$(uplo)$(trans)$(diag)_" *
+                         "$(alpha_name(α))_$(tail)", run_trmm, side, uplo, trans, diag, lay, α,
+                         A, B0, alg)
+                end
+            end
+        end
+    end
+end
+
 # Every kernel with array arguments has, for every element type, cases of
 # every input kind, each with the layouts of its finite cases, so that a
 # filter on the scalars cannot drop a kind or a layout of one kernel and
@@ -532,6 +866,9 @@ function main(args)
     level1_cases!()
     level2_cases!()
     level3_cases!()
+    profile_cases!()
+    large_cases!()
+    half_cases!()
     allunique(first.(cases)) || error("duplicate case names")
     check_coverage()
     all = SHA256_CTX()
