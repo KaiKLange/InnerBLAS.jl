@@ -7,18 +7,29 @@
 # no rows.
 #
 # Usage: julia --project=bench -t <threads> bench/calibrate.jl [--quick] [--out=dir]
+#        [--callers=1,2]
 #
-# Start Julia with as many threads as the measured core class has cores.
+# Without --callers, every caller count from 1 to the number of Julia threads
+# is calibrated: start Julia with as many threads as the measured core class
+# has cores. On a host with many cores, each caller count is one more
+# bandwidth sweep and each caller holds a buffer of at least eight times the
+# last cache level, so name the caller counts of the comparisons instead, as
+# `--callers=1,2` with `-t 2`; bench/run.jl calibrates its own caller counts
+# before and after every run.
 
 include("harness.jl")
 
-const DEFAULTS = Dict{String,Any}("quick" => false, "out" => MEASUREMENT_DIR)
+const DEFAULTS = Dict{String,Any}("quick" => false, "out" => MEASUREMENT_DIR,
+                                  "callers" => String[])
 
 function main(args)
     measurement_source_state()
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
-    callers = collect(1:Threads.nthreads())
+    callers = isempty(opts["callers"]) ? collect(1:Threads.nthreads()) :
+              sort!(unique(parse.(Int, opts["callers"])))
+    all(c -> 1 <= c <= Threads.nthreads(), callers) ||
+        error("--callers must be between 1 and the $(Threads.nthreads()) Julia threads")
     cal = calibrate(; callers, quick=opts["quick"])
     header = record_header(; suite="calibration", backend="none", backend_version="",
                            backend_config="", callers=maximum(callers), t_min=cal["t_min"],
@@ -49,8 +60,9 @@ function main(args)
                 join(["$k $(round(v; digits=1)) GB/s"
                       for (k, v) in sort!(collect(kinds); by=first)], ", "))
     end
-    println(
-        "t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, power mode $(cal["power_mode"])")
+    println("t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, clock tick ",
+            "$(round(1e9 * cal["clock_tick_seconds"]; digits=2)) ns, power mode ",
+            "$(cal["power_mode"]), cache metadata from $(cal["cache_discovery"]["source"])")
     println("settings: ",
             join(["$k $v" for (k, v) in sort!(collect(cal["machine_settings"]); by=first)],
                  ", "))

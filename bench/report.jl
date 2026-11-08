@@ -187,6 +187,7 @@ function headline(row)
     haskey(row, "speedup") && (text *= " ×$(round(row["speedup"]; digits=2))")
     (!row["check_passed"] || row["allocated"]) && (text *= " ✗")
     get(row, "placement_sensitive", false) && (text *= " ≈")
+    get(row, "clock_resolution_limited", false) && (text *= " ticks")
     row["check_flag"] == "ok" || (text *= " " * row["check_flag"])
     return text
 end
@@ -237,8 +238,9 @@ either side, `"uncertified"` for a check without a justified, defined bound
 for different timing policies or working sets, `"placement"` for a
 bandwidth-bound working set near the capacity of a physically indexed cache
 on either side
-(`placement_sensitive`), and `"unresolved"` for a time below the timer
-resolution or undefined.
+(`placement_sensitive`), `"clock"` for a timed sample of fewer than
+`CLOCK_TICK_FLOOR` clock ticks on either side (`clock_resolution_limited`),
+and `"unresolved"` for a time below the timer resolution or undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -267,6 +269,11 @@ function time_ratios(cases, other::AbstractString)
             excluded["placement"] = get(excluded, "placement", 0) + 1
             continue
         end
+        if get(a, "clock_resolution_limited", false) ||
+           get(b, "clock_resolution_limited", false)
+            excluded["clock"] = get(excluded, "clock", 0) + 1
+            continue
+        end
         ta, tb = row_seconds(a), row_seconds(b)
         if !(isfinite(ta) && isfinite(tb) && ta > 0 && tb > 0)
             excluded["unresolved"] = get(excluded, "unresolved", 0) + 1
@@ -291,6 +298,7 @@ const EXCLUSION_REASONS = Dict("disturbed" => "a disturbed record",
                                                 "justified bound",
                                "protocol" => "different timing protocols",
                                "placement" => "a working set near a cache capacity",
+                               "clock" => "a timed sample of few clock ticks",
                                "unresolved" => "a time below the timer resolution")
 
 # A result whose accuracy check passed and whose timed call allocated nothing.

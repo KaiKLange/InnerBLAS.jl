@@ -119,7 +119,26 @@ Calibration runs before and after a suite on reused buffers. It measures:
 - bandwidth over working-set sizes for read, copy, update, scale, and fill
   access patterns, with one or several callers;
 - dependent pointer-chase latency over working-set sizes;
-- empty-call latency, which sets the latency-bound classification threshold.
+- empty-call latency, which sets the latency-bound classification threshold;
+- the clock tick, the smallest positive step between two readings of
+  `time_ns` (`clock_tick_seconds`): 41.67 ns on Apple M1 and 40 ns on
+  Neoverse N1 machines with a 25 MHz generic timer, the cost of one reading
+  (about 20 ns) on x86.
+
+Every row of a run states its timed sample, the calls of one Chairmarks
+sample or of one round (`sample_seconds`), in clock ticks (`clock_ticks`).
+A sample of fewer than 50 ticks (`CLOCK_TICK_FLOOR`) has a quantization error
+above 2 %, and the row is marked `clock_resolution_limited`; `bench/report.jl`
+leaves it out of the time ratios. On a coarse timer this marks the in-place
+Level 1 rows of 2 to 16 KiB, which the protocol times in batches of one to
+four calls (section 1.3).
+
+`bench/calibrate.jl` calibrates every caller count from 1 to the number of
+Julia threads. On a host with many cores, each count is another bandwidth
+sweep and each caller holds a buffer of at least eight times the last cache
+level; name the counts of the comparisons instead, as
+`julia -t 2 --project=bench bench/calibrate.jl --callers=1,2`.
+`bench/run.jl` calibrates its own caller counts before and after each run.
 
 Load calibration records an achieved source-vector rate from unsigned sums
 over 8 KiB. It sweeps 4, 8 and 16 independent chains, retains every candidate
@@ -142,7 +161,12 @@ memory. A missing or nonfinite comparison, unknown cache hierarchy, or changed c
 also marks the run as disturbed. Unknown cache sizes cannot identify memory
 bandwidth: the per-level summary is unmeasured, while the full working-set
 spectrum is retained. Calibration records retain cache-discovery diagnostics;
-on macOS the benchmark process must be permitted to query `sysctl`.
+on macOS the benchmark process must be permitted to query `sysctl`. On Linux
+the sizes come from `/sys/devices/system/cpu/cpu0/cache`; when an index lacks
+one of its files, as in some containers and virtual machines, they come from
+`lscpu -C`, with each level shared by the physical cores divided by its
+number of instances, and `cache_discovery.source` names the source.
+`dev/run_queue.py` checks this metadata before any job.
 Earlier cache levels are excluded; L2 is included when it is the last level.
 This flag describes measurement conditions, not numerical accuracy or the
 significance of a time difference. Keep correctness, allocation and source
@@ -173,9 +197,19 @@ itself and, on Linux, uninterruptible tasks; they do not isolate competing CPU
 work. The first snapshot follows any allocation of calibration buffers.
 Unavailable or invalid readings are `unknown`. Record headers include
 `machine_identity`: reported CPU models, visible logical CPUs, physical cores,
-Linux SMT control and OS release. CPU counts do not establish affinity or a
-container's CPU quota. No hostname is collected. A record without these fields
-does not identify the machine; treat its missing values as `unknown`.
+Linux SMT control and OS release, the CPUs and memory nodes that the process
+may use (`cpus_allowed_list` and `mems_allowed_list` of `/proc/self/status`,
+which `taskset` and `numactl` set), and on AArch64 Linux the `CPU
+implementer`, `CPU variant`, `CPU part` and `CPU revision` of
+`/proc/cpuinfo`, which name the core where `/proc/cpuinfo` has no model name
+(`0x41`/`0xd40` is a Neoverse V1, `0x41`/`0xd4f` a Neoverse V2). The CPU
+lists do not establish a container's CPU quota. No hostname is collected. A
+record without these fields does not identify the machine; treat its missing
+values as `unknown`. The settings of a record also hold `JULIA_LLVM_ARGS`
+and `JULIA_IMAGE_THREADS`. The package image is not keyed on
+`JULIA_LLVM_ARGS`: a run with other LLVM options, such as
+`-x86-branches-within-32B-boundaries`, needs its own `JULIA_DEPOT_PATH`, or it
+loads an image compiled without them.
 
 On Linux x86, a measurement for a performance claim fixes the clocks and the
 page size, each until the next reboot (the commands need root):
@@ -195,6 +229,19 @@ page size, each until the next reboot (the commands need root):
   of 2 MiB and more do not depend on the physical placement of 4 KiB pages,
   which changed the L2 bandwidth by up to 16%;
 - each caller pinned to one core, for example with `taskset -c 2`.
+
+On AMD CPUs with the `amd-pstate` driver, `/sys/devices/system/cpu/amd_pstate/status`
+names its mode. In the `active` (EPP) mode the governor is `performance` or
+`powersave` and the preference is set in `energy_performance_preference`;
+`/sys/devices/system/cpu/cpufreq/boost` turns boost off where the kernel
+exposes it (`echo 0`), and `cpupower frequency-info` reports both. Where
+boost cannot be turned off, rely on the drift gate and keep the callers on
+one CCD (one L3), for example `taskset -c 2,3`. AMD has no uncore control in
+sysfs: the Infinity Fabric clock is a firmware setting. On a host with two
+sockets or several NUMA nodes, bind the process to one node with
+`numactl --cpunodebind=0 --membind=0`. AWS Graviton and other Neoverse
+servers run at a fixed clock without boost and need no clock control; the
+governor and huge-page settings still apply.
 
 `machine_settings` records the resulting turbo, uncore and huge-page state.
 Record core placement, clock controls, page settings and competing

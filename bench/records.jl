@@ -79,7 +79,12 @@ file_hash(path::AbstractString) = isfile(path) ? bytes2hex(open(sha256, path)) :
 
 The Julia command-line options that change code generation or threading, and
 whether a startup file ran, which can load packages that change the methods
-the measurement calls.
+the measurement calls; and the environment variables `JULIA_CPU_TARGET`,
+`JULIA_LLVM_ARGS` (such as the branch alignment
+`-x86-branches-within-32B-boundaries`) and `JULIA_IMAGE_THREADS` of the
+process. The package image is not keyed on `JULIA_LLVM_ARGS`: a run with
+other LLVM options needs its own depot (`JULIA_DEPOT_PATH`), or it loads an
+image compiled without them.
 """
 function julia_settings()
     opts = Base.JLOptions()
@@ -90,6 +95,8 @@ function julia_settings()
                 "interactive_threads" => Threads.nthreads(:interactive),
                 "startup_file" => opts.startupfile != 2,
                 "julia_cpu_target" => get(ENV, "JULIA_CPU_TARGET", ""),
+                "julia_llvm_args" => get(ENV, "JULIA_LLVM_ARGS", ""),
+                "julia_image_threads" => get(ENV, "JULIA_IMAGE_THREADS", ""),
                 "coverage" => Int(opts.code_coverage), "allocation_tracking" => Int(opts.malloc_log),
                 "inlining" => Int(opts.can_inline), "compile" => Int(opts.compile_enabled))
 end

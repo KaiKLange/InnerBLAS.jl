@@ -79,6 +79,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "batch" => 1, "ring_copies" => 0, "cache" => "warm",
             "allocated" => timing.allocated,
             "allocation_scope" => "one-caller workload, excluding worker orchestration"))
+        merge!(row, clock_fields(timing.seconds_min, m.clock_tick))
         if callers > 1
             ops1 = make_operands(c, input_rng(seed, index); callers=1)
             single = time_composed_rounds(b, c, ops1; rounds)
@@ -88,6 +89,8 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     elseif callers == 1
         timing = time_case(b, c, ops; seconds=opts["seconds"], quick)
         merge!(row, timing_fields(timing))
+        merge!(row, clock_fields(timing.seconds_min * timing.batch * timing.evals,
+                                 m.clock_tick))
         row["allocated"] = timing.allocated || allocated_bytes(b, c, ops) > 0
 
     else
@@ -105,6 +108,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "per_caller_relative" => single.seconds_median / many.slowest_median,
             "aggregate_calls_per_second" => many.calls_per_second))
         row["allocated"] = single.allocated || many.allocated
+        merge!(row, clock_fields(many.seconds_min * many.batch, m.clock_tick))
         worker_results = [single.results; many.results]
     end
     # Check the composed workers' final outputs directly. Independent cases

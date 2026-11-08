@@ -12,6 +12,8 @@ capacities, bandwidth summaries and working-set sweeps, and the latency floor
 are seconds. FMA rates are keyed by real element type and caller count.
 Bandwidth rates additionally distinguish read, copy, update, scale and fill
 patterns. These are achieved rates, not verified hardware limits.
+`clock_tick` is the smallest step of the timer that the timing reads
+(`clock_tick_seconds`), `NaN` when the calibration did not measure it.
 """
 struct Machine
     peak::Dict{String,Dict{Int,Float64}}
@@ -19,6 +21,39 @@ struct Machine
     bandwidth::Dict{Int,Dict{String,Dict{String,Float64}}}
     sweep::Dict{Int,Dict{String,Vector{Tuple{Float64,Float64}}}}
     t_min::Float64
+    clock_tick::Float64
+end
+Machine(peak, levels, bandwidth, sweep, t_min) =
+    Machine(peak, levels, bandwidth, sweep, t_min, NaN)
+
+"""
+    CLOCK_TICK_FLOOR = 50
+
+The fewest clock ticks in one timed sample of a row whose time enters a
+comparison: a sample of fewer ticks has a quantization error above 2 %, and
+on a coarse timer, such as the 24 MHz counter of Apple M1 (41.67 ns) or the
+25 MHz generic timer of Neoverse N1 machines, a sample of one to four calls
+of a small in-place kernel spans one or two ticks. `bench/run.jl` marks such
+rows `clock_resolution_limited`, and `bench/report.jl` leaves them out of the
+time ratios.
+"""
+const CLOCK_TICK_FLOOR = 50
+
+"""
+    clock_fields(sample_seconds, tick) -> Dict
+
+The fields of a record row on the clock resolution of its timed sample, the
+time of the calls of one sample: `sample_seconds`, `clock_ticks`, the number
+of ticks of `tick` seconds in it, and `clock_resolution_limited`, whether it
+has fewer than `CLOCK_TICK_FLOOR` ticks. A tick that was not measured gives
+no limit.
+"""
+function clock_fields(sample_seconds::Real, tick::Real)
+    ticks = isfinite(tick) && tick > 0 ? sample_seconds / tick : NaN
+    return Dict{String,Any}("sample_seconds" => Float64(sample_seconds),
+                            "clock_ticks" => ticks,
+                            "clock_resolution_limited" => isfinite(ticks) &&
+                                                          ticks < CLOCK_TICK_FLOOR)
 end
 
 """
@@ -42,7 +77,8 @@ function Machine(cal::AbstractDict)
         sweep[parse(Int, c)] = Dict(k => sort!([(Float64(p[1]), 1e9 * p[2]) for p in pts])
                                     for (k, pts) in kinds)
     end
-    return Machine(peak, cal["levels"], bandwidth, sweep, cal["t_min"])
+    return Machine(peak, cal["levels"], bandwidth, sweep, cal["t_min"],
+                   Float64(get(cal, "clock_tick_seconds", NaN)))
 end
 
 """

@@ -673,6 +673,27 @@ function empty_call_seconds()
 end
 
 """
+    clock_tick_seconds() -> Float64
+
+The smallest positive difference between two consecutive readings of
+`time_ns`, the timer of Chairmarks and of the rounds: the counter period on
+a machine with a coarse timer (41.67 ns on Apple M1), or the time of one
+reading where the counter is finer than that.
+"""
+function clock_tick_seconds()
+    best = typemax(UInt64)
+    for _ in 1:100_000
+        t0 = time_ns()
+        t1 = time_ns()
+        while t1 == t0
+            t1 = time_ns()
+        end
+        best = min(best, t1 - t0)
+    end
+    return best / 1e9
+end
+
+"""
     calibration_sizes(; quick = false, levels = cache_levels()) -> (sizes, max_bytes)
 
 The working-set sizes of the sweeps, from 4 KiB to `max_bytes`, eight times
@@ -718,7 +739,8 @@ function calibrate(; callers=[1], quick::Bool=false,
                        calibration_buffers(; callers=maximum(callers), quick))
     load_before = load_snapshot()
     discovery = Sys.isapple() ? apple_cache_metadata() :
-        Dict{String,Any}("levels" => cache_levels(), "source" => "OS cache hierarchy")
+                Sys.islinux() ? linux_cache_metadata() :
+                Dict{String,Any}("levels" => cache_levels(), "source" => "OS cache hierarchy")
     levels = discovery["levels"]
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
@@ -752,6 +774,7 @@ function calibrate(; callers=[1], quick::Bool=false,
     line = get(discovery, "cache_line", cache_line_bytes())
     latency = latency_sweep(sizes, line; min_seconds)
     t_empty = empty_call_seconds()
+    tick = clock_tick_seconds()
     load_after = load_snapshot()
     return Dict{String,Any}("load_before" => load_before, "load_after" => load_after,
                             "fma" => fma, "split_complex" => split_complex,
@@ -763,6 +786,7 @@ function calibrate(; callers=[1], quick::Bool=false,
                             "calibration_version" => 2,
                             "calibration_complete" => !isempty(levels),
                             "empty_call_seconds" => t_empty,
+                            "clock_tick_seconds" => tick,
                             "t_min" => max(50e-9, 5 * t_empty), "quick" => quick,
                             "threads" => Threads.nthreads(), "power_mode" => power_mode(),
                             "machine_settings" => machine_settings(),

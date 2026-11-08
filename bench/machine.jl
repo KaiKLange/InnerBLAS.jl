@@ -11,17 +11,60 @@ processors of one core (SMT siblings) count once: the callers of a
 concurrent run use one core each, so a per-core L1 or L2 is not divided
 among them. On macOS the values of the performance cores (`hw.perflevel0`)
 are used; on Linux those of CPU 0. The process is not pinned to either core
-class. An empty result means that the sizes are unknown.
+class. On Linux without a complete sysfs description the sizes come from
+`lscpu -C` (`linux_cache_metadata`). An empty result means that the sizes are
+unknown.
 """
 function cache_levels()
-    levels = Dict{String,Any}[]
-    if Sys.isapple()
-        return apple_cache_metadata()["levels"]
-    elseif Sys.islinux()
-        root = "/sys/devices/system/cpu/cpu0/cache"
-        isdir(root) || return levels
-        return linux_cache_levels(root)
+    Sys.isapple() && return apple_cache_metadata()["levels"]
+    Sys.islinux() && return linux_cache_metadata()["levels"]
+    return Dict{String,Any}[]
+end
+
+"""
+    linux_cache_metadata(; root, lscpu) -> Dict
+
+The data caches of CPU 0 with their source: from sysfs under `root` when it
+describes every data cache (`"sysfs cpu0/cache"`); otherwise from the table
+of `lscpu -C` (`lscpu`, a function that returns its output), each level
+shared by the physical cores divided by its number of instances (`"lscpu
+-C; sharing from instances and physical cores"`); otherwise empty (`"none"`).
+`complete` states whether levels were found.
+"""
+function linux_cache_metadata(; root::AbstractString="/sys/devices/system/cpu/cpu0/cache",
+                              lscpu=() -> read(pipeline(`lscpu -C=NAME,ONE-SIZE,ALL-SIZE,TYPE,LEVEL --bytes`;
+                                                        stderr=devnull), String))
+    levels = linux_cache_levels(root)
+    isempty(levels) || return Dict{String,Any}("levels" => levels, "complete" => true,
+                                               "source" => "sysfs cpu0/cache")
+    levels = try
+        lscpu_cache_levels(lscpu())
+    catch err
+        err isa InterruptException && rethrow()
+        Dict{String,Any}[]
     end
+    isempty(levels) || return Dict{String,Any}("levels" => levels, "complete" => true,
+        "source" => "lscpu -C; sharing from instances and physical cores")
+    return Dict{String,Any}("levels" => levels, "complete" => false, "source" => "none")
+end
+
+# The data and unified caches of the table of `lscpu -C` with the columns
+# NAME, ONE-SIZE, ALL-SIZE, TYPE and LEVEL in bytes. A level of `i`
+# instances is shared by `cores / i` cores, `cores` the physical cores.
+function lscpu_cache_levels(table::AbstractString; cores=linux_physical_cores())
+    levels = Dict{String,Any}[]
+    for line in Iterators.drop(split(table, '\n'; keepempty=false), 1)
+        fields = split(line)
+        length(fields) == 5 || continue
+        fields[4] in ("Data", "Unified") || continue
+        one, all, level = parse(Int, fields[2]), parse(Int, fields[3]), parse(Int, fields[5])
+        one > 0 || continue
+        instances = max(1, all ÷ one)
+        shared = cores isa Integer ? max(1, cores ÷ instances) : 1
+        push!(levels, Dict{String,Any}("name" => "L$level", "bytes" => one,
+                                       "shared_by" => shared))
+    end
+    sort!(levels; by=l -> l["name"])
     return levels
 end
 
@@ -292,8 +335,9 @@ end
 """
     machine_identity() -> Dict
 
-Reported CPU models, logical CPUs, physical cores, Linux SMT control, and OS
-release. Counts describe the host's visible CPUs, not thread placement or a
+Reported CPU models, logical CPUs, physical cores, Linux SMT control, OS
+release, the CPUs and memory nodes of the process (`process_placement`) and,
+on AArch64 Linux, the core's MIDR fields (`arm_cpu_identity`). Counts describe the host's visible CPUs, not thread placement or a
 container's CPU quota. Unknown values are explicit; no hostname is collected.
 """
 function machine_identity()
@@ -306,9 +350,54 @@ function machine_identity()
         strip(read("/sys/devices/system/cpu/smt/control", String))) : "unknown"
     release = Sys.isunix() ? observed_setting(() ->
         strip(read(pipeline(`uname -r`; stderr=devnull), String))) : "unknown"
-    return Dict{String,Any}("cpu_models" => isempty(models) ? "unknown" : models,
-                            "logical_cpus" => info isa AbstractVector && !isempty(info) ?
-                                              length(info) : "unknown",
-                            "physical_cores" => cores,
-                            "smt_control" => smt, "os_release" => release)
+    return merge(Dict{String,Any}("cpu_models" => isempty(models) ? "unknown" : models,
+                                  "logical_cpus" => info isa AbstractVector && !isempty(info) ?
+                                                    length(info) : "unknown",
+                                  "physical_cores" => cores,
+                                  "smt_control" => smt, "os_release" => release),
+                 process_placement(), arm_cpu_identity())
+end
+
+"""
+    process_placement() -> Dict
+
+The CPUs and memory nodes that the process may use, `Cpus_allowed_list` and
+`Mems_allowed_list` of `/proc/self/status` on Linux (set by `taskset` and
+`numactl`), and `"unknown"` elsewhere.
+"""
+function process_placement(; status=() -> read("/proc/self/status", String),
+                           system::Bool=Sys.islinux())
+    fields = Dict{String,Any}("cpus_allowed_list" => "unknown",
+                              "mems_allowed_list" => "unknown")
+    system || return fields
+    text = observed_setting(status)
+    text isa AbstractString || return fields
+    for (key, name) in (("cpus_allowed_list", "Cpus_allowed_list"),
+                        ("mems_allowed_list", "Mems_allowed_list"))
+        m = match(Regex("^" * name * ":\\s*(\\S+)", "m"), text)
+        m === nothing || (fields[key] = String(m.captures[1]))
+    end
+    return fields
+end
+
+"""
+    arm_cpu_identity() -> Dict
+
+On Linux for AArch64, the `CPU implementer`, `CPU variant`, `CPU part` and
+`CPU revision` of the first processor in `/proc/cpuinfo` (the fields of its
+MIDR register), which name the core where `/proc/cpuinfo` has no model name:
+implementer `0x41` (Arm) with part `0xd40` is a Neoverse V1, `0xd4f` a
+Neoverse V2, `0xd0c` a Neoverse N1. Empty elsewhere.
+"""
+function arm_cpu_identity(; cpuinfo=() -> read("/proc/cpuinfo", String),
+                          system::Bool=Sys.islinux() && Sys.ARCH === :aarch64)
+    fields = Dict{String,Any}()
+    system || return fields
+    text = observed_setting(cpuinfo)
+    text isa AbstractString || return fields
+    for name in ("CPU implementer", "CPU variant", "CPU part", "CPU revision")
+        m = match(Regex("^" * name * "\\s*:\\s*(\\S+)", "m"), text)
+        m === nothing || (fields[lowercase(replace(name, ' ' => '_'))] = String(m.captures[1]))
+    end
+    return fields
 end

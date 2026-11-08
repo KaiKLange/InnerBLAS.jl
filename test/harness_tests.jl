@@ -1140,8 +1140,8 @@ end
         @test H.linux_physical_cores(root) == "unknown"
     end
     identity = H.machine_identity()
-    @test Set(keys(identity)) == Set(["cpu_models", "logical_cpus", "physical_cores",
-                                     "smt_control", "os_release"])
+    @test Set(["cpu_models", "logical_cpus", "physical_cores", "smt_control", "os_release",
+               "cpus_allowed_list", "mems_allowed_list"]) ⊆ keys(identity)
     @test identity["logical_cpus"] == "unknown" || identity["logical_cpus"] > 0
     header = H.record_header(; suite="test", backend="innerblas", backend_version="test",
                              backend_config="", callers=1, t_min=0.0, input_seed=0, order_seed=0)
