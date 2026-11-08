@@ -133,6 +133,8 @@ end
         g = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
         @test (d.a_columns, d.a_rows, d.both, d.rank_k, d.rank_k_transposed,
                d.rank_k_small) == values(g)
+        # The default is a constant built at load time, equal to a new build.
+        @test d === IB.default_gemm(T) === IB.build_default_gemm(T)
         @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.default
         @test keys(IB.GEMM_THRESHOLDS) ⊇ keys(IB.GEMM_TILES)
     end

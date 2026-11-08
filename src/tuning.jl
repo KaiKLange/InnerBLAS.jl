@@ -258,8 +258,9 @@ default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
 # the profiles, and the reference kernel for other element types.
 const BUDGET_TILES = (real=(64, 1, 6, 1), complex=(32, 1, 6, 1))
 
-function default_gemm(::Type{T}) where {T}
-    is_blas_type(T) || return Reference()
+default_gemm(::Type{T}) where {T} =
+    is_blas_type(T) ? type_entry(DEFAULT_GEMMS, T) : Reference()
+function build_default_gemm(::Type{T}) where {T}
     tile = T <: Complex ? BUDGET_TILES.complex : BUDGET_TILES.real
     unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, :default))
     return default_bysize(unpacked, packed, type_entry(GEMM_THRESHOLDS.default, T))
@@ -813,3 +814,11 @@ function Base.show(io::IO, ::MIME"text/plain", value::Union{PackThreshold,TrsmTh
     end
     print(io, "\n)")
 end
+
+# The default algorithms of `gemm!` for the BLAS types, built once: a call
+# passes a reference to the constant instead of building the `BySize`, of a
+# few hundred bytes, on its stack.
+const DEFAULT_GEMMS = (Float32=build_default_gemm(Float32),
+                       Float64=build_default_gemm(Float64),
+                       ComplexF32=build_default_gemm(ComplexF32),
+                       ComplexF64=build_default_gemm(ComplexF64))
