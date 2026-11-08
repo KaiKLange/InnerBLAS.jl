@@ -185,6 +185,10 @@ function trtri_kernel!(alg::Blocked, lower::Bool, unit::Bool, A::AbstractMatrix,
                        ws::Union{Workspace,Nothing})
     T = eltype(A)
     nb = alg.nb
+    # One block is the inverse of the diagonal block: the kernel on A itself,
+    # whose specialization the unblocked algorithm shares.
+    n <= nb &&
+        return trtri_kernel!(inversion_panel(alg.panel, T), lower, unit, A, n, nothing)
     d = unit ? 'U' : 'N'
     blocks = cld(n, nb)
     for s in 1:blocks
