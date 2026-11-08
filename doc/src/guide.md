@@ -488,8 +488,9 @@ with its adjoint with `trmm!` and the algorithm `panel` and with `gemm!`
 and `herk!` and the algorithm `update`. The solves `potrs!` and `getrs!` take the algorithm of `trsm!`,
 whose bits do not depend on it, and overwrite `B`, a matrix of right-hand
 sides. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
-`trmm!` to the full matrix of `A` in their required workspace and store
-its triangle; this costs twice the multiplications of LAPACK's reduction.
+`trmm!` to the full matrix of `A` in their required workspace, which also
+holds the workspace of those calls, and store its triangle; this costs
+twice the multiplications of LAPACK's reduction.
 `Blocked(nb, update, solve)` is that reduction, an explicit choice with
 other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
 `update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.

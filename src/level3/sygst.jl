@@ -42,7 +42,8 @@ profile; `Widened{F}(Fast())` selects the widened reference composition.
 [`default_algorithm(hegst!, A, B)`](@ref default_algorithm), that of
 `gemm!`. The workspace, of at least
 [`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes, holds `Y` and the
-workspace of `trsm!`; it is required and must be exclusive to the call.
+workspace of `trsm!` or `trmm!`; it is required and must be exclusive to
+the call.
 The depth is that of the two calls
 ([`rounding_depth`](@ref)`(hegst!, alg, T, itype, n)`).
 
@@ -128,10 +129,11 @@ function reduce_whole!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::AbstractM
         trsm!('L', u, lower ? 'N' : t, 'N', o, B, Y, rest, alg)
         trsm!('R', u, lower ? t : 'N', 'N', o, B, Y, rest, alg)
     else
-        # Lᴴ*A*L or U*A*Uᴴ.
+        # Lᴴ*A*L or U*A*Uᴴ, with the workspace after Y for the packed
+        # driver of `trmm!`, which gives the same bits.
         p = triangular_product_algorithm(alg, T)
-        trmm!('R', u, lower ? 'N' : t, 'N', o, B, Y, p)
-        trmm!('L', u, lower ? t : 'N', 'N', o, B, Y, p)
+        trmm!('R', u, lower ? 'N' : t, 'N', o, B, Y, rest, p)
+        trmm!('L', u, lower ? t : 'N', 'N', o, B, Y, rest, p)
     end
     store_triangle!(A, Y, lower, h, n)
     return nothing
@@ -189,18 +191,18 @@ function reduce_blocked!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::Abstrac
                 BP = view(B, P, P)
                 if lower
                     X, L = view(A, K, P), view(B, K, P)
-                    trmm!('R', 'L', 'N', 'N', o, BP, X, p)
+                    trmm!('R', 'L', 'N', 'N', o, BP, X, ws, p)
                     product('L', 'L', half, AK, L, o, X, ws, up)
                     rank_2k('L', t, o, X, L, o, view(A, P, P), ws, up)
                     product('L', 'L', half, AK, L, o, X, ws, up)
-                    trmm!('L', 'L', t, 'N', o, BK, X, p)
+                    trmm!('L', 'L', t, 'N', o, BK, X, ws, p)
                 else
                     X, U = view(A, P, K), view(B, P, K)
-                    trmm!('L', 'U', 'N', 'N', o, BP, X, p)
+                    trmm!('L', 'U', 'N', 'N', o, BP, X, ws, p)
                     product('R', 'U', half, AK, U, o, X, ws, up)
                     rank_2k('U', 'N', o, X, U, o, view(A, P, P), ws, up)
                     product('R', 'U', half, AK, U, o, X, ws, up)
-                    trmm!('R', 'U', t, 'N', o, BK, X, p)
+                    trmm!('R', 'U', t, 'N', o, BK, X, ws, p)
                 end
             end
             reduce_whole!(D, false, h, lower, AK, BK, ws, kb, sv)
@@ -282,12 +284,13 @@ end
 
 The bytes of workspace of `hegst!` and `sygst!` for order `n` in the
 compute type `T`: the full matrix `Y`, `n²` elements of `T` at a 64-byte
-boundary, and for `itype == 1` after it the larger of the workspaces of
-`trsm!` from the left and from the right (`trsm_workspace_size`). For
+boundary, and after it the larger of the workspaces from the left and from
+the right of `trsm!` (`trsm_workspace_size`) for `itype == 1` and of
+`trmm!` (`trmm_workspace_size`) for `itype == 2` and `3`. For
 [`Blocked`](@ref) there is no `n × n` intermediate: the workspace holds the
 reduction of an `nb × nb` diagonal block, with its `Y` in the compute type
 of `solve`, and the largest workspace of the
-`trsm!`, `symm!` or `hemm!` and rank-2k calls beside it. `alg`
+`trsm!` or `trmm!`, `symm!` or `hemm!` and rank-2k calls beside it. `alg`
 defaults to the default algorithm for arrays of element type `T`.
 Negative dimensions, a byte count above `typemax(Int)`, an invalid
 `itype` and an algorithm that the kernels reject raise an `ArgumentError`.
@@ -299,8 +302,10 @@ function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     solve = check_itype(:hegst!, itype)
     n >= 0 || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
+    p = solve ? alg : triangular_product_algorithm(alg, T)
     inner = solve ? max(trsm_workspace_size(T, 'L', n, n, alg),
-                        trsm_workspace_size(T, 'R', n, n, alg)) : 0
+                        trsm_workspace_size(T, 'R', n, n, alg)) :
+            max(trmm_workspace_size(T, 'L', n, n, p), trmm_workspace_size(T, 'R', n, n, p))
     total = bytes_product(n, n, sizeof(T)) + 63 + inner
     total <= typemax(Int) || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     return Int(total)
@@ -316,10 +321,10 @@ function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     nb = min(alg.nb, n)
     bytes = hegst_workspace_size(widened(alg.solve, T), itype, nb, alg.solve)
-    if solve
-        for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
-            bytes = max(bytes, trsm_workspace_size(T, s, r, c, alg.solve))
-        end
+    p = solve ? alg.solve : triangular_product_algorithm(alg.solve, T)
+    for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
+        bytes = max(bytes, solve ? trsm_workspace_size(T, s, r, c, p) :
+                           trmm_workspace_size(T, s, r, c, p))
     end
     # The products multiply by the diagonal block, of order nb at most: an
     # nb × n block from the left and an n × nb block from the right.

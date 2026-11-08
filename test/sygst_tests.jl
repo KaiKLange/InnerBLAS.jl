@@ -54,7 +54,10 @@ end
     rng = StableRNG(4901)
     triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
                          for i in axes(C, 1), j in axes(C, 2)]
-    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 5, 17, 64, 150),
+    # n = 260 takes the packed drivers of trmm! from both sides; the
+    # reductions pass their workspace to them, with the bits of the calls
+    # without one.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 5, 17, 64, 150, 260),
         itype in 1:3, uplo in ('U', 'L')
 
         G = test_randn(rng, T, n, n)
@@ -216,12 +219,15 @@ end
         end
     end
     # The products multiply by the diagonal block only, so the query of
-    # itype 2 and 3, which solve nothing, stays below the workspace of a
-    # product with a matrix of the order n.
+    # itype 2 and 3 holds no matrix of the order n: it is the largest of the
+    # queries of the products, of trmm! and of the diagonal block.
     for T in (Float64, ComplexF64), itype in 2:3
         d = IB.default_algorithm(IB.gemm!, T)
-        @test IB.hegst_workspace_size(T, itype, 1024, IB.Blocked(64, d, d)) <
-              IB.symm_workspace_size(T, 'R', 64, 1024, d)
+        p = IB.triangular_product_algorithm(d, T)
+        bytes = IB.hegst_workspace_size(T, itype, 1024, IB.Blocked(64, d, d))
+        @test bytes < 1024 * 1024 * sizeof(T) ÷ 2
+        @test bytes >= max(IB.trmm_workspace_size(T, 'L', 64, 1024, p),
+                           IB.trmm_workspace_size(T, 'R', 1024, 64, p))
     end
     # Vectorized solves only the products; a Blocked solve is rejected.
     Q = IB.Blocked(4, IB.Reference(), IB.Vectorized{4,2}())
