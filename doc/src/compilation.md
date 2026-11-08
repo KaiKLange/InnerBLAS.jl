@@ -29,8 +29,8 @@ precompilation and fresh-process image-reuse tests. The workload covers the
 existing native default vector, matrix and factorization entries, with their
 flags and scalar kinds, `sumsq` and `axpy_dot!`, and a bounded set of `Fast()`
 entries for dot, norm, ASUM, AXPY, GEMV, SYMV (with and without a
-workspace), HEMV, TRSV, TRMV, GEMM, TRSM, GETRF and POTRI. For Float32 and Float64
-it also covers right-side TRSM with the explicit NEON profile and normal or
+workspace), HEMV, TRSV, TRMV, GEMM, TRSM, GETRF and POTRI. For Float32 and
+Float64 it also covers right-side TRSM with the explicit NEON profile and normal or
 transposed flags, and workspace-backed transposed left TRMM with `Fast()` and
 `Fast(trmm_pack_columns=32)`. These algorithms remain explicit inputs on every
 target. It also covers the default calls on views that inner kernels of
@@ -44,9 +44,10 @@ default TRMM with a workspace. For Float32 and Float64 it covers one call each
 of `sycong!`, `gemm3!`, `sygst!` with both problem types and
 `potrf_pullback!`, which compile the Level 3 drivers on the matrices that the
 compositions place in their byte workspace; the other real compositions share
-most of these drivers. The complex compositions compile at their first call. SYR, HER, SYR2, HER2, TRSV and TRMV with a
-workspace are covered on vectors and on rows of a matrix, the strided vectors
-that they copy into the workspace. Other strided vector types, such as views
+most of these drivers. The complex compositions compile at their first
+call. SYR, HER, SYR2, HER2, TRSV and TRMV with a workspace are covered on
+vectors and on rows of a matrix, the strided vectors that they copy into the
+workspace. Other strided vector types, such as views
 by step ranges, compile at their first call; they share the inner kernels of
 rows, so their Level 1 first calls take about 0.1 s. The tests use non-unit
 scalars and short dimensions to check reuse beyond the build inputs. This is a
@@ -148,13 +149,13 @@ groups come from probe packages that precompile only those calls.
 | Level 1 on columns and rows, `sumsq`, `axpy_dot!`, `Fast()` ASUM and column `dotc`; GEMV on column ranges; `Fast()` SYMV and HEMV without a workspace | +23.9 MB (6.0%) | +55 s | 0.05–0.81 s → 0 |
 | Real compositions: `sycong!`, `gemm3!`, `sygst!` 1 and 2, `potrf_pullback!` | +46.1 MB (11.6%) | +125 s | 30–32 s → 0 (`sycong!`), 4.3–12 s → 0 (the others) |
 | Real compositions outside the group, with it | | | `sy2cong!` 5.2–5.4 → 0.17 s, `pocong!` 7.0–9.5 → 0.9 s, `syrkw!` 4.5–4.6 → 1.4 s, `gemmw!` 1.8 → 0.7 s, `Fast()` `sycong!` 42–46 → 9–15 s |
-| Not covered: Level 1 on views by step ranges | 7.7 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
+| Not covered: Level 1 on views by step ranges | 7.5 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
 | Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
 | Not covered: complex compositions, per type | about 80 MB | about 300 s | `hecong!` 171 s, `gemm3!` 45 s, `hegst!` and `potrf_pullback!` 16 s, `pocong!` 13 s (ComplexF64) |
 
-Loading the package took 0.83 s instead of 0.73 s with both groups (0.78 s
-with the first). The image of the base was 398.0 MB; with both groups it is
-468.0 MB (+17.6%), and its build took 875 s instead of 695 s.
+With both groups the image is 468.0 MB instead of 398.0 MB (+17.6%), its
+build takes 875 s instead of 695 s, and loading the package takes 0.83 s
+instead of 0.73 s (0.78 s with the first group alone).
 
 ## Measuring the costs
 

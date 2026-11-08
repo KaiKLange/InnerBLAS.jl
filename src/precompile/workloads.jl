@@ -199,7 +199,7 @@ function core_calls(T; fast=true)
     add("trmm!","'L','L','N','N',a,P,Q,wsm2")
     # Compositions of real types, which call the Level 3 drivers on
     # matrices in their byte workspace: without these entries, the first
-    # call of sycong! compiled for 31 s and the others for 4 to 8 s. The
+    # call of sycong! compiled for 30 s and the others for 4 to 12 s. The
     # complex compositions would add about 80 MB per type.
     if T <: Real
         add("sycong!","'L','T','L',a,P,Q,a,R,wsk")
@@ -210,7 +210,8 @@ function core_calls(T; fast=true)
     # Level 1 calls on columns and rows of a matrix, and on a row or a
     # column with a Vector: without these entries, each first call compiled
     # for 0.05 to 0.6 s. Views by step ranges compile their own strided
-    # paths at the first call (0.1 to 0.6 s each, 7.5 MB in all).
+    # paths at the first call, in about 0.1 s each because they share the
+    # kernels of rows; their entries would add 7.5 MB.
     for (v,w) in (("xv","yv"),("xr","yr"))
         add("dotc","$v,$w"); T <: Complex && add("dotu","$v,$w")
         for f in ("nrm2","asum","iamax"); add(f,v); end
