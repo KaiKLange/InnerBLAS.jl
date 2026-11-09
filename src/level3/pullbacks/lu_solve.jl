@@ -77,7 +77,10 @@ function getrs_pullback_checked!(trans::AbstractChar, F::AbstractMatrix, ipiv::A
     check_workspace(kernel, ws, getrs_pullback_bytes(T, n, r, alg))
     n == 0 && return X̄
     tconj = T <: Complex && tr == 'T'
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F X X̄ F̄ ws let F = canonical_matrix(F), X = canonical_matrix(X),
+                                  X̄ = canonical_matrix(X̄), F̄ = canonical_matrix(F̄)
         V, rest1 = pullback_buffer(T, ws, n, r)
         Y, rest2 = pullback_buffer(T, rest1, n, r)
         Xc, rest = pullback_buffer(T, rest2, n, r)

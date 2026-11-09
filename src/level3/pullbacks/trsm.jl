@@ -89,26 +89,31 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
         scale_triangle_in!(T, βT, Ā, lower, unit, k)
         return X̄
     end
-    sa = step_algorithm(alg, T, A, X, X̄, Ā)
-    # 1. Y, or Z = conj(Y), on X̄.
-    cotangent_solve!(T, left, lower, unit, ta, A, X̄, ws, sa, m, n)
-    # 2. The triangle of Ā.
-    q = tconj ? 'T' : 'C'
-    if left
-        ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'N', 'C', -one(real(T)), X̄, X, βT, Ā, k, ws, sa,
-                           false) :
-        pullback_triangle!(u, lower, unit, 'N', q, -one(real(T)), X, X̄, βT, Ā, k, ws, sa,
-                           tconj)
-    else
-        ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'C', 'N', -one(real(T)), X, X̄, βT, Ā, k, ws, sa,
-                           false) :
-        pullback_triangle!(u, lower, unit, q, 'N', -one(real(T)), X̄, X, βT, Ā, k, ws, sa,
-                           tconj)
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A X X̄ Ā ws let A = canonical_matrix(A), X = canonical_matrix(X),
+                                 X̄ = canonical_matrix(X̄), Ā = canonical_matrix(Ā)
+        sa = step_algorithm(alg, T, A, X, X̄, Ā)
+        # 1. Y, or Z = conj(Y), on X̄.
+        cotangent_solve!(T, left, lower, unit, ta, A, X̄, ws, sa, m, n)
+        # 2. The triangle of Ā.
+        q = tconj ? 'T' : 'C'
+        if left
+            ta == 'N' ?
+            pullback_triangle!(u, lower, unit, 'N', 'C', -one(real(T)), X̄, X, βT, Ā, k, ws,
+                               sa, false) :
+            pullback_triangle!(u, lower, unit, 'N', q, -one(real(T)), X, X̄, βT, Ā, k, ws,
+                               sa, tconj)
+        else
+            ta == 'N' ?
+            pullback_triangle!(u, lower, unit, 'C', 'N', -one(real(T)), X, X̄, βT, Ā, k, ws,
+                               sa, false) :
+            pullback_triangle!(u, lower, unit, q, 'N', -one(real(T)), X̄, X, βT, Ā, k, ws,
+                               sa, tconj)
+        end
+        # 3. The cotangent of B, conj(α) Y in the compute type.
+        cotangent_scale!(T, ta, αT, X̄, m, n)
     end
-    # 3. The cotangent of B, conj(α) Y in the compute type.
-    cotangent_scale!(T, ta, αT, X̄, m, n)
     return X̄
 end
 

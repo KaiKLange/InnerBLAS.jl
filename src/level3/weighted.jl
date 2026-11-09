@@ -58,20 +58,23 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
         scale_columns!(alg, C, βT, m, n)
         return C
     end
-    if alg isa Packed
-        weighted_gemm!(T, fb, transA, αT, A, d, B, k, n, βT, C, ws, alg)
-        return C
-    end
-    GC.@preserve ws begin
-        W, rest = workspace_buffer(T, ws, k, n)
-        if alg isa BySize &&
-           (packs(alg, fa, NoTrans(), m, n, k) || packs_strided(alg, rest, A, W, C, m, n, k))
-            # The packed driver that gemm! would take on W packs the weighted
-            # elements directly.
-            weighted_gemm!(T, fb, transA, αT, A, d, B, k, n, βT, C, rest, alg.packed)
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A B C ws begin
+        a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+        if alg isa Packed
+            weighted_gemm!(T, fb, transA, αT, a, d, b, k, n, βT, c, ws, alg)
         else
-            weighted_copy!(W, d, fb, B, k, n)
-            gemm!(transA, 'N', αT, A, W, βT, C, rest, alg)
+            W, rest = workspace_buffer(T, ws, k, n)
+            if alg isa BySize && (packs(alg, fa, NoTrans(), m, n, k) ||
+                                  packs_strided(alg, rest, a, W, c, m, n, k))
+                # The packed driver that gemm! would take on W packs the
+                # weighted elements directly.
+                weighted_gemm!(T, fb, transA, αT, a, d, b, k, n, βT, c, rest, alg.packed)
+            else
+                weighted_copy!(W, d, fb, b, k, n)
+                gemm!(transA, 'N', αT, a, W, βT, c, rest, alg)
+            end
         end
     end
     return C
@@ -159,22 +162,23 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
          (fa isa NoTrans ? Trans() : NoTrans())
     uc = uplo isa Upper ? 'U' : 'L'
     ta = fa isa NoTrans ? 'N' : (h === Val(true) ? 'C' : 'T')
-    if alg isa Packed
-        weighted_gemmt!(T, fw, uc, ta, αT, A, d, k, n, βT, C, ws, alg)
-    else
-        GC.@preserve ws begin
+    GC.@preserve A C ws begin
+        a, c = canonical_matrix(A), canonical_matrix(C)
+        if alg isa Packed
+            weighted_gemmt!(T, fw, uc, ta, αT, a, d, k, n, βT, c, ws, alg)
+        else
             W, rest = workspace_buffer(T, ws, k, n)
             if alg isa BySize && rank_k_packs(alg, fa, n, k)
                 # The packed driver that gemmt! would take on W packs the
                 # weighted elements directly.
-                weighted_gemmt!(T, fw, uc, ta, αT, A, d, k, n, βT, C, rest, alg.packed)
+                weighted_gemmt!(T, fw, uc, ta, αT, a, d, k, n, βT, c, rest, alg.packed)
             else
-                weighted_copy!(W, d, fw, A, k, n)
-                gemmt!(uc, ta, 'N', αT, A, W, βT, C, rest, alg)
+                weighted_copy!(W, d, fw, a, k, n)
+                gemmt!(uc, ta, 'N', αT, a, W, βT, c, rest, alg)
             end
         end
+        h === Val(true) && real_diagonal!(c, n)
     end
-    h === Val(true) && real_diagonal!(C, n)
     return C
 end
 

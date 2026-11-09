@@ -106,7 +106,9 @@ function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, F̄::AbstractMa
     check_result_type(kernel, T, F̄, :F̄)
     check_workspace(kernel, ws, geqrf_pullback_workspace_size(T, m, n, alg))
     k == 0 && return F̄
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F ws let F = canonical_matrix(F)
         S, rest1 = pullback_buffer(T, ws, m, n)
         G, rest2 = pullback_buffer(T, rest1, m, n)
         u, rest3 = pullback_vector(T, rest2, m)

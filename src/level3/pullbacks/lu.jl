@@ -89,7 +89,9 @@ function getrf_pullback_checked!(F::AbstractMatrix, ipiv::AbstractVector, F̄::A
     one_ = one(real(T))
     tall = m >= n
     br, bc = tall ? (m - k, n) : (m, n - k)
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F ws let F = canonical_matrix(F)
         # W and V separate the upper and strictly lower cotangent terms.
         # Save the rectangular tail in B before overwriting any part of F̄.
         W, rest1 = pullback_buffer(T, ws, k, k)

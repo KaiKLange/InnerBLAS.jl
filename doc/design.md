@@ -2245,6 +2245,22 @@ no GC frame.
 ### Shared implementation layers
 
 `src/workspace.jl` owns scratch-matrix views and buffer partitioning.
+A matrix in the byte workspace is a `CanonicalMatrix` (`src/layout.jl`):
+the view by `Base.OneTo(m)` and `Base.OneTo(n)` of a `PointerMatrix`, a
+dense matrix of bits that holds an address and a leading dimension, so that
+its address and size cost the drivers what those of a `Matrix` cost, and a
+view of it by unit ranges or whole dimensions is a canonical matrix again.
+The compositions convert the operands that they pass to the composed
+kernels to this type once at entry (`canonical_matrix`): a `Matrix` or a
+view of one by unit ranges of a BLAS element type becomes the canonical
+matrix with its address, strides and elements, and other arrays keep their
+types. The composed kernels then compile once per element type and flags
+for every array type of the caller and for the matrices in the workspace,
+and give the bits of the same calls on the original arrays, since only the
+addressing changes. The caller of `canonical_matrix` keeps the arrays alive
+with `GC.@preserve` while the canonical matrices are used. The loops of a
+composition over the elements of an operand that only they read keep the
+caller's array.
 `src/algorithm_roles.jl` resolves the triangular-product role shared by
 congruences and pullbacks. `src/simd/block_access.jl` groups masked block
 loads, stores, transposes and conjugation beside the matrix access types.

@@ -79,12 +79,19 @@ function potrf_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, F̄::Abs
     check_workspace(kernel, ws, potrf_pullback_bytes(T, n, alg))
     n == 0 && return F̄
     u = lower ? 'L' : 'U'
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F ws let F = canonical_matrix(F)
         W, rest = pullback_buffer(T, ws, n, n)
         # 1. The triangle of F̄, the real part of its diagonal, zeros elsewhere.
-        @inbounds for j in 1:n, i in 1:n
-            stored = lower ? i >= j : i <= j
-            W[i, j] = !stored ? zero(T) : i == j ? T(real(F̄[i, i])) : convert(T, F̄[i, j])
+        # The diagonal is stored after its column, so that the loop over a
+        # column reads no element out of it.
+        @inbounds for j in 1:n
+            for i in 1:n
+                stored = lower ? i >= j : i <= j
+                W[i, j] = stored ? convert(T, F̄[i, j]) : zero(T)
+            end
+            W[j, j] = T(real(F̄[j, j]))
         end
         # 2. Lᴴ L̄ or Ū Uᴴ.
         pullback_trmm!(lower ? 'L' : 'R', u, 'C', 'N', one(real(T)), F, W, rest, alg, T)
@@ -98,8 +105,11 @@ function potrf_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, F̄::Abs
         trsm!('R', u, lower ? 'N' : 'C', 'N', one(real(T)), F, W, rest, alg)
         # 5. The triangle, the diagonal halved.
         half = real(T)(0.5)
-        @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
-            F̄[i, j] = i == j ? T(half * real(W[i, i])) : W[i, j]
+        @inbounds for j in 1:n
+            for i in (lower ? (j:n) : (1:j))
+                F̄[i, j] = W[i, j]
+            end
+            F̄[j, j] = T(half * real(W[j, j]))
         end
     end
     return F̄

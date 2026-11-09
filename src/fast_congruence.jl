@@ -148,13 +148,21 @@ function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, a
         scale_triangle!(inner, h, uploC, C, βT, n)
         return C
     end
-    GC.@preserve ws if route === :composition
-        panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, inner, m, n,
-                          FAST_CONGRUENCE_PANEL)
-    elseif route === :split
-        split_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, inner, m, n, trmm)
+    if route === :composition || route === :split
+        # The canonical operands, as in `congruence_update!`.
+        GC.@preserve A U C ws begin
+            a, u, c = canonical_matrix(A), canonical_matrix(U), canonical_matrix(C)
+            if route === :composition
+                panel_congruence!(T, h, left, uploC, uploA, αT, a, u, βT, c, ws, inner, m,
+                                  n, FAST_CONGRUENCE_PANEL)
+            else
+                split_congruence!(T, h, left, uploC, uploA, αT, a, u, βT, c, ws, inner, m,
+                                  n, trmm)
+            end
+        end
     else
-        small_congruence!(route, h, left, uploC, uploA, αT, A, U, βT, C, ws, m, n)
+        GC.@preserve ws small_congruence!(route, h, left, uploC, uploA, αT, A, U, βT, C, ws,
+                                          m, n)
     end
     h === Val(true) && real_diagonal!(C, n)
     return C

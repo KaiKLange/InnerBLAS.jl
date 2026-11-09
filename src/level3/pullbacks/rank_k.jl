@@ -80,7 +80,9 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     (n == 0 || k == 0) && return Ā
     u = lower ? 'L' : 'U'
     s = fa isa NoTrans ? 'L' : 'R'
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A Ā ws let A = canonical_matrix(A), Ā = canonical_matrix(Ā)
         S, rest = pullback_buffer(T, ws, n, n)
         # With α == 0, symm! reads neither A nor S, so C̄ is not copied.
         exact_zero(αT) || doubled_triangle!(S, C̄, lower, !h, n)

@@ -120,11 +120,12 @@
         # tiles, 48 edge tiles, 16 lane tiles and 30 stores. The default calls
         # on views of the workload add 26 unpacked driver and 4 rank-k block
         # instances. The image
-        # calls of sycong! and gemm3! for Float32 and Float64 add drivers on
-        # the matrices and views in their byte workspace; sygst! and
-        # potrf_pullback! add none.
-        bounds = Dict("gemm_unpacked_blocks!" => 310, "gemm_kernel!" => 246,
-                      "rank_k_blocks!" => 90, "rank_k_packed!" => 86, "gemm_tile!" => 378,
+        # calls of the compositions for Float32 and Float64 run the drivers
+        # on canonical matrices (`CanonicalMatrix`), the type of their
+        # operands and of the matrices in their byte workspace, with one
+        # instance per element type and flags for all of them.
+        bounds = Dict("gemm_unpacked_blocks!" => 142, "gemm_kernel!" => 108,
+                      "rank_k_blocks!" => 50, "rank_k_packed!" => 46, "gemm_tile!" => 378,
                       "gemm_tile_edge!" => 252, "gemm_tile_lanes!" => 368,
                       "gemm_tile_store!" => 754)
         for (name, bound) in bounds

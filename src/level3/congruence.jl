@@ -174,17 +174,23 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         scale_triangle!(inner_algorithm(alg), h, uploC, C, βT, n)
         return C
     end
-    if alg isa Split
-        GC.@preserve ws split_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws,
-                                          alg.inner, m, n)
-        h === Val(true) && real_diagonal!(C, n)
-        return C
-    end
-    route = congruence_small_route(alg, T, left, m, n)
-    if route === :composition
-        GC.@preserve ws panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, alg,
-                                          m, n, CONGRUENCE_PANEL)
+    route = alg isa Split ? :split : congruence_small_route(alg, T, left, m, n)
+    if route === :split || route === :composition
+        # The composed kernels take the canonical operands, so that every
+        # array type of a BLAS element type shares their compiled instances.
+        GC.@preserve A U C ws begin
+            a, u, c = canonical_matrix(A), canonical_matrix(U), canonical_matrix(C)
+            if alg isa Split
+                split_congruence!(T, h, left, uploC, uploA, αT, a, u, βT, c, ws, alg.inner,
+                                  m, n)
+            else
+                panel_congruence!(T, h, left, uploC, uploA, αT, a, u, βT, c, ws, alg, m, n,
+                                  CONGRUENCE_PANEL)
+            end
+        end
     else
+        # The small routes call no composed kernel; their loops on the arrays
+        # themselves are up to 10 ns faster at order 2.
         GC.@preserve ws small_congruence!(route, h, left, uploC, uploA, αT, A, U, βT, C, ws,
                                           m, n)
     end
@@ -578,17 +584,18 @@ function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::Abstra
         scale_triangle!(alg, h, uc, C, βT, n)
         return C
     end
-    GC.@preserve ws begin
+    GC.@preserve F U C ws begin
+        f, c = canonical_matrix(F), canonical_matrix(C)
         Y, rest = congruence_buffers(T, ws, m, n, true)
         copy_converted!(Y, U, m, n)
         t = T <: Complex ? 'C' : 'T'
         if lowerF
-            trsm!('L', 'L', 'N', 'N', one(real(T)), F, Y, rest, solve_algorithm(alg))
+            trsm!('L', 'L', 'N', 'N', one(real(T)), f, Y, rest, solve_algorithm(alg))
         else
-            trsm!('L', 'U', t, 'N', one(real(T)), F, Y, rest, solve_algorithm(alg))
+            trsm!('L', 'U', t, 'N', one(real(T)), f, Y, rest, solve_algorithm(alg))
         end
         rank_k = T <: Complex ? herk! : syrk!
-        rank_k(lowerC ? 'L' : 'U', t, αT, Y, βT, C, rest, alg)
+        rank_k(lowerC ? 'L' : 'U', t, αT, Y, βT, c, rest, alg)
     end
     return C
 end
@@ -696,7 +703,9 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         scale_triangle!(alg, h, uploC, C, βT, n)
         return C
     end
-    GC.@preserve ws begin
+    GC.@preserve A U V C ws begin
+        a, u, v, c = canonical_matrix(A), canonical_matrix(U), canonical_matrix(V),
+                     canonical_matrix(C)
         Y, rest = congruence_buffers(T, ws, m, n, left)
         ua = uploA isa Upper ? 'U' : 'L'
         uc = uploC isa Upper ? 'U' : 'L'
@@ -704,11 +713,11 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         rank_2k = h === Val(true) ? her2k! : syr2k!
         o, z = one(real(T)), zero(real(T))
         if left
-            product('L', ua, o, A, U, z, Y, rest, alg)
-            rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, V, Y, βT, C, rest, alg)
+            product('L', ua, o, a, u, z, Y, rest, alg)
+            rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, v, Y, βT, c, rest, alg)
         else
-            product('R', ua, o, A, V, z, Y, rest, alg)
-            rank_2k(uc, 'N', αT, Y, U, βT, C, rest, alg)
+            product('R', ua, o, a, v, z, Y, rest, alg)
+            rank_2k(uc, 'N', αT, Y, u, βT, c, rest, alg)
         end
     end
     return C

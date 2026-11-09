@@ -89,31 +89,36 @@ function trmm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
         scale_triangle_in!(T, βT, Ā, lower, unit, k)
         return X̄
     end
-    sa = step_algorithm(alg, T, A, B, X̄, Ā)
-    # 1. The triangle of Ā, from X̄ before step 2 overwrites it.
-    if left
-        ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'N', 'C', conj(αT), X̄, B, βT, Ā, k, ws, sa,
-                           false) :
-        pullback_triangle!(u, lower, unit, 'N', 'C', αT, B, X̄, βT, Ā, k, ws, sa, tconj)
-    else
-        ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'C', 'N', conj(αT), B, X̄, βT, Ā, k, ws, sa,
-                           false) :
-        pullback_triangle!(u, lower, unit, 'C', 'N', αT, X̄, B, βT, Ā, k, ws, sa, tconj)
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A B X̄ Ā ws let A = canonical_matrix(A), B = canonical_matrix(B),
+                                 X̄ = canonical_matrix(X̄), Ā = canonical_matrix(Ā)
+        sa = step_algorithm(alg, T, A, B, X̄, Ā)
+        # 1. The triangle of Ā, from X̄ before step 2 overwrites it.
+        if left
+            ta == 'N' ?
+            pullback_triangle!(u, lower, unit, 'N', 'C', conj(αT), X̄, B, βT, Ā, k, ws, sa,
+                               false) :
+            pullback_triangle!(u, lower, unit, 'N', 'C', αT, B, X̄, βT, Ā, k, ws, sa, tconj)
+        else
+            ta == 'N' ?
+            pullback_triangle!(u, lower, unit, 'C', 'N', conj(αT), B, X̄, βT, Ā, k, ws, sa,
+                               false) :
+            pullback_triangle!(u, lower, unit, 'C', 'N', αT, X̄, B, βT, Ā, k, ws, sa, tconj)
+        end
+        # 2. The cotangent of B: op(A)ᴴ X̄, then times conj(α) in the compute type.
+        p = pullback_product_algorithm(sa, T)
+        pw = p isa WidenedTriangular ? (ws,) : ()
+        s, d = left ? 'L' : 'R', unit ? 'U' : 'N'
+        if tconj
+            conj_matrix!(X̄, m, n)
+            trmm!(s, u, 'N', d, one(real(T)), A, X̄, pw..., p)
+            conj_matrix!(X̄, m, n)
+        else
+            trmm!(s, u, ta == 'N' ? 'C' : 'N', d, one(real(T)), A, X̄, pw..., p)
+        end
+        exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
     end
-    # 2. The cotangent of B: op(A)ᴴ X̄, then times conj(α) in the compute type.
-    p = pullback_product_algorithm(sa, T)
-    pw = p isa WidenedTriangular ? (ws,) : ()
-    s, d = left ? 'L' : 'R', unit ? 'U' : 'N'
-    if tconj
-        conj_matrix!(X̄, m, n)
-        trmm!(s, u, 'N', d, one(real(T)), A, X̄, pw..., p)
-        conj_matrix!(X̄, m, n)
-    else
-        trmm!(s, u, ta == 'N' ? 'C' : 'N', d, one(real(T)), A, X̄, pw..., p)
-    end
-    exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
     return X̄
 end
 

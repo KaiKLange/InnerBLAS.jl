@@ -42,12 +42,16 @@ columns; GEMV on matrix columns, and on a range of whole columns with
 SYRK, POTRF and GETRF on block views; `Fast()` GEMM on block views; and the
 default TRMM with a workspace. For Float32 and Float64 it covers one call each
 of `sycong!`, `gemm3!`, `sygst!` with both problem types and
-`potrf_pullback!`, which compile the Level 3 drivers on the matrices that the
-compositions place in their byte workspace; the other real compositions share
-most of these drivers. The complex compositions compile at their first
-call. SYR, HER, SYR2, HER2, TRSV and TRMV with a workspace are covered on
-vectors and on rows of a matrix, the strided vectors that they copy into the
-workspace. Other strided vector types, such as views
+`potrf_pullback!`, which compile the Level 3 drivers on the canonical
+matrices of the compositions; the other real compositions share most of
+these drivers. A composition converts its operands, a `Matrix` or a view of
+one by unit ranges, and the matrices in its byte workspace to one canonical
+strided type per element type before it calls the Level 3 kernels, so that
+all compositions and all such array types share one set of compiled
+drivers. The complex compositions compile at their first call, in 2 to
+11 s at order 48 for ComplexF64. SYR, HER, SYR2, HER2, TRSV and TRMV with a
+workspace are covered on vectors and on rows of a matrix, the strided vectors
+that they copy into the workspace. Other strided vector types, such as views
 by step ranges, compile at their first call; they share the inner kernels of
 rows, so their Level 1 first calls take about 0.1 s. The tests use non-unit
 scalars and short dimensions to check reuse beyond the build inputs. This is a
@@ -151,11 +155,14 @@ groups come from probe packages that precompile only those calls.
 | Real compositions outside the group, with it | | | `sy2cong!` 5.2–5.4 → 0.17 s, `pocong!` 7.0–9.5 → 0.9 s, `syrkw!` 4.5–4.6 → 1.4 s, `gemmw!` 1.8 → 0.7 s, `Fast()` `sycong!` 42–46 → 9–15 s |
 | Not covered: Level 1 on views by step ranges | 7.5 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
 | Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
-| Not covered: complex compositions, per type | about 80 MB | about 300 s | `hecong!` 171 s, `gemm3!` 45 s, `hegst!` and `potrf_pullback!` 16 s, `pocong!` 13 s (ComplexF64) |
+| Not covered: complex compositions | | | `hecong!` 9.4 s, `gemm3!` 2.7 s, `hegst!` 4.9 s, `potrf_pullback!` 4.1 s, `pocong!` 4.7 s (ComplexF64, order 48, canonical operands) |
 
-With both groups the image is 468.0 MB instead of 398.0 MB (+17.6%), its
-build takes 875 s instead of 695 s, and loading the package takes 0.83 s
-instead of 0.73 s (0.78 s with the first group alone).
+With both groups the image was 468.0 MB instead of 398.0 MB (+17.6%), its
+build took 875 s instead of 695 s, and loading the package took 0.83 s
+instead of 0.73 s (0.78 s with the first group alone). With the canonical
+operands of the compositions, the image with both groups is 429.5 MB and
+its build takes 650 s, since the compositions share the drivers of one
+operand type.
 
 ## Measuring the costs
 

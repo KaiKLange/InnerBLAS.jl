@@ -62,7 +62,9 @@ function trtri_pullback_checked!(uplo::AbstractChar, diag::AbstractChar, X::Abst
     check_workspace(kernel, ws, trtri_pullback_bytes(T, n, alg))
     n == 0 && return X̄
     u, d = lower ? 'L' : 'U', unit ? 'U' : 'N'
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve X ws let X = canonical_matrix(X)
         # Ignore cotangents outside the stored triangle and on an implicit
         # diagonal: those input degrees of freedom were never read or written.
         W, rest = pullback_buffer(T, ws, n, n)

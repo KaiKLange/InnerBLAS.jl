@@ -85,16 +85,26 @@ end
 
 
 # The `m × n` matrix of `T` on the bytes of the workspace from `offset`, as
-# a strided matrix.
+# a `CanonicalMatrix` with the leading dimension `m`, the operand type of the
+# drivers, so that a matrix in the workspace shares their compiled
+# instances with matrices and views. Every caller places it at a 64-byte
+# boundary or at a multiple of the size of `T` after one; the components are
+# aligned (`aligned_by_type`). The caller keeps `ws` alive with
+# `GC.@preserve` while the matrix is used.
 @inline function workspace_matrix(::Type{T}, ws::Workspace, offset::Int, m::Int,
                                   n::Int) where {T}
     # The byte workspace holds bits types only; another type, such as
     # BigFloat, whose arithmetic allocates on every operation, takes an
     # array of its own.
     isbitstype(T) || return zeros(T, m, n)
-    bytes = view(ws, (offset + 1):(offset + m * n * sizeof(T)))
-    return reshape(reinterpret(T, bytes), m, n)
+    checkbounds(ws, (offset + 1):(offset + m * n * sizeof(T)))
+    p = Ptr{T}(pointer(ws, firstindex(ws)) + offset)
+    UInt(p) % Base.datatype_alignment(T) == 0 || throw_workspace_alignment(T)
+    return canonical_matrix(p, m, n, m)
 end
+
+@noinline throw_workspace_alignment(::Type{T}) where {T} =
+    throw(ArgumentError("a matrix of $T in the workspace is not aligned to its components"))
 
 # A matrix W, k × n of the compute type, at the first 64-byte
 # boundary of the workspace, and the rest of the workspace after it.

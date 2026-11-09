@@ -104,11 +104,14 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
     n == 0 && return A
     h = T <: Real ? Val(false) : herm
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A B ws begin
+        a, b = canonical_matrix(A), canonical_matrix(B)
         if alg isa Blocked
-            reduce_blocked!(T, solve, h, uplo isa Lower, A, B, ws, n, alg)
+            reduce_blocked!(T, solve, h, uplo isa Lower, a, b, ws, n, alg)
         else
-            reduce_whole!(T, solve, h, uplo isa Lower, A, B, ws, n, alg)
+            reduce_whole!(T, solve, h, uplo isa Lower, a, b, ws, n, alg)
         end
     end
     return A
@@ -254,27 +257,39 @@ check_generalized_algorithm(kernel::Symbol, ::Bool, alg::Algorithm, arrays::Abst
     throw_algorithm(kernel, alg)
 
 # Y = the full matrix of the triangle of A, Hermitian with a real diagonal
-# for Val(true) and symmetric otherwise, converted to the compute type.
-function full_triangle!(Y::AbstractMatrix{T}, A::AbstractMatrix, lower::Bool, herm::Val,
-                        n::Int) where {T}
-    @inbounds for j in 1:n, i in 1:n
-        stored = lower ? i >= j : i <= j
-        a = convert(T, stored ? A[i, j] : A[j, i])
-        Y[i, j] = stored ? a : herm === Val(true) ? conj(a) : a
+# for Val(true) and symmetric otherwise, converted to the compute type. Each
+# column takes its stored part, contiguous in A, and then its mirrored part
+# from a row of A, one element at a time: vectorized, the loads of a row
+# were gathers, twice as slow on matrices of `CanonicalMatrix` type.
+@eval function full_triangle!(Y::AbstractMatrix{T}, A::AbstractMatrix, lower::Bool,
+                              herm::Val, n::Int) where {T}
+    @inbounds for j in 1:n
+        for i in (lower ? (j:n) : (1:j))
+            Y[i, j] = convert(T, A[i, j])
+        end
+        for i in (lower ? (1:(j - 1)) : ((j + 1):n))
+            a = convert(T, A[j, i])
+            Y[i, j] = herm === Val(true) ? conj(a) : a
+            $(Expr(:loopinfo, (Symbol("llvm.loop.vectorize.enable"), false)))
+        end
     end
     herm === Val(true) && real_diagonal!(Y, n)
     return nothing
 end
 
 # The triangle of Y into A, each element rounded once, with a real diagonal
-# for Val(true).
-function store_triangle!(A::AbstractMatrix, Y::AbstractMatrix, lower::Bool, herm::Val,
-                         n::Int)
+# for Val(true), one element at a time: the vectorized loop was slower for
+# columns of a few elements.
+@eval function store_triangle!(A::AbstractMatrix, Y::AbstractMatrix, lower::Bool,
+                               herm::Val, n::Int)
     S = eltype(A)
-    @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
-        y = Y[i, j]
-        v = i == j && herm === Val(true) ? real(y) : y
-        A[i, j] = convert(S, store_value(S, v))
+    @inbounds for j in 1:n
+        for i in (lower ? (j:n) : (1:j))
+            y = Y[i, j]
+            v = i == j && herm === Val(true) ? real(y) : y
+            A[i, j] = convert(S, store_value(S, v))
+            $(Expr(:loopinfo, (Symbol("llvm.loop.vectorize.enable"), false)))
+        end
     end
     return nothing
 end

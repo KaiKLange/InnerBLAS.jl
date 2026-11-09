@@ -69,7 +69,10 @@ function potrs_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, X::Abstr
     check_workspace(kernel, ws, potrs_pullback_bytes(T, n, r, alg))
     n == 0 && return X̄
     u = lower ? 'L' : 'U'
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F X X̄ F̄ ws let F = canonical_matrix(F), X = canonical_matrix(X),
+                                  X̄ = canonical_matrix(X̄), F̄ = canonical_matrix(F̄)
         V, rest = pullback_buffer(T, ws, n, r)
         # 1. B̄ = A⁻¹ X̄.
         potrs!(u, F, X̄, rest, alg)

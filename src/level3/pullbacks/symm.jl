@@ -103,7 +103,9 @@ function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     βT = convert_scalar(kernel, :β, T, β)
     check_workspace(kernel, ws, symm_pullback_workspace_size(T, side, m, n, alg))
     k == 0 && return Ā
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve B C̄ ws let B = canonical_matrix(B), C̄ = canonical_matrix(C̄)
         G, rest = pullback_buffer(T, ws, k, k)
         if left
             gemm!('N', 'C', conj(αT), C̄, B, zero(T), G, rest, alg)
@@ -139,7 +141,9 @@ function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
         return B̄
     end
     (m == 0 || n == 0) && return B̄
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve A B̄ ws let A = canonical_matrix(A), B̄ = canonical_matrix(B̄)
         Cc, rest = pullback_buffer(T, ws, m, n)
         # With α == 0, symm! reads neither A nor the copy.
         exact_zero(αT) || @inbounds for j in 1:n, i in 1:m

@@ -64,3 +64,61 @@ end
     @test IB.storage_layout(odd) === IB.GenericLayout()
     @test IB.storage_layout(reinterpret(Float16, view(bytes, 3:64))) === IB.UnitStride()
 end
+
+@testitem "canonical operands: address, strides and elements" tags = [:other] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        P = rand(T, 9, 8)
+        for A in (rand(T, 5, 4), view(P, 2:6, 3:6), view(P, :, 2:5), view(P, 3:7, :),
+                  view(P, Base.OneTo(4), 1:3), zeros(T, 0, 3), view(P, 1:0, 1:2))
+            GC.@preserve A P begin
+                a = IB.canonical_matrix(A)
+                @test a isa IB.CanonicalMatrix{T}
+                @test isbits(a)
+                @test size(a) == size(A) && strides(a) == strides(A)
+                @test stride(a, 1) == 1 && stride(a, 2) == stride(A, 2)
+                @test pointer(a) == pointer(A)
+                @test a == A
+                @test IB.layout(a) === IB.layout(A) === IB.UnitStride()
+                @test IB.canonical_matrix(a) === a
+                isempty(A) && continue
+                # A view by unit ranges or whole dimensions has the type
+                # again; other views have the strides of the same view of
+                # the operand.
+                for (I, J) in ((2:size(A, 1), 1:1), (:, 2:size(A, 2)), (1:1, :), (:, :))
+                    v = view(a, I, J)
+                    @test v isa IB.CanonicalMatrix{T}
+                    @test pointer(v) == pointer(view(A, I, J))
+                    @test v == view(A, I, J) && strides(v) == strides(view(A, I, J))
+                end
+                @test_throws BoundsError view(a, 1:(size(A, 1) + 1), :)
+                @test view(a, :, 1) == view(A, :, 1)
+                rev = size(A, 1):-1:1
+                @test strides(view(a, rev, :)) == strides(view(A, rev, :))
+                @test pointer(view(a, 2:size(A, 1), 2:size(A, 2))) ==
+                      pointer(view(A, 2:size(A, 1), 2:size(A, 2)))
+                a[1, 1] = T(7)
+                @test A[1, 1] == T(7)
+            end
+        end
+        # The other arrays keep their types and paths.
+        for A in (view(P, 1:2:7, :), view(P, :, 8:-1:1), transpose(P), big.(P), P[:, 1:1]')
+            @test IB.canonical_matrix(A) === A
+        end
+        @test IB.canonical_matrix(Float16.(real.(P))) isa Matrix{Float16}
+        @test only(Base.return_types(IB.layout, (IB.CanonicalMatrix{T},))) === IB.UnitStride
+        # The workspace places its matrices at aligned addresses as canonical
+        # matrices of leading dimension m.
+        ws = zeros(UInt8, 4096)
+        GC.@preserve ws begin
+            off = IB.aligned_offset(UInt(pointer(ws)), 64)
+            W = IB.workspace_matrix(T, ws, off, 3, 4)
+            @test W isa IB.CanonicalMatrix{T}
+            @test size(W) == (3, 4) && strides(W) == (1, 3)
+            @test UInt(pointer(W)) == UInt(pointer(ws)) + off
+            @test_throws BoundsError IB.workspace_matrix(T, ws, 4096 - 8, 3, 4)
+            @test_throws ArgumentError IB.workspace_matrix(T, ws, off + 1, 3, 4)
+        end
+        @test IB.workspace_matrix(BigFloat, ws, 0, 2, 2) isa Matrix{BigFloat}
+    end
+end

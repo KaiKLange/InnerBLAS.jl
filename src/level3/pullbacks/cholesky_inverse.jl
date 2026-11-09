@@ -63,7 +63,9 @@ function potri_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, C̄::Abs
     check_workspace(kernel, ws, potri_pullback_bytes(T, n, alg))
     n == 0 && return C̄
     one_ = one(real(T))
-    GC.@preserve ws begin
+    # The composed kernels take the canonical operands, so that every array
+    # type of a BLAS element type shares their compiled instances.
+    GC.@preserve F ws let F = canonical_matrix(F)
         W, rest = pullback_buffer(T, ws, n, n)
         # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
         @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))

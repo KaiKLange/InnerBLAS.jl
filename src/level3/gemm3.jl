@@ -55,18 +55,22 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
         scale_columns!(alg, C, βT, m, n)
         return C
     end
-    GC.@preserve ws begin
+    # The products take the canonical operands, so that every array type of
+    # a BLAS element type shares their compiled instances.
+    GC.@preserve V A U C ws begin
+        v, a, u, c = canonical_matrix(V), canonical_matrix(A), canonical_matrix(U),
+                     canonical_matrix(C)
         # Form the intermediate without α or β. Apply both scalars only in
         # the final product, keeping the chosen association explicit.
         o, z = one(real(T)), zero(real(T))
         if left
             Y, rest = gemm3_buffers(T, ws, m, q)
-            gemm!(transV, 'N', o, V, A, z, Y, rest, alg)
-            gemm!('N', transU, αT, Y, U, βT, C, rest, alg)
+            gemm!(transV, 'N', o, v, a, z, Y, rest, alg)
+            gemm!('N', transU, αT, Y, u, βT, c, rest, alg)
         else
             Y, rest = gemm3_buffers(T, ws, p, n)
-            gemm!('N', transU, o, A, U, z, Y, rest, alg)
-            gemm!(transV, 'N', αT, V, Y, βT, C, rest, alg)
+            gemm!('N', transU, o, a, u, z, Y, rest, alg)
+            gemm!(transV, 'N', αT, v, Y, βT, c, rest, alg)
         end
     end
     return C
