@@ -56,6 +56,10 @@ function level2_orders(::Type{T}) where {T}
     return filter(n -> fits(T, n), unique(orders))
 end
 const LEVEL3_ORDERS = SWEEP ? (1, 3, 8, 17, 33, 70, 130) : (3, 17)
+# Those of the triangular products, by default also 33, from which the complex
+# left trmm! of ComplexF64 with op(A) transposed takes its groups of 64-byte
+# vectors (`trmm_wide_tile`).
+const TRIANGULAR_PRODUCT_ORDERS = SWEEP ? LEVEL3_ORDERS : (LEVEL3_ORDERS..., 33)
 
 if FAMILY in ("all", "symv")
 @testset "guard pages: symv! and hemv! read only the stored triangle" begin
@@ -130,7 +134,8 @@ end
 
 if FAMILY in ("all", "structured_products")
 @testset "guard pages: trmm!, trsm!, symm! and hemm! read only the stored triangle" begin
-    for T in TYPES, order in LEVEL3_ORDERS, side in ('L', 'R'), uplo in ('U', 'L')
+    for T in TYPES, order in TRIANGULAR_PRODUCT_ORDERS, side in ('L', 'R'),
+        uplo in ('U', 'L')
         fits(T, order) || continue
         A0 = triangle_values(T, order)
         for other in (1, 5, 17), alg in algorithms(), bytes in (nothing, 1 << 25)
