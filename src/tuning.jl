@@ -226,12 +226,14 @@ const GEMM_THRESHOLDS = let t = PackThreshold, s = StrideThreshold, K = 1024,
                                     nt=complex_strides(t(16, 16, 0, 24^3)),
                                     tt=s(768K, t(16, 16, 0, 0)))),
                # ComplexF64 with op(A) transposed and a stored B runs unpacked
-               # below 96 rows and columns, and the triangles of fewer than
+               # below 40 rows or columns, and the triangles of fewer than
                # `rank_k_small_rows` rows: the gathers of the rows of A in
-               # pairs of elements (`quad_parts`) took 0.48 to 0.97 of the
-               # time of the packed driver there, except for columns of A
-               # 4 KiB apart (1.11 to 1.13 from 48 rows).
-               ComplexF64=(a_columns=t(32, 24, 0, 40^3), a_rows=t(96, 96, 0, 0),
+               # pairs of elements (`quad_parts`) took 0.48 to 0.89 of the
+               # time of the packed driver there. From 40 rows and columns the
+               # unpacked driver gains at most 14% and, with columns of A a
+               # power of two of at least 4 KiB apart, takes up to 1.17 times
+               # as long, depending on the placement of the operands.
+               ComplexF64=(a_columns=t(32, 24, 0, 40^3), a_rows=t(40, 40, 0, 0),
                            both=t(48, 6, 0, 0), rank_k=t(24, 0, 6, 0),
                            rank_k_transposed=t(8, 0, 0, 0),
                            rank_k_small=t(64, 0, 0, 0),
