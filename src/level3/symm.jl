@@ -26,7 +26,10 @@ other layouts use reference loops. Packed copies the logical matrix through
 structured packers. BySize uses packing whenever a workspace is supplied,
 with the same `kc` blocks as its unpacked path, except for a `B` of at most
 3 columns with `A` on the left, or 4 rows with `A` on the right
-(`SYMM_THIN`), whose product does not amortize the packing of `A`. For
+(`SYMM_THIN`), whose product does not amortize the packing of `A`; this
+exception applies when the unpacked tiles read the operands in place
+(`A` and `B` with unit stride down columns and `A` in the compute type, and
+a `C` that the tiles store), and gives the bits of the packed driver. For
 small supported inputs, it can first expand the triangle into a dense
 workspace matrix and apply ordinary BySize GEMM.
 
@@ -479,7 +482,7 @@ function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
     h = eltype(A) <: Real ? Val(false) : herm
     # With a workspace that holds it and the least workspace of `gemm!`, a
     # small order takes the dense matrix of the view; otherwise BySize runs
-    # its packed algorithm at every size.
+    # its packed algorithm, except for the thin products below.
     if ws !== nothing && m > 0 && n > 0 && !exact_zero(αT)
         d = symm_dense_algorithm(alg, A, B, C)
         if d !== nothing && symm_dense(T, A, k, left ? n : m, d) &&
@@ -750,7 +753,8 @@ order of the side `'L'` or `'R'` in the compute type `T`:
 [`gemm_workspace_size`](@ref)`(T, m, n, k, alg)` with `k` the order of `A`,
 whose rules apply with the checks of `symm!`, except that for a
 [`BySize`](@ref) it is that of its packed algorithm at every size, which
-the kernels run when they have a workspace, and for a small order also
+the kernels run when they have a workspace except for the thin products
+of `SYMM_THIN`, which need none, and for a small order also
 covers the dense matrix of `A` with the workspace of `gemm!` on it, which
 the kernels use when the workspace holds them. The order limit is larger
 for a `B` with at most 16 columns (`side = 'L'`) or rows (`'R'`). The packed algorithm's
