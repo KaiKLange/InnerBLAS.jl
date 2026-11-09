@@ -24,9 +24,11 @@ GEMM except Vectorized. Unpacked uses structured panels for operands with
 columns with unit stride, converting values during loads for a widened algorithm;
 other layouts use reference loops. Packed copies the logical matrix through
 structured packers. BySize uses packing whenever a workspace is supplied,
-with the same `kc` blocks as its unpacked path. For small supported inputs,
-it can first expand the triangle into a dense workspace matrix and apply
-ordinary BySize GEMM.
+with the same `kc` blocks as its unpacked path, except for a `B` of at most
+3 columns with `A` on the left, or 4 rows with `A` on the right
+(`SYMM_THIN`), whose product does not amortize the packing of `A`. For
+small supported inputs, it can first expand the triangle into a dense
+workspace matrix and apply ordinary BySize GEMM.
 
 Size the optional byte workspace with [`symm_workspace_size`](@ref).
 Packed requires it; a short workspace raises `ArgumentError` before output
@@ -128,13 +130,39 @@ function symmetric_unpacked!(alg::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, f
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
-    S, D = left ? (A, B) : (B, A)
-    lc = layout(C)
-    if !(layout(S.data, D) isa UnitStride && eltype(S.data) === T) ||
-       !(lc isa UnitStride || (lc isa NonUnitStride && !rows_contiguous_by_type(C)))
+    if !symmetric_tiles_apply(A, B, C)
         reference_blocks!(kc, layout(A, B, C), fa, fb, α, A, B, β, C, m, n, k)
         return nothing
     end
+    symmetric_tiles!(alg, kc, left, fa, fb, α, A, B, β, C, m, n, k)
+    return nothing
+end
+# Whether the tiles read the view and the dense operand, one of `A` and `B`
+# each, of the compute type `T`: columns with unit stride of the stored matrix and of the dense
+# operand, and a `C` with columns with unit stride or rows that are not
+# contiguous.
+@inline function symmetric_tiles_apply(A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                                       C::AbstractMatrix) where {T}
+    S, D = symmetric_operands(A, B)
+    lc = layout(C)
+    return layout(S.data, D) isa UnitStride && eltype(S.data) === T &&
+           (lc isa UnitStride || (lc isa NonUnitStride && !rows_contiguous_by_type(C)))
+end
+@inline symmetric_tiles_apply(A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
+    false
+# The view and the dense operand of a product, by their types: a choice by
+# `left` makes a tuple of a union, which boxes a view of a `SubArray`.
+@inline symmetric_operands(A::SymmetricView, B::AbstractMatrix) = (A, B)
+@inline symmetric_operands(A::AbstractMatrix, B::SymmetricView) = (B, A)
+@inline symmetric_operands(A::SymmetricView, B::SymmetricView) = (A, B)
+# The tiles of `symmetric_unpacked!` on operands that `symmetric_tiles_apply`
+# admits.
+function symmetric_tiles!(alg::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::OpFlag,
+                          fb::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
+                          B::AbstractMatrix{T}, β::DriverScalar, C::AbstractMatrix,
+                          m::Int, n::Int, k::Int) where {W,R,NR,KU,KB,T}
+    S, D = symmetric_operands(A, B)
+    lc = layout(C)
     P = S.data
     GC.@preserve P D C begin
         s = SymmetricPanel{T}(first_address(P), stride(P, 2), S.upper,
@@ -463,13 +491,58 @@ function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
     p = ws === nothing ? alg : symm_packed(alg, A, B, C)
     V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
+    # A thin product whose operands the tiles read takes the unpacked driver
+    # also with a workspace; the others pack, as the reference loops of the
+    # unpacked driver on their layouts are slower.
+    thin = alg isa BySize && ws !== nothing && m > 0 && n > 0 && !exact_zero(αT) &&
+           symm_thin(alg, left, left ? n : m)
     if left
-        gemm_checked!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p)
+        if thin && symmetric_tiles_apply(M, B, C)
+            symm_thin!(alg, true, αT, M, B, βT, C, m, n, T)
+        else
+            gemm_checked!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p)
+        end
+    elseif thin && symmetric_tiles_apply(B, M, C)
+        symm_thin!(alg, false, αT, B, M, βT, C, m, n, T)
     else
         gemm_checked!(NoTrans(), NoTrans(), αT, B, M, βT, C, ws, p)
     end
     return C
 end
+
+# The unpacked driver of `BySize` on the blocks of `kc` steps of its packed
+# driver, by the tiles only, for a call whose checks `symm_checked!` made:
+# the operations of `gemm_checked!` without a workspace, whose bits are
+# those of the packed driver.
+@noinline function symm_thin!(alg::BySize, left::Bool, αT, X::AbstractMatrix,
+                              Y::AbstractMatrix, βT, C::AbstractMatrix, m::Int, n::Int,
+                              ::Type{T}) where {T}
+    k = left ? m : n
+    check_vectorized(:gemm!, X, Y, C)
+    check_vectorized_length(:gemm!, m)
+    check_vectorized_length(:gemm!, n)
+    check_vectorized_length(:gemm!, k)
+    symmetric_tiles!(alg.unpacked, alg.packed.kc, left, NoTrans(), NoTrans(),
+                     driver_scalar(alg, T, αT), X, Y, driver_scalar(alg, T, βT), C, m, n,
+                     k)
+    return nothing
+end
+
+# Whether a `BySize` product whose `B` has `other` columns, at most
+# `SYMM_THIN.left`, with `A` on the left, or rows, at most `SYMM_THIN.right`,
+# with `A` on the right, takes the unpacked driver with a workspace: the
+# structured packing of all of `A` costs more than the reads of the view by
+# the tiles for so few columns of the product. Both drivers use the same
+# `kc` blocks and give the same bits. On a Xeon W-2145, beyond the dense
+# orders, products with 1 to 4 such columns took 0.39 to 0.94 of the time
+# of the packed driver for the four BLAS types with the default tile, and
+# with 6 to 16 columns up to 1.5 times as long; with the `:avx512` tile, 4
+# columns with `A` on the left took 1.2 to 1.3 times as long for ComplexF32,
+# and 1 to 8 on the right 0.44 to 0.76.
+const SYMM_THIN = (left=3, right=4)
+symm_thin(::BySize, left::Bool, other::Int) =
+    other <= (left ? SYMM_THIN.left : SYMM_THIN.right)
+symm_thin(::Algorithm, left::Bool, other::Int) = false
 
 # A workspace lets BySize use structured packing, which reads both halves
 # of the logical matrix through vector loads from the stored triangle.

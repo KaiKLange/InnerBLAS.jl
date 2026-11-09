@@ -1540,7 +1540,16 @@ row in the other triangle, and single elements across the diagonal. This holds
 for a stored matrix with unit-stride columns, of the compute type or, for a
 widened algorithm, of the storage type through a `ConvertedPanel`, whose loads
 convert the stored elements exactly; other matrices take the reference loops.
-`BySize` with workspace selects its packed algorithm at every eligible size.
+`BySize` with workspace selects its packed algorithm at every eligible size,
+except for a `B` of at most 3 columns (`A` on the left) or 4 rows (`A` on
+the right, `SYMM_THIN`): when the tiles read its operands, a stored matrix
+and a `B` with unit-stride columns, such a product takes the unpacked tiles;
+with other layouts it packs, since the unpacked driver would run the
+reference loops. On a Xeon
+W-2145 products with 1 to 4 such columns beyond the dense orders took 0.39
+to 0.94 of the time of the packed driver with the default tile, with 6 to 16
+up to 1.5 times as long, and with the `:avx512` tile 4 columns on the left
+of ComplexF32 took 1.2 to 1.3 times as long.
 Both drivers use the same `kc` blocks, so this selection preserves bits.
 The [recorded comparisons](../bench/results/design_measurements.md#symm-and-hemm)
 motivate the rule without guaranteeing it is fastest for every workload. For a

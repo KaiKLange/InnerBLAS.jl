@@ -127,6 +127,47 @@ end
     end
 end
 
+@testitem "symm!, hemm!: thin products take the unpacked driver with a workspace" tags = [
+    :structured,
+] setup = [TestUtils, SymmCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2806)
+    # Beyond the dense orders, a BySize product with a workspace whose B has
+    # at most SYMM_THIN.left columns (A on the left) or SYMM_THIN.right rows
+    # (A on the right) takes the unpacked driver, and one with more the packed
+    # driver: both give the
+    # bits of the packed algorithm, of the call without a workspace and of
+    # gemm! on the dense matrix, also over several blocks of kc steps.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        alg = IB.default_gemm(T)
+        limit = IB.symm_dense_max_order(T, alg)
+        for k in (limit + 1, limit + 13, 300), other in 1:(IB.SYMM_THIN.right + 1),
+            side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!)
+
+            herm = f === IB.hemm! && T <: Complex
+            m, n = side == 'L' ? (k, other) : (other, k)
+            A = symmetric_matrix(rng, T, uplo, k)
+            B = test_randn(rng, T, m, n)
+            α, β = rand(rng, symm_scalars(T))
+            C = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+            ws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg))
+            pws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg.packed))
+            expected = f(side, uplo, α, A, B, β, copy(C), pws, alg.packed)
+            @test bits_equal(f(side, uplo, α, A, B, β, copy(C), ws, alg), expected)
+            @test bits_equal(f(side, uplo, α, A, B, β, copy(C), alg), expected)
+            M = op_symmetric(T, A, uplo, herm)
+            @test bits_equal(dense_product(side, M, α, B, β, C, nothing, alg), expected)
+        end
+    end
+    d = IB.default_gemm(Float64)
+    @test IB.symm_thin(d, true, IB.SYMM_THIN.left) &&
+          !IB.symm_thin(d, true, IB.SYMM_THIN.left + 1)
+    @test IB.symm_thin(d, false, IB.SYMM_THIN.right) &&
+          !IB.symm_thin(d, false, IB.SYMM_THIN.right + 1)
+    @test !IB.symm_thin(d.packed, true, 1)
+end
+
 @testitem "symm!, hemm!: accuracy" tags = [:structured] setup = [TestUtils, SymmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -274,6 +315,7 @@ end
         @test isempty(allocations(f, Char, Char, T, M, M, T, M, Ws, typeof(default.packed)))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(f, Char, Char, T, Ms, M, T, M, Ws))
+        @test isempty(allocations(f, Char, Char, T, Ms, M, T, M))
         m, n = 70, 50
         A = symmetric_matrix(rng, T, 'L', m)
         B, C0 = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
