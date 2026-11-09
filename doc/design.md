@@ -1738,8 +1738,8 @@ For arrays of unit stride the vectorized algorithms run these forms:
   of block `K` are read before it is written, so the product runs in place.
   The tile is that of the unpacked default `gemm!`, except for a complex
   type from order `2 default_width(T)`: 2 vectors of 64 bytes of each part
-  by 4 columns (`trmm_left_tile`), which took 0.38-0.5 of the time of the
-  32-byte GEMM tile at orders 32-768 on the Xeon. At smaller orders the
+  by 4 columns (`trmm_left_tile`), which took 0.41-0.91 of the time of the
+  32-byte GEMM tile at orders 16-768 on the Xeon. At smaller orders the
   GEMM tile, whose whole vectors cover more of the rows, takes less time.
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
   on groups of `trmm_columns(T)`, 4, columns, 2 elements at a time, in blocks
@@ -1758,7 +1758,7 @@ For arrays of unit stride the vectorized algorithms run these forms:
   lower one, each for every column group before the next rows, so that the
   rows of `op(A)` of a group stay in cache; the rows of `B` that a group
   reads are written only by the groups after it, so the product runs in
-  place. On the Xeon they took 0.45-0.75 of the time of the blocks of the
+  place. On the Xeon they took 0.47-1.02 of the time of the blocks of the
   GEMM tile at orders 32-768, and tiles of two vectors up to 1.4 times as
   long. Smaller orders, where the rows after the last whole vector are a
   larger part, take the blocks and tiles of `op(A) = A` with the GEMM tile.
@@ -1787,7 +1787,7 @@ rows (1.5 MiB with `op(A)` transposed) for a complex type
 the unpacked schedule: while the rows of `B` that its groups share stay in
 cache, its wider register blocks take less time than the portable packed
 tile, by up to 1.9 times on the Xeon in cache. The complex left products
-with `op(A) = A` and tiles of 64-byte vectors took 0.56-0.72 of the packed
+with `op(A) = A` and tiles of 64-byte vectors took 0.52-0.72 of the packed
 time at orders 65-768 and 0.67-1.1 at 1024-1536; at order 2048, a column
 stride of `A` of 32 KiB, they took up to 1.5 times the packed time. The
 complex left groups with `op(A)` transposed took 0.3-0.85 of the packed time

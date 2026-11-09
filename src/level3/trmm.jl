@@ -29,8 +29,8 @@ right products use the reference order. Register tiles group independent
 sums without changing that order.
 
 With a workspace, Vectorized packs large products where packing preserves
-its bits: right products, and left products with stored A, above order 64
-for a real type and from order 2048 for a complex one. Explicit
+its bits: right products, and left products with stored A of order above 64
+for a real type and from 2048 for a complex one. Explicit
 [`Packed`](@ref) requires a workspace and uses reference order for every side
 and flag, independent of block and tile sizes; layouts
 without unit stride down columns use reference loops. [`BySize`](@ref) keeps the
@@ -171,8 +171,9 @@ end
 
 # Side 'L' with a vectorized algorithm. For op(A) = A and arrays of unit
 # stride, the blocks and register tiles of the packed driver read A and B in
-# place (`trmm_left_tiles!`), with the tile of `trmm_left_tile` or, from
-# `BySize`, of its unpacked `u`: each element receives the terms of the
+# place (`trmm_left_tiles!`), with the tile of `trmm_left_tile` from its
+# order (`trmm_wide_tile`) and of the unpacked default `gemm!` below it, or,
+# from `BySize`, of its unpacked `u`: each element receives the terms of the
 # reference order, as the column form of trmv! gives them; for a complex type
 # with op(A) transposed the groups of `trmm_left_groups!`, or below their
 # order the same blocks and tiles, read op(A) from A (`TransposedA`), with the
@@ -273,11 +274,12 @@ of 64 bytes of each part, `default_width(T)` complex elements, 2 vectors by 4
 columns for `op(A) = A`, in the blocks of `trmm_left_tiles!`, and 1 vector by
 6 columns for `op(A)` transposed, in the groups of `trmm_left_groups!`. The
 tiles exceed the nominal register budget of 384 bytes: their accumulators take
-1024 bytes, which with the operands of a step fill the 32 vector registers
-of AVX-512. On the Xeon W-2145 they took 0.38-0.5 (`op(A) = A`) and
-0.45-0.75 (transposed) of the time of the 32-byte tile of the default
-`gemm!` at orders 32-768. Smaller orders keep that tile, whose whole vectors
-cover more of their rows. The tile changes the speed and not the bits.
+1024 and 768 bytes, 16 and 12 of the 32 vector registers of AVX-512. On the
+Xeon W-2145 they took 0.41-0.91 (`op(A) = A`) and 0.47-1.02 (transposed) of
+the time of the 32-byte tile of the default `gemm!` at orders 16-768, the
+smaller ratios at the larger orders. Smaller orders keep that tile, whose
+whole vectors cover more of their rows. The tile changes the speed and not
+the bits.
 """
 trmm_left_tile(::Type{T}, ::NoTrans) where {T<:Complex} = RegisterTile{default_width(T),2,4,1}()
 trmm_left_tile(::Type{T}, ::Union{Trans,ConjTrans}) where {T<:Complex} =

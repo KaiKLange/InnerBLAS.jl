@@ -801,12 +801,14 @@ end
 
 
 # Use the packed driver only where it preserves the Vectorized arithmetic:
-# all right products, and left products with stored A or complex elements.
-# The size thresholds amortize packing over enough rows and inner steps. A
-# real left product with stored A packs above order 64, and a complex one
-# from order `TRMM_LEFT_PACK_ORDER`, below which the unpacked tiles of 64-byte
-# vectors take less time; a complex one with op(A) transposed does not pack,
-# as its unpacked groups took less time at every measured order. A
+# right products and left products with stored A. The size thresholds
+# amortize packing over enough rows and inner steps. A real left product with
+# stored A packs above order 64, and a complex one from order
+# `TRMM_LEFT_PACK_ORDER`, below which the unpacked tiles of 64-byte vectors
+# take less time. A complex left product with op(A) transposed does not pack:
+# its unpacked groups took at most 1.03 times the packed time at every
+# measured order up to 2048. A real one does not pack either, since the
+# packed driver does not give the lane sums of its default arithmetic. A
 # right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
 # the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
 # groups load across rows of A, from fewer rows or bytes.
@@ -835,7 +837,7 @@ const TRMM_RIGHT_PACK_ORDER = 256
 
 The order from which a complex left `trmm!` with `op(A) = A` and a workspace
 takes the packed driver, 2048. Below it the unpacked tiles of 64-byte vectors
-(`trmm_left_tile`) took 0.56-0.72 of the packed time on the Xeon W-2145 at
+(`trmm_left_tile`) took 0.52-0.72 of the packed time on the Xeon W-2145 at
 orders 65-768 and 0.67-1.1 at 1024-1536, while at order 2048, with a column
 stride of `A` of 32 KiB, they took up to 1.5 times the packed time. It
 changes the speed and not the bits.
@@ -865,7 +867,8 @@ const TRMM_RIGHT_PACK = (real=(rows=192, bytes=2^20, transposed_rows=32,
 # the rows before it in blocks of `TRMM_TILE_ROWS` rows and all the columns,
 # so that the block of A stays in cache across the columns; the rows of B of
 # block `K` are read before the diagonal block writes them. The tile is that
-# of the unpacked default `gemm!`.
+# of `trmm_left_tile`, of the unpacked algorithm of `BySize` or of the
+# unpacked default `gemm!`.
 function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool,
                           a::TrmmOperand{T}, b::ColumnAddress{T}, r0::Int, r1::Int, n::Int,
                           kc::Int) where {W,R,NR,KU,T}
