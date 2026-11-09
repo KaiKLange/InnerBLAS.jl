@@ -1303,9 +1303,10 @@ the copy, and the
 least workspace that a call accepts is still that of the packed driver.
 With unit-stride columns, `BySize` also packs a product that reaches the
 `StrideThreshold` of its flags (`strides`, `nn`, `nt` or `tt`; `op(A)`
-transposed with a stored `B` packs from small sizes by `a_rows` and has
-none), the rule of the stride thresholds of `trsm!`: `k` times the largest
-power of two that divides the column stride in bytes of an operand that the
+transposed with a stored `B` packs by `a_rows`, from small sizes except for
+ComplexF64, which packs from 96 rows and columns, and has none), the rule
+of the stride thresholds of `trsm!`: `k` times the largest power of two
+that divides the column stride in bytes of an operand that the
 unpacked tiles read across the steps, `A` for `op(A) = A`, `B` for `op(B)`
 transposed, reaches a span, or the columns of such an operand do not start
 at multiples of 64 bytes, each from a size. The unpacked tiles read these
