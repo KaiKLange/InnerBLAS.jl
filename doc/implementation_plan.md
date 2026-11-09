@@ -101,6 +101,16 @@ explicit algorithm or an explicit `Fast` choice.
   blocks of the GETRF panel, and the stride thresholds of the default and
   `:avx2` GEMM families. Time the small default `sycong!`/`hecong!` routes
   on the M1.
+- Validate on the M1, an AVX2 CPU, Zen 4 and a Neoverse CPU the complex
+  choices fitted on the Xeon W-2145: the complex left TRMM tiles of 64-byte
+  vectors (2×4 for `op(A) = A` from order 2W, 1×6 groups for `op(A)`
+  transposed from 4W; on NEON a 64-byte vector takes four registers, so
+  their accumulators may spill), `TRMM_LEFT_PACK_ORDER`, the narrow complex
+  GEMM tiles (`NARROW_COMPLEX_VECTORS`), the split masked complex edge load,
+  the ComplexF64 row-panel gathers in pairs, `SYMM_THIN`, and the ComplexF64
+  `a_rows` and `rank_k_small` thresholds. Measure `BySize` and `Tuned()`
+  complex left TRMM, which keep the profile's tile for `op(A) = A`, against
+  the default tiles.
 - On the M1, time the `Val(:maximum)` IAMAX form against `Val(:select)` for
   the four types, n = 16 to 8192, unit stride and stride 2, and keep the
   faster form for AArch64. Time `nrm2` for n = 1 to 16 against OpenBLAS and
@@ -152,12 +162,23 @@ explicit algorithm or an explicit `Fast` choice.
   advantage from a single nearly tied QR case.
 - Prototype fused rank-2k for short inner dimensions. Share access, arithmetic
   and register-tile code, derive accuracy bounds, and measure compilation cost.
-- Complex left TRMM takes 2.4–3.1 times the time of the right groups at
-  orders 64–192: the portable complex tile accounts for 2.4–2.8 and the
-  in-place diagonal blocks for 1.15–1.9. Evaluate a left group form for stored
-  complex A with the per-element order of the right groups, and validate it on
-  the M1. Using the profile tile for complex transposed left products without
-  a workspace measured 0.81–1.00 for ComplexF64 but 1.14–1.33 for ComplexF32.
+- The groups of complex left TRMM with `op(A)` transposed add 19.7 MB to
+  the package image; groups of 4 columns instead of 6 take 1.1–1.2 times as
+  long. Complex left `'N'` at power-of-two orders runs unpacked up to 1.1
+  times the packed time at order 1024 for ComplexF64; a stride rule would
+  need the stride in the workspace query. Regrouping the lane dot products
+  of real transposed left TRMM with the same bits gains at most about 15%
+  for Float32; a larger gain needs an explicit algorithm.
+- Complex GEMM edge cases: three-column narrow complex tiles took 0.83–0.87
+  of the time with AVX-512 code but 0.94–1.08 with AVX2 code, and need a
+  register-budget rule or a profile parameter. Products of fewer than W rows
+  compute a masked vector of W rows per tile (ComplexF64 1×128×128 takes
+  1.14 times 4×128×128); a form with vectors along `n` needs row-panel loads
+  of B. ComplexF64 `op(A)` transposed with columns of A a power of two of at
+  least 4 KiB apart runs unpacked up to 1.17 times the packed time from 40
+  rows, depending on the placement of the operands; `BySize` has no stride
+  threshold for these flags. Orders 1–3 of complex products cost 2–4 ns more
+  per call since the narrow tiles, and ComplexF32 8×8×8 `NT` 10 ns.
 - Reduce the remaining cost of n mod 8 ≠ 0 in the default SYMV column form:
   misaligned upper columns (14–17%), the scalar rows after each lower group
   (5–27%) and about 40 cycles per column of fixed cost. Same-bits masked
@@ -196,6 +217,10 @@ explicit algorithm or an explicit `Fast` choice.
   strided column groups. Evaluate a default batched-GEMV column-pair kernel
   that preserves the arithmetic of separate calls.
 - Measure partial-load masks, complex gather loads and shared B broadcasts.
+  Check with the native code whether other kernels whose masked loads have
+  256-bit compute vectors emit 512-bit masked loads on AVX-512 (complex
+  Level 1 and 2 remainders, `gather_raw` for strided complex elements), as
+  the complex GEMM edge load did.
   Inspect transposed left-TRSM address reloads and permutations. Evaluate a
   shared padded remainder solve against both compilation and package-image cost.
 - Measure reduced inlining, substitution-direction specialization, narrow
@@ -220,6 +245,10 @@ explicit algorithm or an explicit `Fast` choice.
   (`MCAssembler::layout`) while building the package image.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
+- Make the test item "gemm profiles: weighted row products" independent of
+  machine load: it compares the tile of a profile measured in one round with
+  the fastest of separately measured tiles, and failed once with four test
+  workers on the Xeon while passing alone.
 - Add weekly smoke coverage and retained reports for symmetric, triangular and
   factorization suites, with meaningful budget limits. Add pullback rows
   (time relative to the primal), widened GEMM/TRSM rows, no-workspace
