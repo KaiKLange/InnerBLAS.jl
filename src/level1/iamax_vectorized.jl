@@ -162,6 +162,12 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::In
     best = -one(R)
     k = 0
     lo = 1
+    # One to two vectors of elements: the two overlapping vectors of
+    # `iamax_two`, which give the same index in about half the time of the
+    # chunk loop (the pivot searches of small factorizations).
+    if U == 1 && 4 <= W <= 16 && W <= n <= 2W
+        return iamax_two(Val(W), lay, S, x, n, form)
+    end
     @inbounds while n - lo + 1 >= step
         hi = lo - 1 + min(chunk, step * ((n - lo + 1) ÷ step))
         # The last chunk also takes the remaining elements, as vectors of
