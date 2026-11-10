@@ -1951,7 +1951,11 @@ subtracts the terms of the earlier columns of the panel from its rows below,
 by register tiles of several columns and vectors of rows that load each
 element of an earlier column once for the tile. Each element keeps its terms
 in increasing order, since a later pivot interchanges whole rows of the
-partial sums, so the bits are those of one column at a time. The `Blocked`
+partial sums, so the bits are those of one column at a time. With this
+panel the `Blocked` algorithm interchanges the rows of the columns to the
+left of a panel, which no later step reads, in one pass over those columns
+after the last panel: each column takes the pivots of the later blocks in
+their order, the same moves, while it is in cache. The `Blocked`
 algorithm takes the rows of the block to
 the right by `trsm!` with the unit lower block, and the trailing matrix by
 `gemm!` with `α = -1` and `β = 1`, one term per block; the scalar

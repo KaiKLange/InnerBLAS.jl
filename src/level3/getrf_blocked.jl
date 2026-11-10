@@ -11,10 +11,13 @@ function getrf_kernel!(alg::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m:
     k = min(m, n)
     nb = alg.nb
     info = 0
+    # The vector panel leaves the interchanges of the columns to its left,
+    # which no later step reads, to one pass over those columns at the end.
+    deferred = vector_panel(A)
     j0 = 1
     while j0 <= k
         j1 = min(j0 + nb - 1, k)
-        info = getrf_block_panel!(A, ipiv, m, n, j0, j1, info)
+        info = getrf_block_panel!(A, ipiv, m, n, j0, j1, info, !deferred)
         if j1 < n
             block, right = j0:j1, (j1 + 1):n
             U12 = view(A, block, right)
@@ -24,7 +27,25 @@ function getrf_kernel!(alg::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m:
         end
         j0 = j1 + 1
     end
+    deferred && swap_left_rows!(A, ipiv, k, nb)
     return info
+end
+
+# The interchanges of the blocks of `nb` columns after the block of each
+# column `c`, in the columns of the first `k`: per column the moves of
+# `swap_panel_rows!` after every later panel, in the same order, while the
+# column is in cache.
+function swap_left_rows!(A::AbstractMatrix, ipiv::AbstractVector, k::Int, nb::Int)
+    @inbounds for c in 1:k
+        for j in (((c - 1) ÷ nb + 1) * nb + 1):k
+            p = ipiv[j]
+            p == j && continue
+            x = A[j, c]
+            A[j, c] = A[p, c]
+            A[p, c] = x
+        end
+    end
+    return nothing
 end
 
 # The composed calls, with the workspace when the caller passed one.
@@ -53,12 +74,16 @@ end
 # columns, the elements on and below the diagonal of each column and the
 # division by the pivot run by vectors of rows (`getrf_panel_vectors!`);
 # otherwise the scalar panel of the reference.
+# With `left = false` the vector panel leaves the rows of the columns to its
+# left in place for `swap_left_rows!`.
 @inline function getrf_block_panel!(A::AbstractMatrix{T}, ipiv::AbstractVector, m::Int,
-                                    n::Int, j0::Int, j1::Int, info::Int) where {T}
-    T <: BlasFloat && layout(A) isa UnitStride &&
-        return getrf_panel_vectors!(Val(panel_width(T)), A, ipiv, m, n, j0, j1, info)
+                                    n::Int, j0::Int, j1::Int, info::Int,
+                                    left::Bool=true) where {T}
+    vector_panel(A) &&
+        return getrf_panel_vectors!(Val(panel_width(T)), A, ipiv, m, n, j0, j1, info, left)
     return getrf_panel!(A, ipiv, m, n, j0, j1, info)
 end
+vector_panel(A::AbstractMatrix{T}) where {T} = T <: BlasFloat && layout(A) isa UnitStride
 
 # Update W rows of the panel together, preserving the scalar panel's
 # increasing-q subtraction order and its division by the pivot.
@@ -75,8 +100,8 @@ end
 # later pivots move whole rows, of the earlier columns and of the partial
 # sums alike, so the bits are those of a column at a time.
 @noinline function getrf_panel_vectors!(::Val{W}, A::AbstractMatrix{T}, ipiv::AbstractVector,
-                                        m::Int, n::Int, j0::Int, j1::Int,
-                                        info::Int) where {W,T}
+                                        m::Int, n::Int, j0::Int, j1::Int, info::Int,
+                                        left::Bool) where {W,T}
     a = ColumnAddress(A)
     GC.@preserve A begin
         # The first pivot of the panel that interchanges rows.
@@ -123,7 +148,7 @@ end
                 end
             end
         end
-        swap_panel_rows!(A, ipiv, j0, j1, 1, j0 - 1)
+        left && swap_panel_rows!(A, ipiv, j0, j1, 1, j0 - 1)
         swap_panel_rows!(A, ipiv, j0, j1, j1 + 1, n)
     end
     return info
