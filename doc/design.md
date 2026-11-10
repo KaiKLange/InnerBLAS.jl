@@ -1976,7 +1976,9 @@ each column to the right of a reflector takes its product with the
 reflector, the element that `gemv!('C')` with `product` computes, and then
 its update by the elements of `gerc!`, so every element receives the
 operations of the composition. The reflectors are formed in sweeps of
-`QR_SWEEP_REFLECTORS` (8) columns: each reflector updates the later columns
+as many columns as `QR_SWEEP_REFLECTOR_BYTES` (512 KiB) hold of the rows of
+the sweep, between `QR_SWEEP_REFLECTORS` (8) and `QR_SWEEP_MAX_REFLECTORS`
+(48): each reflector updates the later columns
 of its sweep when it is formed, and the columns after the sweep then take
 the sweep's reflectors in order, a group of columns at a time, so the group
 stays in cache while the reflectors stream past it; a trailing matrix of at

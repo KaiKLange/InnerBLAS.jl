@@ -10,7 +10,7 @@
 # reference inner algorithms those of `geqrf_reference!`. No workspace is
 # used.
 #
-# Schedule: the reflectors are formed in sweeps of `QR_SWEEP_REFLECTORS`
+# Schedule: the reflectors are formed in sweeps of `sweep_reflectors`
 # columns. Within a sweep each reflector is applied to the later columns of
 # the sweep as soon as it is formed; the columns after the sweep then take
 # all its reflectors in order, a group of columns at a time, so that the
@@ -36,7 +36,7 @@ function geqrf_kernel!(alg::Unblocked, A::AbstractMatrix, tau::AbstractVector, m
     jb = 1
     @inbounds while jb <= k
         whole = (m - jb + 1) * (n - jb + 1) * sizeof(T) <= QR_SWEEP_MIN_BYTES
-        je = whole ? k : min(jb + QR_SWEEP_REFLECTORS - 1, k)
+        je = whole ? k : min(jb + sweep_reflectors(T, m - jb + 1) - 1, k)
         last = whole ? n : je
         for j in jb:je
             tail = view(A, (j + 1):m, j)
@@ -65,6 +65,17 @@ reflect_product(alg::Algorithm) = loop_algorithm(alg)
 # the trailing-matrix size that applies reflectors immediately. Each column
 # sees the same reflectors in the same order under either schedule.
 const QR_SWEEP_REFLECTORS = 8
+const QR_SWEEP_MAX_REFLECTORS = 48
+const QR_SWEEP_REFLECTOR_BYTES = 512 * 1024
+
+# The reflectors of a sweep that starts with `rows` rows: as many as
+# `QR_SWEEP_REFLECTOR_BYTES` hold, so that they stay in a cache of 1 MiB
+# beside a column group, between `QR_SWEEP_REFLECTORS` and
+# `QR_SWEEP_MAX_REFLECTORS`. A longer sweep reads the later columns from
+# memory fewer times.
+sweep_reflectors(::Type{T}, rows::Int) where {T} =
+    clamp(QR_SWEEP_REFLECTOR_BYTES ÷ (rows * max(sizeof(T), 1)), QR_SWEEP_REFLECTORS,
+          QR_SWEEP_MAX_REFLECTORS)
 const QR_SWEEP_BYTES = 16384
 const QR_SWEEP_MIN_BYTES = 16384
 
