@@ -6,7 +6,8 @@ Raise an `ErrorException` unless the calling thread rounds `Float32` and
 environment that the accuracy bounds and the reproducibility of the kernels
 assume. Both settings are per-thread hardware state: `set_zero_subnormals`
 sets flush-to-zero on the calling thread, and the rounding mode is read with
-`rounding`. Julia starts every thread in this environment, and the kernels
+`rounding` and, on x86, from the MXCSR register of the vector instructions.
+Julia starts every thread in this environment, and the kernels
 neither check nor change it.
 
 With `threads = true` the check also runs on each thread of the default
@@ -40,7 +41,23 @@ end
 
 default_environment() =
     !get_zero_subnormals() && rounding(Float32) == RoundNearest &&
-    rounding(Float64) == RoundNearest
+    rounding(Float64) == RoundNearest && vector_rounding_nearest()
+
+# Whether the vector instructions round to nearest. On x86 their rounding
+# mode is the rounding-control field of MXCSR (bits 13 and 14), which foreign
+# code can set directly and which `rounding` does not read there: it reports
+# the mode of the x87 control word. Other architectures have one mode, which
+# `rounding` reads.
+@static if Sys.ARCH in (:x86_64, :i686)
+    function vector_rounding_nearest()
+        csr = Ref{UInt32}(0)
+        GC.@preserve csr ccall("llvm.x86.sse.stmxcsr", llvmcall, Cvoid, (Ptr{UInt32},),
+                               Base.unsafe_convert(Ptr{UInt32}, csr))
+        return csr[] & 0x00006000 == 0
+    end
+else
+    vector_rounding_nearest() = true
+end
 
 @noinline throw_environment(id::Int) =
     error("check_environment: thread $id flushes subnormals to zero or does not round " *
