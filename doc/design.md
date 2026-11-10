@@ -1699,6 +1699,10 @@ bytes in one vector of 64 bytes from order `TRSM_RIGHT_WIDE_ORDER`, 48, and at
 every order with a unit diagonal, and the packed right algorithm takes that
 wide vector at every order. The divisions then use the wider vector; its
 hardware-register demand remains that of the two component vectors.
+A stored right solve with `op(A)` transposed and few rows of `B`, from the
+orders of `TRSM_ROW_ORDERS` per element type and number of rows, runs the
+left tiles on the rows of `B`, which read `A` by its columns; the right tile
+loads each element of `op(A)` from a row of `A`. The bits are the same.
 A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. A packed left

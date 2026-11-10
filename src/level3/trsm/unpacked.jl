@@ -36,6 +36,12 @@ end
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
         trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
+        if right_row_form(flags, fa, T, m, n)
+            GC.@preserve A B trsm_right_rows!(Val(W), Val(R), Val(NR), Val(KU), flags, fa, α,
+                                              first_address(A), stride(A, 2),
+                                              first_address(B), 1, stride(B, 2), m, n)
+            return nothing
+        end
         w = remainder_columns(Val(W), Val(NR), flags, fa, T, m, n)
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
@@ -65,13 +71,8 @@ end
                            tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
                            tile_scalar(T, α), pa, lda, pb, cs, m, n, Nothing, rs)
             else
-                # `X op(A) = α B` is `op(A)^T X^T = α B^T`, whose products
-                # have the unknown as their first factor (`trsm_vector!`).
-                trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
-                           tile_product(T, fa isa ConjTrans ? fa : NoTrans(), NoTrans(),
-                                        Val(true)),
-                           flags.unit, fa isa NoTrans ? Trans() : NoTrans(),
-                           tile_scalar(T, α), pa, lda, pb, rs, n, m, Nothing, cs)
+                trsm_right_rows!(Val(W), Val(R), Val(NR), Val(KU), flags, fa, α, pa, lda, pb,
+                                 rs, cs, m, n)
             end
         end
     elseif T <: BlasFloat && strided_right(flags, A, B)
@@ -85,6 +86,39 @@ end
     end
     return nothing
 end
+
+# The right solve `X op(A) = α B` as the left solve `op(A)^T X^T = α B^T`,
+# whose products have the unknown as their first factor (`trsm_vector!`):
+# the left tiles on the rows of `B`, with row stride `rs` and column stride
+# `cs`, which read `A` by its columns when `op(A)` is transposed.
+@inline function trsm_right_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, flags::TrsmFlags,
+                                  fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int, pb::Ptr,
+                                  rs::Int, cs::Int, m::Int, n::Int) where {W,R,NR,KU,T}
+    return trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                      tile_product(T, fa isa ConjTrans ? fa : NoTrans(), NoTrans(), Val(true)),
+                      flags.unit, fa isa NoTrans ? Trans() : NoTrans(), tile_scalar(T, α),
+                      pa, lda, pb, rs, n, m, Nothing, cs)
+end
+
+"""
+    TRSM_ROW_ORDERS
+
+Orders of `A` from which a stored right solve with `op(A)` transposed and 2,
+3, ... rows of `B` runs the left tiles on the rows of `B`, per element type.
+The right tile loads each element of `op(A)` from a row of `A`, a cache line
+per element for a large `A`, whatever the number of rows; the left tiles
+read `A` by its columns. More rows than the entries take the right tile.
+The bits are those of the reference under either form.
+"""
+const TRSM_ROW_ORDERS = (Float32=(16, 16, 128, 128, 128, 256, 256, 512, 512),
+                         Float64=(16, 16, 128, 128, 256, 512, 512),
+                         ComplexF32=(64, 64, 256, 256, 512), ComplexF64=(64, 256))
+@inline function right_row_order(::Type{T}, m::Int) where {T}
+    orders = type_entry(TRSM_ROW_ORDERS, T)
+    return 2 <= m <= length(orders) + 1 ? @inbounds(orders[m - 1]) : typemax(Int)
+end
+@inline right_row_form(flags::TrsmFlags, fa::OpFlag, ::Type{T}, m::Int, n::Int) where {T} =
+    !is_left(flags) && !(fa isa NoTrans) && n >= right_row_order(T, m)
 
 """
     TRSM_RIGHT_WIDE_ORDER = 48
