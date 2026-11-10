@@ -35,11 +35,18 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
-        trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
+        blocks = in_place_blocks(flags, fa, T, m, n)
+        blocks || trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
         if right_row_form(flags, fa, T, m, n)
             GC.@preserve A B trsm_right_rows!(Val(W), Val(R), Val(NR), Val(KU), flags, fa, α,
                                               first_address(A), stride(A, 2),
                                               first_address(B), 1, stride(B, 2), m, n)
+            return nothing
+        end
+        if blocks
+            GC.@preserve A B trsm_in_place_blocks!(Val(W), Val(R), Val(NR), Val(KU), flags, fa,
+                                                   α, first_address(A), stride(A, 2),
+                                                   first_address(B), stride(B, 2), m, n)
             return nothing
         end
         w = remainder_columns(Val(W), Val(NR), flags, fa, T, m, n)
@@ -91,13 +98,143 @@ end
 # whose products have the unknown as their first factor (`trsm_vector!`):
 # the left tiles on the rows of `B`, with row stride `rs` and column stride
 # `cs`, which read `A` by its columns when `op(A)` is transposed.
-@inline function trsm_right_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, flags::TrsmFlags,
+@noinline function trsm_right_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, flags::TrsmFlags,
                                   fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int, pb::Ptr,
                                   rs::Int, cs::Int, m::Int, n::Int) where {W,R,NR,KU,T}
     return trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                       tile_product(T, fa isa ConjTrans ? fa : NoTrans(), NoTrans(), Val(true)),
                       flags.unit, fa isa NoTrans ? Trans() : NoTrans(), tile_scalar(T, α),
                       pa, lda, pb, rs, n, m, Nothing, cs)
+end
+
+"""
+    TRSM_BLOCK_ORDERS
+    TRSM_BLOCK_KC = 64
+    TRSM_BLOCK_MC = 96
+
+Least order of `A` and least count of right-hand sides, the columns of `B`
+on the left and its rows on the right, from which a stored solve without a
+workspace runs by blocks in place, per element type and for the left side
+with `op(A) = A`, the right side with `op(A) = A` and the right side with
+`op(A)` transposed. The tiles over the whole order read, for every tile, the
+solved part of `B` and the triangle of `A` up to its position, which leave
+the caches from an `A` of about 2 MiB. The blocks follow the schedule of the
+packed driver: `TRSM_BLOCK_KC` unknowns are solved by the tiles, and their
+products are subtracted from the later elements by the update tiles,
+`TRSM_BLOCK_MC` rows at a time, on the operands in place. Each element
+receives its terms in the order of the reference, so the bits are the same.
+On the left the update reads the columns of `A` by vectors, so a transposed
+`op(A)` keeps the tiles, and the complex left solves keep their column form.
+"""
+const TRSM_BLOCK_ORDERS = (Float32=(left=(768, 16), right=(1024, 256), right_t=(512, 16)),
+                           Float64=(left=(512, 16), right=(512, 256), right_t=(512, 16)),
+                           ComplexF32=(left=nothing, right=(768, 256), right_t=(512, 64)),
+                           ComplexF64=(left=nothing, right=(512, 256), right_t=(512, 256)))
+const TRSM_BLOCK_KC = 64
+const TRSM_BLOCK_MC = 96
+@inline function block_orders(::Type{T}, left::Bool, fa::OpFlag) where {T}
+    entry = type_entry(TRSM_BLOCK_ORDERS, T)
+    return left ? entry.left : fa isa NoTrans ? entry.right : entry.right_t
+end
+@inline function in_place_blocks(flags::TrsmFlags, fa::OpFlag, ::Type{T}, m::Int,
+                                 n::Int) where {T}
+    left = is_left(flags)
+    left && !(fa isa NoTrans) && return false
+    bounds = block_orders(T, left, fa)
+    bounds === nothing && return false
+    order, count = left ? (m, n) : (n, m)
+    return order >= bounds[1] && count >= bounds[2]
+end
+
+# The solve by blocks of `TRSM_BLOCK_KC` unknowns in the order of the
+# substitution: the tiles solve a block, and the update tiles subtract its
+# products from the elements after it, the first block with α and the later
+# ones with one, as the packed driver does with packed copies.
+@noinline function trsm_in_place_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, flags::TrsmFlags,
+                               fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int, pb::Ptr{T},
+                               ldb::Int, m::Int, n::Int) where {W,R,NR,KU,T}
+    tile = RegisterTile{W,R,NR,KU}()
+    left = is_left(flags)
+    fwd = flags.forward
+    step = fwd ? 1 : -1
+    count = left ? m : n
+    form = left ? tile_product(T, fa, NoTrans(), Val(false)) :
+           tile_product(T, NoTrans(), fa, Val(false))
+    αfirst, αlater = tile_scalar(T, α), tile_scalar(T, one(real(T)))
+    sz = sizeof(T)
+    for t in 1:cld(count, TRSM_BLOCK_KC)
+        ps, pe, _ = trsm_block(t, TRSM_BLOCK_KC, count, fwd)
+        kb = pe - ps + 1
+        αt = t == 1 ? αfirst : αlater
+        pd = pa + ((ps - 1) + (ps - 1) * lda) * sz
+        if left
+            trsm_left!(Val(W), Val(R), Val(NR), Val(KU), fwd, form, flags.unit, fa, αt, pd,
+                       lda, pb + (ps - 1) * sz, ldb, kb, n)
+        elseif wide_right(Val(W), Val(R), Val(NR), T, flags.unit, kb)
+            trsm_right!(Val(2W), Val(1), Val(NR), Val(KU), fwd, form, flags.unit, fa, αt, pd,
+                        lda, pb + (ps - 1) * ldb * sz, ldb, m, kb)
+        else
+            trsm_right!(Val(W), Val(R), Val(NR), Val(KU), fwd, form, flags.unit, fa, αt, pd,
+                        lda, pb + (ps - 1) * ldb * sz, ldb, m, kb)
+        end
+        # The unknowns after the block in the order of the substitution.
+        qs, qe = fwd ? (pe + 1, count) : (1, ps - 1)
+        qs > qe && continue
+        first = fwd ? ps : pe
+        if left
+            # B[q, :] -= A[q, block] X[block, :] for the rows q.
+            ic = qs
+            while ic <= qe
+                mb = min(TRSM_BLOCK_MC, qe - ic + 1)
+                block_update!(tile, kb, αt, form, mb, n,
+                              pa + ((ic - 1) + (first - 1) * lda) * sz, step * lda,
+                              pb + (first - 1) * sz, step, ldb,
+                              pb + (ic - 1) * sz, ldb)
+                ic += mb
+            end
+        else
+            # B[:, q] -= X[:, block] op(A)[block, q] for the columns q.
+            ic = 1
+            while ic <= m
+                mb = min(TRSM_BLOCK_MC, m - ic + 1)
+                block_update!(tile, kb, αt, form, mb, qe - qs + 1,
+                              pb + ((ic - 1) + (first - 1) * ldb) * sz, step * ldb,
+                              op_panel(fa, pa, lda, first, qs, step, 1),
+                              pb + ((ic - 1) + (qs - 1) * ldb) * sz, ldb)
+                ic += mb
+            end
+        end
+    end
+    return nothing
+end
+
+# `mb` rows and `cols` columns at `pc` minus the products of the `kb` columns
+# at `pv`, `sv` elements apart, read by vectors, and the rows of the
+# broadcast operand: the elements at `pr` with rows `sr` and columns `sc`
+# elements apart, or the panel `rows`.
+@inline function block_update!(tile::RegisterTile, kb::Int, α, form::TileProduct, mb::Int,
+                               cols::Int, pv::Ptr{T}, sv::Int, pr::Ptr{T}, sr::Int, sc::Int,
+                               pc::Ptr{T}, ldc::Int) where {T}
+    return block_update!(tile, kb, α, form, mb, cols, pv, sv, StridedPanel{T}(pr, sr, sc), pc,
+                         ldc)
+end
+@inline function block_update!(tile::RegisterTile{W,R,NR,KU}, kb::Int, α, form::TileProduct,
+                               mb::Int, cols::Int, pv::Ptr{T}, sv::Int,
+                               rows::StridedPanel{T}, pc::Ptr{T},
+                               ldc::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    sz = sizeof(T)
+    column_groups(tile, 1, cols) do t, jr
+        bp = panel_at(rows, 1, jr)
+        ir = 1
+        while ir <= mb
+            trsm_tile_update!(t, kb, α, ColumnPanel{T}(pv + (ir - 1) * sz, sv), bp,
+                              ColumnPanel{T}(pc + ((ir - 1) + (jr - 1) * ldc) * sz, ldc),
+                              min(MR, mb - ir + 1), form)
+            ir += MR
+        end
+    end
+    return nothing
 end
 
 """

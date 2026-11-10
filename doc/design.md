@@ -1703,6 +1703,14 @@ A stored right solve with `op(A)` transposed and few rows of `B`, from the
 orders of `TRSM_ROW_ORDERS` per element type and number of rows, runs the
 left tiles on the rows of `B`, which read `A` by its columns; the right tile
 loads each element of `op(A)` from a row of `A`. The bits are the same.
+A stored solve without a workspace, from the orders and counts of
+right-hand sides of `TRSM_BLOCK_ORDERS`, runs by blocks in place: the tiles
+solve `TRSM_BLOCK_KC` (64) unknowns, and the update tiles of the packed
+driver subtract their products from the later elements, `TRSM_BLOCK_MC` (96)
+rows at a time, on the operands themselves, so that a solve whose `A` exceeds
+the caches reads each part of it once per block. Each element receives its
+terms in the order of the reference, so the bits are the same. The left side
+takes the blocks for `op(A) = A` of the real types.
 A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. A packed left
