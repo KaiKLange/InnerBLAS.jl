@@ -114,16 +114,25 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             end
             # The cotangent of the triangle of the C before the call; herk! reads
             # the real part of its diagonal.
-            b = conj(convert(T, value(β)))
-            for j in 1:n, i in triangle_rows(lower, j, n)
-                if hc && i == j
-                    C̄[i, i] = real(b) * real(C̄[i, i])
-                else
-                    C̄[i, j] = IB.exact_zero(b) ? zero(T) : IB.scale(b, convert(T, C̄[i, j]))
-                end
-            end
+            scale_triangle!(C̄, conj(convert(T, value(β))), lower, hc)
             return (nothing, nothing, dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
     end
 end
 
+
+
+# The triangle of `C̄` times `b`, the real part of the diagonal for a
+# Hermitian product. A function of its own, so that the loop is compiled
+# for the types that the rule finds at run time.
+function scale_triangle!(C̄::AbstractMatrix, b::T, lower::Bool, hc::Bool) where {T}
+    n = size(C̄, 1)
+    for j in 1:n, i in triangle_rows(lower, j, n)
+        if hc && i == j
+            C̄[i, i] = real(b) * real(C̄[i, i])
+        else
+            C̄[i, j] = IB.exact_zero(b) ? zero(T) : IB.scale(b, convert(T, C̄[i, j]))
+        end
+    end
+    return C̄
+end
