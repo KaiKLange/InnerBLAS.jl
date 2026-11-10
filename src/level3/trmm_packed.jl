@@ -518,12 +518,12 @@ end
 # The tile of `trmm_tile!` with op(A) transposed. The triangle of a full
 # complex tile reads op(A) by blocks of its rows transposed in registers, and
 # that of a partial tile one element per lane. The other steps run as those
-# of the tiles of `trsm!`
-# (`trsm_tile_accumulate`), which read op(A) by transposed blocks over whole
-# blocks of rows, on the negated sums: `trsm!` subtracts each product with
-# its vector operand negated, `fma(-a, b, -s) = -fma(a, b, s)` exactly, so
-# each element receives the terms of the column form in its order, and the
-# sums are negated again, exactly, before the store.
+# of the tiles of `trsm!` (`trsm_tile_accumulate`), which read op(A) by
+# transposed blocks over whole blocks of rows and subtract each product with
+# its vector operand negated. The broadcast operand is read negated
+# (`NegatedPanel`), so that each step is `fma(-a, -b, s)`, the `fma(a, b, s)`
+# of the column form bit for bit, the sign of an exact zero included, and
+# each element receives the terms of the column form in its order.
 @noinline function trmm_tile!(::RegisterTile{W,R,NR,KU}, diagonal::Bool, lower::Bool,
                               unit::Bool, a::TransposedA{T}, b::ColumnAddress{T}, i0::Int,
                               rows::Int, j0::Int, p0::Int, p1::Int) where {W,R,NR,KU,T}
@@ -549,27 +549,28 @@ end
             end
         end
         p = p0 + rows * step
-        accs = negate_tile(accs)
     else
-        accs = trsm_tile_start(Val(W), Val(R), Val(NR), tile_scalar(T, -one(real(T))), c,
+        accs = trsm_tile_start(Val(W), Val(R), Val(NR), tile_scalar(T, one(real(T))), c,
                                full)
         p = p0
     end
     k = lower ? p - p1 + 1 : p1 - p + 1
     if k > 0
         ap = TransposedPanel{T}(pointer(a.a, p, i0), a.a.cs, step)
-        bp = StridedPanel{T}(pointer(b, p, j0), step, b.cs)
+        bp = NegatedPanel(StridedPanel{T}(pointer(b, p, j0), step, b.cs))
         accs = trsm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU),
                                     tile_product(T, a.fa, NoTrans(), Val(false)), k, ap, bp,
                                     accs, full)
     end
-    trsm_tile_store!(Val(W), Val(R), Val(NR), c, negate_tile(accs), rows)
+    trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
     return nothing
 end
-@inline negate_tile(accs::Tuple{Tuple{Vec,Vararg{Vec}},Vararg}) = map(negate_column, accs)
-@inline negate_tile((res, ims)::Tuple{Tuple{Tuple,Vararg},Tuple{Tuple,Vararg}}) =
-    (map(negate_column, res), map(negate_column, ims))
-@inline negate_column(col::Tuple) = map(-, col)
+# A panel read with the sign of every element changed: the broadcast operand
+# of a tile that subtracts its products, for a tile that adds them.
+struct NegatedPanel{P}
+    panel::P
+end
+@inline Base.getindex(a::NegatedPanel, i::Integer, j::Integer) = -a.panel[i, j]
 
 # The lanes of step p of the triangle of a tile from row i of op(A)
 # transposed: A[p, i + l - 1] for the active lanes, conjugated for 'C',
