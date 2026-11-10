@@ -745,9 +745,7 @@ The policy changes algorithm selection, not the compute precision or the
 handling of zero scalars and ignored triangles. Its result can differ from
 the default's trailing bits and can depend on workspace availability. Keep
 the policy and its fields with a recorded call. Its thresholds are explicit
-inputs, not machine detection. The field `trmm_unpacked_max` has no effect:
-the complex transposed left TRMM that it would keep unpacked does not pack
-in any algorithm that `Fast` selects. Performance depends on element type,
+inputs, not machine detection. Performance depends on element type,
 shape, layout and target; a measured advantage for one configuration does
 not establish a general crossover.
 

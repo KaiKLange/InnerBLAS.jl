@@ -1,7 +1,6 @@
 """
     Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16,
-         trmm_pack_columns=128, trmm_unpacked_max=0, gemv_batch_rows=0,
-         gemm_dots_max=32) <: Algorithm
+         trmm_pack_columns=128, gemv_batch_rows=0, gemm_dots_max=32) <: Algorithm
 
 Select implementations using the explicit policy, dimensions, element types,
 layout, and available workspace. Fast supports kernels, batches, factorizations,
@@ -33,9 +32,6 @@ The nonnegative `Int` thresholds control these choices:
 
 - `qr_crossover`: remaining reflector count for switching blocked QR to its panel;
 - `trmm_pack_order` and `trmm_pack_columns`: packing cutoffs for real left TRMM;
-- `trmm_unpacked_max`: upper bound on both output dimensions for skipping packing
-  in transposed complex left TRMM; it has no effect, since the algorithms that
-  `Fast` selects do not pack these products;
 - `gemv_batch_rows`: minimum output rows for the shared-matrix GEMM batch route;
 - `gemm_dots_max`: maximum output rows and columns for the GEMM inner-product
   route; zero disables it for nonempty outputs.
@@ -56,22 +52,21 @@ struct Fast{P} <: Algorithm
     qr_crossover::Int
     trmm_pack_order::Int
     trmm_pack_columns::Int
-    trmm_unpacked_max::Int
     gemv_batch_rows::Int
     gemm_dots_max::Int
     profile::P
     function Fast(profile::Union{Nothing,Tuned,GemmProfile}=nothing;
                   qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
-                  trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0,
-                  gemv_batch_rows::Integer=0, gemm_dots_max::Integer=32)
-        values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max,
-                  gemv_batch_rows, gemm_dots_max)
+                  trmm_pack_columns::Integer=128, gemv_batch_rows::Integer=0,
+                  gemm_dots_max::Integer=32)
+        values = (qr_crossover, trmm_pack_order, trmm_pack_columns, gemv_batch_rows,
+                  gemm_dots_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
         profile isa GemmProfile && !fast_profile(profile) && throw_fast_profile()
         return new{typeof(profile)}(Int(qr_crossover), Int(trmm_pack_order),
-                                    Int(trmm_pack_columns), Int(trmm_unpacked_max),
-                                    Int(gemv_batch_rows), Int(gemm_dots_max), profile)
+                                    Int(trmm_pack_columns), Int(gemv_batch_rows),
+                                    Int(gemm_dots_max), profile)
     end
 end
 
@@ -130,8 +125,8 @@ end
     f(with_policy_profile(alg, p))
 with_policy_profile(alg::Fast, p) =
     Fast(p; qr_crossover=alg.qr_crossover, trmm_pack_order=alg.trmm_pack_order,
-         trmm_pack_columns=alg.trmm_pack_columns, trmm_unpacked_max=alg.trmm_unpacked_max,
-         gemv_batch_rows=alg.gemv_batch_rows, gemm_dots_max=alg.gemm_dots_max)
+         trmm_pack_columns=alg.trmm_pack_columns, gemv_batch_rows=alg.gemv_batch_rows,
+         gemm_dots_max=alg.gemm_dots_max)
 
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.
@@ -298,9 +293,6 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                 end
                 return B
             end
-        elseif ws !== nothing && T <: Complex && m <= alg.trmm_unpacked_max &&
-               n <= alg.trmm_unpacked_max
-            ws = nothing
         end
     end
     return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, inner)

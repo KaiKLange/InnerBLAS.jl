@@ -1,6 +1,5 @@
 # Compare Fast with the public default, with and without a workspace, and
-# with the inner algorithms it can select: the packed real TRMM and, for the
-# complex types, the earlier unpacked preference `trmm_unpacked_max = 512`.
+# with the inner algorithm it can select, the packed real TRMM.
 # Uses the full calibration, restoration, validation and record protocol of
 # m1_variants.jl. Run sequentially with other benchmarks, as bench/README.md
 # describes, with --project=bench and --check-bounds=auto.
@@ -21,8 +20,6 @@ function fast_cases()
                 FocusVariant("fast", IB.Fast(), true)]
             T <: Real && push!(variants,
                 FocusVariant("packed", IB.gemm_profile(T, :default).packed, true))
-            T <: Complex && push!(variants,
-                FocusVariant("fast-unpacked-512", IB.Fast(trmm_unpacked_max=512), true))
             push!(list, (Case(TrmmKernel('L', 'L', trans, 'N'), T, m, n), variants))
         end
     end

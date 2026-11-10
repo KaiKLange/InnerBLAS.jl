@@ -41,7 +41,7 @@ end
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261026)
-    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4, trmm_unpacked_max=9)
+    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4)
     for T in (Float32, Float64, ComplexF32, ComplexF64), m in 0:25,
         side in ('L', 'R'), uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
         n = 5
@@ -74,7 +74,7 @@ end
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261027)
-    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4, trmm_unpacked_max=9)
+    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4)
     for T in (Float64, ComplexF64), n in (3, 4, 5, 9, 10)
         A, B = test_randn(rng, T, n, n), test_randn(rng, T, n, n)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, n, alg))
@@ -104,11 +104,12 @@ end
 
 @testitem "Fast: validation, fallback types and zero scalars" tags = [:other] setup = [TestUtils] begin
     const IB = InnerBLAS
-    for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :trmm_unpacked_max,
-                  :gemv_batch_rows, :gemm_dots_max)
+    for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :gemv_batch_rows,
+                  :gemm_dots_max)
         @test_throws ArgumentError IB.Fast(; (field => -1,)...)
         @test_throws ArgumentError IB.Fast(; (field => big(typemax(Int)) + 1,)...)
     end
+    @test_throws MethodError IB.Fast(trmm_unpacked_max=0)
     alg = IB.Fast(qr_crossover=0, trmm_pack_order=1, trmm_pack_columns=1)
     A = ones(8, 8)
     B = ones(8, 5)
@@ -185,15 +186,11 @@ end
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261029)
-    @test IB.Fast().trmm_unpacked_max == 0
     for T in (ComplexF32, ComplexF64), n in (9, 130), trans in ('T', 'C')
         A, B = test_randn(rng, T, n, n), test_randn(rng, T, n, 7)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, 7, IB.Fast()))
         @test bits_equal(IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws, IB.Fast()),
                          IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws))
-        old = IB.Fast(trmm_unpacked_max=512)
-        @test bits_equal(IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws, old),
-                         IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B)))
     end
 end
 

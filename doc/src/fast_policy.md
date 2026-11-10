@@ -128,10 +128,8 @@ column count reaches:
 Without this packing choice, real transposed left TRMM uses GEMM register tiles
 through order 256 for an upper `op(A)`, or through order 192 with at least
 twelve output columns for a lower one. These tiles use reference accumulation
-order. The field `trmm_unpacked_max`, an upper bound on both output dimensions
-for skipping packing in complex transposed left TRMM, has no effect: the
-algorithms that `Fast` selects do not pack these products. Other calls retain
-their selected triangular algorithm.
+order. Other calls, complex transposed left TRMM among them, retain their
+selected triangular algorithm.
 The workspace query covers every transpose and triangle flag for its dimensions.
 
 TRSM with workspace uses blocks of 64 from order 512 when the number of right
