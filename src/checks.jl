@@ -226,7 +226,7 @@ function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) wher
     drops_components(real(typeof(a)), real(T)) && throw_dropped_components(kernel, name, T, a)
     a isa Real && return convert(real(T), store_value(real(T), a))
     T <: Real && !exact_real(a) && throw_complex_scalar(kernel, name, T, a)
-    return convert(T, a)
+    return convert(T, store_value(T, a))
 end
 
 @noinline throw_dropped_components(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =

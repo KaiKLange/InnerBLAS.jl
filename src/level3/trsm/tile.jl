@@ -124,7 +124,7 @@ is exact; `x` itself for a `ColumnPanel` or a `StridedPanel`.
 @inline storage_round(::RoundingPanel{T,S}, x::Real) where {T,S} =
     typeof(x)(convert(real(S), store_value(real(S), x)))
 @inline storage_round(::RoundingPanel{T,S}, x::Complex) where {T,S} =
-    typeof(x)(Complex{real(S)}(x))
+    typeof(x)(convert(Complex{real(S)}, store_value(Complex{real(S)}, x)))
 
 """
     trsm_tile_left!(tile::RegisterTile{W,R,NR,KU}, form, fwd, unit, k, α, a, b, d, c, rows)

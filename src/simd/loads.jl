@@ -11,10 +11,23 @@
 The lanes of `v` converted to `F`: `v` itself for `F === T`, and otherwise
 the conversion of each lane, exact from a narrower floating-point type or
 an integer of fewer bits than the significand, and rounded to nearest
-otherwise, as the scalar conversion rounds.
+otherwise, as the scalar conversion rounds (`store_value`). `Float64` lanes
+round to `Float16` as `float16_round` rounds a scalar: to odd at the 24
+significant bits of `Float32` by integer operations, then by the two
+conversions, which are exact and correctly rounded. The direct conversion
+is a call of the compiler runtime per lane on x86 without AVX512-FP16, and
+rounds some subnormal results twice there.
 """
 @inline lanes(::Type{V}, v::V) where {V<:Vec} = v
 @inline lanes(::Type{Vec{N,F}}, v::Vec{N,T}) where {N,F,T} = convert(Vec{N,F}, v)
+@inline function lanes(::Type{Vec{N,Float16}}, v::Vec{N,Float64}) where {N}
+    low = Vec{N,UInt64}((UInt64(1) << 29) - 1)
+    u = reinterpret(Vec{N,UInt64}, v)
+    # (u & low) + low carries into bit 29 exactly when a low bit is set.
+    sticky = ((u & low) + low) & (low + 1)
+    odd = reinterpret(Vec{N,Float64}, (u | sticky) & ~low)
+    return convert(Vec{N,Float16}, convert(Vec{N,Float32}, odd))
+end
 
 """
     load_lanes(Vec{N,F}, p::Ptr{T}[, mask]) -> Vec{N,F}

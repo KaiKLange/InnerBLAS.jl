@@ -270,8 +270,14 @@ result, its own arithmetic applies.
     store_value(S, x)
 
 `x` prepared for a store into an array of element type `S`: `x` itself,
-which the store converts, except for `Core.BFloat16` from `Float32` or
-`Float64`, which is converted here with integer arithmetic. A `Float32`
+which the store converts, except for `Float16` and `ComplexF16` from
+`Float64` components, which round once with `float16_round`, and for
+`Core.BFloat16` from `Float32` or `Float64`, which is converted here with
+integer arithmetic. The conversion of Base from `Float64` to `Float16` is a
+call of the compiler runtime on x86 without AVX512-FP16, which rounds some
+subnormal results twice, and one correctly rounding instruction on other
+targets; `float16_round` gives the correctly rounded value on every machine,
+as the vector stores do (`lanes`). For `Core.BFloat16`, a `Float32`
 rounds to nearest, ties to even, as the vector stores do (`store_lanes`); a
 `Float64` rounds once, through a `Float32` rounded to odd, which has more
 than two extra bits at every exponent of `BFloat16`. A NaN becomes a quiet
@@ -282,6 +288,9 @@ to zero. This conversion keeps subnormal values and gives the same bits on
 every machine and in the scalar and vector paths of one call.
 """
 @inline store_value(::Type, x) = x
+@inline store_value(::Type{Float16}, x::Float64) = float16_round(x)
+@inline store_value(::Type{ComplexF16}, x::ComplexF64) =
+    complex(float16_round(real(x)), float16_round(imag(x)))
 @inline store_value(::Type{Core.BFloat16}, x::Float32) =
     reinterpret(Core.BFloat16, bfloat16_bits(x))
 @inline store_value(::Type{Core.BFloat16}, x::Float64) =
