@@ -3,12 +3,24 @@
 # The flags of gemv! as for a one-column gemm!, and the vectors as columns.
 as_column(v::AbstractVector) = reshape(v, length(v), 1)
 # The compute type T of a call of `f` with the algorithm in `rest` or its
-# default, and the algorithm of the gemm! pullbacks that computes in T: the
-# reference algorithm, widened to T when the call widens.
+# default, and the algorithm of the matrix pullbacks that computes in T: the
+# reference algorithm, widened to T when the call widens, and for a default
+# call of a product or a solve on arrays of one BLAS type the default of
+# gemm!, which the pullbacks of gemm!, symm! and trsm! take as their rules do.
 function pullback_algorithm(f, arrays::Tuple, rest::Tuple)
     alg = derivative_algorithm(IB.default_algorithm(f, arrays...), rest)
     T = IB.compute_type(alg, arrays...)
-    return T, alg isa IB.Widened ? IB.Widened{real(T)}(IB.Reference()) : IB.Reference()
+    alg isa IB.Widened && return T, IB.Widened{real(T)}(IB.Reference())
+    return T, default_pullback(f, T, arrays, rest)
+end
+const DefaultPullbackKernel = Union{typeof(IB.gemv!),typeof(IB.gemv_batch!),typeof(IB.trsv!),
+                                    typeof(IB.trsv_batch!),typeof(IB.symv!),typeof(IB.hemv!)}
+default_pullback(f, ::Type, arrays::Tuple, rest::Tuple) = IB.Reference()
+function default_pullback(::DefaultPullbackKernel, ::Type{T}, arrays::Tuple,
+                          rest::Tuple) where {T}
+    explicit = !isempty(rest) && last(rest).val isa IB.Algorithm
+    uniform = IB.is_blas_type(T) && all(a -> eltype(a) === T, arrays)
+    return !explicit && uniform ? IB.default_gemm(T) : IB.Reference()
 end
 
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,

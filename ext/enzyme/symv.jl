@@ -80,6 +80,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
             n = length(ȳ)
             alg = precision_algorithm(rest)
+            alg isa IB.Reference && (alg = default_pullback(IB.$f, T, (Av, xv, ȳ), rest))
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
             A isa Dup && pull_into!(T, A.dval) do Ā
                 IB.$fa('L', u, value(α), as_column(xv), as_column(ȳ), one(real(T)), Ā, ws, alg)
