@@ -74,11 +74,31 @@ check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
 # take machine integers and their complex types (`integer_arithmetic`), so
 # that a workspace query raises the error of the kernel for other types; the
 # other reference algorithms take every type.
-check_reference_elements(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+check_reference_elements(::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_integer_signs(arrays...)
 function check_reference_elements(alg::IntegerArithmetic, arrays::AbstractArray...)
     integer_arithmetic(alg, compute_type(arrays...))
+    return check_integer_signs(arrays...)
+end
+
+# Signed and unsigned machine integers promote to an unsigned type, which
+# holds no negative element: the conversion of such an element would raise an
+# `InexactError` after part of the output is written, so the combination is
+# rejected for every value.
+check_integer_signs() = nothing
+function check_integer_signs(arrays::AbstractArray...)
+    T = real(compute_type(arrays...))
+    T <: Unsigned && T <: Base.BitInteger || return nothing
+    foreach(arrays) do a
+        E = real(eltype(a))
+        E <: Base.BitSigned && throw_integer_signs(E, T)
+    end
     return nothing
 end
+@noinline throw_integer_signs(::Type{E}, ::Type{T}) where {E,T} =
+    throw(ArgumentError("arrays of the signed element type $E and of an unsigned element " *
+                        "type compute in $T, which holds no negative element; convert " *
+                        "the arrays to one integer type"))
 
 # The algorithms of `trsv!`, `trmv!` and `trmm!`: those of `check_algorithm`,
 # and `Widened{F}` over `Vectorized`, which runs on copies in a workspace.
