@@ -1,12 +1,12 @@
 # Cholesky derivatives use triangular factors and a real Hermitian diagonal.
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potrf!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.potrf!)}, ::Type,
                              uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
     u = uplo.val
     lower = is_lower(u)
     _, info = primal_call(() -> IB.potrf!(u, A.val, map(value, rest)...))
-    if A isa Duplicated
+    if A isa Dup
         # dL = L Φ(L⁻¹ dA L⁻ᴴ), Φ the strictly lower triangle and half the
         # diagonal; dU = Φ(U⁻ᴴ dA U⁻¹)ᵀ-wise for 'U': dU = Φᵤ(U⁻ᴴ dA U⁻¹) U.
         F = A.val
@@ -29,18 +29,18 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potrf!
     return factor_return(config, A, (info,))
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.potrf!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.potrf!)}, ::Type,
                                       uplo::Const{<:AbstractChar},
                                       A::Annotation{<:AbstractMatrix}, rest::Annotation...)
     _, info = IB.potrf!(uplo.val, A.val, map(value, rest)...)
-    keepF = overwritten(config)[3] && A isa Duplicated ? copy(A.val) : nothing
+    keepF = overwritten(config)[3] && A isa Dup ? copy(A.val) : nothing
     return augmented_factor_return(config, A, (info,), keepF)
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.potrf!)}, dret, keepF,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.potrf!)}, dret, keepF,
                              uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
-    if A isa Duplicated
+    if A isa Dup
         F = keepF === nothing ? A.val : keepF
         T = eltype(F)
         n = size(F, 1)
@@ -51,16 +51,16 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.potrf!
     return (nothing, nothing, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potrs!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.potrs!)}, ::Type,
                              uplo::Const{<:AbstractChar}, F, B::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
     u = uplo.val
     lower = is_lower(u)
     primal_call(() -> IB.potrs!(u, value(F), B.val, map(value, rest)...))
-    if B isa Duplicated
+    if B isa Dup
         # dX = A⁻¹ (dB - dA X) with dA = dF Fᴴ + F dFᴴ ('L') or dFᴴ F + Fᴴ dF ('U').
         dX, X = B.dval, B.val
-        if F isa Duplicated
+        if F isa Dup
             T = eltype(X)
             Ft = triangle_copy(value(F), lower, false)
             dF = triangle_copy(F.dval, lower, false)
@@ -77,26 +77,26 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potrs!
     return forward_return(config, B)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.potrs!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.potrs!)}, ::Type,
                                       uplo::Const{<:AbstractChar}, F,
                                       B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     ow = overwritten(config)
-    keepF = ow[3] && B isa Duplicated ? copy(value(F)) : nothing
+    keepF = ow[3] && B isa Dup ? copy(value(F)) : nothing
     IB.potrs!(uplo.val, value(F), B.val, map(value, rest)...)
-    keepX = ow[4] && F isa Duplicated && B isa Duplicated ? copy(B.val) : nothing
+    keepX = ow[4] && F isa Dup && B isa Dup ? copy(B.val) : nothing
     primal = needs_primal(config) ? B.val : nothing
-    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    shadow = needs_shadow(config) && B isa Dup ? B.dval : nothing
     return AugmentedReturn(primal, shadow, (keepF, keepX))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.potrs!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.potrs!)}, dret, tape,
                              uplo::Const{<:AbstractChar}, F, B::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
     keepF, keepX = tape
-    B isa Duplicated || return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
+    B isa Dup || return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
     Fv = keepF === nothing ? value(F) : keepF
     X = keepX === nothing ? B.val : keepX
-    if F isa Duplicated
+    if F isa Dup
         T = eltype(Fv)
         n, r = size(X)
         alg = IB.default_algorithm(IB.gemm!, T)
@@ -108,13 +108,13 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.potrs!
     return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trtri!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trtri!)}, ::Type,
                              uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
                              A::Annotation{<:AbstractMatrix}, rest::Annotation...)
     u, d = uplo.val, diag.val
     lower, unit = is_lower(u), d == 'U' || d == 'u'
     _, info = primal_call(() -> IB.trtri!(u, d, A.val, map(value, rest)...))
-    if A isa Duplicated
+    if A isa Dup
         # dX = -X dA X on the triangle, strict for a unit diagonal.
         X = A.val
         T = eltype(X)
@@ -126,18 +126,18 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trtri!
     return factor_return(config, A, (info,))
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.trtri!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.trtri!)}, ::Type,
                                       uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
                                       A::Annotation{<:AbstractMatrix}, rest::Annotation...)
     _, info = IB.trtri!(uplo.val, diag.val, A.val, map(value, rest)...)
-    keepX = overwritten(config)[4] && A isa Duplicated ? copy(A.val) : nothing
+    keepX = overwritten(config)[4] && A isa Dup ? copy(A.val) : nothing
     return augmented_factor_return(config, A, (info,), keepX)
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trtri!)}, dret, keepX,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.trtri!)}, dret, keepX,
                              uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
                              A::Annotation{<:AbstractMatrix}, rest::Annotation...)
-    if A isa Duplicated
+    if A isa Dup
         X = keepX === nothing ? A.val : keepX
         n = size(X, 1)
         ws = zeros(UInt8, IB.trtri_pullback_workspace_size(eltype(X), n))
@@ -146,14 +146,14 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trtri!
     return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potri!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.potri!)}, ::Type,
                              uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
     u = uplo.val
     lower = is_lower(u)
-    F = A isa Duplicated ? triangle_copy(A.val, lower, false) : nothing
+    F = A isa Dup ? triangle_copy(A.val, lower, false) : nothing
     _, info = primal_call(() -> IB.potri!(u, A.val, map(value, rest)...))
-    if A isa Duplicated
+    if A isa Dup
         # dC = -C dA C with dA = dF Fᴴ + F dFᴴ ('L') or dFᴴ F + Fᴴ dF ('U').
         T = eltype(F)
         C = hermitian_of(T, A.val, lower)
@@ -170,19 +170,19 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.potri!
     return factor_return(config, A, (info,))
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.potri!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.potri!)}, ::Type,
                                       uplo::Const{<:AbstractChar},
                                       A::Annotation{<:AbstractMatrix}, rest::Annotation...)
     # The factor before the call, which potri! overwrites with the inverse.
-    keepF = A isa Duplicated ? copy(A.val) : nothing
+    keepF = A isa Dup ? copy(A.val) : nothing
     _, info = IB.potri!(uplo.val, A.val, map(value, rest)...)
     return augmented_factor_return(config, A, (info,), keepF)
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.potri!)}, dret, keepF,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.potri!)}, dret, keepF,
                              uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
                              rest::Annotation...)
-    if A isa Duplicated
+    if A isa Dup
         n = size(keepF, 1)
         ws = zeros(UInt8, IB.potri_pullback_workspace_size(eltype(keepF), n))
         IB.potri_pullback!(uplo.val, keepF, A.dval, ws)

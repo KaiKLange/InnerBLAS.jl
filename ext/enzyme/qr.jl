@@ -51,45 +51,45 @@ function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.geqrf!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.geqrf!)}, ::Type,
                              A::Annotation{<:AbstractMatrix}, tau::Annotation{<:AbstractVector},
                              rest::Annotation...)
-    S = A isa Duplicated ? copy(A.val) : nothing
+    S = A isa Dup ? copy(A.val) : nothing
     primal_call(() -> IB.geqrf!(A.val, tau.val, map(value, rest)...))
-    if A isa Duplicated
+    if A isa Dup
         dτ = qr_tangent!(A.dval, S, A.val, tau.val)
-        tau isa Duplicated && copyto!(tau.dval, dτ)
-    elseif tau isa Duplicated
+        tau isa Dup && copyto!(tau.dval, dτ)
+    elseif tau isa Dup
         fill!(tau.dval, zero(eltype(tau.dval)))
     end
     return pair_return(config, A, tau)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.geqrf!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.geqrf!)}, ::Type,
                                       A::Annotation{<:AbstractMatrix},
                                       tau::Annotation{<:AbstractVector}, rest::Annotation...)
     IB.geqrf!(A.val, tau.val, map(value, rest)...)
     ow = overwritten(config)
-    keepF = ow[2] && A isa Duplicated ? copy(A.val) : nothing
-    keepT = ow[3] && A isa Duplicated ? copy(tau.val) : nothing
+    keepF = ow[2] && A isa Dup ? copy(A.val) : nothing
+    keepT = ow[3] && A isa Dup ? copy(tau.val) : nothing
     return augmented_pair_return(config, A, tau, (keepF, keepT))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.geqrf!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.geqrf!)}, dret, tape,
                              A::Annotation{<:AbstractMatrix}, tau::Annotation{<:AbstractVector},
                              rest::Annotation...)
     keepF, keepT = tape
-    if A isa Duplicated
+    if A isa Dup
         F = keepF === nothing ? A.val : keepF
         t = keepT === nothing ? tau.val : keepT
         T = eltype(F)
-        τ̄ = tau isa Duplicated ? tau.dval : zeros(T, length(t))
+        τ̄ = tau isa Dup ? tau.dval : zeros(T, length(t))
         alg = qr_pullback_algorithm(T, rest)
         ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, size(F, 1), size(F, 2), alg))
         IB.geqrf_pullback!(F, t, A.dval, τ̄, ws, alg)
     end
     # geqrf! writes tau without reading it.
-    tau isa Duplicated && fill!(tau.dval, zero(eltype(tau.dval)))
+    tau isa Dup && fill!(tau.dval, zero(eltype(tau.dval)))
     return (nothing, nothing, map(_ -> nothing, rest)...)
 end
 

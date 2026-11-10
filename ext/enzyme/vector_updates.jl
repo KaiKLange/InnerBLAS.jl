@@ -5,7 +5,7 @@ EnzymeRules.inactive(::typeof(IB.iamax), args...) = nothing
 # The forward return and the augmented return of a kernel that returns the
 # pair (x, y).
 function pair_return(config, x, y)
-    shadow = x isa Duplicated && y isa Duplicated ? (x.dval, y.dval) : nothing
+    shadow = x isa Dup && y isa Dup ? (x.dval, y.dval) : nothing
     if needs_shadow(config) && shadow !== nothing
         needs_primal(config) && return Duplicated((x.val, y.val), shadow)
         return shadow
@@ -15,55 +15,55 @@ function pair_return(config, x, y)
 end
 augmented_pair_return(config, x, y, tape) =
     AugmentedReturn(needs_primal(config) ? (value(x), value(y)) : nothing,
-                    needs_shadow(config) && x isa Duplicated && y isa Duplicated ?
+                    needs_shadow(config) && x isa Dup && y isa Dup ?
                     (x.dval, y.dval) : nothing, tape)
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.swap!)}, ::Type, x, y,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.swap!)}, ::Type, x, y,
                              rest::Annotation...)
     primal_call(() -> IB.swap!(value(x), value(y), map(value, rest)...))
-    if x isa Duplicated && y isa Duplicated
+    if x isa Dup && y isa Dup
         IB.swap!(x.dval, y.dval)
-    elseif x isa Duplicated
+    elseif x isa Dup
         fill!(x.dval, zero(eltype(x.dval)))
-    elseif y isa Duplicated
+    elseif y isa Dup
         fill!(y.dval, zero(eltype(y.dval)))
     end
     return pair_return(config, x, y)
 end
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.swap!)}, ::Type, x,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.swap!)}, ::Type, x,
                                       y, rest::Annotation...)
     IB.swap!(value(x), value(y), map(value, rest)...)
     return augmented_pair_return(config, x, y, nothing)
 end
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.swap!)}, dret, tape, x, y,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.swap!)}, dret, tape, x, y,
                              rest::Annotation...)
-    if x isa Duplicated && y isa Duplicated
+    if x isa Dup && y isa Dup
         IB.swap!(x.dval, y.dval)
-    elseif x isa Duplicated
+    elseif x isa Dup
         fill!(x.dval, zero(eltype(x.dval)))
-    elseif y isa Duplicated
+    elseif y isa Dup
         fill!(y.dval, zero(eltype(y.dval)))
     end
     return (nothing, nothing, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.fill!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.fill!)}, ::Type,
                              x::Annotation{<:AbstractVector}, a, rest::Annotation...)
     primal_call(() -> IB.fill!(x.val, value(a), map(value, rest)...))
-    x isa Duplicated && fill!(x.dval, a isa Duplicated ? a.dval : zero(eltype(x.dval)))
+    x isa Dup && fill!(x.dval, a isa Dup ? a.dval : zero(eltype(x.dval)))
     return forward_return(config, x)
 end
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.fill!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.fill!)}, ::Type,
                                       x::Annotation{<:AbstractVector}, a, rest::Annotation...)
     IB.fill!(x.val, value(a), map(value, rest)...)
     primal = needs_primal(config) ? x.val : nothing
-    shadow = needs_shadow(config) && x isa Duplicated ? x.dval : nothing
+    shadow = needs_shadow(config) && x isa Dup ? x.dval : nothing
     return AugmentedReturn(primal, shadow, nothing)
 end
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.fill!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.fill!)}, dret, tape,
                              x::Annotation{<:AbstractVector}, a, rest::Annotation...)
     da = a isa Active ? zero(a.val) : nothing
-    if x isa Duplicated
+    if x isa Dup
         if a isa Active
             alg = precision_algorithm(rest)
             if alg isa IB.Widened
@@ -82,11 +82,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.fill!)
     return (nothing, da, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.asum)}, ::Type, x,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.asum)}, ::Type, x,
                              rest::Annotation...)
     r = primal_call(() -> IB.asum(value(x), map(value, rest)...))
     dr = zero(r)
-    if x isa Duplicated
+    if x isa Dup
         for (v, d) in zip(value(x), x.dval)
             dr += sign(real(v)) * convert(typeof(r), real(d)) +
                   sign(imag(v)) * convert(typeof(r), imag(d))
@@ -94,16 +94,16 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.asum)}
     end
     return scalar_return(config, r, dr)
 end
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.asum)}, ::Type, x,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.asum)}, ::Type, x,
                                       rest::Annotation...)
     r = IB.asum(value(x), map(value, rest)...)
-    keepx = overwritten(config)[2] && x isa Duplicated ? copy(value(x)) : nothing
+    keepx = overwritten(config)[2] && x isa Dup ? copy(value(x)) : nothing
     return AugmentedReturn(needs_primal(config) ? r : nothing, nothing, keepx)
 end
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.asum)}, dret::Active, keepx,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.asum)}, dret::Active, keepx,
                              x, rest::Annotation...)
     # The subgradient of |t| is sign(t), zero at zero.
-    if x isa Duplicated
+    if x isa Dup
         xv = keepx === nothing ? value(x) : keepx
         r̄ = dret.val
         for i in eachindex(xv, x.dval)
@@ -114,41 +114,41 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.asum)}
     end
     return (nothing, map(_ -> nothing, rest)...)
 end
-EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.asum)}, dret::Type, tape,
+EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.asum)}, dret::Type, tape,
                     args::Annotation...) = map(_ -> nothing, args)
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.rot!)}, ::Type, x, y, c, s,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.rot!)}, ::Type, x, y, c, s,
                              rest::Annotation...)
     xo, yo = copy(value(x)), copy(value(y))
     primal_call(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
-    if x isa Duplicated || y isa Duplicated
+    if x isa Dup || y isa Dup
         # dx' = dc x + c dx + ds y + s dy, dy' = dc y + c dy - conj(ds) x - conj(s) dx.
-        dx = x isa Duplicated ? x.dval : zero(xo)
-        dy = y isa Duplicated ? y.dval : zero(yo)
+        dx = x isa Dup ? x.dval : zero(xo)
+        dy = y isa Dup ? y.dval : zero(yo)
         T = IB.compute_type(precision_algorithm(rest), xo, yo)
         cv, sv = convert(real(T), value(c)), convert(T, value(s))
-        dc = c isa Duplicated ? convert(real(T), c.dval) : zero(cv)
-        ds = s isa Duplicated ? convert(T, s.dval) : zero(sv)
+        dc = c isa Dup ? convert(real(T), c.dval) : zero(cv)
+        ds = s isa Dup ? convert(T, s.dval) : zero(sv)
         nx = @. dc * xo + cv * dx + ds * yo + sv * dy
         ny = @. dc * yo + cv * dy - conj(ds) * xo - conj(sv) * dx
-        x isa Duplicated && copyto!(x.dval, nx)
-        y isa Duplicated && copyto!(y.dval, ny)
+        x isa Dup && copyto!(x.dval, nx)
+        y isa Dup && copyto!(y.dval, ny)
     end
     return pair_return(config, x, y)
 end
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.rot!)}, ::Type, x, y,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.rot!)}, ::Type, x, y,
                                       c, s, rest::Annotation...)
     keep = c isa Active || s isa Active ? (copy(value(x)), copy(value(y))) : nothing
     IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...)
     return augmented_pair_return(config, x, y, keep)
 end
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.rot!)}, dret, keep, x, y, c,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.rot!)}, dret, keep, x, y, c,
                              s, rest::Annotation...)
     dc = c isa Active ? zero(c.val) : nothing
     ds = s isa Active ? zero(s.val) : nothing
     T = promote_type(eltype(value(x)), eltype(value(y)))
-    x̄ = x isa Duplicated ? x.dval : zeros(T, length(value(x)))
-    ȳ = y isa Duplicated ? y.dval : zeros(T, length(value(y)))
+    x̄ = x isa Dup ? x.dval : zeros(T, length(value(x)))
+    ȳ = y isa Dup ? y.dval : zeros(T, length(value(y)))
     if keep !== nothing
         xo, yo = keep
         c isa Active && (dc = scalar_cotangent(c.val, real(IB.dotc(x̄, xo, precision_policy(rest)...) + IB.dotc(ȳ, yo, precision_policy(rest)...))))

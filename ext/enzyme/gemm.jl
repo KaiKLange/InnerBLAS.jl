@@ -1,34 +1,34 @@
 # GEMM derivatives share product-tape ownership and compute-type scalar reductions.
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemm!)}, ::Type,
                              tA::Const{<:AbstractChar}, tB::Const{<:AbstractChar}, α, A, B, β,
                              C::Annotation{<:AbstractMatrix}, rest::Annotation...)
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, value(A), value(B), C.val), rest)
     a, b = tA.val, tB.val
-    if C isa Duplicated
+    if C isa Dup
         dC = C.dval
-        Cold = β isa Duplicated ? copy(C.val) : nothing
+        Cold = β isa Dup ? copy(C.val) : nothing
         m, n = size(dC)
         k = size(value(A), a == 'N' || a == 'n' ? 2 : 1)
         T = IB.compute_type(alg, value(A), value(B), C.val)
         ws = tangent_workspace(alg, () -> IB.gemm_workspace_size(T, m, n, k, alg))
         # dC = β dC + α (op(dA) op(B) + op(A) op(dB)) + dα op(A) op(B) + dβ C.
         s = value(β)
-        if A isa Duplicated
+        if A isa Dup
             IB.gemm!(a, b, value(α), A.dval, value(B), s, dC, ws..., alg)
             s = one(s)
         end
-        if B isa Duplicated
+        if B isa Dup
             IB.gemm!(a, b, value(α), value(A), B.dval, s, dC, ws..., alg)
             s = one(s)
         end
-        if α isa Duplicated
+        if α isa Dup
             IB.gemm!(a, b, α.dval, value(A), value(B), s, dC, ws..., alg)
             s = one(s)
         end
         # Nothing added yet: β dC, without reading the operands.
         s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
-        if β isa Duplicated
+        if β isa Dup
             scalar_tangent!(IB.gemm!, (value(A), value(B), C.val), rest,
                             β.dval, Cold, dC)
         end
@@ -39,7 +39,7 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)
     return forward_return(config, C)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.gemm!)}, ::Type,
                                       tA::Const{<:AbstractChar}, tB::Const{<:AbstractChar},
                                       α, A, B, β, C::Annotation{<:AbstractMatrix},
                                       rest::Annotation...)
@@ -49,7 +49,7 @@ function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(
     return augmented_array_return(config, C, tape)
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemm!)}, dret, tape,
                              tA::Const{<:AbstractChar}, tB::Const{<:AbstractChar}, α, A, B, β,
                              C::Annotation{<:AbstractMatrix}, rest::Annotation...)
     keepA, keepB, Cold = tape
@@ -57,7 +57,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     Bv = saved_value(B, keepB)
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
-    C isa Duplicated || return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
+    C isa Dup || return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                                 map(_ -> nothing, rest)...)
     a, b = tA.val, tB.val
     C̄ = C.dval
@@ -85,10 +85,10 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     # after those contributions have been accumulated.
     dβ = beta_cotangent(β, Cold, C̄, T, rest)
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
-    A isa Duplicated &&
+    A isa Dup &&
         pull_into!(Ā -> IB.gemm_pullback_a!(a, b, value(α), Bv, C̄, one(real(T)), Ā, ws, alg),
                    T, A.dval)
-    B isa Duplicated &&
+    B isa Dup &&
         pull_into!(B̄ -> IB.gemm_pullback_b!(a, b, value(α), Av, C̄, one(real(T)), B̄, ws, alg),
                    T, B.dval)
     # The cotangent of the C before the call.

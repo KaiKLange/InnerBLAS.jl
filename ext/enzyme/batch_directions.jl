@@ -87,7 +87,7 @@ function direction_shadow(s, args1, args, k::Int)
     s === nothing && return nothing
     s isa Tuple && return map(x -> direction_shadow(x, args1, args, k), s)
     for (a1, a) in zip(args1, args)
-        a1 isa Union{Duplicated,DuplicatedNoNeed} && s === a1.dval &&
+        a1 isa Dup && s === a1.dval &&
             return single_annotation(a, k).dval
     end
     return s
@@ -114,6 +114,43 @@ function batch_reverse(config::RevConfig, f, dret, tape, args)
     return ntuple(i -> rs[1][i] === nothing ? nothing : map(r -> r[i], rs), length(args))
 end
 
+# With run-time activity Enzyme passes an argument that is constant at run
+# time as `Duplicated(x, x)`: its shadow is its primal. The rules take such
+# an argument as `Const`, so that no derivative is written into a primal, and
+# run with static activity. They always return the primal here; the shadow of
+# a constant result is the result itself for an array or a tuple that holds
+# one, and zero for a number.
+runtime_constant(a) = a isa Dup && a.dval === a.val
+static_annotation(a) = runtime_constant(a) ? Const(a.val) : a
+static_config(::FwdConfig{P,S,W,R,Z}) where {P,S,W,R,Z} = FwdConfig{true,S,W,false,Z}()
+static_config(::RevConfig{P,S,W,O,R,Z}) where {P,S,W,O,R,Z} = RevConfig{true,S,W,O,false,Z}()
+constant_shadow(p::Number) = zero(p)
+constant_shadow(p) = p
+function runtime_forward(config::FwdConfig, f, RT, args)
+    r = EnzymeRules.forward(static_config(config), f, RT, map(static_annotation, args)...)
+    primal = r isa Duplicated ? r.val : r
+    if needs_shadow(config)
+        shadow = r isa Duplicated ? r.dval : constant_shadow(r)
+        return needs_primal(config) ? Duplicated(primal, shadow) : shadow
+    end
+    return needs_primal(config) ? primal : nothing
+end
+function runtime_augmented(config::RevConfig, f, RT, args)
+    aug = EnzymeRules.augmented_primal(static_config(config), f, RT,
+                                       map(static_annotation, args)...)
+    shadow = !needs_shadow(config) ? nothing :
+             aug.shadow === nothing ? constant_shadow(aug.primal) : aug.shadow
+    return AugmentedReturn(needs_primal(config) ? aug.primal : nothing, shadow, aug.tape)
+end
+runtime_reverse(config::RevConfig, f, dret, tape, args) =
+    EnzymeRules.reverse(static_config(config), f, dret, tape, map(static_annotation, args)...)
+# A call of one direction that reaches the fallbacks below has run-time
+# activity, or no rule.
+function single_direction(g::Symbol, config)
+    runtime_activity(config) || throw_no_rule(g)
+    return nothing
+end
+
 for g in (:dot, :dotc, :dotu, :nrm2, :asum, :axpy!, :axpby!, :axpy_dot!, :scal!, :copy!,
           :swap!, :fill!, :rot!, :gemv!, :symv!, :hemv!, :ger!, :geru!, :gerc!, :syr!, :her!,
           :syr2!, :her2!, :trsv!, :trmv!, :gemv_batch!, :ger_batch!, :gerc_batch!,
@@ -124,17 +161,26 @@ for g in (:dot, :dotc, :dotu, :nrm2, :asum, :axpy!, :axpby!, :axpy_dot!, :scal!,
     @eval begin
         function EnzymeRules.forward(config::FwdConfig, f::Const{typeof(IB.$g)}, RT::Type,
                                      args...)
-            width(config) == 1 && throw_no_rule($(QuoteNode(g)))
+            if width(config) == 1
+                single_direction($(QuoteNode(g)), config)
+                return runtime_forward(config, f, RT, args)
+            end
             return batch_forward(config, f, RT, args)
         end
         function EnzymeRules.augmented_primal(config::RevConfig, f::Const{typeof(IB.$g)},
                                               RT::Type, args...)
-            width(config) == 1 && throw_no_rule($(QuoteNode(g)))
+            if width(config) == 1
+                single_direction($(QuoteNode(g)), config)
+                return runtime_augmented(config, f, RT, args)
+            end
             return batch_augmented(config, f, RT, args)
         end
         function EnzymeRules.reverse(config::RevConfig, f::Const{typeof(IB.$g)}, dret, tape,
                                      args...)
-            width(config) == 1 && throw_no_rule($(QuoteNode(g)))
+            if width(config) == 1
+                single_direction($(QuoteNode(g)), config)
+                return runtime_reverse(config, f, dret, tape, args)
+            end
             return batch_reverse(config, f, dret, tape, args)
         end
     end

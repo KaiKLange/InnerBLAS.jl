@@ -6,14 +6,14 @@ function trsm_derivative_algorithm(alg::IB.Algorithm, side::AbstractChar)
                                IB.trsm_side_algorithm(alg, Val(false))
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
                              side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    Bold = B isa Duplicated && α isa Duplicated ? copy(B.val) : nothing
+    Bold = B isa Dup && α isa Dup ? copy(B.val) : nothing
     primal_call(() -> IB.trsm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
-    if B isa Duplicated
+    if B isa Dup
         # dX = M⁻¹ (α dB + dα B - dM X) (left) or (α dB + dα B - X dM) M⁻¹
         # (right), with X the solution now in B.
         X, dX = B.val, B.dval
@@ -33,8 +33,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         R = convert(Matrix{T}, dX)
         R === dX && (R = copy(R))
         scale_matrix!(T, convert(T, value(α)), R)
-        α isa Duplicated && (R .+= convert(T, α.dval) .* Bold)
-        if A isa Duplicated
+        α isa Dup && (R .+= convert(T, α.dval) .* Bold)
+        if A isa Dup
             lower = uplo.val == 'L' || uplo.val == 'l'
             unit = d == 'U' || d == 'u'
             W = IB.trmm!(s, u, t, 'N', one(real(T)), triangle_copy(A.dval, lower, unit),
@@ -56,28 +56,28 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
     return forward_return(config, B)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.trsm!)}, ::Type,
                                       side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                                       tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
                                       α, A, B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     ow = overwritten(config)
-    Bold = α isa Active && B isa Duplicated ? copy(B.val) : nothing
-    keepA = ow[7] && B isa Duplicated ? copy(value(A)) : nothing
+    Bold = α isa Active && B isa Dup ? copy(B.val) : nothing
+    keepA = ow[7] && B isa Dup ? copy(value(A)) : nothing
     IB.trsm!(side.val, uplo.val, tA.val, diag.val, value(α), value(A), B.val, map(value, rest)...)
     # The solution, read by the cotangent of A.
-    keepX = ow[8] && active_array(A) && B isa Duplicated ? copy(B.val) : nothing
+    keepX = ow[8] && active_array(A) && B isa Dup ? copy(B.val) : nothing
     primal = needs_primal(config) ? B.val : nothing
-    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    shadow = needs_shadow(config) && B isa Dup ? B.dval : nothing
     return AugmentedReturn(primal, shadow, (keepA, keepX, Bold))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.trsm!)}, dret, tape,
                              side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     keepA, keepX, Bold = tape
     dα = α isa Active ? zero(α.val) : nothing
-    B isa Duplicated || return (nothing, nothing, nothing, nothing, dα, nothing, nothing,
+    B isa Dup || return (nothing, nothing, nothing, nothing, dα, nothing, nothing,
                                 map(_ -> nothing, rest)...)
     Av = keepA === nothing ? value(A) : keepA
     X = keepX === nothing ? B.val : keepX
@@ -101,7 +101,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
         dα = scalar_cotangent(α.val, inner(Z, X̄))
     end
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, s, m, n, alg))
-    if A isa Duplicated
+    if A isa Dup
         pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws,
                                           alg), T, A.dval)
     else

@@ -18,7 +18,7 @@ end
 for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                           (:herk!, :her2k!, :herk_pullback!, true))
     @eval begin
-        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+        function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type,
                                      uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
                                      α, A, β, C::Annotation{<:AbstractMatrix},
                                      rest::Annotation...)
@@ -29,9 +29,9 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             alg isa IB.Widened && (alg = precision_algorithm(rest))
             u, t = uplo.val, trans.val
             lower = u == 'L' || u == 'l'
-            if C isa Duplicated
+            if C isa Dup
                 dC = C.dval
-                Cold = β isa Duplicated ? copy(C.val) : nothing
+                Cold = β isa Dup ? copy(C.val) : nothing
                 n = size(dC, 1)
                 k = size(value(A), t == 'N' || t == 'n' ? 2 : 1)
                 Tc = IB.compute_type(alg, value(A), C.val)
@@ -41,16 +41,16 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 # On the triangle: dC = β dC + α (op(dA) op(A)ᵀ + op(A) op(dA)ᵀ)
                 # + dα op(A) op(A)ᵀ + dβ C, with adjoints for herk!.
                 s = value(β)
-                if A isa Duplicated
+                if A isa Dup
                     IB.$f2(u, t, value(α), A.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
-                if α isa Duplicated
+                if α isa Dup
                     IB.$f(u, t, α.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
                 s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, ws..., alg)
-                if β isa Duplicated
+                if β isa Dup
                     n = size(dC, 1)
                     T = IB.compute_type(alg, value(A), C.val)
                     for j in 1:n, i in triangle_rows(lower, j, n)
@@ -65,22 +65,22 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             return forward_return(config, C)
         end
 
-        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+        function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},
                                               ::Type, uplo::Const{<:AbstractChar},
                                               trans::Const{<:AbstractChar}, α, A, β,
                                               C::Annotation{<:AbstractMatrix},
                                               rest::Annotation...)
             ow = overwritten(config)
             keepA = ow[5] && (active_array(A) || α isa Active) ? copy(value(A)) : nothing
-            Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
+            Cold = β isa Active && C isa Dup ? copy(C.val) : nothing
             IB.$f(uplo.val, trans.val, value(α), value(A), value(β), C.val,
                   map(value, rest)...)
             primal = needs_primal(config) ? C.val : nothing
-            shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
+            shadow = needs_shadow(config) && C isa Dup ? C.dval : nothing
             return AugmentedReturn(primal, shadow, (keepA, Cold))
         end
 
-        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
+        function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.$f)}, dret, tape,
                                      uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
                                      α, A, β, C::Annotation{<:AbstractMatrix},
                                      rest::Annotation...)
@@ -88,7 +88,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             Av = keepA === nothing ? value(A) : keepA
             dα = α isa Active ? zero(α.val) : nothing
             dβ = β isa Active ? zero(β.val) : nothing
-            C isa Duplicated || return (nothing, nothing, dα, nothing, dβ, nothing,
+            C isa Dup || return (nothing, nothing, dα, nothing, dβ, nothing,
                                         map(_ -> nothing, rest)...)
             u, t = uplo.val, trans.val
             lower = u == 'L' || u == 'l'
@@ -106,7 +106,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 dα = scalar_cotangent(α.val, triangle_inner(P, C̄, lower, hc))
             end
             β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
-            if A isa Duplicated
+            if A isa Dup
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
                 pull_into!(T, A.dval) do Ā
                     IB.$fp(u, t, value(α), Av, C̄, one(real(T)), Ā, ws, alg)

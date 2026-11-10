@@ -3,9 +3,10 @@
 # tangents with primal kernels; reverse rules use direct pullbacks or the
 # product rule for compositions.
 #
-# The rules support Const/Duplicated arrays and Const scalars, plus Duplicated
+# The rules support Const, Duplicated and DuplicatedNoNeed arrays and Const scalars, plus Duplicated
 # scalars in forward mode and Active scalars in reverse mode. Multiple
-# directions share one primal execution. Workspaces and saved input copies
+# directions share one primal execution. With run-time activity, an argument
+# whose shadow is its primal is constant. Workspaces and saved input copies
 # belong to this extension; the underlying kernels remain nonallocating.
 
 module InnerBLASEnzymeCoreExt
@@ -15,11 +16,20 @@ using LinearAlgebra: Diagonal
 using EnzymeCore
 using EnzymeCore: Annotation, Const, Active, Duplicated
 using EnzymeCore: BatchDuplicated, BatchDuplicatedNoNeed, DuplicatedNoNeed
-using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, FwdConfigWidth,
-                              RevConfigWidth, AugmentedReturn, needs_primal, needs_shadow,
-                              overwritten, width
+using EnzymeCore.EnzymeRules: EnzymeRules, FwdConfig, RevConfig, AugmentedReturn,
+                              needs_primal, needs_shadow, overwritten, runtime_activity, width
 
 const IB = InnerBLAS
+
+# An array or scalar with a shadow. `DuplicatedNoNeed` states that the caller
+# does not read the primal after the call; its shadow is used as that of
+# `Duplicated`.
+const Dup = Union{Duplicated,DuplicatedNoNeed}
+# The configurations of the rules: one direction and static activity. A call
+# with run-time activity reaches them through `runtime_forward`,
+# `runtime_augmented` and `runtime_reverse` (enzyme/batch_directions.jl).
+const Fwd1 = FwdConfig{<:Any,<:Any,1,false}
+const Rev1 = RevConfig{<:Any,<:Any,1,<:Any,false}
 
 include("enzyme/common.jl")
 include("enzyme/gemm.jl")

@@ -14,11 +14,11 @@ function swap_rows!(M::AbstractMatrix, ipiv::AbstractVector, forward::Bool)
     return M
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.getrf!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.getrf!)}, ::Type,
                              A::Annotation{<:AbstractMatrix}, ipiv::Annotation{<:AbstractVector},
                              rest::Annotation...)
     _, _, info = primal_call(() -> IB.getrf!(A.val, ipiv.val, map(value, rest)...))
-    if A isa Duplicated
+    if A isa Dup
         # With X = P dA and the leading blocks L₁ and U₁ of order k:
         # Z = L₁⁻¹ X₁ U₁⁻¹, dL₁ = L₁ tril₋(Z) and dU₁ = triu(Z) U₁; the rows
         # of L below, dL₂ = (X₂ - L₂ dU₁) U₁⁻¹, or the columns of U to the
@@ -51,21 +51,21 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.getrf!
     return factor_return(config, A, (ipiv.val, info))
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.getrf!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.getrf!)}, ::Type,
                                       A::Annotation{<:AbstractMatrix},
                                       ipiv::Annotation{<:AbstractVector}, rest::Annotation...)
     _, _, info = IB.getrf!(A.val, ipiv.val, map(value, rest)...)
     ow = overwritten(config)
-    keepF = ow[2] && A isa Duplicated ? copy(A.val) : nothing
-    keepP = A isa Duplicated ? copy(ipiv.val) : nothing
+    keepF = ow[2] && A isa Dup ? copy(A.val) : nothing
+    keepP = A isa Dup ? copy(ipiv.val) : nothing
     return augmented_factor_return(config, A, (ipiv.val, info), (keepF, keepP))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.getrf!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.getrf!)}, dret, tape,
                              A::Annotation{<:AbstractMatrix}, ipiv::Annotation{<:AbstractVector},
                              rest::Annotation...)
     keepF, keepP = tape
-    if A isa Duplicated
+    if A isa Dup
         F = keepF === nothing ? A.val : keepF
         T = eltype(F)
         alg = IB.default_algorithm(IB.gemm!, T)
@@ -75,15 +75,15 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.getrf!
     return (nothing, nothing, map(_ -> nothing, rest)...)
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.getrs!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.getrs!)}, ::Type,
                              trans::Const{<:AbstractChar}, F, ipiv::Annotation{<:AbstractVector},
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     t = uppercase(trans.val)
     primal_call(() -> IB.getrs!(t, value(F), ipiv.val, B.val, map(value, rest)...))
-    if B isa Duplicated
+    if B isa Dup
         # dX = op(M)⁻¹ (dB - op(dM) X) with dM = Pᵀ (dL U + L dU).
         dX, X, p = B.dval, B.val, ipiv.val
-        if F isa Duplicated
+        if F isa Dup
             Fv = value(F)
             T = eltype(X)
             n = size(Fv, 1)
@@ -107,30 +107,30 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.getrs!
     return forward_return(config, B)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.getrs!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.getrs!)}, ::Type,
                                       trans::Const{<:AbstractChar}, F,
                                       ipiv::Annotation{<:AbstractVector},
                                       B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     ow = overwritten(config)
-    keepF = ow[3] && B isa Duplicated ? copy(value(F)) : nothing
-    keepP = B isa Duplicated ? copy(ipiv.val) : nothing
+    keepF = ow[3] && B isa Dup ? copy(value(F)) : nothing
+    keepP = B isa Dup ? copy(ipiv.val) : nothing
     IB.getrs!(trans.val, value(F), ipiv.val, B.val, map(value, rest)...)
-    keepX = ow[5] && F isa Duplicated && B isa Duplicated ? copy(B.val) : nothing
+    keepX = ow[5] && F isa Dup && B isa Dup ? copy(B.val) : nothing
     primal = needs_primal(config) ? B.val : nothing
-    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    shadow = needs_shadow(config) && B isa Dup ? B.dval : nothing
     return AugmentedReturn(primal, shadow, (keepF, keepP, keepX))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.getrs!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.getrs!)}, dret, tape,
                              trans::Const{<:AbstractChar}, F, ipiv::Annotation{<:AbstractVector},
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     keepF, keepP, keepX = tape
-    B isa Duplicated || return (nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+    B isa Dup || return (nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
     Fv = keepF === nothing ? value(F) : keepF
     X = keepX === nothing ? B.val : keepX
     T = eltype(Fv)
     t = uppercase(trans.val)
-    if F isa Duplicated
+    if F isa Dup
         n, r = size(X)
         alg = IB.default_algorithm(IB.gemm!, T)
         ws = zeros(UInt8, IB.getrs_pullback_workspace_size(T, n, r, alg))

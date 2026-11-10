@@ -104,7 +104,7 @@ end
 
 # The tangent of the matrix V of a factor for the tangent dM of its array.
 function factor_tangent(::Type{T}, f::ChainFactor, V::AbstractMatrix) where {T}
-    f.src isa Duplicated || return nothing
+    f.src isa Dup || return nothing
     dM = f.src.dval
     f.kind === :invtri || return factor_matrix(T, f.kind, dM, f.lower)
     # d(W⁻¹) = -W⁻¹ dW W⁻¹.
@@ -117,7 +117,7 @@ add_to!(S::AbstractArray, i, x) = (S[i] += eltype(S) <: Real ? real(x) : x; S)
 
 # Add the cotangent M̄ of the factor represented by V to its array shadow.
 function factor_pullback!(f::ChainFactor, V::AbstractMatrix, M̄::AbstractMatrix)
-    f.src isa Duplicated || return nothing
+    f.src isa Dup || return nothing
     S = f.src.dval
     k = f.kind
     if k === :plain
@@ -166,7 +166,7 @@ function chain_tangent(::Type{T}, vals, fs, product=nothing) where {T}
     for k in eachindex(fs)
         f = fs[k]
         # For Y = W⁻¹ R, dY = -W⁻¹ dW Y; the right endpoint is analogous.
-        if f.src isa Duplicated && f.kind === :invtri && (k == 1 || k == length(fs))
+        if f.src isa Dup && f.kind === :invtri && (k == 1 || k == length(fs))
             product === nothing && (product = chain_product(vals, fs))
             dW = op_copy(f.op, factor_matrix(T, :tri, f.src.dval, f.lower))
             term = if k == 1
@@ -203,7 +203,7 @@ end
 function chain_pullback!(vals, fs, G::AbstractMatrix, product=nothing)
     n = length(fs)
     for k in 1:n
-        fs[k].src isa Duplicated || continue
+        fs[k].src isa Dup || continue
         f = fs[k]
         # For Y = W⁻¹ R, W̄ = -W⁻ᴴ G Yᴴ; reuse Y for both endpoints.
         if f.kind === :invtri && (k == 1 || k == n)
@@ -272,19 +272,19 @@ end
 # The tangent of the region of C: Σ (dsᵢ Pᵢ + sᵢ dPᵢ) + dβ C₀ + β dC₀, before
 # the call writes C.
 function triple_tangent!(region::Region, chains, α, β, C, alg=IB.Reference())
-    C isa Duplicated || return nothing
+    C isa Dup || return nothing
     T = IB.widened(alg, chain_type(chains, C))
     vals = chain_values(T, chains)
     out = zeros(T, size(C.val))
     for (c, (kind, fs)) in enumerate(chains)
-        P = α isa Duplicated ? chain_product(vals[c], fs) : nothing
+        P = α isa Dup ? chain_product(vals[c], fs) : nothing
         dP = chain_tangent(T, vals[c], fs, P)
         dP === nothing || (out .+= chain_scalar(kind, value(α)) .* dP)
-        α isa Duplicated && (out .+= chain_scalar(kind, α.dval) .* P)
+        α isa Dup && (out .+= chain_scalar(kind, α.dval) .* P)
     end
     b = value(β)
     IB.exact_zero(b) || (out .+= b .* region_matrix(T, region, C.dval))
-    β isa Duplicated && (out .+= β.dval .* region_matrix(T, region, C.val))
+    β isa Dup && (out .+= β.dval .* region_matrix(T, region, C.val))
     store_region!(C.dval, region, out)
     return nothing
 end
@@ -294,7 +294,7 @@ end
 function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C, alg=IB.Reference())
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
-    C isa Duplicated || return (dα, dβ)
+    C isa Dup || return (dα, dβ)
     T = IB.widened(alg, chain_type(chains, C))
     Ḡ = region_matrix(T, region, C.dval)
     products = α isa Active ? [chain_product(vals[c], fs) for (c, (_, fs)) in enumerate(chains)] : nothing
@@ -383,7 +383,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
                              (:herkw!, 2, 2), (:sycong!, 3, 2), (:hecong!, 3, 2),
                              (:sy2cong!, 3, 3), (:he2cong!, 3, 3), (:pocong!, 2, 2))
     @eval begin
-        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+        function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type,
                                      args::Annotation...)
             flags, α = args[1:$nflags], args[$nflags + 1]
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
@@ -393,13 +393,13 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             primal_call(() -> IB.$f(map(value, args)...))
             return forward_return(config, C)
         end
-        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+        function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},
                                               ::Type, args::Annotation...)
             flags, α = args[1:$nflags], args[$nflags + 1]
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, _ = triple_chains(IB.$f, flags, arrays)
-            active = C isa Duplicated
+            active = C isa Dup
             vals = active ? chain_values(IB.widened(precision_algorithm(args), chain_type(chains, C)), chains) : nothing
             Cold = active && β isa Active ? copy(C.val) : nothing
             IB.$f(map(value, args)...)
@@ -407,7 +407,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             shadow = needs_shadow(config) && active ? C.dval : nothing
             return AugmentedReturn(primal, shadow, (vals, Cold))
         end
-        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
+        function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.$f)}, dret, tape,
                                      args::Annotation...)
             vals, Cold = tape
             flags, α = args[1:$nflags], args[$nflags + 1]
@@ -441,13 +441,13 @@ end
 
 for (f, herm) in ((:sygst!, false), (:hegst!, true))
     @eval begin
-        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+        function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type,
                                      itype::Const{<:Integer}, uplo::Const{<:AbstractChar},
                                      A::Annotation{<:AbstractMatrix}, B, rest::Annotation...)
             u = uppercase(uplo.val)
             chains, region = reduction_chains($herm, Int(itype.val), u, A, B)
             dA = nothing
-            if A isa Duplicated
+            if A isa Dup
                 T = IB.widened(precision_algorithm(rest), chain_type(chains, A))
                 vals = chain_values(T, chains)
                 dA = chain_tangent(T, vals[1], chains[1][2])
@@ -458,23 +458,23 @@ for (f, herm) in ((:sygst!, false), (:hegst!, true))
             dA === nothing || store_region!(A.dval, region, dA)
             return forward_return(config, A)
         end
-        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+        function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},
                                               ::Type, itype::Const{<:Integer},
                                               uplo::Const{<:AbstractChar},
                                               A::Annotation{<:AbstractMatrix}, B,
                                               rest::Annotation...)
             u = uppercase(uplo.val)
             chains, _ = reduction_chains($herm, Int(itype.val), u, A, B)
-            vals = A isa Duplicated ? chain_values(IB.widened(precision_algorithm(rest), chain_type(chains, A)), chains) : nothing
+            vals = A isa Dup ? chain_values(IB.widened(precision_algorithm(rest), chain_type(chains, A)), chains) : nothing
             IB.$f(itype.val, uplo.val, A.val, value(B), map(value, rest)...)
             primal = needs_primal(config) ? A.val : nothing
-            shadow = needs_shadow(config) && A isa Duplicated ? A.dval : nothing
+            shadow = needs_shadow(config) && A isa Dup ? A.dval : nothing
             return AugmentedReturn(primal, shadow, vals)
         end
-        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, vals,
+        function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.$f)}, dret, vals,
                                      itype::Const{<:Integer}, uplo::Const{<:AbstractChar},
                                      A::Annotation{<:AbstractMatrix}, B, rest::Annotation...)
-            if A isa Duplicated
+            if A isa Dup
                 u = uppercase(uplo.val)
                 chains, region = reduction_chains($herm, Int(itype.val), u, A, B)
                 T = IB.widened(precision_algorithm(rest), chain_type(chains, A))

@@ -11,13 +11,13 @@ function trmm_cotangent_b!(::Type{T}, s, u, t, d, α, A, X̄, policy...) where {
     return X̄
 end
 
-function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trmm!)}, ::Type,
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trmm!)}, ::Type,
                              side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    Bold = B isa Duplicated && (A isa Duplicated || α isa Duplicated) ? copy(B.val) : nothing
-    if B isa Duplicated
+    Bold = B isa Dup && (A isa Dup || α isa Dup) ? copy(B.val) : nothing
+    if B isa Dup
         # dX = α M dB + α dM B + dα M B, with the B before the call.
         dX = B.dval
         # The algorithm of the call, which may widen, and its compute type
@@ -26,42 +26,42 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trmm!)
         T = IB.compute_type(alg, value(A), B.val)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, s, size(dX)..., alg))
         IB.trmm!(s, u, t, d, value(α), value(A), dX, ws, alg)
-        if A isa Duplicated
+        if A isa Dup
             lower = u == 'L' || u == 'l'
             unit = d == 'U' || d == 'u'
             dX .+= IB.trmm!(s, u, t, 'N', value(α), triangle_copy(A.dval, lower, unit),
                             copyto!(similar(Bold, T), Bold))
         end
-        α isa Duplicated &&
+        α isa Dup &&
             (dX .+= IB.trmm!(s, u, t, d, α.dval, value(A), copyto!(similar(Bold, T), Bold)))
     end
     primal_call(() -> IB.trmm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
     return forward_return(config, B)
 end
 
-function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)}, ::Type,
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.trmm!)}, ::Type,
                                       side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                                       tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
                                       α, A, B::Annotation{<:AbstractMatrix},
                                       rest::Annotation...)
     ow = overwritten(config)
     # The B before the call, read by the cotangents of A and α.
-    Bold = B isa Duplicated && (A isa Duplicated || α isa Active) ? copy(B.val) : nothing
-    keepA = ow[7] && B isa Duplicated ? copy(value(A)) : nothing
+    Bold = B isa Dup && (A isa Dup || α isa Active) ? copy(B.val) : nothing
+    keepA = ow[7] && B isa Dup ? copy(value(A)) : nothing
     IB.trmm!(side.val, uplo.val, tA.val, diag.val, value(α), value(A), B.val,
              map(value, rest)...)
     primal = needs_primal(config) ? B.val : nothing
-    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    shadow = needs_shadow(config) && B isa Dup ? B.dval : nothing
     return AugmentedReturn(primal, shadow, (keepA, Bold))
 end
 
-function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)}, dret, tape,
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.trmm!)}, dret, tape,
                              side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     keepA, Bold = tape
     dα = α isa Active ? zero(α.val) : nothing
-    B isa Duplicated || return (nothing, nothing, nothing, nothing, dα, nothing, nothing,
+    B isa Dup || return (nothing, nothing, nothing, nothing, dα, nothing, nothing,
                                 map(_ -> nothing, rest)...)
     Av = keepA === nothing ? value(A) : keepA
     X̄ = B.dval
@@ -73,7 +73,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
         P = IB.trmm!(s, u, t, d, one(real(T)), Av, copyto!(similar(Bold, T), Bold))
         dα = scalar_cotangent(α.val, inner(P, X̄))
     end
-    if A isa Duplicated
+    if A isa Dup
         alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bold, X̄), rest)
         if alg isa IB.Widened
             alg = widened_derivative(alg, T)

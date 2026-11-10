@@ -59,11 +59,11 @@ tangent_workspace(alg, bytes) = IB.requires_workspace(alg) ? (zeros(UInt8, bytes
 
 value(x::Annotation) = x.val
 value(x) = x
-active_array(x) = x isa Duplicated
+active_array(x) = x isa Dup
 
 # The forward return value for the output array `out`.
 function forward_return(config, out::Annotation)
-    if out isa Duplicated
+    if out isa Dup
         needs_primal(config) && needs_shadow(config) && return Duplicated(out.val, out.dval)
         needs_shadow(config) && return out.dval
     end
@@ -113,14 +113,14 @@ inner(P::Array, Q::Array) = IB.dotc(vec(P), vec(Q))
 function product_tape(overwritten, α, A, B, β, C)
     keepA = overwritten[1] && (active_array(B) || α isa Active) ? copy(value(A)) : nothing
     keepB = overwritten[2] && (active_array(A) || α isa Active) ? copy(value(B)) : nothing
-    Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
+    Cold = β isa Active && C isa Dup ? copy(C.val) : nothing
     return (keepA, keepB, Cold)
 end
 # A missing snapshot means Enzyme guarantees the original value is still valid.
 saved_value(operand, saved) = saved === nothing ? value(operand) : saved
 function augmented_array_return(config, C, tape)
     primal = needs_primal(config) ? C.val : nothing
-    shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
+    shadow = needs_shadow(config) && C isa Dup ? C.dval : nothing
     return AugmentedReturn(primal, shadow, tape)
 end
 # Consume the output cotangent before a reverse rule rescales it for the
@@ -135,7 +135,7 @@ end
 # shadow of that tuple holds the shadow of the array; the status has none.
 function factor_return(config, A::Annotation, rest::Tuple)
     primal = (A.val, rest...)
-    shadow = A isa Duplicated ? (A.dval, rest...) : nothing
+    shadow = A isa Dup ? (A.dval, rest...) : nothing
     if needs_shadow(config) && shadow !== nothing
         needs_primal(config) && return Duplicated(primal, shadow)
         return shadow
@@ -145,7 +145,7 @@ function factor_return(config, A::Annotation, rest::Tuple)
 end
 function augmented_factor_return(config, A::Annotation, rest::Tuple, tape)
     primal = needs_primal(config) ? (A.val, rest...) : nothing
-    shadow = needs_shadow(config) && A isa Duplicated ? (A.dval, rest...) : nothing
+    shadow = needs_shadow(config) && A isa Dup ? (A.dval, rest...) : nothing
     return AugmentedReturn(primal, shadow, tape)
 end
 is_lower(u) = u == 'L' || u == 'l'
