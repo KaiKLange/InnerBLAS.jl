@@ -119,6 +119,12 @@ EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.asum)}, dret::Type, tape,
 
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.rot!)}, ::Type, x, y, c, s,
                              rest::Annotation...)
+    if x isa Dup && y isa Dup && !(c isa Dup) && !(s isa Dup)
+        # The rotation is linear in x and y: the tangents take the rotation.
+        IB.rot!(x.dval, y.dval, value(c), value(s), map(value, rest)...)
+        primal_call(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
+        return pair_return(config, x, y)
+    end
     xo, yo = copy(value(x)), copy(value(y))
     primal_call(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
     if x isa Dup || y isa Dup
