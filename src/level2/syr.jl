@@ -84,8 +84,10 @@ element formula of `ger!`: `fma_axpy(α, scale(op(y[j]), x[i]), A[i, j])`,
 then `fma_axpy(α', scale(op(x[j]), y[i]), ·)` with `α' = α` for `syr2!` and
 `conj(α)` for `her2!`, where `op` conjugates for `her2!`; the diagonal of a
 complex `her2!` then takes the rule of [`herk!`](@ref), the real part with
-an imaginary part of positive zero. The bits are those of two calls of
-`ger!` (`gerc!`) on the elements of the triangle.
+an imaginary part of positive zero. For an `A` of the compute type the bits
+are those of two calls of `ger!` (`gerc!`) on the elements of the triangle;
+an `A` of a narrower type, or a [`Widened`](@ref) call, rounds each element
+to storage once, after the second update, where two calls round twice.
 
 The quick paths, errors, algorithms and workspace are those of
 [`syr!`](@ref), with a `DimensionMismatch` for lengths of `x` and `y` that

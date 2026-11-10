@@ -21,7 +21,7 @@
 # 3. The application of H^H = I - V T^H V^H to C, with W of n - j1 rows and
 #    k columns in the workspace: `W = conj(C1)^T`, element by element;
 #    `trmm!('R', 'L', 'N', 'U', 1, V1, W)` with `solve`; `gemm!('C', 'N', 1,
-#    C2, V2, 1, W)` with `update`; `trmm!('R', 'U', 'C', 'N', 1, T, W)`;
+#    C2, V2, 1, W)` with `update`; `trmm!('R', 'U', 'N', 'N', 1, T, W)`;
 #    `gemm!('N', 'C', -1, V2, W, 1, C2)`; `trmm!('R', 'L', 'C', 'U', 1, V1,
 #    W)`; and `C1[q, j] = C1[q, j] - conj(W[j, q])`, element by element. A
 #    real element type takes the transposes.

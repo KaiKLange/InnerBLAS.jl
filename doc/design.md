@@ -284,8 +284,9 @@ the rounding mode, which Julia's public interface does not change for
 `Float32` and `Float64`, can still be changed through
 `Base.Rounding.setrounding_raw`. The public `check_environment` checks
 `get_zero_subnormals() == false` and `rounding(T) == RoundNearest` for both
-types on the calling thread, and with `threads = true` on every thread of
-the default pool. The test utilities call it with `threads = true` before
+types on the calling thread, on x86 also the rounding-control field of MXCSR,
+which governs the vector instructions and which `rounding` does not read
+there, and with `threads = true` on every thread of the default pool. The test utilities call it with `threads = true` before
 the accuracy, reproducibility and concurrency tests, and the benchmark
 harness before it measures. Reproducibility compares the
 same element types, layouts, parameters and evaluation path. The sign and
@@ -1024,7 +1025,9 @@ the underflow weight are those of `ger!` on an `n × n` matrix. SYR2 and
 HER2 apply the two rank-one updates of
 the rank-two product one after the other, each the column update of GER,
 so each element of the triangle receives the operations of two calls of
-`ger!`; the depth and the underflow weight are twice those of `ger!`. The
+`ger!`, with one rounding to storage after the second update when `A` is
+narrower than the compute type; the depth and the underflow weight are twice
+those of `ger!`. The
 BLAS of Julia wraps no rank-two level-2 update, so the tests compare with
 two of its rank-one updates.
 
