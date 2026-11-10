@@ -104,9 +104,28 @@ end
 
 # The products of `rank_2k!` after the entry checks and the check of the
 # workspace, with the converted scalars.
-function rank_2k_run!(herm::Val, uplo::UpLo, fa::OpFlag, αT, A::AbstractMatrix,
-                      B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
-                      alg::Algorithm, ::Type{T}, n::Int, k::Int) where {T}
+@inline function rank_2k_run!(herm::Val, uplo::UpLo, fa::OpFlag, αT, A::AbstractMatrix,
+                              B::AbstractMatrix, βT, C::AbstractMatrix,
+                              ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T},
+                              n::Int, k::Int) where {T}
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B, C)
+        GC.@preserve A B C begin
+            a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+            rank_2k_arrays!(herm, uplo, fa, αT, a, b, βT, c, ws, alg, T, n, k)
+        end
+    else
+        rank_2k_arrays!(herm, uplo, fa, αT, A, B, βT, C, ws, alg, T, n, k)
+    end
+    return C
+end
+
+# The body of `rank_2k_run!` on the arrays that it passes.
+function rank_2k_arrays!(herm::Val, uplo::UpLo, fa::OpFlag, αT, A::AbstractMatrix,
+                         B::AbstractMatrix, βT, C::AbstractMatrix,
+                         ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T}, n::Int,
+                         k::Int) where {T}
     n == 0 && return C
     # For a real type her2k! is syr2k!.
     h = T <: Real ? Val(false) : herm

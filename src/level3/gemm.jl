@@ -117,10 +117,28 @@ end
 # The call after the checks of the entry point and of the workspace, with the
 # scalars converted to the compute type `T`: the quick paths and the kernel.
 # The `Fast` overload (`src/fast_level3.jl`) checks once and calls it.
-function gemm_run!(fa::OpFlag, fb::OpFlag, αT::Number, A::AbstractMatrix,
-                   B::AbstractMatrix, βT::Number, C::AbstractMatrix,
-                   ws::Union{Workspace,Nothing}, alg::Algorithm, m::Int, n::Int, k::Int,
-                   ::Type{T}) where {T}
+@inline function gemm_run!(fa::OpFlag, fb::OpFlag, αT::Number, A::AbstractMatrix,
+                           B::AbstractMatrix, βT::Number, C::AbstractMatrix,
+                           ws::Union{Workspace,Nothing}, alg::Algorithm, m::Int, n::Int,
+                           k::Int, ::Type{T}) where {T}
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B, C)
+        GC.@preserve A B C begin
+            a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+            gemm_arrays!(fa, fb, αT, a, b, βT, c, ws, alg, m, n, k, T)
+        end
+    else
+        gemm_arrays!(fa, fb, αT, A, B, βT, C, ws, alg, m, n, k, T)
+    end
+    return C
+end
+
+# The body of `gemm_run!` on the arrays that it passes.
+function gemm_arrays!(fa::OpFlag, fb::OpFlag, αT::Number, A::AbstractMatrix,
+                      B::AbstractMatrix, βT::Number, C::AbstractMatrix,
+                      ws::Union{Workspace,Nothing}, alg::Algorithm, m::Int, n::Int,
+                      k::Int, ::Type{T}) where {T}
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)

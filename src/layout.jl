@@ -232,6 +232,27 @@ the size of the real components of `T`.
 @inline canonical_matrix(A::CanonicalMatrix) = A
 
 """
+    runs_canonical(A, B[, C]) -> Bool
+
+Whether a Level 3 entry runs its driver on the `canonical_matrix` of each
+operand: when one operand is a view by ranges of step one of a `Matrix` of a
+BLAS element type or of a canonical matrix, or a canonical matrix itself,
+such as a view that a caller or a driver takes, a wrapper after its flag is
+taken or a matrix in a workspace. These calls and mixtures of them with
+matrices then share the driver of `CanonicalMatrix`. Operands that are all
+plain matrices or arrays that do not convert, such as the symmetric view of
+`symm!`, keep their own driver, so that a call on matrices pays no
+conversion. The result depends on the types alone.
+"""
+@inline runs_canonical(A::AbstractMatrix, B::AbstractMatrix) =
+    canonical_view(A) | canonical_view(B)
+@inline runs_canonical(A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
+    canonical_view(A) | canonical_view(B) | canonical_view(C)
+@inline canonical_view(::AbstractMatrix) = false
+@inline canonical_view(::SubArray{<:BlasFloat,2,<:Union{Matrix,PointerMatrix},
+                                  <:Tuple{UnitRangeIndex,UnitRangeIndex}}) = true
+
+"""
     components_aligned(A::StridedArray) -> Bool
 
 Whether the first element of `A` lies at an address that is a multiple of the

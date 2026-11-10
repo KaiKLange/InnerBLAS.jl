@@ -92,9 +92,28 @@ end
 
 # The product of `gemmt_checked!` after the entry checks and the check of
 # the workspace, with the converted scalars.
-function gemmt_run!(uplo::UpLo, fa::OpFlag, fb::OpFlag, αT, A::AbstractMatrix,
-                    B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
-                    alg::Algorithm, ::Type{T}, n::Int, k::Int) where {T}
+@inline function gemmt_run!(uplo::UpLo, fa::OpFlag, fb::OpFlag, αT, A::AbstractMatrix,
+                            B::AbstractMatrix, βT, C::AbstractMatrix,
+                            ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T}, n::Int,
+                            k::Int) where {T}
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B, C)
+        GC.@preserve A B C begin
+            a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+            gemmt_arrays!(uplo, fa, fb, αT, a, b, βT, c, ws, alg, T, n, k)
+        end
+    else
+        gemmt_arrays!(uplo, fa, fb, αT, A, B, βT, C, ws, alg, T, n, k)
+    end
+    return C
+end
+
+# The body of `gemmt_run!` on the arrays that it passes.
+function gemmt_arrays!(uplo::UpLo, fa::OpFlag, fb::OpFlag, αT, A::AbstractMatrix,
+                       B::AbstractMatrix, βT, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T}, n::Int,
+                       k::Int) where {T}
     n == 0 && return C
     if k == 0 || exact_zero(αT)
         scale_triangle!(alg, Val(false), uplo, C, βT, n)

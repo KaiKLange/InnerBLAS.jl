@@ -48,15 +48,18 @@ these drivers. A composition converts its operands, a `Matrix` or a view of
 one by unit ranges, and the matrices in its byte workspace to one canonical
 strided type per element type before it calls the Level 3 kernels, so that
 all compositions and all such array types share one set of compiled
-drivers. The complex compositions compile at their first call, in 2 to
-11 s at order 48 for ComplexF64. SYR, HER, SYR2, HER2, TRSV and TRMV with a
-workspace are covered on vectors and on rows of a matrix, the strided vectors
-that they copy into the workspace. Other strided vector types, such as views
-by step ranges, compile at their first call; they share the inner kernels of
-rows, so their Level 1 first calls take about 0.1 s. The tests use non-unit
-scalars and short dimensions to check reuse beyond the build inputs. This is a
-signature coverage promise, not a promise that every method of every public
-function is precompiled.
+drivers. The Level 3 entries convert in the same way when an operand is a
+view by unit ranges or a matrix in a workspace, so that views, wrappers and
+the pullbacks share these drivers; calls on plain matrices keep the drivers
+of `Matrix`, which convert nothing. The complex compositions compile at their
+first call, in 2 to 11 s at order 48 for ComplexF64. SYR, HER, SYR2, HER2,
+TRSV and TRMV with a workspace are covered on vectors and on rows of a matrix,
+the strided vectors that they copy into the workspace. Other strided vector
+types, such as views by step ranges, compile at their first call; they share
+the inner kernels of rows, so their Level 1 first calls take about 0.1 s. The
+tests use non-unit scalars and short dimensions to check reuse beyond the
+build inputs. This is a signature coverage promise, not a promise that every
+method of every public function is precompiled.
 
 Fixtures and factor copies are prepared outside the compiled kernel calls.
 Private build scopes clear their fixture bindings before the image is saved,

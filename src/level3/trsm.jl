@@ -157,13 +157,31 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B)
+        GC.@preserve A B begin
+            a, b = canonical_matrix(A), canonical_matrix(B)
+            trsm_arrays!(alg, side, upper, fa, unit, αT, a, b, m, n, ws)
+        end
+    else
+        @inline trsm_arrays!(alg, side, upper, fa, unit, αT, A, B, m, n, ws)
+    end
+    return B
+end
+
+# The quick path and the solve of `trsm_checked!` after its checks.
+function trsm_arrays!(alg::Algorithm, side::Union{Bool,Val{true},Val{false}},
+                      upper::Bool, fa::OpFlag, unit::Bool, αT, A::AbstractMatrix,
+                      B::AbstractMatrix, m::Int, n::Int, ws::Union{Workspace,Nothing})
     if exact_zero(αT)
         scale_columns!(alg, B, αT, m, n)
-        return B
+        return nothing
     end
+    left = side isa Bool ? side : side === Val(true)
     flags = TrsmFlags(side, op_lower(upper, fa) == left, unit)
     trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n, ws)
-    return B
+    return nothing
 end
 
 # The widened unpacked solve also requires a workspace, for its copies of A

@@ -2257,10 +2257,21 @@ matrix with its address, strides and elements, and other arrays keep their
 types. The composed kernels then compile once per element type and flags
 for every array type of the caller and for the matrices in the workspace,
 and give the bits of the same calls on the original arrays, since only the
-addressing changes. The caller of `canonical_matrix` keeps the arrays alive
-with `GC.@preserve` while the canonical matrices are used. The loops of a
-composition over the elements of an operand that only they read keep the
-caller's array.
+addressing changes. The Level 3 entries (`gemm!`, `gemmt!`, `syrk!`,
+`herk!`, `syr2k!`, `her2k!`, `symm!`, `hemm!`, `trmm!` and `trsm!`) convert
+their operands after the checks in the same way when one of them is a view
+by unit ranges or a canonical matrix (`runs_canonical`): views, wrappers
+after their flags are taken, matrices in a workspace and mixtures of these
+with matrices then run the drivers of the compositions. A call on plain
+matrices, or on matrices and arrays that do not convert, such as the
+symmetric view that `symm!` passes to `gemm!`, keeps its own drivers,
+because converting every call cost the calls of order 1 to 4 on matrices
+2 ns (4%) in the median and up to 6 ns. At orders 2 to 4 the complex
+products on views take about 6 to 17 ns (10 to 17%) longer on canonical
+matrices than on the views themselves. The caller of `canonical_matrix`
+keeps the arrays alive with `GC.@preserve` while the canonical matrices are
+used. The loops of a composition over the elements of an operand that only
+they read keep the caller's array.
 `src/algorithm_roles.jl` resolves the triangular-product role shared by
 congruences and pullbacks. `src/simd/block_access.jl` groups masked block
 loads, stores, transposes and conjugation beside the matrix access types.

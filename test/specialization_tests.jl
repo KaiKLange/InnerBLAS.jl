@@ -123,9 +123,12 @@
         # calls of the compositions for Float32 and Float64 run the drivers
         # on canonical matrices (`CanonicalMatrix`), the type of their
         # operands and of the matrices in their byte workspace, with one
-        # instance per element type and flags for all of them.
-        bounds = Dict("gemm_unpacked_blocks!" => 142, "gemm_kernel!" => 108,
-                      "rank_k_blocks!" => 50, "rank_k_packed!" => 46, "gemm_tile!" => 378,
+        # instance per element type and flags for all of them. The Level 3
+        # entries run views and matrices in a workspace on the same type
+        # (`runs_canonical`), so that the views of the factorizations and
+        # of the workload share these instances.
+        bounds = Dict("gemm_unpacked_blocks!" => 72, "gemm_kernel!" => 88,
+                      "rank_k_blocks!" => 46, "rank_k_packed!" => 46, "gemm_tile!" => 378,
                       "gemm_tile_edge!" => 252, "gemm_tile_lanes!" => 368,
                       "gemm_tile_store!" => 754)
         for (name, bound) in bounds

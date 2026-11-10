@@ -89,9 +89,26 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trmm!, ws, trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B)
+        GC.@preserve A B begin
+            a, b = canonical_matrix(A), canonical_matrix(B)
+            trmm_arrays!(alg, left, upper, fa, unit, αT, a, b, m, n, ws, T)
+        end
+    else
+        @inline trmm_arrays!(alg, left, upper, fa, unit, αT, A, B, m, n, ws, T)
+    end
+    return B
+end
+
+# The quick path and the products of `trmm_checked!` after its checks.
+function trmm_arrays!(alg::Algorithm, left::Bool, upper::Bool, fa::OpFlag, unit::Bool,
+                      αT, A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int,
+                      ws::Union{Workspace,Nothing}, ::Type{T}) where {T}
     if exact_zero(αT)
         scale_columns!(alg, B, αT, m, n)
-        return B
+        return nothing
     end
     if alg isa WidenedTriangular
         trmm_widened!(alg, left, upper, fa, unit, αT, A, B, m, n, ws)
@@ -113,7 +130,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     else
         trmm_right!(alg, upper, fa, unit, αT, A, B, m, n)
     end
-    return B
+    return nothing
 end
 
 """

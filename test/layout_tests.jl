@@ -122,3 +122,65 @@ end
         @test IB.workspace_matrix(BigFloat, ws, 0, 2, 2) isa Matrix{BigFloat}
     end
 end
+
+@testitem "canonical operands: public Level 3 kernels" tags = [:other] begin
+    # The Level 3 entries convert their operands to canonical matrices: a
+    # Matrix, a view of one by unit ranges, a transposed or adjoint wrapper
+    # and a matrix in a workspace give the same bits, with and without a
+    # workspace, and the entries return the caller's output array.
+    const IB = InnerBLAS
+    using LinearAlgebra
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (0, 1, 3, 9, 17, 40)
+        a = real(T)(0.75); b = T <: Complex ? T(0.5, -0.25) : T(-0.5)
+        c = T <: Complex ? 'C' : 'T'
+        A = rand(T, n, n); B = rand(T, n, n); C = rand(T, n, n)
+        L = Matrix(I + tril(rand(T, n, n), -1) / 4)
+        pad(X) = (P = rand(T, n + 3, n + 2); P[2:(n + 1), 2:(n + 1)] .= X;
+                  view(P, 2:(n + 1), 2:(n + 1)))
+        ws = zeros(UInt8, 1 << 21)
+        # Plain matrices keep their driver; a view among the operands takes
+        # the canonical one for all of them.
+        @test !IB.runs_canonical(A, B, C) && !IB.runs_canonical(A, C)
+        @test IB.runs_canonical(A, pad(B), C) && IB.runs_canonical(pad(A), C)
+        @test !IB.runs_canonical(transpose(A), C) && !IB.runs_canonical(view(A, 1:2:n, :), C)
+        calls = (
+            (X, Y, Z, w...) -> IB.gemm!('N', c, a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.gemm!('T', 'N', a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.gemmt!('L', 'N', 'T', a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.syrk!('U', 'T', a, X, real(b), Z, w...),
+            (X, Y, Z, w...) -> IB.herk!('L', c, a, X, real(b), Z, w...),
+            (X, Y, Z, w...) -> IB.syr2k!('L', 'N', a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.symm!('R', 'U', a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.hemm!('L', 'L', a, X, Y, b, Z, w...),
+            (X, Y, Z, w...) -> IB.trmm!('L', 'L', 'N', 'N', a, X, Z, w...),
+            (X, Y, Z, w...) -> IB.trmm!('R', 'U', c, 'U', a, X, Z, w...),
+            (X, Y, Z, w...) -> IB.trsm!('L', 'L', 'N', 'U', a, X, Z, w...),
+            (X, Y, Z, w...) -> IB.trsm!('R', 'L', c, 'N', a, X, Z, w...),
+        )
+        for (i, f) in enumerate(calls), w in ((), (ws,))
+            X = i >= 9 ? L : A
+            ref = copy(C)
+            @test f(X, B, ref, w...) === ref
+            Zv = pad(C)
+            @test f(pad(X), pad(B), Zv, w...) === Zv
+            @test isequal(Zv, ref)
+            # Operands in a workspace, as the compositions pass them.
+            own = zeros(UInt8, 3 * sizeof(T) * n * n + 256)
+            GC.@preserve own begin
+                off = IB.aligned_offset(UInt(pointer(own)), 64)
+                Xw = IB.workspace_matrix(T, own, off, n, n)
+                Yw = IB.workspace_matrix(T, own, off + 64 * cld(sizeof(T) * n * n, 64), n, n)
+                Zw = IB.workspace_matrix(T, own, off + 128 * cld(sizeof(T) * n * n, 64), n, n)
+                Xw .= X; Yw .= B; Zw .= C
+                f(Xw, Yw, Zw, w...)
+                @test isequal(Zw, ref)
+            end
+        end
+        # The transposed and adjoint wrappers of the wrapper form.
+        ref = copy(C)
+        IB.gemm!('T', c, a, A, B, b, ref)
+        Z = copy(C)
+        IB.gemm!(a, transpose(pad(A)), c == 'C' ? adjoint(pad(B)) : transpose(pad(B)), b, Z)
+        @test isequal(Z, ref)
+    end
+end

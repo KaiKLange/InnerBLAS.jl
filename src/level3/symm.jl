@@ -471,9 +471,28 @@ end
 
 # The product of `symm_checked!` after the entry checks and the check of the
 # workspace, with the scalars converted to the compute type `T`.
-function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
-                   B::AbstractMatrix, βT, C::AbstractMatrix, ws::Union{Workspace,Nothing},
-                   alg::Algorithm, ::Type{T}, m::Int, n::Int) where {T}
+@inline function symm_run!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
+                           B::AbstractMatrix, βT, C::AbstractMatrix,
+                           ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T}, m::Int,
+                           n::Int) where {T}
+    # Views and matrices in a workspace run on canonical matrices
+    # (`runs_canonical`), so that they share one compiled driver.
+    if runs_canonical(A, B, C)
+        GC.@preserve A B C begin
+            a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+            symm_arrays!(herm, left, uplo, αT, a, b, βT, c, ws, alg, T, m, n)
+        end
+    else
+        symm_arrays!(herm, left, uplo, αT, A, B, βT, C, ws, alg, T, m, n)
+    end
+    return C
+end
+
+# The body of `symm_run!` on the arrays that it passes.
+function symm_arrays!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
+                      B::AbstractMatrix, βT, C::AbstractMatrix,
+                      ws::Union{Workspace,Nothing}, alg::Algorithm, ::Type{T}, m::Int,
+                      n::Int) where {T}
     k = left ? m : n
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
