@@ -127,10 +127,11 @@ end
         @test isempty(allocations(IB.gemm!, Char, Char, T, Rv, Rv, T, M, V))
         @test IB.gemm_workspace_size(T, 5, 5, 5, V()) == 0
     end
-    # A matrix of a workspace at an odd address takes the generic layout and
-    # gives the bits of the same algorithm on a Matrix copy.
+    # A matrix of reinterpreted bytes at an odd address takes the generic
+    # layout and gives the bits of the same algorithm on a Matrix copy. The
+    # matrices of a workspace are aligned (`workspace_matrix`).
     bytes = zeros(UInt8, 8 * 64 + 1)
-    A = IB.workspace_matrix(Float64, bytes, 1, 8, 8)
+    A = reshape(reinterpret(Float64, view(bytes, 2:(8 * 64 + 1))), 8, 8)
     A .= reshape(1:64, 8, 8) ./ 7
     @test IB.layout(A) isa IB.GenericLayout
     B, C = reshape(collect(1.0:64.0), 8, 8) ./ 3, fill(NaN, 8, 8)
