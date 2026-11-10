@@ -217,7 +217,7 @@ end
 @inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, ::Val{Q}, form,
                               k::Int, α, a, b, β, c, m::Int, n::Int) where {W,R,w,KU,Q}
     if n == w || w == 1
-        i = gemm_narrow_vectors!(Val(W), narrow_vectors(Val(R), Val(w), Val(Q), a), Val(w),
+        i = gemm_narrow_vectors!(Val(W), narrow_vectors(Val(W), Val(R), Val(w), Val(Q), a), Val(w),
                                  Val(KU), form, k, α, a, b, β, c, m)
         i = gemm_row_vectors!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, i,
                               1)
@@ -233,7 +233,8 @@ end
 # The vectors of the tiles of `w` columns that run before those of `R`
 # vectors, for a tile of one vector, `R = 1` and `Q = NR`, with `A` by
 # columns and `w <= NARROW_TILE_COLUMNS`: `Q ÷ w` for a real type, and
-# `min(NARROW_COMPLEX_VECTORS, Q ÷ w)` for a complex one; none (0) otherwise
+# `min(NARROW_COMPLEX_VECTORS, Q ÷ w)` for a complex one, and at most the
+# `MAX_ITERATION_LANES ÷ W` vectors of a register tile; none (0) otherwise
 # or when that is not more than one. A complex accumulator of the default
 # tile takes two dependent `fma` per step, so 4 vectors of one column give
 # the chains of the 6 columns of the tile; on the Xeon W-2145, with
@@ -241,17 +242,18 @@ end
 # as long as 4, except for products of 24 rows.
 const NARROW_TILE_COLUMNS = 2
 const NARROW_COMPLEX_VECTORS = 4
-@inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
-                                ::ColumnPanel{<:Real}) where {R,w,Q}
-    V = R == 1 && w <= NARROW_TILE_COLUMNS ? Q ÷ w : 0
+@inline function narrow_vectors(::Val{W}, ::Val{R}, ::Val{w}, ::Val{Q},
+                                ::ColumnPanel{<:Real}) where {W,R,w,Q}
+    V = R == 1 && w <= NARROW_TILE_COLUMNS ? min(Q ÷ w, MAX_ITERATION_LANES ÷ W) : 0
     return V > 1 ? Val(V) : Val(0)
 end
-@inline function narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q},
-                                ::ColumnPanel{<:Complex}) where {R,w,Q}
-    V = R == 1 && w <= NARROW_TILE_COLUMNS ? min(NARROW_COMPLEX_VECTORS, Q ÷ w) : 0
+@inline function narrow_vectors(::Val{W}, ::Val{R}, ::Val{w}, ::Val{Q},
+                                ::ColumnPanel{<:Complex}) where {W,R,w,Q}
+    V = R == 1 && w <= NARROW_TILE_COLUMNS ?
+        min(NARROW_COMPLEX_VECTORS, Q ÷ w, MAX_ITERATION_LANES ÷ W) : 0
     return V > 1 ? Val(V) : Val(0)
 end
-@inline narrow_vectors(::Val{R}, ::Val{w}, ::Val{Q}, a) where {R,w,Q} = Val(0)
+@inline narrow_vectors(::Val{W}, ::Val{R}, ::Val{w}, ::Val{Q}, a) where {W,R,w,Q} = Val(0)
 
 # Tiles of `V` vectors by the `w` columns while they fit, out of line, so
 # that products with fewer rows take one comparison; returns the first row
