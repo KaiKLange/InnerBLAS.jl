@@ -321,6 +321,16 @@ function copy_block!(dst::Ptr{T}, ld::Int, src::Ptr{T}, ls::Int, rows::Int,
     return nothing
 end
 
+# The packed rows of `op(B)` as the broadcast operand of an update tile. A
+# tile of one vector takes a `RowPanel`, whose column offsets are constants,
+# so that each broadcast folds into its `fma` with a fixed displacement: the
+# packed left solves of the real types ran 1.10 to 1.20 times faster with it
+# than with the run-time strides of a `StridedPanel` (Xeon W-2145). A tile of
+# several vectors loads each broadcast once and ran faster with the strides.
+@inline update_rows(::Val{1}, ::Type{T}, p::Ptr{T}, NR::Int) where {T} = RowPanel{T}(p, NR)
+@inline update_rows(::Val, ::Type{T}, p::Ptr{T}, NR::Int) where {T} =
+    StridedPanel{T}(p, NR, 1)
+
 # The micro-panels of a packed block: one exact-width tile per column group,
 # with the original NR-element packed stride even in the final group. Partial
 # row panels retain masked stores.
@@ -329,7 +339,7 @@ end
                                     nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
-        bp = StridedPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR, 1)
+        bp = update_rows(Val(R), T, micro_panel_pointer(BRows(), b, jr, kb), NR)
         ir = 1
         while ir <= mb
             ap = micro_panel(a_layout(T), a, ir, MR, kb)
