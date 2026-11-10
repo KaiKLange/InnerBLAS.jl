@@ -228,14 +228,22 @@ explicit algorithm or an explicit `Fast` choice.
   execution. Extend first-use probes to flag pairs, wrappers and full AD
   calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records.
-- Complex compositions remain outside the package image: first calls take
-  171 s for ComplexF64 `hecong!`, 45 s for `gemm3!`, 16 s for `hegst!` and
-  `potrf_pullback!` and 13 s for `pocong!`; precompiling them costs about
-  80 MB and 300 s of build per type. The cost is the compilation of the Level 3
-  drivers on workspace matrices; a pointer-matrix workspace type did not reduce
-  it. First calls of Fast `sycong!` (9–15 s), `pocong!`, `syrkw!` and `gemmw!`
-  remain. Measure the package-image size and build time on the M1 and the
+- Complex compositions remain outside the package image. Their kernels run
+  on canonical operands (`CanonicalMatrix`); first calls at order 48 on the
+  Xeon take, for ComplexF64, 9.0 s for `hecong!`, 10.2 s for Fast `hecong!`,
+  5.2 s for `hegst!`, 5.6 s for `herkw!`, 5.4 s for `gemmw!`, 4.7 s for
+  `pocong!`, 4.4 s for `trsm_pullback!`, 4.1 s for `potrf_pullback!` and
+  2.6 s for `gemm3!`. For the real types, `syrkw!` takes 1.4 s and the
+  others at most 0.7 s. The complex canonical drivers that views of complex
+  matrices also run are not in the image: first calls of complex `gemm!`,
+  `syrk!` and `gemmt!` on views take 0.23, 0.17 and 1.26 s. Measure the
+  image size and build time of complex composition and view calls in the
+  workload, the package-image size and build time on the M1, and the
   bounds-checked image's build memory on CI.
+- Complex `gemm!` on views of order 2 to 4 runs 6–17 ns (10–17%) slower on
+  canonical operands than on the views; real views are equal or faster.
+  Find the cost in the complex addressing of the canonical driver at small
+  orders.
 
 ## Harness, CI and documentation
 
@@ -245,6 +253,11 @@ explicit algorithm or an explicit `Fast` choice.
   (`MCAssembler::layout`) while building the package image.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
+- Define a layout-robust acceptance rule for same-bits changes: on the Xeon,
+  a rebuild of an image whose matrix paths are unchanged moved 62 of 1,204
+  public Level 3 cases beyond 3% or 2 ns (ComplexF64 `trmm!` 'R','U','C','U'
+  order 2 +16%, Float32 `symm!` 'L','U' order 16 +14%) with the same
+  instructions. Compare medians per order, or both trees in one image.
 - Make the test item "gemm profiles: weighted row products" independent of
   machine load: it compares the tile of a profile measured in one round with
   the fastest of separately measured tiles, and failed once with four test

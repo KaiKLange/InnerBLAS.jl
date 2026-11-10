@@ -155,17 +155,17 @@ groups come from probe packages that precompile only those calls.
 |:--|--:|--:|:--|
 | Level 1 on columns and rows, `sumsq`, `axpy_dot!`, `Fast()` ASUM and column `dotc`; GEMV on column ranges; `Fast()` SYMV and HEMV without a workspace | +23.9 MB (6.0%) | +55 s | 0.05–0.81 s → 0 |
 | Real compositions: `sycong!`, `gemm3!`, `sygst!` 1 and 2, `potrf_pullback!` | +46.1 MB (11.6%) | +125 s | 30–32 s → 0 (`sycong!`), 4.3–12 s → 0 (the others) |
-| Real compositions outside the group, with it | | | `sy2cong!` 5.2–5.4 → 0.17 s, `pocong!` 7.0–9.5 → 0.9 s, `syrkw!` 4.5–4.6 → 1.4 s, `gemmw!` 1.8 → 0.7 s, `Fast()` `sycong!` 42–46 → 9–15 s |
+| Real compositions outside the group, with it | | | `sy2cong!` 0.23 s, `pocong!` 0.14 s, `syrkw!` 1.4 s, `gemmw!` 0.66 s, `Fast()` `sycong!` 0.46 s (Float64, order 48, canonical operands) |
 | Not covered: Level 1 on views by step ranges | 7.5 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
 | Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
-| Not covered: complex compositions | | | `hecong!` 9.4 s, `gemm3!` 2.7 s, `hegst!` 4.9 s, `potrf_pullback!` 4.1 s, `pocong!` 4.7 s (ComplexF64, order 48, canonical operands) |
+| Not covered: complex compositions | | | `hecong!` 9.0 s, `gemm3!` 2.6 s, `hegst!` 5.2 s, `potrf_pullback!` 4.1 s, `pocong!` 4.7 s (ComplexF64, order 48, canonical operands) |
 
 With both groups the image was 468.0 MB instead of 398.0 MB (+17.6%), its
 build took 875 s instead of 695 s, and loading the package took 0.83 s
 instead of 0.73 s (0.78 s with the first group alone). With the canonical
-operands of the compositions, the image with both groups is 429.5 MB and
-its build takes 650 s, since the compositions share the drivers of one
-operand type.
+operands of the compositions and of views at the Level 3 entries, the image
+with both groups is 449.4 MB and its build takes about 660 s, since the
+compositions and views share the drivers of one operand type.
 
 ## Measuring the costs
 
