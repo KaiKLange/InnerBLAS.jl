@@ -132,6 +132,11 @@ The number of elements of `T` from the address `p` to the next multiple of
 64 bytes: 0 for an aligned address, and 0 when the distance is not a
 multiple of the element size, where no element starts at such an address.
 """
+# Whether a head of `h` elements exists and fits the first vector of `W`
+# elements, as it does for every vector of 64 bytes and more. A longer head
+# takes the loops without one.
+@inline peel_head(::Val{W}, h::Int) where {W} = 0 < h < W
+
 @inline function peel_count(::Type{T}, p::Ptr) where {T}
     bytes = Int((-UInt(p)) & UInt(63))
     return bytes % sizeof(T) == 0 ? bytes ÷ sizeof(T) : 0
@@ -150,7 +155,7 @@ The lanes `1:h` of a vector of `N` lanes: the elements of a head.
                              n::Int) where {W,U,T}
     h = lay isa UnitStride && n * sizeof(T) >= PEEL_ASUM_BYTES ?
         GC.@preserve(x, peel_count(T, pointer(x))) : 0
-    h == 0 && return asum_kernel(Vectorized{W,U}(), lay, x, n)
+    peel_head(Val(W), h) || return asum_kernel(Vectorized{W,U}(), lay, x, n)
     check_vectorized_length(:asum, n)
     return peeled_asum(Val(W), Val(U), x, n, h)
 end
@@ -173,7 +178,7 @@ end
 @inline function dot_kernel(::Peeled{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
                             x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
     h = eltype(y) === T ? peel_pair(lay, x, y, n, PEEL_DOT_BYTES ÷ U) : 0
-    h == 0 && return dot_kernel(Vectorized{W,U}(), lay, flag, x, y, n)
+    peel_head(Val(W), h) || return dot_kernel(Vectorized{W,U}(), lay, flag, x, y, n)
     check_vectorized_length(:dot, n)
     return peeled_dot(Val(W), Val(U), flag, x, y, n, h)
 end
@@ -234,7 +239,7 @@ const PEEL_NRM2_BYTES = 32768
                              out::Union{NormResult,NormSums}) where {W,U,T}
     h = lay isa UnitStride && n * sizeof(T) >= PEEL_NRM2_BYTES ?
         GC.@preserve(x, peel_count(T, pointer(x))) : 0
-    h == 0 && return nrm2_kernel(Vectorized{W,U}(), lay, x, n, out)
+    peel_head(Val(W), h) || return nrm2_kernel(Vectorized{W,U}(), lay, x, n, out)
     check_vectorized_length(:nrm2, n)
     return peeled_nrm2(Val(W), Val(U), x, n, out, h)
 end
@@ -260,7 +265,7 @@ const PEEL_AXPY_DOT_VECTORS = 128
                                   n::Int) where {W,U,T}
     h = eltype(y) === T && eltype(z) === T && n >= PEEL_AXPY_DOT_VECTORS * W ?
         peel_pair(lay, x, y, n, 0) : 0
-    h > 0 && GC.@preserve(x, z, UInt(pointer(x)) & UInt(63) == UInt(pointer(z)) & UInt(63)) ||
+    peel_head(Val(W), h) && GC.@preserve(x, z, UInt(pointer(x)) & UInt(63) == UInt(pointer(z)) & UInt(63)) ||
         return axpy_dot_kernel!(Vectorized{W,U}(), lay, same, flag, α, x, y, z, n)
     check_vectorized_length(:axpy_dot!, n)
     return peeled_axpy_dot!(Val(W), Val(U), same, flag, α, x, y, z, n, h)

@@ -110,6 +110,7 @@ const INTERLEAVED_PEEL_BYTES = 16384
         return dot_kernel(default_dot(T), lay, flag, x, y, n)
     check_vectorized_length(:dot, n)
     h = peel_pair(lay, x, y, n, INTERLEAVED_PEEL_BYTES)
+    peel_head(Val(W), h) || (h = 0)
     return interleaved_dot(Val(W), Val(U), Val(flag isa ConjTrans), x, y, n, h)
 end
 
