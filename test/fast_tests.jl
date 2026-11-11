@@ -199,21 +199,25 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261030)
     alg = IB.Fast()
-    @test (alg.trmm_pack_order, alg.trmm_pack_columns) == (16, 128)
-    @test IB.TRMM_FAST_TILES == (upper=256, lower=192, lower_columns=12)
+    @test (alg.trmm_pack_order, alg.trmm_pack_columns) == (4, 128)
+    @test IB.TRMM_FAST_TILES ==
+          (upper=384, lower=256, lower_columns=12, narrow=64, narrow_columns=4)
     for T in (Float32, Float64),
         (m, n) in ((0, 3), (3, 0), (15, 64), (16, 4), (16, 3), (16, 16), (64, 8), (64, 11),
                    (64, 12), (64, 15), (64, 16), (100, 24), (100, 32), (192, 11), (192, 12),
                    (193, 12), (256, 4), (257, 4), (512, 31), (512, 32), (512, 63), (512, 64),
-                   (600, 128), (100, 1))
+                   (600, 128), (100, 1), (3, 16), (4, 7), (4, 8), (8, 15), (8, 16), (11, 12),
+                   (12, 12), (32, 8), (33, 8), (33, 16), (65, 16), (65, 3), (64, 3), (65, 4),
+                   (256, 12), (257, 12), (384, 2), (385, 2), (385, 11), (400, 12))
         A, B = test_randn(rng, T, m, m), test_randn(rng, T, m, n)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', m, n, alg))
         for uplo in ('U', 'L'), trans in ('T', 'C'), diag in ('N', 'U'), supplied in (true, false)
             # op(A) is lower triangular for an upper A.
             lower = uplo == 'U'
-            packs = supplied && m >= 16 &&
-                    n >= min(128, lower ? max(32, m ÷ 8) : max(16, m ÷ 16))
-            tiles = lower ? m <= 192 && n >= 12 : m <= 256
+            columns = lower ? max(m <= 32 ? 8 : m <= 64 ? 16 : 24, m ÷ 8) :
+                      max(m < 12 ? 16 : 12, m ÷ 32)
+            packs = supplied && m >= 4 && n >= min(128, columns)
+            tiles = lower ? (m <= 256 && n >= 12) || (m <= 64 && n >= 4) : m <= 384
             inner = packs ? IB.gemm_profile(T, :default).packed :
                     tiles ? IB.Reference() : IB.default_algorithm(IB.trmm!, T)
             expected = packs ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, inner) :

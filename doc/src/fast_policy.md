@@ -111,23 +111,31 @@ measurements favor it.
 ## Matrix products and triangular kernels
 
 GEMM can use SIMD inner products when A is transposed, B is untransposed,
-the inner dimension is at least 256, both output dimensions are at most
-`gemm_dots_max` (32 by default), and A occupies at most 512 KiB. The same route
-accepts untransposed A for one output row whose A row has unit stride.
-Transposed SYRK, HERK, and GEMMT have corresponding triangle routes; Float64
-triangles with more than four rows require at least 512 inner steps. Setting
-`gemm_dots_max=0` disables the nonempty small-output GEMM route.
+both output dimensions are at most `gemm_dots_max` (32 by default), and A
+occupies at most 512 KiB. The inner dimension must be at least 128; at least
+64 for up to four output rows, and 32 for outputs of at most 4 × 4. The same
+route accepts untransposed A for one output row whose A row has unit stride,
+from an inner dimension of 16, for at most `gemm_dots_max` output columns or
+a B of at most 2 MiB.
+Transposed SYRK, HERK, and GEMMT have corresponding triangle routes from 256
+inner steps; Float64 triangles with more than four rows require at least 512.
+Setting `gemm_dots_max=0` disables the nonempty small-output GEMM route.
 
 Left TRMM with transposed, unit-stride real operands of one BLAS type packs
 when workspace is supplied, its order `m >= trmm_pack_order`, and its output
 column count reaches:
 
-- `min(trmm_pack_columns, max(16, m ÷ 16))` for upper triangular `op(A)`;
-- `min(trmm_pack_columns, max(32, m ÷ 8))` for lower triangular `op(A)`.
+- for upper triangular `op(A)`: 16 below order 12 and 12 from it, or `m ÷ 32`
+  when that is larger;
+- for lower triangular `op(A)`: 8 through order 32, 16 through order 64 and 24
+  above, or `m ÷ 8` when that is larger.
+
+`trmm_pack_columns` caps both counts, and `trmm_pack_order` is 4 by default.
 
 Without this packing choice, real transposed left TRMM uses GEMM register tiles
-through order 256 for an upper `op(A)`, or through order 192 with at least
-twelve output columns for a lower one. These tiles use reference accumulation
+through order 384 for an upper `op(A)`; for a lower one through order 256 with
+at least twelve output columns and through order 64 with at least four. These
+tiles use reference accumulation
 order. Other calls, complex transposed left TRMM among them, retain their
 selected triangular algorithm.
 The workspace query covers every transpose and triangle flag for its dimensions.

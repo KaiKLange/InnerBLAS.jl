@@ -1,5 +1,5 @@
 """
-    Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16,
+    Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=4,
          trmm_pack_columns=128, gemv_batch_rows=0, gemm_dots_max=32) <: Algorithm
 
 Select implementations using the explicit policy, dimensions, element types,
@@ -56,7 +56,7 @@ struct Fast{P} <: Algorithm
     gemm_dots_max::Int
     profile::P
     function Fast(profile::Union{Nothing,Tuned,GemmProfile}=nothing;
-                  qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
+                  qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=4,
                   trmm_pack_columns::Integer=128, gemv_batch_rows::Integer=0,
                   gemm_dots_max::Integer=32)
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, gemv_batch_rows,
@@ -307,31 +307,51 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                       promote_type(eltype(A), eltype(B)))
 end
 
-# Packing rule for real left TRMM with transposed A. The upper-triangle
-# condition includes the lower-triangle condition, so a flag-free workspace
-# query can use it as an upper bound.
-fast_trmm_packs(alg::Fast, lower::Bool, m::Integer, n::Integer) =
-    m >= alg.trmm_pack_order &&
-    n >= min(alg.trmm_pack_columns, lower ? max(32, m ÷ 8) : max(16, m ÷ 16))
+"""
+    TRMM_FAST_PACK_COLUMNS = (lower=(8, 16, 24), upper=(16, 12))
+
+Smallest output column counts at which [`Fast`](@ref) packs a real left TRMM
+with transposed `op(A)` of order `m >= alg.trmm_pack_order` when a workspace
+is supplied (`fast_trmm_packs`). A lower triangular `op(A)` packs from 8
+columns through order 32, from 16 through order 64 and from 24 above, and
+from `m ÷ 8` columns when that is larger. An upper triangular one packs from
+16 columns below order 12 and from 12 at larger orders, and from `m ÷ 32`
+when that is larger. `alg.trmm_pack_columns` caps each count.
+"""
+const TRMM_FAST_PACK_COLUMNS = (lower=(8, 16, 24), upper=(16, 12))
+function fast_trmm_packs(alg::Fast, lower::Bool, m::Integer, n::Integer)
+    m >= alg.trmm_pack_order || return false
+    c = TRMM_FAST_PACK_COLUMNS
+    columns = lower ? max(m <= 32 ? c.lower[1] : m <= 64 ? c.lower[2] : c.lower[3], m ÷ 8) :
+              max(m < 12 ? c.upper[1] : c.upper[2], m ÷ 32)
+    return n >= min(alg.trmm_pack_columns, columns)
+end
 
 """
-    TRMM_FAST_TILES = (upper=256, lower=192, lower_columns=12)
+    TRMM_FAST_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
+                       narrow_columns=4)
 
 Largest orders for using GEMM register tiles in an unpacked real left TRMM
 with transposed `op(A)` under [`Fast`](@ref). An upper triangular `op(A)`
 uses tiles through `upper`; a lower triangular one uses them through `lower`
-when there are at least `lower_columns` output columns. This route follows
-the reference accumulation order.
+when there are at least `lower_columns` output columns, and through `narrow`
+from `narrow_columns` columns. This route follows the reference accumulation
+order.
 """
-const TRMM_FAST_TILES = (upper=256, lower=192, lower_columns=12)
-fast_trmm_tiles(lower::Bool, m::Integer, n::Integer) =
-    lower ? m <= TRMM_FAST_TILES.lower && n >= TRMM_FAST_TILES.lower_columns :
-            m <= TRMM_FAST_TILES.upper
+const TRMM_FAST_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
+                         narrow_columns=4)
+function fast_trmm_tiles(lower::Bool, m::Integer, n::Integer)
+    c = TRMM_FAST_TILES
+    lower || return m <= c.upper
+    return (m <= c.lower && n >= c.lower_columns) ||
+           (m <= c.narrow && n >= c.narrow_columns)
+end
 
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
     bytes = trmm_workspace_size(T, side, m, n, fast_triangular(alg, default_triangular(T), T))
-    if side_flag(side) && is_blas_type(T) && T <: Real && fast_trmm_packs(alg, false, m, n)
+    if side_flag(side) && is_blas_type(T) && T <: Real &&
+       (fast_trmm_packs(alg, false, m, n) || fast_trmm_packs(alg, true, m, n))
         bytes = max(bytes, trmm_workspace_size(T, side, m, n,
                                                fast_tiles(alg, default_gemm(T), T).packed))
     end
