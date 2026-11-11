@@ -370,8 +370,8 @@ panel_width(::Type{T}) where {T} = default_width(T)
     RecursiveGetrf(inner::Blocked)
 
 The algorithm of `getrf!` that [`Fast`](@ref) selects for a BLAS element
-type and an `m × n` matrix with `n <= m` and at most `GETRF_FAST_ORDERS`
-columns: the columns split in halves, the left half factored, the right
+type and an `m × n` matrix with `n <= m` and a column count within
+`GETRF_FAST_COLUMNS`: the columns split in halves, the left half factored, the right
 half updated by the unit lower triangle of the left half (`trsm!` with
 `inner.solve`) and the product of the rows below it (`gemm!` with
 `inner.update`), then factored, down to blocks of `GETRF_FAST_BASE`
@@ -384,20 +384,21 @@ struct RecursiveGetrf{B<:Blocked} <: Algorithm
 end
 
 """
-    GETRF_FAST_ORDERS = (real = 128, complex = 64)
+    GETRF_FAST_COLUMNS = 64:128
     GETRF_FAST_BASE = 16
 
-Maximum column counts for Fast to select recursive LU, and the maximum
-width of a recursion leaf. The recursion stops at a leaf and uses the
-ordinary panel algorithm. These thresholds choose a schedule; they do not
-change pivot selection or the singularity contract.
+The column counts of a Float32 or Float64 matrix for which Fast selects the
+recursive LU, and the maximum width of a recursion leaf. The recursion
+stops at a leaf and uses the ordinary panel algorithm. On the Xeon W-2145
+the recursion took 0.91 to 1.09 of the time of the blocked default within
+these counts, 1.02 to 1.15 for fewer columns and 1.04 to 1.42 for the
+complex types, which keep the default. These thresholds choose a schedule;
+they do not change pivot selection or the singularity contract.
 """
-const GETRF_FAST_ORDERS = (real=128, complex=64)
+const GETRF_FAST_COLUMNS = 64:128
 const GETRF_FAST_BASE = 16
-@inline getrf_recursion_order(::Type{T}) where {T} =
-    T <: Complex ? GETRF_FAST_ORDERS.complex : GETRF_FAST_ORDERS.real
 @inline getrf_recursion(::Type{T}, m::Integer, n::Integer) where {T} =
-    is_blas_type(T) && n <= m && n <= getrf_recursion_order(T)
+    T <: Union{Float32,Float64} && n <= m && n in GETRF_FAST_COLUMNS
 
 check_getrf_algorithm(alg::RecursiveGetrf, A::AbstractMatrix) = check_getrf_algorithm(alg.inner, A)
 needs_workspace(alg::RecursiveGetrf, side::Val) = needs_workspace(alg.inner, side)

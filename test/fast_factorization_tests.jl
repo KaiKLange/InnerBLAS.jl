@@ -71,10 +71,14 @@ end
     assert_fp_environment()
     rng = StableRNG(2371)
     base = IB.GETRF_FAST_BASE
+    low, top = first(IB.GETRF_FAST_COLUMNS), last(IB.GETRF_FAST_COLUMNS)
+    @test IB.getrf_recursion(Float64, top, top) && IB.getrf_recursion(Float32, 3low, low)
+    @test !IB.getrf_recursion(Float64, low - 1, low - 1) && !IB.getrf_recursion(Float64, low, top)
+    @test !IB.getrf_recursion(ComplexF64, top, top) && !IB.getrf_recursion(ComplexF32, low, low)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        top = IB.getrf_recursion_order(T)
-        for (m, n) in ((base, base), (base + 1, base + 1), (2base + 3, 2base + 3), (top, top),
-                       (top + 1, top + 1), (3top, top), (top, top + 5))
+        for (m, n) in ((base, base), (base + 1, base + 1), (2base + 3, 2base + 3), (low, low),
+                       (low + 13, low + 13), (top, top), (top + 1, top + 1), (3top, top),
+                       (top, top + 5))
             G = test_randn(rng, T, m, n)
             k = min(m, n)
             ws = zeros(UInt8, IB.getrf_workspace_size(T, m, n, IB.Fast()))
