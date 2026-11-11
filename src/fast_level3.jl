@@ -465,24 +465,25 @@ end
 """
     TRTRI_FAST_UNBLOCKED_ORDER
 
-The largest order at which [`Fast`](@ref) inverts a triangular matrix of a
-BLAS type unblocked, with the inversion kernel of the diagonal blocks of
-the blocked default: in `trtri!`, and in the inversion step of `potri!`,
-whose product keeps the algorithm of `Fast`. Up to this order the matrix
-stays in the caches, where the unblocked kernel avoids the overhead of the
-block products. On the Xeon W-2145 it took 0.64-0.97 of the time of the
-blocked default with a workspace in `trtri!` at orders 96-384 and 0.79-1.0
-in `potri!`; from order 448 to 512 it took more time. It changes the
-association of the products beside the diagonal blocks, and so the bits,
-not the rounding of each step.
+The largest order, by element type, at which [`Fast`](@ref) inverts a
+triangular matrix of a BLAS type unblocked, with the inversion kernel of the
+diagonal blocks of the blocked default: in `trtri!`, and in the inversion
+step of `potri!`, whose product keeps the algorithm of `Fast`. Up to this
+order the matrix stays in the caches, where the unblocked kernel avoids the
+overhead of the block products. On the Xeon W-2145 it took 0.74-1.0 of the
+time of the blocked default in `trtri!` of a real type at orders 192-384,
+0.84-1.0 for ComplexF64 at orders 96-224 and 0.95-1.01 for ComplexF32 at
+orders 96-160; from order 256 (ComplexF64) and 192 (ComplexF32) it took
+more time. It changes the association of the products beside the diagonal
+blocks, and so the bits, not the rounding of each step.
 """
-const TRTRI_FAST_UNBLOCKED_ORDER = 384
+const TRTRI_FAST_UNBLOCKED_ORDER = (Float32=384, Float64=384, ComplexF32=160, ComplexF64=224)
 
 # Whether `Fast` inverts the triangle of order `n` unblocked, for the
 # `Blocked` algorithm `blk` that it selects otherwise. The callers branch on
 # it, so that each call has one algorithm type.
 fast_unblocked_inverse(blk::Algorithm, ::Type{T}, n::Integer) where {T} =
-    blk isa Blocked && is_blas_type(T) && n <= TRTRI_FAST_UNBLOCKED_ORDER
+    blk isa Blocked && is_blas_type(T) && n <= type_entry(TRTRI_FAST_UNBLOCKED_ORDER, T)
 function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Fast)
     T = eltype(A)

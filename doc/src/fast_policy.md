@@ -147,14 +147,15 @@ unblocked panel when the remaining reflector count reaches `qr_crossover`.
 Without workspace it uses vectorized QR. Reflector products can peel their
 alignment heads from 512 rows. Other element types retain the default.
 
-GETRF uses recursion for BLAS matrices with at least as many rows as columns
-and at most 128 columns for real types or 64 for complex types. Lower POTRI of
+GETRF uses recursion for Float32 and Float64 matrices with at least as many
+rows as columns and 64 to 128 columns. Lower POTRI of
 Float32 or Float64 with workspace multiplies through copied adjoints of its
 diagonal blocks. TRTRI, and the inversion step of POTRI, of a BLAS type up to
-order 384 (`TRTRI_FAST_UNBLOCKED_ORDER`) take the unblocked default
+the order of `TRTRI_FAST_UNBLOCKED_ORDER` (384 for real types, 160 for
+ComplexF32, 224 for ComplexF64) take the unblocked default
 Vectorized inverse, whose products beside the diagonal blocks differ in
 association from the blocked default above order 64; the matrix of that
-order stays in the caches, where the unblocked kernel took 0.64-0.97 of the
+order stays in the caches, where the unblocked kernel took 0.74-1.0 of the
 blocked time on the Xeon. The rounding-depth and underflow queries of TRTRI
 with Fast follow the selected algorithm. SYGST and HEGST from order 96 use a
 blocked reduction with block size 64 and the policy's update and solve tiles.

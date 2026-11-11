@@ -37,9 +37,9 @@
         before = copy(singular)
         @test f(prefix..., singular, IB.Fast())[2] == 2
         @test isequal(singular, before)
-        # The bounds of TRTRI follow the unblocked inverse up to order 384;
-        # the product of POTRI keeps the default.
-        o = IB.TRTRI_FAST_UNBLOCKED_ORDER
+        # The bounds of TRTRI follow the unblocked inverse up to the order
+        # of the type; the product of POTRI keeps the default.
+        o = IB.type_entry(IB.TRTRI_FAST_UNBLOCKED_ORDER, T)
         for n in (129, o, o + 1)
             unblocked = f === IB.trtri! && n <= o
             alg = unblocked ? IB.default_triangular(T) : IB.default_trtri(T)
@@ -104,8 +104,9 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(2362)
-    o = IB.TRTRI_FAST_UNBLOCKED_ORDER
-    for T in (Float32, ComplexF64), u in ('U', 'L'), n in (o, o + 1)
+    for T in (Float32, ComplexF64), u in ('U', 'L'), step in (0, 1)
+        o = IB.type_entry(IB.TRTRI_FAST_UNBLOCKED_ORDER, T)
+        n = o + step
         F = cholesky_factor(rng, T, u, n)
         d = IB.default_trtri(T)
         ws = zeros(UInt8, max(IB.trtri_workspace_size(T, n, IB.Fast()),
