@@ -1220,6 +1220,10 @@ updates; `getrf!` rejects `Vectorized` for its updates.
 `Packed{W,R,NR,KU}(mc, kc, nc)` copies operands into caller-owned byte
 workspace. A is stored as column-contiguous micro-panels of `R W` rows; B as
 row-contiguous micro-panels of `NR` columns. Partial panels are zero-padded.
+The whole micro-panels of an untransposed `A` with unit stride are packed one
+micro-panel after the other, or, for an `A` of at least `PACK_A_COLUMN_BYTES`
+(16 MiB), one column of `A` after the other: an `A` beyond the cache is then
+read in address order. The packed bytes are the same.
 Packing handles transpose, conjugation, and generic input layouts; complex A
 uses split real and imaginary parts. A strided output whose rows are not
 contiguous takes the same tiles, which load and store its elements one at a
