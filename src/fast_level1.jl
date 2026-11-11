@@ -24,8 +24,13 @@ before they enter and stores only the lanes of its elements.
 struct Masked{W,U} <: Algorithm end
 
 @inline loop_algorithm(::Masked{W,U}) where {W,U} = Vectorized{W,U}()
-check_algorithm(kernel::Symbol, ::Masked, arrays::AbstractArray...) =
-    check_vectorized(kernel, arrays...)
+# The kernels with a method for `Masked`; another kernel raises the error of
+# an unsupported algorithm.
+const MASKED_KERNELS = (:dot, :dotu, :dotc, :asum, :axpy_dot!)
+function check_algorithm(kernel::Symbol, alg::Masked, arrays::AbstractArray...)
+    kernel in MASKED_KERNELS || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 
 """
     Interleaved{W,U}()
@@ -57,8 +62,10 @@ multiply-adds per product; this form takes one shuffle per vector of `y`.
 """
 struct Interleaved{W,U} <: Algorithm end
 
-check_algorithm(kernel::Symbol, ::Interleaved, arrays::AbstractArray...) =
-    check_vectorized(kernel, arrays...)
+function check_algorithm(kernel::Symbol, alg::Interleaved, arrays::AbstractArray...)
+    kernel in (:dot, :dotu, :dotc) || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 
 # ---- dot products ----------------------------------------------------------
 

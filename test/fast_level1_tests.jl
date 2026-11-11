@@ -63,6 +63,14 @@ end
     @test_throws ArgumentError IB.axpy!(1im, x, x, IB.Fast())
     @test_throws ArgumentError IB.dot(Number[1], Number[1], IB.Fast())
     @test IB.nrm2([1, 2], IB.Fast()) === IB.nrm2([1, 2])
+    # The internal algorithms raise the error of an unsupported algorithm on
+    # a kernel without their loop.
+    z = ones(16)
+    @test_throws ArgumentError IB.asum(z, IB.Interleaved{4,2}())
+    @test_throws ArgumentError IB.nrm2(z, IB.Masked{8,4}())
+    @test_throws ArgumentError IB.axpy!(1, z, copy(z), IB.Masked{8,4}())
+    @test_throws ArgumentError IB.axpy!(1, z, copy(z), IB.Peeled{8,4}())
+    @test_throws ArgumentError IB.scal!(2, copy(z), IB.Peeled{8,4}())
     y = fill(NaN, 3)
     @test IB.axpby!(2, x, 0, y, IB.Fast()) == fill(2.0, 3)
     @test IB.iamax([2.0, NaN, NaN], IB.Fast()) == 2

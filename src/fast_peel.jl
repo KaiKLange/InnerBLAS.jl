@@ -41,8 +41,14 @@ most two, within the bounds that the queries of `Fast` give.
 struct Peeled{W,U} <: Algorithm end
 
 @inline loop_algorithm(::Peeled{W,U}) where {W,U} = Vectorized{W,U}()
-check_algorithm(kernel::Symbol, ::Peeled, arrays::AbstractArray...) =
-    check_vectorized(kernel, arrays...)
+# The kernels with a method for `Peeled`; another kernel raises the error of
+# an unsupported algorithm.
+const PEELED_KERNELS = (:dot, :dotu, :dotc, :asum, :nrm2, :sumsq, :axpy_dot!, :gemv!,
+                        :trmv!, :trsv!)
+function check_algorithm(kernel::Symbol, alg::Peeled, arrays::AbstractArray...)
+    kernel in PEELED_KERNELS || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 
 # The algorithm of `Fast` for a kernel with peeling: `Peeled` in place of the
 # default `Vectorized` for the operands of `large` sizes, the default
