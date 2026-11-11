@@ -250,6 +250,7 @@ end
         end
         W, U = typeof(d).parameters
         IB.peel_size(f === IB.axpy_dot! ? f : IB.dotc, d, x) && return d
+        f === IB.axpy_dot! && return IB.masked_update_tail(d, x) ? IB.Masked{W,U}() : d
         return n >= W && n % W != 0 ? IB.Masked{W,U}() : d
     end
     reference_asum(x) = sum(a -> abs(real(a)) + abs(imag(a)), to_reference(x);

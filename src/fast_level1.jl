@@ -11,7 +11,8 @@ vector, fewer than `W`, enter as one more vector of the last block, loaded
 with the other lanes zero (`rget_partial`), in place of the serial tail: the
 real dot products, `asum` and `axpy_dot!` of `Fast` on unit-stride operands
 of one BLAS element type below the sizes of `Peeled`, from `W` elements and
-for lengths that are not multiples of `W` (`masked_tail`). An internal
+for lengths that are not multiples of `W` (`masked_tail`), `axpy_dot!` for
+a tail of at least four elements (`masked_update_tail`). An internal
 algorithm; on other operands it runs `Vectorized{W,U}()` with its bits.
 
 Each accumulator takes at most `k = ⌈n/(U W)⌉` vectors, so the depth is that
@@ -331,6 +332,15 @@ end
 @inline function masked_tail(::Vectorized{W}, x::AbstractVector) where {W}
     n = unit_length(x)
     return n >= W && n % W != 0
+end
+
+# `axpy_dot!` takes `Masked` for a tail of at least four elements: its masked
+# step loads and stores `y`, which costs more than up to three serial
+# elements, and a masked load that overlaps a store of the same call waits
+# for it.
+@inline function masked_update_tail(::Vectorized{W}, x::AbstractVector) where {W}
+    n = unit_length(x)
+    return n >= W && n % W >= 4
 end
 
 """

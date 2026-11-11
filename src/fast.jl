@@ -187,7 +187,7 @@ rotg(a::Number, b::Number, ::Fast) = rotg(a, b, default_algorithm(rotg, a, b))
     d = default_algorithm(axpy_dot!, x, y, z)
     d isa Vectorized || return axpy_dot!(alpha, x, y, z, d)
     peel_size(axpy_dot!, d, x) && return axpy_dot!(alpha, x, y, z, fast_peeled(d, true))
-    masked_tail(d, x) && return axpy_dot!(alpha, x, y, z, masked(d))
+    masked_update_tail(d, x) && return axpy_dot!(alpha, x, y, z, masked(d))
     return axpy_dot!(alpha, x, y, z, d)
 end
 
