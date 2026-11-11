@@ -4,10 +4,15 @@ EnzymeRules.inactive(::typeof(IB.iamax), args...) = nothing
 
 # The forward return and the augmented return of a kernel that returns the
 # pair (x, y).
+# The shadow of a returned pair with at least one active array: the shadow of
+# each active array, and a constant array itself, as Enzyme passes the shadow
+# of a constant under run-time activity. `nothing` when both are constant.
+pair_shadow(x, y) = x isa Dup || y isa Dup ?
+                    (x isa Dup ? x.dval : value(x), y isa Dup ? y.dval : value(y)) : nothing
 function pair_return(config, x, y)
-    shadow = x isa Dup && y isa Dup ? (x.dval, y.dval) : nothing
+    shadow = pair_shadow(x, y)
     if needs_shadow(config) && shadow !== nothing
-        needs_primal(config) && return Duplicated((x.val, y.val), shadow)
+        needs_primal(config) && return Duplicated((value(x), value(y)), shadow)
         return shadow
     end
     needs_primal(config) && return (value(x), value(y))
@@ -15,8 +20,7 @@ function pair_return(config, x, y)
 end
 augmented_pair_return(config, x, y, tape) =
     AugmentedReturn(needs_primal(config) ? (value(x), value(y)) : nothing,
-                    needs_shadow(config) && x isa Dup && y isa Dup ?
-                    (x.dval, y.dval) : nothing, tape)
+                    needs_shadow(config) ? pair_shadow(x, y) : nothing, tape)
 
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.swap!)}, ::Type, x, y,
                              rest::Annotation...)

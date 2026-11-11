@@ -53,6 +53,18 @@
     EnzymeRules.forward(fwd, Const(IB.scal!), Duplicated, Duplicated(1.0, 1.0),
                         Duplicated(xs, dxs))
     @test xs == [2.0, -1.0] && dxs == [2.0, -1.0]
+    # A returned pair with one constant array keeps the shadow of the active
+    # one; the shadow of the constant array is the array.
+    xr, yr, dyr = [1.0, 2.0], [3.0, -1.0], [0.5, 4.0]
+    x0, y0, dy0 = copy(xr), copy(yr), copy(dyr)
+    c, s = 0.6, 0.8
+    r = EnzymeRules.forward(fwd, Const(IB.rot!), Duplicated, Duplicated(xr, xr),
+                            Duplicated(yr, dyr), Const(c), Const(s))
+    @test xr ≈ c .* x0 .+ s .* y0 && yr ≈ c .* y0 .- s .* x0
+    @test r isa Duplicated && r.val === (xr, yr)
+    @test r.dval[1] === xr && r.dval[2] === dyr && dyr ≈ c .* dy0
+    rotated(t) = (u = [1.0, 2.0]; w = [t, 3t]; IB.rot!(u, w, 0.6, 0.8)[2][2])
+    @test only(autodiff(set_runtime_activity(Forward), rotated, Duplicated(1.0, 1.0))) ≈ 1.8
 
     f!(y, x, M) = (IB.gemv!('N', 1.0, M, x, 0.0, y); nothing)
     M, x = randn(rng, 4, 3), randn(rng, 3)
