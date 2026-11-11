@@ -41,6 +41,7 @@ class Jobs(unittest.TestCase):
         self.assertIn("digests", names)
         digest = next(job for job in jobs if job["name"] == "digests")
         self.assertTrue(digest["command"][-1].endswith("digests/0123456_znver4.tsv"))
+        self.assertEqual(digest["makedirs"], [str(Path("/tmp/out/digests"))])
         compare = next(job for job in jobs if job["name"] == "compare-level3_focus")
         self.assertIn("--backends=innerblas,innerblas-fast,openblas,aocl", compare["command"])
         trsm = next(job for job in jobs if job["name"] == "trsm-profiles-Float64-L")
@@ -125,6 +126,53 @@ class Loop(unittest.TestCase):
             self.assertTrue(json.loads((out / "status.json").read_text())["complete"])
             with self.assertRaises(SystemExit):
                 queue.run_jobs(jobs, out, False, identity)
+
+    def test_job_directories(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            target = out / "digests" / "a.tsv"
+            write = f"import pathlib; pathlib.Path({str(target)!r}).write_text('a')"
+            jobs = [self.job("digests", write, makedirs=[str(target.parent)])]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 0)
+            self.assertEqual(target.read_text(), "a")
+
+    def test_resume_reruns_a_changed_job(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            jobs = [self.job("same", "print('one')"), self.job("measure", "print('two callers')")]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 0)
+            jobs[1] = self.job("measure", "print('four callers')")
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            state = json.loads((out / "status.json").read_text())
+            self.assertEqual(state["jobs"]["same"]["attempt"], 1)
+            entry = state["jobs"]["measure"]
+            self.assertEqual((entry["attempt"], entry["command"][-1]),
+                             (2, "print('four callers')"))
+            self.assertEqual(Path(entry["log"]).read_text(), "four callers\n")
+            self.assertEqual([Path(p).read_text() for p in entry["earlier_logs"]],
+                             ["two callers\n"])
+
+    def test_retry_ignores_the_records_of_a_failed_attempt(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            good, bad = out / "good.toml", out / "bad.toml"
+            for path, threads in ((good, 1), (bad, 8)):
+                path.write_text(f"complete = true\ndisturbed = false\nimage_threads = {threads}\n"
+                                "[[rows]]\ncheck_passed = true\n")
+            jobs = [self.job("measure", f"print('record: {bad}')", timed=True,
+                             stop_on_failure=False)]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 1)
+            state = json.loads((out / "status.json").read_text())
+            self.assertEqual(state["jobs"]["measure"]["status"], "image_threads")
+            jobs = [self.job("measure", f"print('record: {good}')", timed=True,
+                             stop_on_failure=False)]
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            entry = json.loads((out / "status.json").read_text())["jobs"]["measure"]
+            self.assertEqual((entry["status"], entry["attempt"]), ("passed", 2))
+            self.assertTrue(entry["log"].endswith("measure.attempt2.log"))
 
     def test_stop_on_failure(self):
         identity = queue.source_identity()

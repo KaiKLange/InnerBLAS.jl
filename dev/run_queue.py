@@ -172,7 +172,8 @@ def queue_jobs(args, output, cpu_name):
     command, timeout_seconds, and the flags timed (pinned, image partitioning checked),
     online (network allowed), allow_failure (its failure is data) and stop_on_failure
     (a failure of a setup, correctness or digest job stops the queue; a failed
-    measurement does not)."""
+    measurement does not). The runner creates the directories in makedirs before the
+    command starts."""
     julia = args.julia
     jobs = []
     phases = set(args.phases)
@@ -187,9 +188,10 @@ def queue_jobs(args, output, cpu_name):
     if args.cpus:
         pin += ["taskset", "-c", args.cpus]
 
-    def add(phase, name, command, timeout=7200, timed=False, online=False, allow_failure=False):
+    def add(phase, name, command, timeout=7200, timed=False, online=False, allow_failure=False,
+            makedirs=()):
         if phase in phases:
-            jobs.append({"name": name, "phase": phase,
+            jobs.append({"name": name, "phase": phase, "makedirs": [str(d) for d in makedirs],
                          "command": (pin if timed else []) + command,
                          "timeout_seconds": timeout, "timed": timed, "online": online,
                          "allow_failure": allow_failure,
@@ -214,7 +216,8 @@ def queue_jobs(args, output, cpu_name):
         'julia_args=["--check-bounds=auto"])'], timeout=3 * 3600, allow_failure=True)
 
     digest = output / "digests" / f"{args.source['commit'][:7]}_{cpu_name}.tsv"
-    add("digests", "digests", bench + ["dev/hash_outputs.jl", str(digest)], timeout=3 * 3600)
+    add("digests", "digests", bench + ["dev/hash_outputs.jl", str(digest)], timeout=3 * 3600,
+        makedirs=[digest.parent])
 
     add("calibrate", "calibrate", timed + [f"--threads={threads}", "bench/calibrate.jl",
         f"--callers={caller_list}", f"--out={records}"], timeout=3600, timed=True)
@@ -291,7 +294,10 @@ def job_environment(job):
 def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_environment,
              after_job=None):
     """Run the jobs in order with the status in output/status.json; return the exit code.
-    A job that passed in an earlier run of the same tree is skipped with resume."""
+    With resume, a job that passed in an earlier run of the same tree is skipped when
+    its definition (command, timeout and flags) is the one that ran; a job whose
+    definition changed runs again. Each attempt of a job writes its own log, so that the
+    records of a failed attempt do not enter the checks of a later one."""
     output.mkdir(parents=True, exist_ok=True)
     status_path = output / "status.json"
     if resume:
@@ -315,18 +321,29 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
     failed = False
     for job in jobs:
         name = job["name"]
-        if state["jobs"].get(name, {}).get("status") in ("passed", "failed_allowed"):
-            continue
+        earlier = state["jobs"].get(name, {})
+        if earlier.get("status") in ("passed", "failed_allowed"):
+            if all(earlier.get(key) == value for key, value in job.items()):
+                continue
+            print(f"{timestamp()} CHANGED {name}: its definition differs from the run "
+                  "that passed; running it again", flush=True)
         if source_identity() != identity:
             state["error"] = "Source changed between jobs; stopped without measuring another tree."
             save()
             return 1
-        entry = dict(job, status="running", started=timestamp(), log=str(output / f"{name}.log"))
+        # The first attempt writes <name>.log, attempt k writes <name>.attempt<k>.log.
+        attempt = earlier.get("attempt", 1 if earlier else 0) + 1
+        log_name = f"{name}.log" if attempt == 1 else f"{name}.attempt{attempt}.log"
+        earlier_logs = earlier.get("earlier_logs", []) + ([earlier["log"]] if earlier else [])
+        entry = dict(job, status="running", started=timestamp(), attempt=attempt,
+                     log=str(output / log_name), earlier_logs=earlier_logs)
+        for directory in job.get("makedirs", ()):
+            Path(directory).mkdir(parents=True, exist_ok=True)
         state["jobs"][name] = entry
         save()
         print(f"{timestamp()} START {name}", flush=True)
         start = time.monotonic()
-        with open(entry["log"], "a") as log:
+        with open(entry["log"], "w") as log:
             process = subprocess.Popen(job["command"], cwd=ROOT, env=environment(job),
                                        stdout=log, stderr=subprocess.STDOUT,
                                        start_new_session=True)
