@@ -110,12 +110,13 @@ end
         end
         # The default algorithm, with and without its workspace, and every
         # layout: the composition with the default inner algorithms.
-        expected = first(IB.potri!(uplo, copy(F)))
         ws = potri_ws(T, n, d)
-        @test bits_equal(first(IB.potri!(uplo, copy(F), ws)), expected)
+        expected = first(IB.potri!(uplo, copy(F), ws))
         for (_, Fv) in matrix_variants(F)
             @test bits_equal(collect(first(IB.potri!(uplo, Fv, ws))), expected)
         end
+        # The call without a workspace runs other schedules of its products.
+        expected = first(IB.potri!(uplo, copy(F)))
         for (_, Fv) in matrix_variants(F)
             @test bits_equal(collect(first(IB.potri!(uplo, Fv))), expected)
         end

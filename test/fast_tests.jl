@@ -200,7 +200,7 @@ end
     rng = StableRNG(20261030)
     alg = IB.Fast()
     @test (alg.trmm_pack_order, alg.trmm_pack_columns) == (4, 128)
-    @test IB.TRMM_FAST_TILES ==
+    @test IB.TRMM_TRANSPOSED_TILES ==
           (upper=384, lower=256, lower_columns=12, narrow=64, narrow_columns=4)
     for T in (Float32, Float64),
         (m, n) in ((0, 3), (3, 0), (15, 64), (16, 4), (16, 3), (16, 16), (64, 8), (64, 11),
@@ -219,7 +219,14 @@ end
             packs = supplied && m >= 4 && n >= min(128, columns)
             tiles = lower ? (m <= 256 && n >= 12) || (m <= 64 && n >= 4) : m <= 384
             inner = packs ? IB.gemm_profile(T, :default).packed :
-                    tiles ? IB.Reference() : IB.default_algorithm(IB.trmm!, T)
+                    IB.default_algorithm(IB.trmm!, T)
+            # Inside the tile bounds the default runs the reference order.
+            tiles == IB.trmm_real_tiles(T, lower, m, n) || error("tile rule")
+            if tiles && !packs && m > 0 && n > 0
+                @test bits_equal(IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B)),
+                                 IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B),
+                                          IB.Reference()))
+            end
             expected = packs ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, inner) :
                        IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), inner)
             out = supplied ? IB.trmm!('L', uplo, trans, diag, 0.7, A, copy(B), ws, alg) :

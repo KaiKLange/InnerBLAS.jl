@@ -23,8 +23,10 @@ For `'C'`, conjugation follows conversion to `T`. The in-place traversal
 keeps every required input available until its last use.
 
 The default is the algorithm of [`trmv!`](@ref). On the left, real
-Vectorized products use TRMV's reference order for stored A and its
-lane-based inner products for transposed A. Complex left products and all
+Vectorized products use TRMV's reference order for stored A. For transposed
+A they use the reference order at the sizes of `TRMM_TRANSPOSED_TILES` for
+Float32 and Float64, and TRMV's lane-based inner products otherwise, so the
+bits of such a product depend on its dimensions. Complex left products and all
 right products use the reference order. Register tiles group independent
 sums without changing that order.
 
@@ -232,6 +234,15 @@ end
             trmm_left!(Reference(), upper, fa, unit, α, A, B, m, n)
         end
         return nothing
+    elseif trmm_real_tiles(eltype(B), lower, m, n)
+        if layout(A, B) isa UnitStride
+            tiles = u === nothing ? default_gemm(eltype(B)).unpacked : u
+            trmm_transposed_tiles!(tiles, alg, lower, unit, fa, α, A, B, m, n)
+        else
+            # Other layouts: the reference loops, with the bits of the tiles.
+            trmm_left!(Reference(), upper, fa, unit, α, A, B, m, n)
+        end
+        return nothing
     elseif layout(A, B) isa UnitStride && eltype(B) <: Real
         j = trmm_column_groups!(Val(W), trmm_columns(eltype(B)), lower, unit, fa, A, B, m, n)
         if !exact_one(α)
@@ -281,6 +292,31 @@ trmm_gemm(alg::BySize, ::Type) = alg
 # Complex transposed left products use TransposedA tiles in place. Each
 # sum follows the reference order; only independent sums are grouped.
 trmm_transposed_tiles(::Type{T}) where {T} = T <: Complex
+
+"""
+    TRMM_TRANSPOSED_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
+                             narrow_columns=4)
+
+Largest orders at which the vectorized left `trmm!` of Float32 or Float64
+arrays of unit stride with a transposed `op(A)` runs the GEMM register tiles
+reading `op(A)` from `A`, in the reference order of each sum. An upper
+triangular `op(A)` takes the tiles through order `upper`; a lower triangular
+one through `lower` with at least `lower_columns` columns of `B`, and through
+`narrow` from `narrow_columns` columns. Other sizes take the inner products
+in lanes of `trmv!` by groups of columns, which are faster there. The two
+schedules give different bits, so the result of a call depends on its
+dimensions as stated here. Measured on a Xeon with AVX-512: the tiles take
+0.3 to 0.95 of the time of the column groups inside these bounds.
+"""
+const TRMM_TRANSPOSED_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
+                               narrow_columns=4)
+function trmm_real_tiles(::Type{T}, lower::Bool, m::Integer, n::Integer) where {T}
+    T === Float32 || T === Float64 || return false
+    c = TRMM_TRANSPOSED_TILES
+    lower || return m <= c.upper
+    return (m <= c.lower && n >= c.lower_columns) ||
+           (m <= c.narrow && n >= c.narrow_columns)
+end
 
 """
     trmm_left_tile(T, fa) -> RegisterTile

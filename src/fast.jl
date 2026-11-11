@@ -296,16 +296,6 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         if T <: Real && layout(A, B) isa UnitStride
             if ws !== nothing && fast_trmm_packs(alg, lower, m, n)
                 inner = fast_tiles(alg, default_gemm(T), T).packed
-            elseif fast_trmm_tiles(lower, m, n)
-                αT = convert_scalar(:trmm!, :α, T, alpha)
-                (m == 0 || n == 0) && return B
-                if exact_zero(αT)
-                    scale_columns!(inner, B, αT, m, n)
-                else
-                    trmm_transposed_tiles!(default_gemm(T).unpacked, default_triangular(T),
-                                           lower, unit, fa, αT, A, B, m, n)
-                end
-                return B
             end
         end
     end
@@ -339,26 +329,6 @@ function fast_trmm_packs(alg::Fast, lower::Bool, m::Integer, n::Integer)
     columns = lower ? max(m <= 32 ? c.lower[1] : m <= 64 ? c.lower[2] : c.lower[3], m ÷ 8) :
               max(m < 12 ? c.upper[1] : c.upper[2], m ÷ 32)
     return n >= min(alg.trmm_pack_columns, columns)
-end
-
-"""
-    TRMM_FAST_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
-                       narrow_columns=4)
-
-Largest orders for using GEMM register tiles in an unpacked real left TRMM
-with transposed `op(A)` under [`Fast`](@ref). An upper triangular `op(A)`
-uses tiles through `upper`; a lower triangular one uses them through `lower`
-when there are at least `lower_columns` output columns, and through `narrow`
-from `narrow_columns` columns. This route follows the reference accumulation
-order.
-"""
-const TRMM_FAST_TILES = (upper=384, lower=256, lower_columns=12, narrow=64,
-                         narrow_columns=4)
-function fast_trmm_tiles(lower::Bool, m::Integer, n::Integer)
-    c = TRMM_FAST_TILES
-    lower || return m <= c.upper
-    return (m <= c.lower && n >= c.lower_columns) ||
-           (m <= c.narrow && n >= c.narrow_columns)
 end
 
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,

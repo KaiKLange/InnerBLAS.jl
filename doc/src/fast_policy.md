@@ -132,12 +132,9 @@ column count reaches:
 
 `trmm_pack_columns` caps both counts, and `trmm_pack_order` is 4 by default.
 
-Without this packing choice, real transposed left TRMM uses GEMM register tiles
-through order 384 for an upper `op(A)`; for a lower one through order 256 with
-at least twelve output columns and through order 64 with at least four. These
-tiles use reference accumulation
-order. Other calls, complex transposed left TRMM among them, retain their
-selected triangular algorithm.
+Without this packing choice TRMM takes the default triangular algorithm, which
+runs GEMM register tiles for a real transposed left product at the sizes of
+`TRMM_TRANSPOSED_TILES`.
 The workspace query covers every transpose and triangle flag for its dimensions.
 
 TRSM with workspace uses blocks of 64 from order 512 when the number of right

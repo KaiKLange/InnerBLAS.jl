@@ -22,8 +22,14 @@ function trmm_expected(side, uplo, trans, diag, α, A, B, alg)
     side == 'R' && return trmm_reference(side, uplo, trans, diag, α, A, B)
     # A complex type takes the reference order on the left for every flag.
     eltype(B) <: Complex && return trmm_reference(side, uplo, trans, diag, α, A, B)
-    R = copy(B)
     m, n = size(B)
+    # A real vectorized product with op(A) transposed takes the reference
+    # order at the sizes of TRMM_TRANSPOSED_TILES.
+    lower = (uplo == 'L') == (trans == 'N')
+    if alg isa IB.Vectorized && trans != 'N' && IB.trmm_real_tiles(eltype(B), lower, m, n)
+        return trmm_reference(side, uplo, trans, diag, α, A, B)
+    end
+    R = copy(B)
     for j in 1:n
         x = IB.trmv!(uplo, trans, diag, A, R[:, j], alg)
         R[:, j] = IB.scale.(α, x)

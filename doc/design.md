@@ -1754,10 +1754,13 @@ generated straight-line code. The inferred code of the inline helpers, with
 `trsm_solve_left!` the largest group, is the larger part of the package image.
 
 TRMM, the triangular matrix product `B = α op(A) B` or `α B op(A)`, is
-the product of TRMV on each column of `B` for the left side, with the
-bits of TRMV with the same algorithm for a real type: the reference order
-for `'N'` and the inner products in lanes for the transposed flags; a
-complex type takes the reference order for every flag. The right side is
+the product of TRMV on each column of `B` for the left side. A real type
+takes the reference order for `'N'`. For the transposed flags the vectorized
+algorithm takes the reference order at the sizes of `TRMM_TRANSPOSED_TILES`
+for Float32 and Float64, where the GEMM register tiles are faster, and the
+inner products in lanes of TRMV elsewhere, so the bits depend on the
+dimensions as that constant states, and not on the layout. A complex type
+takes the reference order for every flag. The right side is
 the reference order of TRMV on each row with the transposed flag, and for
 the conjugate transpose the row conjugated before and after a product
 with `'N'`, which gives the operations of the direct product with `A^H`,
