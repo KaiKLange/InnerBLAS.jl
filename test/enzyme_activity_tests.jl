@@ -45,6 +45,15 @@
                             Const(K), Const(B), Const(1.0), Duplicated(C1, C1))
     @test C1 ≈ K * B + C0 && r isa Duplicated && r.val === C1 && r.dval === C1
 
+    # A number equal to its tangent is active: only a shadow that is the
+    # primal array marks a constant.
+    double(α) = (v = [2.0]; IB.scal!(α, v); v[1])
+    @test only(autodiff(set_runtime_activity(Forward), double, Duplicated(1.0, 1.0))) ≈ 2
+    xs, dxs = [2.0, -1.0], zeros(2)
+    EnzymeRules.forward(fwd, Const(IB.scal!), Duplicated, Duplicated(1.0, 1.0),
+                        Duplicated(xs, dxs))
+    @test xs == [2.0, -1.0] && dxs == [2.0, -1.0]
+
     f!(y, x, M) = (IB.gemv!('N', 1.0, M, x, 0.0, y); nothing)
     M, x = randn(rng, 4, 3), randn(rng, 3)
     for ann in (Duplicated, DuplicatedNoNeed)

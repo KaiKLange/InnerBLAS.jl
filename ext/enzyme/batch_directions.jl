@@ -117,10 +117,12 @@ end
 # With run-time activity Enzyme passes an argument that is constant at run
 # time as `Duplicated(x, x)`: its shadow is its primal. The rules take such
 # an argument as `Const`, so that no derivative is written into a primal, and
-# run with static activity. They always return the primal here; the shadow of
-# a constant result is the result itself for an array or a tuple that holds
-# one, and zero for a number.
-runtime_constant(a) = a isa Dup && a.dval === a.val
+# run with static activity. Only a value that holds a reference, such as an
+# array or a view, is recognized this way: a number or another bits value
+# equal to its tangent, as `Duplicated(1.0, 1.0)`, is active. The rules
+# always return the primal here; the shadow of a constant result is the
+# result itself for an array or a tuple that holds one, and zero for a number.
+runtime_constant(a) = a isa Dup && !isbits(a.val) && a.dval === a.val
 static_annotation(a) = runtime_constant(a) ? Const(a.val) : a
 static_config(::FwdConfig{P,S,W,R,Z}) where {P,S,W,R,Z} = FwdConfig{true,S,W,false,Z}()
 static_config(::RevConfig{P,S,W,O,R,Z}) where {P,S,W,O,R,Z} = RevConfig{true,S,W,O,false,Z}()
