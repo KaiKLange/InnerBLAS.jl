@@ -159,9 +159,53 @@ function chain_product(vals, fs, lo::Int, hi::Int)
 end
 chain_product(vals, fs) = chain_product(vals, fs, 1, length(fs))
 
+# A Gram chain Uᴴ W⁻ᴴ W⁻¹ U, with W the triangle of one array under the flag
+# of the third factor (`pocong!`), is YᴴY for Y = W⁻¹ U. Its derivatives
+# take two solves and three products through Y, where the product rule over
+# the four factors forms each inverse as a dense matrix.
+is_gram_chain(fs) =
+    length(fs) == 4 && fs[1].kind === :plain && fs[4].kind === :plain &&
+    fs[1].op == 'C' && fs[4].op == 'N' && fs[1].src === fs[4].src &&
+    fs[2].kind === :invtri && fs[3].kind === :invtri && fs[2].src === fs[3].src &&
+    fs[2].lower == fs[3].lower && fs[2].op == compose_operation('C', fs[3].op)
+
+# dP = dYᴴ Y + Yᴴ dY with dY = W⁻¹ (dU - dW Y), or nothing for constant
+# factors.
+function gram_chain_tangent(::Type{T}, vals, fs) where {T}
+    f, u = fs[3], fs[4]
+    f.src isa Dup || u.src isa Dup || return nothing
+    Y = chain_multiply(f.op, vals[3], 'N', vals[4])
+    R = u.src isa Dup ? Matrix{T}(u.src.dval) : zeros(T, size(Y))
+    if f.src isa Dup
+        dW = op_copy(f.op, factor_matrix(T, :tri, f.src.dval, f.lower))
+        R .-= ibmul('N', dW, 'N', Y)
+    end
+    dY = chain_multiply(f.op, vals[3], 'N', R)
+    dP = ibmul('C', dY, 'N', Y)
+    return dP .+ adjoint(dP)
+end
+
+# Ȳ = Y (G + Gᴴ), Ū = W⁻ᴴ Ȳ and W̄ = -Ū Yᴴ, mapped back through the flag.
+function gram_chain_pullback!(vals, fs, G::AbstractMatrix)
+    f, u = fs[3], fs[4]
+    f.src isa Dup || u.src isa Dup || return nothing
+    Y = chain_multiply(f.op, vals[3], 'N', vals[4])
+    Ū = chain_multiply('C', op_copy(f.op, vals[3]), 'N', ibmul('N', Y, 'N', G .+ adjoint(G)))
+    factor_pullback!(u, vals[4], Ū)
+    if f.src isa Dup
+        X = ibmul('N', Ū, 'C', Y)
+        X .= .-X
+        factor_pullback!(ChainFactor('N', :tri, f.src, f.lower), vals[3],
+                         f.op == 'N' ? X : f.op == 'T' ? Matrix(transpose(X)) :
+                         Matrix(adjoint(X)))
+    end
+    return nothing
+end
+
 # The tangent of a chain, the sum over its factors of the chain with the
 # tangent of that factor, or nothing for constant factors.
 function chain_tangent(::Type{T}, vals, fs, product=nothing) where {T}
+    is_gram_chain(fs) && return gram_chain_tangent(T, vals, fs)
     dP = nothing
     for k in eachindex(fs)
         f = fs[k]
@@ -201,6 +245,7 @@ end
 # cotangent G: that of op_k(V_k) is Lᴴ G Rᴴ, with L and R the products of
 # the factors before and after it, mapped back through op_k.
 function chain_pullback!(vals, fs, G::AbstractMatrix, product=nothing)
+    is_gram_chain(fs) && return gram_chain_pullback!(vals, fs, G)
     n = length(fs)
     for k in 1:n
         fs[k].src isa Dup || continue
