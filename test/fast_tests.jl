@@ -259,7 +259,7 @@ end
             copyto!(A, A0)
             w = ws === nothing ? () : (ws,)
             IB.geqrf!(A, tau, w..., IB.Fast())
-            inner = IB.fast_qr(T, ws, IB.Fast())
+            inner = IB.fast_qr(T, ws, IB.Fast(), m, n)
             expected = m >= r ? IB.peeled_panel(inner) : inner
             E, et = placed(T, m, n, off), zeros(T, n)
             copyto!(E, A0)

@@ -114,3 +114,31 @@ end
         @test isempty(allocations(IB.getrf!, M, Vector{Int}, Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast QR: wider blocks from order 512" tags = [:other] setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(20261111)
+    order, nb = IB.FAST_QR_BLOCK
+    alg = IB.Fast()
+    for (m, n) in ((order - 1, order + 9), (order + 9, order - 1), (4order, 8))
+        @test IB.fast_qr_blocked(Float64, alg, m, n).nb == IB.DEFAULT_QR_NB
+    end
+    @test IB.fast_qr_blocked(Float64, alg, order, order + 1).nb == nb
+    @test IB.fast_qr_blocked(Float16, alg, order, order) === IB.default_geqrf(Float16)
+    for T in (Float64, ComplexF32), (m, n) in ((order + 5, order), (order, order + 3))
+        A = test_randn(rng, T, m, n)
+        k = min(m, n)
+        ws = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
+        F, tau = IB.geqrf!(copy(A), zeros(T, k), ws, alg)
+        inner = IB.peeled_panel(IB.fast_qr(T, alg, m, n))
+        @test inner.nb == nb
+        E, et = IB.geqrf!(copy(A), zeros(T, k), ws, inner)
+        @test bits_equal(F, E) && bits_equal(tau, et)
+        d = IB.default_geqrf(T)
+        G, gt = IB.geqrf!(copy(A), zeros(T, k), d)
+        scale = sqrt(T <: Complex ? 2 : 1) * 64k * eps(real(T))
+        @test maximum(abs, abs.(triu(F)[1:k, 1:k]) .- abs.(triu(G)[1:k, 1:k])) <=
+              scale * maximum(abs, A) * sqrt(m)
+    end
+end

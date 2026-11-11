@@ -10,7 +10,7 @@
         pws = zeros(UInt8, IB.geqrf_workspace_size(T, m,n, policy))
         rest = primal_workspace ? (pws,) : ()
         F, tau = IB.geqrf!(A, tau, rest..., policy)
-        inner = primal_workspace ? IB.fast_qr(T, policy) : IB.default_geqrf(T)
+        inner = primal_workspace ? IB.fast_qr(T, policy, m, n) : IB.default_geqrf(T)
         bytes = IB.geqrf_pullback_workspace_size(T, m,n, policy; primal_workspace)
         @test bytes == IB.geqrf_pullback_workspace_size(T, m,n, inner)
         G, dt = randn(rng, T, m,n), randn(rng, T, min(m,n))

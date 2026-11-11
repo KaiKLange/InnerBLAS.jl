@@ -152,6 +152,8 @@ association. Other solves retain the ordinary substitution driver.
 
 For BLAS element types, QR with workspace uses blocked QR and switches to its
 unblocked panel when the remaining reflector count reaches `qr_crossover`.
+Its blocks hold 48 reflector columns when the matrix has at least 512 rows and
+columns, and `DEFAULT_QR_NB` otherwise; the pullback follows the same rule.
 Without workspace it uses vectorized QR. Reflector products can peel their
 alignment heads from 512 rows. Other element types retain the default.
 

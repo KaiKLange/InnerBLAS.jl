@@ -234,10 +234,10 @@ end
     rng = StableRNG(20261105)
     for T in (Float64, ComplexF64, Float16), crossover in (0, 2, 64)
         policy = IB.Fast(qr_crossover=crossover)
-        @test Ext.qr_pullback_algorithm(T, (Const(policy),)) === IB.default_geqrf(T)
+        @test Ext.qr_pullback_algorithm(T, (Const(policy),), 9, 7) === IB.default_geqrf(T)
         for ws in (UInt8[], Memory{UInt8}(undef, 0), view(zeros(UInt8, 3), 2:1))
-            @test Ext.qr_pullback_algorithm(T, (Const(ws), Const(policy))) ===
-                  IB.fast_qr(T, policy)
+            @test Ext.qr_pullback_algorithm(T, (Const(ws), Const(policy)), 9, 7) ===
+                  IB.fast_qr(T, policy, 9, 7)
         end
     end
     for T in (Float64, ComplexF64), workspace in (false, true)
@@ -259,7 +259,7 @@ end
         policy = IB.Fast(qr_crossover=crossover)
         ws = zeros(UInt8, IB.geqrf_workspace_size(Float64, m, n, policy))
         F, tau = IB.geqrf!(copy(A), zeros(n), ws, policy)
-        inner = IB.fast_qr(Float64, policy)
+        inner = IB.fast_qr(Float64, policy, m, n)
         pws = zeros(UInt8, IB.geqrf_pullback_workspace_size(Float64, m, n, inner))
         expected = IB.geqrf_pullback!(F, tau, copy(G), copy(dtau), pws, inner)
         loss(A, tau, ws, policy, G, dtau) = begin

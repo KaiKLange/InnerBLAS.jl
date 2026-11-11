@@ -43,10 +43,11 @@ end
 # Reference, Unblocked or Blocked algorithm, and the default otherwise. A
 # Blocked call without a workspace runs the reference, and so does its
 # pullback.
-function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
+function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) where {T}
     alg = derivative_algorithm(IB.default_geqrf(T), rest)
     ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
-    alg isa IB.Fast && return ws === nothing ? IB.default_geqrf(T) : IB.fast_qr_blocked(T, alg)
+    alg isa IB.Fast &&
+        return ws === nothing ? IB.default_geqrf(T) : IB.fast_qr_blocked(T, alg, m, n)
     alg isa IB.Blocked && ws === nothing && return IB.Reference()
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
@@ -84,7 +85,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.geqrf!)}, dret, tap
         t = keepT === nothing ? tau.val : keepT
         T = eltype(F)
         τ̄ = tau isa Dup ? tau.dval : zeros(T, length(t))
-        alg = qr_pullback_algorithm(T, rest)
+        alg = qr_pullback_algorithm(T, rest, size(F, 1), size(F, 2))
         ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, size(F, 1), size(F, 2), alg))
         IB.geqrf_pullback!(F, t, A.dval, τ̄, ws, alg)
     end

@@ -218,21 +218,35 @@ function underflow_weight(f::Union{typeof(axpby!),typeof(rot!)}, ::Fast,
                underflow_weight(f, Reference(), T, a, b, n))
 end
 
-# The blocked QR of the policy with the default inner algorithms, which
-# bounds and the pullback take, and with those of its profile.
-function fast_qr_blocked(::Type{T}, alg::Fast) where {T}
+"""
+    FAST_QR_BLOCK = (order=512, nb=48)
+
+Block width of the blocked QR of [`Fast`](@ref): `nb` reflector columns when
+the matrix has at least `order` rows and columns, and `DEFAULT_QR_NB`
+otherwise. The wider block shortens the trailing updates of large matrices;
+below `order` the narrower default block is faster.
+"""
+const FAST_QR_BLOCK = (order=512, nb=48)
+
+# The blocked QR of the policy for an `m × n` matrix with the default inner
+# algorithms, which bounds and the pullback take, and with those of its
+# profile.
+function fast_qr_blocked(::Type{T}, alg::Fast, m::Integer, n::Integer) where {T}
     is_blas_type(T) || return default_geqrf(T)
     b = blocked_geqrf(T)
-    return Blocked(b.nb, b.update, b.solve, b.panel; crossover=alg.qr_crossover)
+    nb = min(m, n) >= FAST_QR_BLOCK.order ? FAST_QR_BLOCK.nb : b.nb
+    return Blocked(nb, b.update, b.solve, b.panel; crossover=alg.qr_crossover)
 end
-fast_qr(::Type{T}, alg::Fast) where {T} = fast_tiles(alg, fast_qr_blocked(T, alg), T)
+fast_qr(::Type{T}, alg::Fast, m::Integer, n::Integer) where {T} =
+    fast_tiles(alg, fast_qr_blocked(T, alg, m, n), T)
 
-fast_qr(::Type{T}, ::Nothing, ::Fast) where {T} = default_geqrf(T)
-fast_qr(::Type{T}, ::Workspace, alg::Fast) where {T} = fast_qr(T, alg)
+fast_qr(::Type{T}, ::Nothing, ::Fast, m::Integer, n::Integer) where {T} = default_geqrf(T)
+fast_qr(::Type{T}, ::Workspace, alg::Fast, m::Integer, n::Integer) where {T} =
+    fast_qr(T, alg, m, n)
 
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector,
                         ws::Union{Workspace,Nothing}, alg::Fast)
-    inner = fast_qr(eltype(A), ws, alg)
+    inner = fast_qr(eltype(A), ws, alg, size(A, 1), size(A, 2))
     # One call per algorithm type, which a union of the two would box.
     size(A, 1) >= QR_PEEL_ROWS && return geqrf_checked!(A, tau, ws, peeled_panel(inner))
     return geqrf_checked!(A, tau, ws, inner)
@@ -260,7 +274,7 @@ peeled_panel(alg::Blocked) =
 peeled_panel(alg::Algorithm) = alg
 
 geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
-    geqrf_workspace_size(T, m, n, fast_qr(T, alg))
+    geqrf_workspace_size(T, m, n, fast_qr(T, alg, m, n))
 
 geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Workspace, alg::Fast{Tuned}) =
     with_tuned(a -> geqrf_checked!(A, tau, ws, a), alg, eltype(A))
@@ -364,12 +378,12 @@ trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
 function rounding_depth(::typeof(geqrf!), alg::Fast, ::Type{T}, m::Integer,
                          n::Integer) where {T<:Number}
     return max(rounding_depth(geqrf!, default_geqrf(T), T, m, n),
-               rounding_depth(geqrf!, fast_qr_blocked(T, alg), T, m, n))
+               rounding_depth(geqrf!, fast_qr_blocked(T, alg, m, n), T, m, n))
 end
 function underflow_weight(::typeof(geqrf!), alg::Fast, ::Type{T}, m::Integer,
                            n::Integer) where {T<:Number}
     return max(underflow_weight(geqrf!, default_geqrf(T), T, m, n),
-               underflow_weight(geqrf!, fast_qr_blocked(T, alg), T, m, n))
+               underflow_weight(geqrf!, fast_qr_blocked(T, alg, m, n), T, m, n))
 end
 function rounding_depth(::typeof(trmm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number}
     return max(rounding_depth(trmm!, default_triangular(T), T, k),

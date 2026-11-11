@@ -112,10 +112,11 @@ trtri_pullback_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
 potri_pullback_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     potri_pullback_bytes(T, n, fast_factor_pullback(alg, default_gemm(T)))
 
-function fast_qr_pullback(::Type{T}, alg::Fast, primal_workspace::Union{Bool,Nothing}) where {T}
+function fast_qr_pullback(::Type{T}, alg::Fast, primal_workspace::Union{Bool,Nothing},
+                          m::Integer, n::Integer) where {T}
     primal_workspace === nothing && throw(ArgumentError(
         "Fast QR pullback: specify primal_workspace=true or false to match the primal call"))
-    return primal_workspace ? fast_qr_blocked(T, alg) : fast_qr(T, nothing, alg)
+    return primal_workspace ? fast_qr_blocked(T, alg, m, n) : default_geqrf(T)
 end
 function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, Fbar::AbstractMatrix,
                          taubar::AbstractVector, ws::Workspace, alg::Fast;
@@ -123,9 +124,9 @@ function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, Fbar::AbstractM
     T = eltype(F)
     (eltype(tau) === T && eltype(Fbar) === T && eltype(taubar) === T) ||
         throw(ArgumentError("Fast QR pullback: factors and cotangents must have the same element type"))
-    return geqrf_pullback!(F, tau, Fbar, taubar, ws,
-                           fast_qr_pullback(T, alg, primal_workspace))
+    inner = fast_qr_pullback(T, alg, primal_workspace, size(F, 1), size(F, 2))
+    return geqrf_pullback!(F, tau, Fbar, taubar, ws, inner)
 end
 geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast;
                                primal_workspace::Union{Bool,Nothing}=nothing) where {T} =
-    geqrf_pullback_workspace_size(T, m, n, fast_qr_pullback(T, alg, primal_workspace))
+    geqrf_pullback_workspace_size(T, m, n, fast_qr_pullback(T, alg, primal_workspace, m, n))

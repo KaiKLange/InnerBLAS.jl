@@ -152,7 +152,7 @@ function changed_qr(T; shapes=((255,32),(511,32),(512,32),(769,32),(1024,96)))
     for (m,n) in shapes, ws in (false,true)
         c=Case(GeqrfKernel(),T,m,n); o0=make_operands(c,rng)
         # Compare the same outer QR algorithm to isolate panel peeling.
-        base=ws ? IB.fast_qr(T,IB.Fast()) : IB.vectorized_geqrf(T)
+        base=ws ? IB.fast_qr(T,IB.Fast(),m,n) : IB.vectorized_geqrf(T)
         for (name,alg) in (("unpeeled",base),("fast",IB.Fast()))
             o=merge(o0,(;ws=Vector{UInt8}(undef,IB.geqrf_workspace_size(T,m,n,alg))))
             run=ws ? ()->IB.geqrf!(o.A,o.tau,o.ws,alg) : ()->IB.geqrf!(o.A,o.tau,alg)
