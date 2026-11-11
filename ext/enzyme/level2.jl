@@ -22,6 +22,49 @@ function default_pullback(::DefaultPullbackKernel, ::Type{T}, arrays::Tuple,
     uniform = IB.is_blas_type(T) && all(a -> eltype(a) === T, arrays)
     return !explicit && uniform ? IB.default_gemm(T) : IB.Reference()
 end
+# Whether a reverse rule computes its cotangents with the default level 2
+# kernels directly: a call without an explicit algorithm on arrays of one
+# BLAS type `T`. Other calls take the matrix pullbacks on one column.
+function direct_cotangents(::Type{T}, rest::Tuple, arrays::AbstractArray...) where {T}
+    explicit = !isempty(rest) && last(rest).val isa IB.Algorithm
+    return !explicit && IB.is_blas_type(T) && all(a -> eltype(a) === T, arrays)
+end
+# Ā[i, j] += a[i] b[j] on the triangle of Ā, without the diagonal for `unit`.
+function triangle_rank_one!(Ā::AbstractMatrix, lower::Bool, unit::Bool, a::AbstractVector,
+                            b::AbstractVector)
+    n = length(a)
+    for j in 1:n
+        rows = lower ? ((j + unit):n) : (1:(j - unit))
+        isempty(rows) || IB.axpy!(b[j], view(a, rows), view(Ā, rows, j))
+    end
+    return Ā
+end
+# The cotangents of x = op(A) x, trmv!, by the default kernels: the triangle
+# of Ā takes the outer product of x̄ and the x before the call, and x̄
+# becomes op(A)ᴴ x̄. `Ā === nothing` for a constant A.
+function trmv_cotangents!(u::AbstractChar, t::AbstractChar, d::AbstractChar,
+                          A::AbstractMatrix, xold, Ā, x̄::AbstractVector)
+    lower, unit = is_lower(u), d == 'U' || d == 'u'
+    plain, transposed = t == 'N' || t == 'n', t == 'T' || t == 't'
+    if Ā !== nothing
+        if plain
+            triangle_rank_one!(Ā, lower, unit, x̄, conj(xold))
+        elseif transposed
+            triangle_rank_one!(Ā, lower, unit, conj(xold), x̄)
+        else
+            triangle_rank_one!(Ā, lower, unit, xold, conj(x̄))
+        end
+    end
+    if transposed && eltype(x̄) <: Complex
+        # op(A)ᴴ = conj(A): conj(A conj(x̄)).
+        conj!(x̄)
+        IB.trmv!(u, 'N', d, A, x̄)
+        conj!(x̄)
+    else
+        IB.trmv!(u, plain ? 'C' : 'N', d, A, x̄)
+    end
+    return x̄
+end
 
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,
                              trans::Const{<:AbstractChar}, α, A, x, β,
@@ -242,9 +285,15 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             x isa Dup || return (nothing, nothing, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
             Av = keepA === nothing ? value(A) : keepA
+            u, t, d = uplo.val, trans.val, diag.val
+            if $(f === :trmv!) && direct_cotangents(eltype(x.dval), rest, Av, x.dval,
+                                                    (A isa Dup ? (A.dval, xold) : ())...)
+                trmv_cotangents!(u, t, d, Av, xold, A isa Dup ? A.dval : nothing, x.dval)
+                return (nothing, nothing, nothing, nothing, nothing,
+                        map(_ -> nothing, rest)...)
+            end
             T, alg = pullback_algorithm(IB.$f, (Av, x.dval), rest)
             n = length(x.dval)
-            u, t, d = uplo.val, trans.val, diag.val
             x̄ = as_column(x.dval)
             if $(f === :trsv!)
                 ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))

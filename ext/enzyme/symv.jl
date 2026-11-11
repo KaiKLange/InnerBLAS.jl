@@ -13,6 +13,33 @@ function real_diagonal!(M::AbstractMatrix)
     return M
 end
 
+# (Ct + op(Ct)) v for the cotangent Ct of the triangle `u` of a symmetric or,
+# for `herm`, Hermitian update, with op the transpose or the adjoint: two
+# products of trmv!. The imaginary diagonal of Ā, which a Hermitian update
+# does not read, cancels in the sum.
+function triangle_sum_product(u::AbstractChar, herm::Bool, Ā::AbstractMatrix,
+                              v::AbstractVector)
+    w = IB.trmv!(u, 'N', 'N', Ā, copy(v))
+    return IB.axpy!(1, IB.trmv!(u, herm ? 'C' : 'T', 'N', Ā, copy(v)), w)
+end
+# The cotangent of the triangle `u` of A in y = α A x + β y of symv!, or
+# hemv! for `herm`, by the default kernels: the rank-two update of syr2! or
+# her2! with conj(α), ȳ and x, which counts the diagonal twice; the diagonal
+# takes one term, its real part for `herm`.
+function symv_cotangent_a!(u::AbstractChar, herm::Bool, α::Number, x::AbstractVector,
+                           ȳ::AbstractVector, Ā::AbstractMatrix)
+    c = conj(α)
+    diagonal = map(eachindex(x)) do i
+        g = c * ȳ[i] * conj(x[i])
+        Ā[i, i] + (herm ? real(g) : g)
+    end
+    herm ? IB.her2!(u, c, ȳ, x, Ā) : IB.syr2!(u, c, ȳ, x, Ā)
+    for i in eachindex(x)
+        Ā[i, i] = diagonal[i]
+    end
+    return Ā
+end
+
 for (f, fm, fa, fb, fr, fr2, herm) in
     ((:symv!, :symm!, :symm_pullback_a!, :symm_pullback_b!, :syr!, :syr2!, false),
      (:hemv!, :hemm!, :hemm_pullback_a!, :hemm_pullback_b!, :her!, :her2!, true))
@@ -79,6 +106,17 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             β isa Active &&
                 (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
             n = length(ȳ)
+            # A complex symmetric product has no default kernel for conj(A) ȳ.
+            if ($herm || T <: Real) &&
+               direct_cotangents(T, rest, Av, xv, ȳ, (A isa Dup ? (A.dval,) : ())...,
+                                 (x isa Dup ? (x.dval,) : ())...)
+                αT = convert(T, value(α))
+                A isa Dup && symv_cotangent_a!(u, $herm && T <: Complex, αT, xv, ȳ, A.dval)
+                x isa Dup && IB.$f(u, conj(αT), Av, ȳ, one(real(T)), x.dval)
+                IB.scal!(conj(convert(T, value(β))), ȳ)
+                return (nothing, dα, nothing, nothing, dβ, nothing,
+                        map(_ -> nothing, rest)...)
+            end
             alg = precision_algorithm(rest)
             alg isa IB.Reference && (alg = default_pullback(IB.$f, T, (Av, xv, ȳ), rest))
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
@@ -133,7 +171,11 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 IB.$fr(u, one(real(T)), convert(Vector{T}, xv), P, precision_policy(rest)...)
                 dα = scalar_cotangent(α.val, triangle_inner(P, Ā, lower, hc))
             end
-            if x isa Dup
+            if x isa Dup && direct_cotangents(T, rest, xv, Ā, x.dval)
+                # x̄ += conj(α) (Ct + Ctᵀ) conj(x), or α (Ct + Ctᴴ) x for her!.
+                s = triangle_sum_product(u, hc, Ā, hc ? xv : conj(xv))
+                IB.axpy!(hc ? real(convert(T, value(α))) : conj(convert(T, value(α))), s, x.dval)
+            elseif x isa Dup
                 alg = precision_algorithm(rest)
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, 1, alg))
                 pb = hc ? IB.herk_pullback! : IB.syrk_pullback!
@@ -188,9 +230,23 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             Ā = A.dval
             T = IB.compute_type(precision_algorithm(rest), xv, yv, Ā)
             hc = $herm && T <: Complex
+            αv = convert(T, value(α))
+            if !(α isa Active) &&
+               direct_cotangents(T, rest, xv, yv, Ā, (x isa Dup ? (x.dval,) : ())...,
+                                 (y isa Dup ? (y.dval,) : ())...)
+                # x̄ += conj(α) (Ct + op(Ct)) op(y) and ȳ += α₂ (Ct + op(Ct)) op(x),
+                # with α₂ = α for her2! and conj(α) for syr2!, and op the
+                # conjugate for syr2!.
+                u = uplo.val
+                x isa Dup && IB.axpy!(conj(αv), triangle_sum_product(u, hc, Ā, hc ? yv : conj(yv)),
+                                      x.dval)
+                y isa Dup && IB.axpy!(hc ? αv : conj(αv),
+                                      triangle_sum_product(u, hc, Ā, hc ? xv : conj(xv)), y.dval)
+                hc && !zero_update(α) && real_diagonal!(Ā)
+                return (nothing, dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+            end
             Ct = triangle_cotangent(T, Ā, lower, hc)
             f1, f2 = rank_2k_flags('N', hc)
-            αv = convert(T, value(α))
             α₂ = hc ? conj(αv) : αv
             X, Y = as_column(convert(Vector{T}, xv)), as_column(convert(Vector{T}, yv))
             if α isa Active
