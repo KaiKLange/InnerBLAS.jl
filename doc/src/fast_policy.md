@@ -133,7 +133,10 @@ selected triangular algorithm.
 The workspace query covers every transpose and triangle flag for its dimensions.
 
 TRSM with workspace uses blocks of 64 from order 512 when the number of right
-hand sides is between 32 and one quarter of the order. Left solves update rows
+hand sides is between 32 and one quarter of the order; a real transposed right
+solve takes them up to as many right-hand sides as the order. From order 384
+a Float64 left solve takes them from 32 right-hand sides, and a real
+transposed right solve from half the order. Left solves update rows
 with GEMM; transposed right solves update columns. The block sums change
 association. Other solves retain the ordinary substitution driver.
 

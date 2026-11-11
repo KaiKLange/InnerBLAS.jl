@@ -182,7 +182,8 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     # Without the blocks, for arrays of the compute type, the query of `Fast`
     # is that of `resolved`, which the call below checks: one check per call.
     ws === nothing ||
-        (eltype(A) === T && eltype(B) === T && !trsm_blocks(T, left ? m : n, left ? n : m)) ||
+        (eltype(A) === T && eltype(B) === T &&
+         !trsm_blocks(T, left, left ? m : n, left ? n : m)) ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
     if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&
@@ -191,10 +192,10 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         # products of a profile those of the default, so that a profile
         # gives the bits of `Fast()`.
         g = fast_tiles(alg, default_gemm(T), T)
-        if left && trsm_blocks(T, m, n)
+        if left && trsm_blocks(T, true, m, n)
             trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
             return B
-        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, n, m)
+        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, false, n, m)
             trsm_right_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, n)
             return B
         end
@@ -205,25 +206,42 @@ end
 """
     TRSM_FAST_BLOCK = 64
     TRSM_FAST_ORDER = 512
+    TRSM_FAST_REAL_ORDER = 384
 
-The rows of a block of `trsm!` from the left with `Fast`, and the order
-from which it takes the blocks, for `B` of at least 32 and at most a quarter
-of the order columns, with a workspace. Each block is solved by the
+The rows of a block of `trsm!` from the left with `Fast` and a workspace,
+and the orders from which it takes the blocks. From order `TRSM_FAST_ORDER`,
+`B` of at least 32 and at most a quarter of the order columns takes them;
+from `TRSM_FAST_REAL_ORDER` up to that order, a Float64 `B` of 32 columns
+up to the order. Each block is solved by the
 selected `trsm!` and subtracted from the rows after it (or before it, for an
 upper `op(A)`) by one `gemm!`, which sums the block's terms of each element
 before it subtracts them: the order of the sums depends on the block size.
-From the right with `op(A)` transposed or conjugated, `B` of at least 32 and
-at most a quarter of the order rows takes blocks of as many columns, each
-subtracted from the columns after it (before it, for a lower `op(A)`).
+From the right with `op(A)` transposed or conjugated, `B` takes blocks of as
+many columns, each subtracted from the columns after it (before it, for a
+lower `op(A)`): a complex `B` of 32 rows up to a quarter of the order, a
+real one of 32 rows up to the order, and from `TRSM_FAST_REAL_ORDER` up to
+`TRSM_FAST_ORDER` a real one of half the order up to the order rows. On the
+Xeon W-2145 the added shapes took 0.68 to 0.91 of the time of the solve
+without blocks.
 A profile takes the same blocks with its tiles: the solves give the bits of
 the reference with every tile and the products the bits of the default, so
 the bits are those of `Fast()`.
 """
 const TRSM_FAST_BLOCK = 64
 const TRSM_FAST_ORDER = 512
-# For the order `k` of A and the `r` right-hand sides.
-@inline trsm_blocks(::Type{T}, k::Integer, r::Integer) where {T} =
-    is_blas_type(T) && k >= TRSM_FAST_ORDER && 32 <= r <= k ÷ 4
+const TRSM_FAST_REAL_ORDER = 384
+@inline trsm_block_order(::Type{T}) where {T} =
+    T <: Real ? TRSM_FAST_REAL_ORDER : TRSM_FAST_ORDER
+# For the side, the order `k` of A and the `r` right-hand sides.
+@inline function trsm_blocks(::Type{T}, left::Bool, k::Integer, r::Integer) where {T}
+    is_blas_type(T) || return false
+    if k >= TRSM_FAST_ORDER
+        return 32 <= r <= (T <: Real && !left ? k : k ÷ 4)
+    elseif k >= TRSM_FAST_REAL_ORDER && T <: Real
+        return left ? (T === Float64 && 32 <= r <= k) : k ÷ 2 <= r <= k
+    end
+    return false
+end
 
 # op(A) X = α B by blocks of TRSM_FAST_BLOCK rows of X: forward from the
 # first row for a lower op(A), backward from the last for an upper one. The first block takes α in its solve and
@@ -296,7 +314,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     ts = fast_tiles(alg, default_trsm(T), T)
     bytes = trsm_workspace_size(T, side, m, n, ts)
     left = uppercase(side) == 'L'
-    trsm_blocks(T, left ? m : n, left ? n : m) || return bytes
+    trsm_blocks(T, left, left ? m : n, left ? n : m) || return bytes
     nb = TRSM_FAST_BLOCK
     g = fast_tiles(alg, default_gemm(T), T)
     left && return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
@@ -312,7 +330,7 @@ trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
 # store of the sum of `gemm!`; every other solve keeps the reference order.
 function rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number}
     d = rounding_depth(f, Reference(), T, k)
-    (is_blas_type(T) && k >= TRSM_FAST_ORDER) || return d
+    (is_blas_type(T) && k >= trsm_block_order(T)) || return d
     return d + (T <: Complex ? 2 : 1) * cld(Int(k), TRSM_FAST_BLOCK)
 end
 underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
