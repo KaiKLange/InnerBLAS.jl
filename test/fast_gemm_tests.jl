@@ -84,12 +84,14 @@ end
     # With op(A) = A: one row, within the maximum.
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (m, n, k) in ((1, 1, 256), (2, 5, 257), (1, 0, 256), (1, 17, 300), (1, 33, 256),
-                      (1, 8, 256), (3, 3, 300), (1, 32, 255)),
+                      (1, 8, 256), (3, 3, 300), (1, 32, 255), (1, 300, 16), (1, 300, 15),
+                      (1, 40, 8192)),
         maximum in (0, 1, 16, IB.GEMM_DOTS_OUTPUT), beta in (0, -0.3)
         alg = IB.Fast(gemm_dots_max=maximum)
         A, B = test_randn(rng, T, m, k), test_randn(rng, T, k, n)
         C = iszero(beta) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
-        dots = k >= IB.GEMM_DOTS_INNER && m == 1 && m <= maximum && n <= maximum
+        dots = k >= IB.GEMM_DOTS_ROW.inner && m == 1 && m <= maximum &&
+               (n <= maximum || n * k * sizeof(T) <= IB.GEMM_DOTS_ROW.bytes)
         ta = 'N'
         @test IB.gemm_dots(alg, IB.op_flag(ta, T), IB.NoTrans(), T, m, n, k) == dots
         selected = dots ? IB.default_gemv(T) : IB.default_algorithm(IB.gemm!, A, B, C)
@@ -129,7 +131,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (m, n, k) in ((1, 1, k0), (o, o, k0 + 3), (5, 1, 2k0), (1, 7, 3k0 + 1), (o + 1, 3, k0),
                       (3, o + 1, k0), (4, 4, k0 - 1), (2, 2, IB.GEMM_DOTS_BYTES ÷ (2sizeof(T)) + 1),
-                      (2, o, k0 + 5), (1, o + 1, k0)),
+                      (2, o, k0 + 5), (1, o + 1, k0), (4, 4, 31), (4, 4, 32), (4, 5, 63),
+                      (4, 5, 64), (5, 4, k0 - 1), (1, 300, 15), (1, 300, 16), (1, 40, 8192)),
         ta in ('N', 'T', 'C'), tb in ('N', 'T')
 
         A = test_randn(rng, T, (ta == 'N' ? (m, k) : (k, m))...)
@@ -137,8 +140,11 @@ end
         C = test_randn(rng, T, m, n)
         fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
         dots = IB.gemm_dots(fa, fb, T, m, n, k)
-        @test dots == (tb == 'N' && k >= k0 && m <= o && n <= o && (ta != 'N' || m == 1) &&
-                       m * k * sizeof(T) <= IB.GEMM_DOTS_BYTES)
+        row = IB.GEMM_DOTS_ROW
+        shape = ta == 'N' ?
+                m == 1 && k >= row.inner && (n <= o || n * k * sizeof(T) <= row.bytes) :
+                n <= o && k >= IB.gemm_dots_inner(m, n)
+        @test dots == (tb == 'N' && m <= o && shape && m * k * sizeof(T) <= IB.GEMM_DOTS_BYTES)
         α, β = T(0.7), T(-0.3)
         out = IB.gemm!(ta, tb, α, A, B, β, copy(C), IB.Fast())
         alg = dots ? IB.default_gemv(T) : IB.default_algorithm(IB.gemm!, A, B, C)

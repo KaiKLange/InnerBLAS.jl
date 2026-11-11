@@ -20,31 +20,48 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
 end
 
 """
-    GEMM_DOTS_INNER = 256
+    GEMM_DOTS_INNER = 128
+    GEMM_DOTS_NARROW = (rows=4, inner=64, columns=4, small=32)
+    GEMM_DOTS_ROW = (inner=16, bytes=2097152)
     GEMM_DOTS_OUTPUT = 32
     GEMM_DOTS_BYTES = 524288
 
 Shape limits for the Fast GEMM route that computes output elements as SIMD
 inner products. For one BLAS element type, transposed or adjoint `A`, and
-untransposed `B`, the inner dimension must be at least `GEMM_DOTS_INNER`,
-both output dimensions at most `alg.gemm_dots_max`, and `A` at most
-`GEMM_DOTS_BYTES` bytes. Contiguous rows of `op(A)` and columns of `B` let
-each output use independent vector accumulation chains.
+untransposed `B`, both output dimensions must be at most
+`alg.gemm_dots_max`, `A` at most `GEMM_DOTS_BYTES` bytes, and the inner
+dimension at least `GEMM_DOTS_INNER`; at least `GEMM_DOTS_NARROW.inner` for
+up to `GEMM_DOTS_NARROW.rows` output rows, and `GEMM_DOTS_NARROW.small` when
+the output also has at most `GEMM_DOTS_NARROW.columns` columns
+(`gemm_dots_inner`). Contiguous rows of `op(A)` and columns of `B` let each
+output use independent vector accumulation chains.
 
 The same route accepts untransposed `A` for a single output row when that
-row of `A` has unit stride, as in a `1 × k` matrix. Other layouts keep the
+row of `A` has unit stride, as in a `1 × k` matrix, from an inner dimension
+of `GEMM_DOTS_ROW.inner`, for at most `alg.gemm_dots_max` output columns or
+a `B` of at most `GEMM_DOTS_ROW.bytes` bytes. Other layouts keep the
 matrix driver. SIMD inner products and register tiles use different
 accumulation orders; Fast accuracy queries cover both.
 """
-const GEMM_DOTS_INNER = 256
+const GEMM_DOTS_INNER = 128
+const GEMM_DOTS_NARROW = (rows=4, inner=64, columns=4, small=32)
+const GEMM_DOTS_ROW = (inner=16, bytes=2097152)
 const GEMM_DOTS_OUTPUT = 32
 const GEMM_DOTS_BYTES = 524288
-@inline gemm_dots(alg::Fast, fa::OpFlag, fb::OpFlag, ::Type{T},
-                  m::Int, n::Int, k::Int) where {T} =
-    is_blas_type(T) && fb isa NoTrans && k >= GEMM_DOTS_INNER &&
-    m <= alg.gemm_dots_max && n <= alg.gemm_dots_max &&
-    m <= GEMM_DOTS_BYTES ÷ sizeof(T) ÷ k &&
-    (!(fa isa NoTrans) || m == 1)
+@inline function gemm_dots_inner(m::Int, n::Int)
+    m <= GEMM_DOTS_NARROW.rows || return GEMM_DOTS_INNER
+    return n <= GEMM_DOTS_NARROW.columns ? GEMM_DOTS_NARROW.small : GEMM_DOTS_NARROW.inner
+end
+@inline function gemm_dots(alg::Fast, fa::OpFlag, fb::OpFlag, ::Type{T},
+                           m::Int, n::Int, k::Int) where {T}
+    (is_blas_type(T) && fb isa NoTrans && k >= GEMM_DOTS_ROW.inner &&
+     m <= alg.gemm_dots_max && m <= GEMM_DOTS_BYTES ÷ sizeof(T) ÷ k) || return false
+    if fa isa NoTrans
+        return m == 1 &&
+               (n <= alg.gemm_dots_max || n <= GEMM_DOTS_ROW.bytes ÷ sizeof(T) ÷ k)
+    end
+    return n <= alg.gemm_dots_max && k >= gemm_dots_inner(m, n)
+end
 @inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
     gemm_dots(Fast(), fa, fb, T, m, n, k)
 

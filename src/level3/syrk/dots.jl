@@ -12,21 +12,23 @@
 # product that contains it.
 
 """
+    RANK_K_DOTS_INNER = 256
     RANK_K_DOTS_FLOAT64 = 512
 
-Minimum inner dimension for Fast to use vectorized inner products in a
-Float64 triangle with more than four rows. Other eligibility checks are
-shared with Fast GEMM: one BLAS storage type, columns with unit stride,
-transposed or conjugated `op(A)`, stored `op(B)`, at most
-`alg.gemm_dots_max` output rows, and the GEMM inner-dimension and byte
-limits. SYRK and HERK use `B = A`. Each selected triangle element follows
-the corresponding Fast GEMM inner-product order.
+Minimum inner dimensions for Fast to use vectorized inner products in a
+triangle: `RANK_K_DOTS_INNER`, and `RANK_K_DOTS_FLOAT64` for a Float64
+triangle with more than four rows. Other eligibility checks are shared with
+Fast GEMM: one BLAS storage type, columns with unit stride, transposed or
+conjugated `op(A)`, stored `op(B)`, at most `alg.gemm_dots_max` output rows,
+and the GEMM byte limit. SYRK and HERK use `B = A`. Each selected triangle
+element follows the corresponding Fast GEMM inner-product order.
 """
+const RANK_K_DOTS_INNER = 256
 const RANK_K_DOTS_FLOAT64 = 512
 
 @inline function rank_k_dots(alg::Algorithm, fa::OpFlag, fb::OpFlag, ::Type{T}, n::Int,
                              k::Int, arrays::AbstractMatrix...) where {T}
-    return gemm_dots(alg, fa, fb, T, n, n, k) &&
+    return k >= RANK_K_DOTS_INNER && gemm_dots(alg, fa, fb, T, n, n, k) &&
            (T !== Float64 || n <= 4 || k >= RANK_K_DOTS_FLOAT64) &&
            all(a -> eltype(a) === T, arrays) && layout(arrays...) isa UnitStride
 end
