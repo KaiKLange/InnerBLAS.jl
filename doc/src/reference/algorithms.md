@@ -40,3 +40,13 @@ DEFAULT_VECTOR_BYTES
 default_width
 narrow_width
 ```
+
+## Task workspace
+
+A call without an algorithm and without a workspace can take the workspace of
+its task.
+
+```@docs
+task_workspace
+TASK_WORKSPACE_WORK
+```

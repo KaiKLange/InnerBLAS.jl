@@ -44,6 +44,12 @@ type of `C`. It supports Float16, ComplexF16 and narrower BLAS storage
 types, plus BFloat16 with `F = Float32`. [`Fast`](@ref) permits the
 alternative associations described by that policy.
 
+A call without an algorithm and without a workspace takes the workspace of
+its task ([`task_workspace`](@ref)) from `TASK_WORKSPACE_WORK` elementary
+products for arrays of one BLAS type, and then runs as the call with a
+workspace does; the first such call of a task allocates that vector. Pass a
+workspace, or an algorithm, for a call that never allocates.
+
 Size the optional workspace with [`gemm_workspace_size`](@ref), using the
 promoted array element type, dimensions and algorithm. It must be exclusive to the
 call and must not alias any operand. Algorithms that do not need it ignore
@@ -56,9 +62,26 @@ a complex scalar with a nonzero imaginary part in a real computation, or
 an output type that cannot represent the kind of result.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix,
-               alg::Algorithm=default_algorithm(gemm!, A, B, C))
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, nothing, alg)
+end
+function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(gemm!, A, B, C)
+    ws = gemm_task_workspace(alg, A, B, C)
+    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
+end
+# The workspace of the task for a default product of one BLAS type whose work
+# reaches TASK_WORKSPACE_WORK, and `nothing` otherwise. The inner dimension
+# follows from the sizes of A and C for either flag of A.
+@inline function gemm_task_workspace(alg::Algorithm, A::AbstractMatrix, B::AbstractMatrix,
+                                     C::AbstractMatrix)
+    T = eltype(C)
+    (alg isa BySize && is_blas_type(T) && eltype(A) === T && eltype(B) === T) || return nothing
+    m, n = size(C)
+    k = length(A) ÷ max(m, 1)
+    task_work(m, n, k) || return nothing
+    return task_workspace(gemm_workspace_size(T, m, n, k, alg))
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -75,10 +98,17 @@ gemm_flag_b!(fa::OpFlag, transB::AbstractChar, α::Number, A::AbstractMatrix,
     gemm_checked!(fa, op_flag(transB, eltype(B)), α, A, B, β, C, ws, alg)
 
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
-               C::AbstractMatrix, alg::Algorithm=default_algorithm(gemm!, opA, opB, C))
+               C::AbstractMatrix, alg::Algorithm)
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
     return gemm_checked!(fa, fb, α, A, B, β, C, nothing, alg)
+end
+function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
+               C::AbstractMatrix)
+    fa, A = unwrap_op(opA)
+    fb, B = unwrap_op(opB)
+    alg = default_algorithm(gemm!, opA, opB, C)
+    return gemm_checked!(fa, fb, α, A, B, β, C, gemm_task_workspace(alg, A, B, C), alg)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace,

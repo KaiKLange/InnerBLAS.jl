@@ -62,8 +62,12 @@ do not commit when a check fails.
 ## Design requirements
 
 - A kernel runs on the calling thread. It never starts tasks or threads.
-- A kernel allocates nothing. Every public kernel has an AllocCheck test
-  (`check_allocs`). The contract covers element types whose arithmetic
+- A kernel called with a workspace, or with an explicit algorithm other than
+  `Fast`, allocates nothing. Every public kernel has an AllocCheck test
+  (`check_allocs`) of such a form. A call without an algorithm and without a
+  workspace, and a `Fast` call without a workspace, can take the workspace of
+  its task (`task_workspace`) from `TASK_WORKSPACE_WORK` elementary products:
+  the first such call of a task allocates the vector, later calls do not. The contract covers element types whose arithmetic
   does not allocate. For a type whose arithmetic allocates, such as
   `BigFloat`, a kernel allocates what that arithmetic allocates and, in a
   composition, the arrays of its intermediates of that type, which the byte

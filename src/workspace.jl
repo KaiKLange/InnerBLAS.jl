@@ -17,6 +17,40 @@ const Workspace = Union{Vector{UInt8},Memory{UInt8},
                         SubArray{UInt8,1,Memory{UInt8},<:Tuple{AbstractRange},true}}
 
 """
+    TASK_WORKSPACE_WORK = 262144
+
+Smallest number of elementary products (`m n k` for a matrix product) at
+which a call without an algorithm and without a workspace takes the
+workspace of its task ([`task_workspace`](@ref)). Smaller calls run without
+scratch memory and allocate nothing.
+"""
+const TASK_WORKSPACE_WORK = 262144
+
+"""
+    task_workspace(bytes) -> Vector{UInt8}
+
+Return the workspace of the current task with at least `bytes` bytes. The
+vector lives in the task's local storage, is created on first use and grows
+when a call needs more; it never shrinks, so a task keeps the largest size it
+used. Each task has its own vector, so concurrent callers do not share it.
+
+A kernel called without an algorithm and without a workspace takes this
+vector when its work reaches `TASK_WORKSPACE_WORK` and a workspace makes it
+faster; the first such call in a task allocates, later ones do not. A call
+that passes a workspace or an explicit algorithm other than [`Fast`](@ref)
+never uses it and allocates nothing. Code that holds the vector must not call
+such a kernel while it uses the vector.
+"""
+@noinline function task_workspace(bytes::Integer)
+    ws = get!(() -> UInt8[], task_local_storage(), :InnerBLAS_task_workspace)::Vector{UInt8}
+    length(ws) < bytes && resize!(ws, bytes)
+    return ws
+end
+# Whether a product of `work` elementary products takes the task's workspace.
+@inline task_work(m::Integer, n::Integer, k::Integer) =
+    Float64(m) * Float64(n) * Float64(k) >= TASK_WORKSPACE_WORK
+
+"""
     check_workspace(kernel::Symbol, ws, required::Integer)
 
 Require one-based axes, stride one and at least `required` bytes. Raise an

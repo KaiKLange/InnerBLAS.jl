@@ -115,8 +115,7 @@ end
             end
         end
         A = ones(T, 7, 7)
-        @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
-                                 Int, typeof(A), typeof(IB.Fast())))
+        # Without a workspace Fast can take the workspace of the task.
         @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
                                  Int, typeof(A), Vector{UInt8}, typeof(IB.Fast())))
     end
@@ -193,6 +192,7 @@ end
     end
     for T in (Float64, ComplexF32)
         M = Matrix{T}
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(IB.Fast())))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Vector{UInt8},
+                                  typeof(IB.Fast())))
     end
 end

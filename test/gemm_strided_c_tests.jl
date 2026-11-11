@@ -61,7 +61,8 @@ end
         Cs = typeof(view(zeros(T, 8, 4), 1:2:8, :))
         V = Vector{UInt8}
         d = IB.default_algorithm(IB.gemm!, T)
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Cs))
+        # The call without an algorithm can take the workspace of the task.
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Cs, typeof(d)))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Cs, V))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Cs, V, typeof(d.packed)))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Cs, typeof(d.unpacked)))

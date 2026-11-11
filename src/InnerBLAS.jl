@@ -42,6 +42,7 @@ public PackThreshold, TrsmThreshold, StrideThreshold, GEMM_NO_STRIDES
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
 public rounding_depth, underflow_weight, storage_roundings, check_environment
+public task_workspace, TASK_WORKSPACE_WORK
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, syr_workspace_size, symv!, hemv!, symv_workspace_size

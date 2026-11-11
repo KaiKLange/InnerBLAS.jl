@@ -360,12 +360,17 @@ end
         M = Matrix{T}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         R = real(T)
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M))
-        @test isempty(allocations(IB.gemm!, Char, Char, R, Ms, M, R, M))
+        # A call with an algorithm or a workspace allocates nothing; the call
+        # without either can take the workspace of the task.
+        D = typeof(IB.default_algorithm(IB.gemm!, T))
+        V = Vector{UInt8}
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, D))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, V))
+        @test isempty(allocations(IB.gemm!, Char, Char, R, Ms, M, R, M, D))
         @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Float64, Ms,
                                   IB.Reference))
-        @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M))
-        @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M))
+        @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, D))
+        @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M, V))
     end
     rng = StableRNG(104)
     A = test_randn(rng, Float64, 40, 30)

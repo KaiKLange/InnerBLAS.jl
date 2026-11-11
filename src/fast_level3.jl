@@ -4,8 +4,15 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     m, n, k, T, αT, βT = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
     tiles = fast_tiles(alg, default_gemm(T), T)
-    ws === nothing || check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
-    if eltype(A) === T && eltype(B) === T && eltype(C) === T
+    uniform = eltype(A) === T && eltype(B) === T && eltype(C) === T
+    if ws === nothing
+        # Without a workspace a large product takes the workspace of the task.
+        uniform && is_blas_type(T) && task_work(m, n, k) &&
+            (ws = task_workspace(gemm_workspace_size(T, m, n, k, tiles)))
+    else
+        check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
+    end
+    if uniform
         if gemm_dots(alg, fa, fb, T, m, n, k)
             fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                                                    default_gemv(T))

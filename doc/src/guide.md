@@ -537,7 +537,16 @@ nothing # hide
 
 Kernels take scratch memory from the caller. A workspace is a `Vector{UInt8}`,
 a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
-the required byte count for the dimensions and algorithm. Compositions with a
+the required byte count for the dimensions and algorithm.
+
+A plain call needs none of this. `gemm!` called without an algorithm and
+without a workspace, or with `Fast()` and no workspace, takes the workspace
+of its task (`task_workspace`) once the product reaches
+`TASK_WORKSPACE_WORK` elementary products: a byte vector in the task's local
+storage that is created on first use, grows on demand and is never shared
+between tasks. The first such call of a task allocates it; later calls
+allocate nothing. Pass a workspace, or an explicit algorithm, where a call
+must never allocate, as in a loop that preallocates everything. Compositions with a
 non-bits compute type, such as `BigFloat`, allocate typed intermediates because
 a byte workspace cannot hold those values; see [Element types](@ref).
 
