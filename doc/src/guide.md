@@ -843,6 +843,13 @@ fused multiply-add. The only exception is the sign and payload of a NaN that
 arithmetic produces. The default parameters are the same on every machine,
 so a default call gives the same bits everywhere.
 
+This holds within one release. A default algorithm selects the schedule that
+measurements favor, and a minor release may select another one, which changes
+default bits; the release notes state such changes. Pass an explicit
+algorithm with its parameters to keep one schedule across releases. Equal
+bits between different kernels, or between a call with and without a
+workspace, are promised only where a docstring states them.
+
 Fast permits reassociation and trailing-bit differences across targets,
 layouts, workspace choices and package versions. This exception also applies
 to Fast inside a precision wrapper or a composition. It does not permit lower

@@ -88,6 +88,12 @@ do not commit when a check fails.
   It preserves compute precision, robust arithmetic, exceptional-value and
   zero-scalar handling, structure, pivot rules and partial-output behavior.
   Integer overflow and dual-number branch rules remain separate contracts.
+- Reproducibility holds within one release. A minor release may change the
+  schedule that a default algorithm selects when measurements favor another,
+  and states the change. Equal bits between different kernels, between a call
+  with and without a workspace, or between a profile and the default are a
+  contract only where a docstring states them; a faster schedule replaces
+  them otherwise, and tests then compare with error bounds.
 - Default parameters are the same on every machine, so a default call gives
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)

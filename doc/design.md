@@ -2322,17 +2322,25 @@ The design uses explicit algorithms, fixed portable defaults, caller-owned
 workspace and separate setup-time tuning. A change keeps these boundaries and
 the following rules.
 
-1. Every existing algorithm that does not contain Fast gives the same bits for
-   every input, except the sign and payload of NaN results. A change of bits
-   is a new explicit algorithm or parameter that states its association, its
-   depth bound and its reproducibility limits, with a reference implementation
-   and tests. Fast schedules may change bits within the contract above;
-   validate them with error bounds, residuals, derivative identities, access
-   guards and allocation checks. Exact comparisons apply only where the
-   selected path explicitly promises the same schedule.
-2. `default_algorithm` and `Tuned()` never return a widening algorithm or
-   another algorithm whose bits differ from the documented default, and a
-   call with the queried workspace gives the bits of the call without one.
+1. Within one release, an algorithm that does not contain Fast gives the same
+   bits for the same inputs and parameters on every call and every machine,
+   except the sign and payload of NaN results. This is the reproducibility
+   contract, and tests check it against a reference implementation where one
+   computes the same schedule.
+   A minor release may change the schedule that a default algorithm selects,
+   and with it the default bits, when measurements favor another schedule;
+   the release notes state the change. An explicit algorithm with stated
+   parameters keeps its schedule within a major version.
+   Equal bits between different kernels (a `trmm!` column and `trmv!`, a
+   triangle of `syrk!` and `gemm!`), between a call with and without a
+   workspace, and between a profile and the default are properties of the
+   current schedules. They are a contract only where a docstring states them;
+   elsewhere a faster schedule replaces them, and the tests then compare with
+   error bounds.
+   Fast schedules may change bits at any time; validate them with error
+   bounds, residuals, derivative identities, access guards and allocation
+   checks.
+2. `default_algorithm` and `Tuned()` never return a widening algorithm.
 3. The `β == 0` decision precedes every load of the output, and a complex
    store selects each real component against its constant (`finish`), never
    a composite constant against a loaded value.
