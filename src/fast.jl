@@ -218,23 +218,13 @@ function underflow_weight(f::Union{typeof(axpby!),typeof(rot!)}, ::Fast,
                underflow_weight(f, Reference(), T, a, b, n))
 end
 
-"""
-    FAST_QR_BLOCK = (order=512, nb=48)
-
-Block width of the blocked QR of [`Fast`](@ref): `nb` reflector columns when
-the matrix has at least `order` rows and columns, and `DEFAULT_QR_NB`
-otherwise. The wider block shortens the trailing updates of large matrices;
-below `order` the narrower default block is faster.
-"""
-const FAST_QR_BLOCK = (order=512, nb=48)
-
 # The blocked QR of the policy for an `m × n` matrix with the default inner
 # algorithms, which bounds and the pullback take, and with those of its
 # profile.
 function fast_qr_blocked(::Type{T}, alg::Fast, m::Integer, n::Integer) where {T}
     is_blas_type(T) || return default_geqrf(T)
     b = blocked_geqrf(T)
-    nb = min(m, n) >= FAST_QR_BLOCK.order ? FAST_QR_BLOCK.nb : b.nb
+    nb = min(m, n) >= QR_WIDE_BLOCK.order ? QR_WIDE_BLOCK.nb : b.nb
     return Blocked(nb, b.update, b.solve, b.panel; crossover=alg.qr_crossover)
 end
 fast_qr(::Type{T}, alg::Fast, m::Integer, n::Integer) where {T} =

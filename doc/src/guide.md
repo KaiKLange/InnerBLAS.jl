@@ -533,11 +533,12 @@ inside each call and can allocate. Pass a concrete `Blocked` value through a
 function boundary for allocation-sensitive work. `Fast(Tuned())` also uses the
 profile, with the additional schedule choices allowed by Fast.
 
-For `geqrf!` the default, `vectorized_geqrf(T)`, composes the vectorized
-`nrm2`, `gemv!` and `gerc!` column by column without a workspace;
-`blocked_geqrf(T)` groups reflector applications into matrix products. It
-needs workspace to run the blocked schedule and can produce different bits.
-Compare both schedules on the intended sizes when choosing between them:
+For `geqrf!`, `vectorized_geqrf(T)` composes the vectorized `nrm2`, `gemv!`
+and `gerc!` column by column without a workspace; `blocked_geqrf(T)` groups
+reflector applications into matrix products, needs a workspace and produces
+different bits. A call without an algorithm takes the blocked schedule when
+it has a workspace, its own or that of its task, and the vectorized one
+otherwise. Both can be named explicitly:
 
 ```@example guide
 A = rand(300, 300)

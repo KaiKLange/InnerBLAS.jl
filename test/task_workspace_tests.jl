@@ -56,3 +56,35 @@
     @test_throws DimensionMismatch IB.gemm!('N', 'N', 1, ones(200, 100), ones(99, 200), 0,
                                            zeros(200, 200))
 end
+
+@testitem "task workspace: geqrf! without an algorithm runs the blocked QR with a workspace" tags = [:compositions] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261113)
+    for T in (Float64, ComplexF32), (m, n) in ((90, 70), (70, 90), (530, 520))
+        A = test_randn(rng, T, m, n)
+        k = min(m, n)
+        alg = IB.workspace_geqrf(T, m, n)
+        @test alg isa IB.Blocked
+        @test alg.nb == (k >= IB.QR_WIDE_BLOCK.order ? IB.QR_WIDE_BLOCK.nb : IB.DEFAULT_QR_NB)
+        ws = zeros(UInt8, IB.geqrf_workspace_size(T, m, n))
+        @test length(ws) == IB.geqrf_workspace_size(T, m, n, alg) > 0
+        F, tau = IB.geqrf!(copy(A), zeros(T, k), ws, alg)
+        # With a workspace, and in a plain call of this size, the blocked form.
+        G, gt = IB.geqrf!(copy(A), zeros(T, k), ws)
+        @test bits_equal(F, G) && bits_equal(tau, gt)
+        @test m * n * k >= IB.TASK_WORKSPACE_WORK
+        G, gt = fetch(Threads.@spawn IB.geqrf!(copy(A), zeros(T, k)))
+        @test bits_equal(F, G) && bits_equal(tau, gt)
+        # An explicit default algorithm runs the vectorized form without one.
+        d = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
+        @test d isa IB.Unblocked
+        H, ht = IB.geqrf!(copy(A), zeros(T, k), d)
+        @test bits_equal(H, first(IB.geqrf!(copy(A), zeros(T, k), ws, d)))
+    end
+    # A small plain call runs the default without a workspace.
+    A = test_randn(rng, Float64, 20, 12)
+    d = IB.default_algorithm(IB.geqrf!, A, zeros(12))
+    @test bits_equal(first(IB.geqrf!(copy(A), zeros(12))), first(IB.geqrf!(copy(A), zeros(12), d)))
+    @test IB.workspace_geqrf(Float16, 9, 9) === IB.default_geqrf(Float16)
+end

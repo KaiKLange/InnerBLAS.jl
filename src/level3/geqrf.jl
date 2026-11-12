@@ -36,7 +36,12 @@ in cache. Reflector scaling multiplies every element, including for a scale
 of zero or one. Reference inner algorithms reproduce the reference bits;
 vectorized norm and product reductions use their stated lane association.
 [`vectorized_geqrf`](@ref)`(T)` is the default for BLAS types; other supported
-types use Reference. The default result does not depend on a workspace.
+types use Reference. A call without an algorithm runs it without a workspace,
+and the blocked QR of `workspace_geqrf(T, m, n)` with one: the blocks of
+`blocked_geqrf(T)`, of `QR_WIDE_BLOCK.nb` columns from `QR_WIDE_BLOCK.order`
+rows and columns. The two give different bits. A plain call takes the
+workspace of its task from `TASK_WORKSPACE_WORK` elementary products
+([`task_workspace`](@ref)) and then runs the blocked form.
 
 [`Blocked`](@ref)`(nb, update, solve, panel)` factors panels with Reference
 or Unblocked, forms the triangular reflector factor with the panel's product
@@ -50,7 +55,8 @@ Without a workspace, explicit Blocked uses Reference.
 [`blocked_geqrf`](@ref)`(T)` selects `DEFAULT_QR_NB`, a vectorized panel
 and `DEFAULT_QR_CROSSOVER`. When at most `crossover` reflectors remain, the
 panel handles the entire trailing matrix. [`Fast`](@ref) selects blocked
-QR with workspace and the default without it; its bounds cover both paths.
+QR with workspace and the default without it, as a call without an algorithm
+does; its bounds cover both paths.
 
 An empty matrix returns `(A, tau)`. Size the workspace with
 [`geqrf_workspace_size`](@ref). Raises `DimensionMismatch` for an incorrect
@@ -61,16 +67,48 @@ function geqrf!(A::AbstractMatrix, tau::AbstractVector, alg::Algorithm)
     return geqrf_checked!(A, tau, nothing, alg)
 end
 function geqrf!(A::AbstractMatrix, tau::AbstractVector)
-    alg = default_algorithm(geqrf!, A, tau)
     T = eltype(A)
     m, n = size(A)
-    takes_task_workspace(T, task_work(m, n, min(m, n)), A, tau) || return geqrf!(A, tau, alg)
+    takes_task_workspace(T, task_work(m, n, min(m, n)), A, tau) ||
+        return geqrf!(A, tau, default_algorithm(geqrf!, A, tau))
+    alg = workspace_geqrf(T, m, n)
     return with_task_workspace(geqrf!, geqrf_workspace_size(T, m, n, alg), alg, A, tau)
 end
 function geqrf!(A::AbstractMatrix, tau::AbstractVector, ws::Workspace,
-                alg::Algorithm=default_algorithm(geqrf!, A, tau))
+                alg::Algorithm=workspace_geqrf(A, tau))
     return geqrf_checked!(A, tau, ws, alg)
 end
+
+"""
+    QR_WIDE_BLOCK = (order=512, nb=48)
+
+Block width of the blocked QR that `geqrf!` selects with a workspace and
+without an algorithm, and that [`Fast`](@ref) selects: `nb` reflector columns
+when the matrix has at least `order` rows and columns, and `DEFAULT_QR_NB`
+otherwise. The wider block shortens the trailing updates of large matrices
+(0.85 to 0.95 of the time from order 512 to 2048 on a Xeon with AVX-512);
+below `order` the narrower block is faster.
+"""
+const QR_WIDE_BLOCK = (order=512, nb=48)
+
+"""
+    workspace_geqrf(T, m, n) -> Algorithm
+
+The algorithm of `geqrf!` of an `m × n` matrix with a workspace and without an
+algorithm: for a BLAS type the blocked QR of [`blocked_geqrf`](@ref) with the
+block width of `QR_WIDE_BLOCK`, whose panel factors a matrix with at most
+`DEFAULT_QR_CROSSOVER` rows or columns alone; the default without a workspace
+for other types. `geqrf_workspace_size(T, m, n)` sizes its workspace.
+"""
+function workspace_geqrf(::Type{T}, m::Integer, n::Integer) where {T}
+    is_blas_type(T) || return default_geqrf(T)
+    b = blocked_geqrf(T)
+    nb = min(m, n) >= QR_WIDE_BLOCK.order ? QR_WIDE_BLOCK.nb : b.nb
+    return Blocked(nb, b.update, b.solve, b.panel; crossover=b.crossover)
+end
+workspace_geqrf(A::AbstractMatrix{T}, ::AbstractVector{T}) where {T<:BlasFloat} =
+    workspace_geqrf(T, size(A, 1), size(A, 2))
+workspace_geqrf(A::AbstractMatrix, tau::AbstractVector) = default_algorithm(geqrf!, A, tau)
 
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
@@ -134,7 +172,7 @@ The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
 `geqrf!`.
 """
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
-                              alg::Algorithm=default_geqrf(T)) where {T}
+                              alg::Algorithm=workspace_geqrf(T, m, n)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, NoElements{T}())

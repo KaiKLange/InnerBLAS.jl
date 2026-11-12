@@ -119,7 +119,7 @@ end
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261111)
-    order, nb = IB.FAST_QR_BLOCK
+    order, nb = IB.QR_WIDE_BLOCK
     alg = IB.Fast()
     for (m, n) in ((order - 1, order + 9), (order + 9, order - 1), (4order, 8))
         @test IB.fast_qr_blocked(Float64, alg, m, n).nb == IB.DEFAULT_QR_NB
