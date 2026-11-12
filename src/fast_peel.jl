@@ -60,7 +60,10 @@ fast_peeled(alg::Algorithm, ::Bool) = alg
 
 # Whether the operands reach the sizes of the head (the kernels also test
 # the layout and the addresses).
+# An element type without a definite size has no head: the kernel raises its
+# error for the type.
 peel_size(f::Union{typeof(asum),typeof(nrm2),typeof(sumsq)}, x::AbstractVector) =
+    isbitstype(eltype(x)) &&
     unit_length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
 peel_size(::DotKernel, ::Vectorized{W,U}, x::AbstractVector) where {W,U} =
     unit_length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
