@@ -41,6 +41,21 @@ w = zeros(2)
 IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
 ```
 
+A plain call is all that most code needs: a large level 3 call takes its
+scratch memory from a byte vector of its task (see [Workspace](@ref)). For
+the fastest calls, measure the machine once at setup and pass the resulting
+policy, with a workspace of your own where a call must not allocate:
+
+```julia
+const policy = IB.Fast(IB.tuned_profile(Float64))   # once, about a second
+ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, policy))
+IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
+```
+
+The defaults use the same parameters on every machine and give the same bits
+everywhere; the tuned policy trades that for speed
+(see [Profiles tuned to a machine](@ref)).
+
 Kernels whose names end in `!` overwrite their output in place, as in the
 BLAS, and return it: one array for most of them, both vectors for `swap!`
 and `rot!`, the matrix with a status for `potrf!`, `getrf!`, `trtri!` and

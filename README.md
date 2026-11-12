@@ -63,16 +63,29 @@ InnerBLAS.gemv!('N', 1.0, A, x, 0.0, y) # y = [5.0, 11.0]
 
 B = [2.0 0.0; 1.0 2.0]
 C = Matrix{Float64}(undef, 2, 2)
-ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2))
-InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C)
 ```
 
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
-Workspace queries return byte counts including alignment slack. Allocate a
-buffer from the query for the operation, dimensions and algorithm, and reuse
-it across sequential calls. Each active call needs exclusive workspace. The
-[user guide](doc/src/guide.md#workspace) lists the shared queries and explains
+
+A plain call is all that most code needs. Large level 3 calls take scratch
+memory from a byte vector that each task keeps for itself, created at the
+first such call. Two additions give the fastest calls:
+
+```julia
+# Once, at setup: measure this machine's register tiles (about a second per type).
+const policy = InnerBLAS.Fast(InnerBLAS.tuned_profile(Float64))
+# A workspace of your own makes every call allocation-free.
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k, policy))
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
+```
+
+The default parameters are the same on every machine, so a plain call gives
+the same bits everywhere; the tuned policy trades that for speed. Workspace
+queries return byte counts including alignment slack; reuse one buffer across
+sequential calls, and give each concurrent call its own. The
+[user guide](doc/src/guide.md#workspace) lists the queries and explains
 reusable packed operands.
 
 ## Algorithms and reproducibility
