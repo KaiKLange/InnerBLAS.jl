@@ -231,11 +231,14 @@ end
     rng = StableRNG(2704)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M,
+                                  typeof(IB.default_algorithm(IB.trmm!, T))))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M,
+                                  typeof(IB.default_algorithm(IB.trmm!, T))))
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Reference))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, Ms))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, Ms,
+                                  typeof(IB.default_algorithm(IB.trmm!, T))))
         m, n = 40, 30
         A, B = trmm_operands(rng, T, 'R', 'L', 'N', m, n)
         α = T <: Complex ? T(0.3, -1.1) : T(0.7)

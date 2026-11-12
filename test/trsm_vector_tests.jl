@@ -91,7 +91,8 @@ end
     const IB = InnerBLAS
     for T in (Float64, ComplexF32)
         M = Matrix{T}
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
+                                  typeof(IB.default_algorithm(IB.trsm!, T))))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, real(T), M, M, Vector{UInt8}))
     end
 end

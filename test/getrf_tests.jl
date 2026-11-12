@@ -331,7 +331,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, V, Ws = Matrix{T}, Vector{Int}, Vector{UInt8}
         default = IB.default_algorithm(IB.getrf!, zeros(T, 0, 0), zeros(Int, 0))
-        @test isempty(allocations(IB.getrf!, M, V))
+        @test isempty(allocations(IB.getrf!, M, V,
+                                  typeof(IB.default_algorithm(IB.getrf!, T))))
         @test isempty(allocations(IB.getrf!, M, V, Ws))
         @test isempty(allocations(IB.getrf!, M, V, IB.Reference))
         @test isempty(allocations(IB.getrf!, M, V, Ws, typeof(default)))

@@ -539,10 +539,10 @@ Kernels take scratch memory from the caller. A workspace is a `Vector{UInt8}`,
 a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
 the required byte count for the dimensions and algorithm.
 
-A plain call needs none of this. `gemm!` called without an algorithm and
-without a workspace, or with `Fast()` and no workspace, takes the workspace
-of its task (`task_workspace`) once the product reaches
-`TASK_WORKSPACE_WORK` elementary products: a byte vector in the task's local
+A plain call needs none of this. A level 3 kernel with an optional workspace,
+called without an algorithm and without a workspace, takes the workspace of
+its task (`task_workspace`) once its work reaches `TASK_WORKSPACE_WORK`
+elementary products, as does `gemm!` with `Fast()` and no workspace: a byte vector in the task's local
 storage that is created on first use, grows on demand and is never shared
 between tasks. The first such call of a task allocates it; later calls
 allocate nothing. Pass a workspace, or an explicit algorithm, where a call

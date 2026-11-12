@@ -238,7 +238,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, V, Ws = Matrix{T}, Vector{Int}, Vector{UInt8}
         d = IB.default_algorithm(IB.getrs!, zeros(T, 0, 0), Int[], zeros(T, 0, 0))
-        @test isempty(allocations(IB.getrs!, Char, M, V, M))
+        @test isempty(allocations(IB.getrs!, Char, M, V, M,
+                                  typeof(IB.default_algorithm(IB.getrs!, T))))
         @test isempty(allocations(IB.getrs!, Char, M, V, M, Ws))
         @test isempty(allocations(IB.getrs!, Char, M, V, M, IB.Reference))
         @test isempty(allocations(IB.getrs!, Char, M, V, M, Ws, typeof(d)))

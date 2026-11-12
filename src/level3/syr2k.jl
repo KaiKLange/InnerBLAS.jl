@@ -44,11 +44,18 @@ that `gemm!` does not accept or for [`Vectorized`](@ref). `C` must not alias `A`
 workspace must not alias any array and must be exclusive to this call.
 """
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
-                B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                alg::Algorithm=default_algorithm(syr2k!, A, B, C))
+                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
                     rank_k_flag(:syr2k!, Val(false), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, nothing, alg)
+end
+function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(syr2k!, A, B, C)
+    T = eltype(C)
+    n = size(C, 1); k = length(A) ÷ max(n, 1)
+    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return syr2k!(uplo, trans, α, A, B, β, C, alg)
+    return with_task_workspace(syr2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
 end
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -60,11 +67,18 @@ end
 
 @doc (@doc syr2k!) function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                    A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                   C::AbstractMatrix,
-                                   alg::Algorithm=default_algorithm(her2k!, A, B, C))
+                                   C::AbstractMatrix, alg::Algorithm)
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),
                     rank_k_flag(:her2k!, Val(true), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, nothing, alg)
+end
+function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(her2k!, A, B, C)
+    T = eltype(C)
+    n = size(C, 1); k = length(A) ÷ max(n, 1)
+    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return her2k!(uplo, trans, α, A, B, β, C, alg)
+    return with_task_workspace(her2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
 end
 function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,

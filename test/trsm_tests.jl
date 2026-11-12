@@ -516,10 +516,13 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M,
+                                  typeof(IB.default_algorithm(IB.trsm!, T))))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
+                                  typeof(IB.default_algorithm(IB.trsm!, T))))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms,
+                                  typeof(IB.default_algorithm(IB.trsm!, T))))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
                                   IB.Unpacked{4,2,3,1,4}))
         Ws = Vector{UInt8}

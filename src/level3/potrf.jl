@@ -53,9 +53,15 @@ default for BLAS element types is Blocked with
 [`DEFAULT_FACTORIZATION_NB`](@ref) columns and the default HERK and TRSM algorithms; other supported types use Reference. Profiles can supply inner
 algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
-function potrf!(uplo::AbstractChar, A::AbstractMatrix,
-                alg::Algorithm=default_algorithm(potrf!, A))
+function potrf!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
+end
+function potrf!(uplo::AbstractChar, A::AbstractMatrix)
+    alg = default_algorithm(potrf!, A)
+    T = eltype(A)
+    n = size(A, 1)
+    takes_task_workspace(T, task_work(n, n, n), A) || return potrf!(uplo, A, alg)
+    return with_task_workspace(potrf!, potrf_workspace_size(T, n, alg), alg, uplo, A)
 end
 function potrf!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=default_algorithm(potrf!, A))

@@ -51,8 +51,15 @@ Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
 invalid flags, offset axes, unsupported types or outer/inner algorithms,
 or a missing required or short supplied workspace.
 """
-function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm=default_algorithm(potri!, A))
+function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)
+end
+function potri!(uplo::AbstractChar, A::AbstractMatrix)
+    alg = default_algorithm(potri!, A)
+    T = eltype(A)
+    n = size(A, 1)
+    takes_task_workspace(T, task_work(n, n, n), A) || return potri!(uplo, A, alg)
+    return with_task_workspace(potri!, potri_workspace_size(T, n, alg), alg, uplo, A)
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=default_algorithm(potri!, A))

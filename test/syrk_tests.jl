@@ -283,11 +283,15 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
-        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M))
-        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M))
-        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M))
+        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M,
+                                  typeof(IB.default_algorithm(IB.syrk!, T))))
+        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M,
+                                  typeof(IB.default_algorithm(IB.syrk!, T))))
+        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M,
+                                  typeof(IB.default_algorithm(IB.herk!, T))))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, Ms))
+        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, Ms,
+                                  typeof(IB.default_algorithm(IB.syrk!, T))))
         Ws = Vector{UInt8}
         @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M, Ws))
         @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M, Ws))

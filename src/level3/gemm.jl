@@ -68,20 +68,21 @@ end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
     alg = default_algorithm(gemm!, A, B, C)
-    ws = gemm_task_workspace(alg, A, B, C)
-    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
+    bytes = gemm_task_bytes(alg, A, B, C)
+    bytes < 0 && return gemm!(transA, transB, α, A, B, β, C, alg)
+    return with_task_workspace(gemm!, bytes, alg, transA, transB, α, A, B, β, C)
 end
-# The workspace of the task for a default product of one BLAS type whose work
-# reaches TASK_WORKSPACE_WORK, and `nothing` otherwise. The inner dimension
-# follows from the sizes of A and C for either flag of A.
-@inline function gemm_task_workspace(alg::Algorithm, A::AbstractMatrix, B::AbstractMatrix,
-                                     C::AbstractMatrix)
+# The bytes of the workspace of the task for a default product of one BLAS
+# type whose work reaches TASK_WORKSPACE_WORK, and -1 for a product that runs
+# without it. The inner dimension follows from the sizes of A and C for either
+# flag of A.
+@inline function gemm_task_bytes(alg::Algorithm, A::AbstractMatrix, B::AbstractMatrix,
+                                 C::AbstractMatrix)
     T = eltype(C)
-    (alg isa BySize && is_blas_type(T) && eltype(A) === T && eltype(B) === T) || return nothing
     m, n = size(C)
     k = length(A) ÷ max(m, 1)
-    task_work(m, n, k) || return nothing
-    return task_workspace(gemm_workspace_size(T, m, n, k, alg))
+    (alg isa BySize && takes_task_workspace(T, task_work(m, n, k), A, B)) || return -1
+    return gemm_workspace_size(T, m, n, k, alg)
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -105,10 +106,10 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix)
-    fa, A = unwrap_op(opA)
-    fb, B = unwrap_op(opB)
     alg = default_algorithm(gemm!, opA, opB, C)
-    return gemm_checked!(fa, fb, α, A, B, β, C, gemm_task_workspace(alg, A, B, C), alg)
+    bytes = gemm_task_bytes(alg, last(unwrap_op(opA)), last(unwrap_op(opB)), C)
+    bytes < 0 && return gemm!(α, opA, opB, β, C, alg)
+    return with_task_workspace(gemm!, bytes, alg, α, opA, opB, β, C)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace,

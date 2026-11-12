@@ -57,9 +57,15 @@ An empty matrix returns `(A, tau)`. Size the workspace with
 `tau` length, and `ArgumentError` for unsupported or unequal element types,
 unsupported outer or inner algorithms, or a short workspace.
 """
-function geqrf!(A::AbstractMatrix, tau::AbstractVector,
-                alg::Algorithm=default_algorithm(geqrf!, A, tau))
+function geqrf!(A::AbstractMatrix, tau::AbstractVector, alg::Algorithm)
     return geqrf_checked!(A, tau, nothing, alg)
+end
+function geqrf!(A::AbstractMatrix, tau::AbstractVector)
+    alg = default_algorithm(geqrf!, A, tau)
+    T = eltype(A)
+    m, n = size(A)
+    takes_task_workspace(T, task_work(m, n, min(m, n)), A, tau) || return geqrf!(A, tau, alg)
+    return with_task_workspace(geqrf!, geqrf_workspace_size(T, m, n, alg), alg, A, tau)
 end
 function geqrf!(A::AbstractMatrix, tau::AbstractVector, ws::Workspace,
                 alg::Algorithm=default_algorithm(geqrf!, A, tau))

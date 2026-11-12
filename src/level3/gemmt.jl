@@ -43,9 +43,16 @@ nonzero imaginary part when `T` is real, for a `C` that cannot hold values of
 exclusive to this call.
 """
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
-                A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                alg::Algorithm=default_algorithm(gemmt!, A, B, C))
+                A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, nothing, alg)
+end
+function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
+                A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(gemmt!, A, B, C)
+    T = eltype(C)
+    n = size(C, 1); k = length(A) ÷ max(n, 1)
+    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return gemmt!(uplo, transA, transB, α, A, B, β, C, alg)
+    return with_task_workspace(gemmt!, gemmt_workspace_size(T, n, k, alg), alg, uplo, transA, transB, α, A, B, β, C)
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,

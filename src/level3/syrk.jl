@@ -53,11 +53,18 @@ cannot hold values of `T`. `C` must not alias `A`. A supplied workspace
 must not alias either array and must be exclusive to this call.
 """
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
-               β::Number, C::AbstractMatrix,
-               alg::Algorithm=default_algorithm(syrk!, A, C))
+               β::Number, C::AbstractMatrix, alg::Algorithm)
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, nothing,
                    alg)
+end
+function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix)
+    alg = default_algorithm(syrk!, A, C)
+    T = eltype(C)
+    n = size(C, 1); k = length(A) ÷ max(n, 1)
+    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) || return syrk!(uplo, trans, α, A, β, C, alg)
+    return with_task_workspace(syrk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
@@ -67,11 +74,18 @@ function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
 end
 
 @doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
-                                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
-                                 alg::Algorithm=default_algorithm(herk!, A, C))
+                                 A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, nothing,
                    alg)
+end
+function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix)
+    alg = default_algorithm(herk!, A, C)
+    T = eltype(C)
+    n = size(C, 1); k = length(A) ÷ max(n, 1)
+    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) || return herk!(uplo, trans, α, A, β, C, alg)
+    return with_task_workspace(herk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,

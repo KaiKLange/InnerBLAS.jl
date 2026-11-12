@@ -183,10 +183,13 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M))
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M))
+        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M,
+                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
+        @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M,
+                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, Ms))
+        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, Ms,
+                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
         Ws = Vector{UInt8}
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M, Ws))
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M, Ws,

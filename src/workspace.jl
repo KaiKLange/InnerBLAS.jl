@@ -34,9 +34,14 @@ vector lives in the task's local storage, is created on first use and grows
 when a call needs more; it never shrinks, so a task keeps the largest size it
 used. Each task has its own vector, so concurrent callers do not share it.
 
-A kernel called without an algorithm and without a workspace takes this
-vector when its work reaches `TASK_WORKSPACE_WORK` and a workspace makes it
-faster; the first such call in a task allocates, later ones do not. A call
+The level 3 kernels with an optional workspace (`gemm!`, `symm!`, `hemm!`,
+`syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrf!`,
+`getrf!`, `geqrf!`, `trtri!`, `potri!`, `potrs!` and `getrs!`), called
+without an algorithm and without a workspace on arrays of one BLAS type, take
+this vector when their work reaches `TASK_WORKSPACE_WORK`, eight times that
+for the products on a triangle, and then run as the call with a workspace
+does; `gemm!` with `Fast()` and no workspace does the same. The first such
+call in a task allocates, later ones do not. A call
 that passes a workspace or an explicit algorithm other than [`Fast`](@ref)
 never uses it and allocates nothing. Code that holds the vector must not call
 such a kernel while it uses the vector.
@@ -47,8 +52,23 @@ such a kernel while it uses the vector.
     return ws
 end
 # Whether a product of `work` elementary products takes the task's workspace.
-@inline task_work(m::Integer, n::Integer, k::Integer) =
-    Float64(m) * Float64(n) * Float64(k) >= TASK_WORKSPACE_WORK
+@inline task_work(m::Integer, n::Integer, k::Integer,
+                   least::Integer=TASK_WORKSPACE_WORK) =
+    Float64(m) * Float64(n) * Float64(k) >= least
+# The products on a triangle take the workspace from eight times the work:
+# below, their unpacked forms are faster (order 96: 1.1 to 1.2 times).
+const TASK_WORKSPACE_TRIANGLE_WORK = 8 * TASK_WORKSPACE_WORK
+# Whether a level 3 call without an algorithm and without a workspace takes
+# the workspace of the task: arrays of one BLAS type `T` whose work reaches
+# its bound (`reached`).
+@inline takes_task_workspace(::Type{T}, reached::Bool, arrays::AbstractArray...) where {T} =
+    reached && is_blas_type(T) && all(a -> eltype(a) === T, arrays)
+# The call `f(args..., ws, alg)` with the workspace of the task of at least
+# `bytes` bytes. Not inline: the entry that calls it in tail position keeps no
+# reference to the vector and sets up no GC frame for its small calls.
+@noinline with_task_workspace(f::F, bytes::Integer, alg::Algorithm,
+                              args::Vararg{Any,N}) where {F,N} =
+    f(args..., task_workspace(bytes), alg)
 
 """
     check_workspace(kernel::Symbol, ws, required::Integer)

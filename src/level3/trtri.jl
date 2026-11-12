@@ -50,9 +50,15 @@ Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
 invalid flags, offset axes, unsupported types or algorithms, or a missing
 required or short supplied workspace.
 """
-function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix,
-                alg::Algorithm=default_algorithm(trtri!, A))
+function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg)
+end
+function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix)
+    alg = default_algorithm(trtri!, A)
+    T = eltype(A)
+    n = size(A, 1)
+    takes_task_workspace(T, task_work(n, n, n), A) || return trtri!(uplo, diag, A, alg)
+    return with_task_workspace(trtri!, trtri_workspace_size(T, n, alg), alg, uplo, diag, A)
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=default_algorithm(trtri!, A))

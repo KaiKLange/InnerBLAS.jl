@@ -44,10 +44,17 @@ algorithms, a complex scalar with a nonzero imaginary part in a real
 computation, or an output type that cannot represent the result's kind.
 """
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix,
-               alg::Algorithm=default_algorithm(symm!, A, B, C))
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
+end
+function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(symm!, A, B, C)
+    T = eltype(C)
+    m, n = size(C)
+    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) || return symm!(side, uplo, α, A, B, β, C, alg)
+    return with_task_workspace(symm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -56,10 +63,17 @@ function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
                          ws, alg)
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix,
-               alg::Algorithm=default_algorithm(hemm!, A, B, C))
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
+end
+function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    alg = default_algorithm(hemm!, A, B, C)
+    T = eltype(C)
+    m, n = size(C)
+    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) || return hemm!(side, uplo, α, A, B, β, C, alg)
+    return with_task_workspace(hemm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,

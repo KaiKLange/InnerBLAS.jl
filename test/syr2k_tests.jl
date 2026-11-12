@@ -201,8 +201,10 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
-        @test isempty(allocations(IB.syr2k!, Char, Char, T, M, M, T, M))
-        @test isempty(allocations(IB.her2k!, Char, Char, T, M, M, R, M))
+        @test isempty(allocations(IB.syr2k!, Char, Char, T, M, M, T, M,
+                                  typeof(IB.default_algorithm(IB.syr2k!, T))))
+        @test isempty(allocations(IB.her2k!, Char, Char, T, M, M, R, M,
+                                  typeof(IB.default_algorithm(IB.her2k!, T))))
         Ws = Vector{UInt8}
         @test isempty(allocations(IB.syr2k!, Char, Char, R, M, M, R, M, Ws))
         @test isempty(allocations(IB.her2k!, Char, Char, T, M, M, R, M, Ws,

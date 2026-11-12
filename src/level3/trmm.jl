@@ -62,11 +62,18 @@ algorithm, a complex scalar with a nonzero imaginary part in a real
 computation, or an output type that cannot represent the result's kind.
 """
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
-               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               alg::Algorithm=default_algorithm(trmm!, A, B))
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, nothing, alg)
+end
+function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
+    alg = default_algorithm(trmm!, A, B)
+    T = eltype(B)
+    m, n = size(B)
+    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) || return trmm!(side, uplo, transA, diag, α, A, B, alg)
+    return with_task_workspace(trmm!, trmm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,

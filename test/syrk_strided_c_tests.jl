@@ -63,7 +63,8 @@ end
         M = Matrix{T}
         Cs = typeof(view(zeros(T, 8, 4), 1:2:8, :))
         V = Vector{UInt8}
-        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, Cs))
+        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, Cs,
+                                  typeof(IB.default_algorithm(IB.syrk!, T))))
         @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, Cs, V))
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, Cs, V))
     end

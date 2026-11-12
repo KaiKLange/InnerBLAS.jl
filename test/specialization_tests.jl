@@ -122,7 +122,7 @@
         # the same type (`runs_canonical`), so that the views of the
         # factorizations and of the workload share these instances.
         bounds = Dict("gemm_unpacked_blocks!" => 72, "gemm_kernel!" => 88,
-                      "rank_k_blocks!" => 46, "rank_k_packed!" => 46, "gemm_tile!" => 322,
+                      "rank_k_blocks!" => 46, "rank_k_packed!" => 50, "gemm_tile!" => 322,
                       "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 352,
                       "gemm_tile_store!" => 724)
         for (name, bound) in bounds

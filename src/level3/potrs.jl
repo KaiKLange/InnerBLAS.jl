@@ -38,9 +38,15 @@ of fewer bytes than the query.
 [`default_algorithm(potrs!, A, B)`](@ref default_algorithm), that of
 `trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the profile.
 """
-function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix,
-                alg::Algorithm=default_algorithm(potrs!, A, B))
+function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     return potrs_checked!(uplo_flag(uplo), A, B, nothing, alg)
+end
+function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix)
+    alg = default_algorithm(potrs!, A, B)
+    T = eltype(B)
+    n, r = size(A, 1), size(B, 2)
+    takes_task_workspace(T, task_work(n, n, r), A, B) || return potrs!(uplo, A, B, alg)
+    return with_task_workspace(potrs!, potrs_workspace_size(T, n, r, alg), alg, uplo, A, B)
 end
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=default_algorithm(potrs!, A, B))

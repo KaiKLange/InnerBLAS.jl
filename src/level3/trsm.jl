@@ -60,11 +60,18 @@ unsupported algorithm, or an output type that cannot represent the result's
 real or complex kind.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
-               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               alg::Algorithm=default_algorithm(trsm!, A, B))
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     upper = uplo_flag(uplo) isa Upper
     return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, nothing, alg)
+end
+function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
+    alg = default_algorithm(trsm!, A, B)
+    T = eltype(B)
+    m, n = size(B)
+    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) || return trsm!(side, uplo, transA, diag, α, A, B, alg)
+    return with_task_workspace(trsm!, trsm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
 end
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,

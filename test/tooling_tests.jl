@@ -166,6 +166,7 @@ end
                                          :underflow_weight, :storage_roundings,
                                          :gemv_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
+                                         :task_workspace,
                                          :measure_gemm_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,
                                          :trmm_workspace_size, :trsv_workspace_size,

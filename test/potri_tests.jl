@@ -276,7 +276,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, Ws = Matrix{T}, Vector{UInt8}
         default = IB.default_algorithm(IB.potri!, zeros(T, 0, 0))
-        @test isempty(allocations(IB.potri!, Char, M))
+        @test isempty(allocations(IB.potri!, Char, M,
+                                  typeof(IB.default_algorithm(IB.potri!, T))))
         @test isempty(allocations(IB.potri!, Char, M, Ws))
         @test isempty(allocations(IB.potri!, Char, M, IB.Reference))
         @test isempty(allocations(IB.potri!, Char, M, Ws, typeof(default)))

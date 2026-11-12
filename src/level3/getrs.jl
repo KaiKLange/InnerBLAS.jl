@@ -43,9 +43,16 @@ to [`default_algorithm(getrs!, A, ipiv, B)`](@ref default_algorithm), that
 of `trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the
 profile.
 """
-function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix,
-                alg::Algorithm=default_algorithm(getrs!, A, ipiv, B))
+function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix, alg::Algorithm)
     return getrs_checked!(trans, A, ipiv, B, nothing, alg)
+end
+function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
+                B::AbstractMatrix)
+    alg = default_algorithm(getrs!, A, ipiv, B)
+    T = eltype(B)
+    n, r = size(A, 1), size(B, 2)
+    takes_task_workspace(T, task_work(n, n, r), A, B) || return getrs!(trans, A, ipiv, B, alg)
+    return with_task_workspace(getrs!, getrs_workspace_size(T, n, r, alg), alg, trans, A, ipiv, B)
 end
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix,
                 ws::Workspace, alg::Algorithm=default_algorithm(getrs!, A, ipiv, B))
