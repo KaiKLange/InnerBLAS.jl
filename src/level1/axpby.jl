@@ -20,11 +20,11 @@ Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError` for
 arrays with offset axes or with element types that are not concrete, for a
 complex `α` or `β` with a nonzero imaginary part when `T` is real, and for a `y`
 that cannot hold values of `T` (`check_result_type`): a real `y` for a complex
-`T`, or an integer or rational `y` for floating-point data. `alg` defaults to
+`T`, or an integer or rational `y` for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
 """
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
-                alg::Algorithm=default_algorithm(axpby!, x, y))
+                alg::Algorithm=plain_algorithm(axpby!, x, y))
     axpby_checked!(α, x, β, y, alg)
     return y
 end

@@ -22,7 +22,7 @@ outward, using `fma_dot` with the element of `op(A)` as the first factor.
 For `'C'`, conjugation follows conversion to `T`. The in-place traversal
 keeps every required input available until its last use.
 
-The default is the algorithm of [`trmv!`](@ref). On the left, real
+A call without an algorithm runs [`Fast`](@ref). The reproducible default is the algorithm of [`trmv!`](@ref). On the left, real
 Vectorized products use TRMV's reference order for stored A. For transposed
 A they use the reference order at the sizes of `TRMM_TRANSPOSED_TILES` for
 Float32 and Float64, and TRMV's lane-based inner products otherwise, so the
@@ -63,21 +63,23 @@ computation, or an output type that cannot represent the result's kind.
 """
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(B)
+        m, n = size(B)
+        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) &&
+            return with_task_workspace(trmm!, trmm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
+    end
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, nothing, alg)
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
-    alg = default_algorithm(trmm!, A, B)
-    T = eltype(B)
-    m, n = size(B)
-    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) || return trmm!(side, uplo, transA, diag, α, A, B, alg)
-    return with_task_workspace(trmm!, trmm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
+    return trmm!(side, uplo, transA, diag, α, A, B, plain_algorithm(trmm!, A, B))
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=default_algorithm(trmm!, A, B))
+               ws::Workspace, alg::Algorithm=plain_algorithm(trmm!, A, B))
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, ws, alg)
@@ -155,14 +157,14 @@ for [`Packed`](@ref), its packed blocks of `op(A)` and `B` and for
 those of the default `gemm!` for the products that it packs, and 0 for the
 others. For [`Fast`](@ref), the query covers every path that its thresholds
 can select at these dimensions, including paths for other transpose flags
-or layouts. Other algorithms need no workspace. `alg` defaults to the
+or layouts. Other algorithms need no workspace. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
 default algorithm for arrays of element type `T`. Negative dimensions, an
 invalid side, or a byte count that does not fit `Int` raise an
 `ArgumentError`, and an algorithm that `trmm!` rejects for arrays of
 element type `T` raises the `ArgumentError` of `trmm!`.
 """
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm=default_triangular(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())

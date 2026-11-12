@@ -48,23 +48,25 @@ only the used side matters: right for a lower factor, left for an upper one.
 
 Raises `DimensionMismatch` unless `A` is square, and `ArgumentError` for
 invalid flags, unsupported types or algorithms, `nb` beyond a packed
-update's `kc`, or a missing required or short supplied workspace. The
-default for BLAS element types is Blocked with
+update's `kc`, or a missing required or short supplied workspace. A call without an algorithm runs [`Fast`](@ref). The
+reproducible default for BLAS element types is Blocked with
 [`DEFAULT_FACTORIZATION_NB`](@ref) columns and the default HERK and TRSM algorithms; other supported types use Reference. Profiles can supply inner
 algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function potrf!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(A)
+        n = size(A, 1)
+        takes_task_workspace(T, task_work(n, n, n), A) &&
+            return with_task_workspace(potrf!, potrf_workspace_size(T, n, alg), alg, uplo, A)
+    end
     return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
 end
 function potrf!(uplo::AbstractChar, A::AbstractMatrix)
-    alg = default_algorithm(potrf!, A)
-    T = eltype(A)
-    n = size(A, 1)
-    takes_task_workspace(T, task_work(n, n, n), A) || return potrf!(uplo, A, alg)
-    return with_task_workspace(potrf!, potrf_workspace_size(T, n, alg), alg, uplo, A)
+    return potrf!(uplo, A, plain_algorithm(potrf!, A))
 end
 function potrf!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(potrf!, A))
+                alg::Algorithm=plain_algorithm(potrf!, A))
     return potrf_checked!(uplo_flag(uplo), A, ws, alg)
 end
 
@@ -195,7 +197,7 @@ reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply, with
 the checks of `potrf!`.
 """
 function potrf_workspace_size(::Type{T}, n::Integer,
-                              alg::Algorithm=default_potrf(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_named_workspace_dims(:potrf_workspace_size, :n => n)
     alg = resolve_tuned(alg, T)
     alg = resolve_factorization(potrf!, alg, T)

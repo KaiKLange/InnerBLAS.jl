@@ -275,7 +275,7 @@ end
             @test bits_equal(IB.gemv!(trans, α, A, x, β, copy(y0), ws, stream), expected)
             trans == 'T' &&
                 @test bits_equal(IB.gemv!(α, transpose(A), x, β, copy(y0), ws, stream),
-                                 IB.gemv!('T', α, A, x, β, copy(y0)))
+                                 IB.gemv!('T', α, A, x, β, copy(y0), IB.default_algorithm(IB.gemv!, T)))
         end
         @test IB.rounding_depth(IB.gemv!, stream, T, 3, 5) ==
               IB.rounding_depth(IB.gemv!, IB.Vectorized{W,U}(), T, 3, 5)

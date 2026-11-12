@@ -19,7 +19,7 @@ compute type before mirroring or conjugating it. GEMM's scalar conversion,
 apply. Reproducible algorithms give the same bits as that dense product;
 [`Fast`](@ref) retains its explicit allowance for reassociation.
 
-The default is GEMM's default algorithm. Supported algorithms are those of
+A call without an algorithm runs [`Fast`](@ref). The reproducible default is GEMM's default algorithm. Supported algorithms are those of
 GEMM except Vectorized. Unpacked uses structured panels for operands with
 columns with unit stride, converting values during loads for a widened algorithm;
 other layouts use reference loops. Packed copies the logical matrix through
@@ -45,39 +45,43 @@ computation, or an output type that cannot represent the result's kind.
 """
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        m, n = size(C)
+        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) &&
+            return with_task_workspace(symm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+    end
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(symm!, A, B, C)
-    T = eltype(C)
-    m, n = size(C)
-    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) || return symm!(side, uplo, α, A, B, β, C, alg)
-    return with_task_workspace(symm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+    return symm!(side, uplo, α, A, B, β, C, plain_algorithm(symm!, A, B, C))
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(symm!, A, B, C))
+               alg::Algorithm=plain_algorithm(symm!, A, B, C))
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        m, n = size(C)
+        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) &&
+            return with_task_workspace(hemm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+    end
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(hemm!, A, B, C)
-    T = eltype(C)
-    m, n = size(C)
-    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) || return hemm!(side, uplo, α, A, B, β, C, alg)
-    return with_task_workspace(hemm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+    return hemm!(side, uplo, α, A, B, β, C, plain_algorithm(hemm!, A, B, C))
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(hemm!, A, B, C))
+               alg::Algorithm=plain_algorithm(hemm!, A, B, C))
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end
@@ -801,7 +805,7 @@ loops for a stored matrix without unit stride down columns, and
 gives 0 bytes for a widened `Unpacked` and for `Widened{F}(Reference())`.
 """
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm=default_gemm(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     left = side_flag(side)
     check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())

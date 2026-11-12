@@ -40,7 +40,7 @@ depth. See the theory chapter on factorizations, inverses and solves.
 
 Size the optional byte workspace with [`potri_workspace_size`](@ref).
 An inner algorithm that requires workspace raises an error without it;
-only the right side of a Sided solve is used. The default is TRTRI's default
+only the right side of a Sided solve is used. A call without an algorithm runs [`Fast`](@ref). The reproducible default is TRTRI's default
 algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
 but for lower Float32/Float64 factors with workspace it can copy diagonal
 adjoints and change the product association, and for a BLAS type up to
@@ -52,17 +52,19 @@ invalid flags, offset axes, unsupported types or outer/inner algorithms,
 or a missing required or short supplied workspace.
 """
 function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(A)
+        n = size(A, 1)
+        takes_task_workspace(T, task_work(n, n, n), A) &&
+            return with_task_workspace(potri!, potri_workspace_size(T, n, alg), alg, uplo, A)
+    end
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix)
-    alg = default_algorithm(potri!, A)
-    T = eltype(A)
-    n = size(A, 1)
-    takes_task_workspace(T, task_work(n, n, n), A) || return potri!(uplo, A, alg)
-    return with_task_workspace(potri!, potri_workspace_size(T, n, alg), alg, uplo, A)
+    return potri!(uplo, A, plain_algorithm(potri!, A))
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(potri!, A))
+                alg::Algorithm=plain_algorithm(potri!, A))
     return potri_checked!(uplo_flag(uplo), A, ws, alg)
 end
 
@@ -107,7 +109,7 @@ use for `A` of order `n` and element type `T`: the maximum of
 right of the block, and 0 for the reference algorithm. The rules of
 `gemm_workspace_size` apply, with the checks of `potri!`.
 """
-function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
+function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_named_workspace_dims(:potri_workspace_size, :n => n)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)

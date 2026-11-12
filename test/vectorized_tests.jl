@@ -491,7 +491,9 @@ end
     # start at a multiple of the vector size, so some views are aligned and
     # take the plain loads, which the bits do not show.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+        d = IB.default_algorithm(IB.dotc, T)
+        da = IB.default_algorithm(IB.asum, T)
+        W, U = typeof(d).parameters
         base = IB.REALIGN_BYTES ÷ sizeof(T)
         lengths = [base - 1; base; [base + k for k in 1:(2U * W + 1)]; 3base + 7]
         for o in 1:(W - 1), n in lengths
@@ -500,12 +502,12 @@ end
             x = view(px, (1 + o):(n + o))
             y = view(py, (1 + o):(n + o))
             xc, yc = collect(x), collect(y)
-            @test bits_equal(IB.dotc(x, y), IB.dotc(xc, yc))
-            @test bits_equal(IB.dotu(x, y), IB.dotu(xc, yc))
-            @test bits_equal(IB.asum(x), IB.asum(xc))
+            @test bits_equal(IB.dotc(x, y, d), IB.dotc(xc, yc, d))
+            @test bits_equal(IB.dotu(x, y, d), IB.dotu(xc, yc, d))
+            @test bits_equal(IB.asum(x, da), IB.asum(xc, da))
             # Operands at different offsets take the unaligned loads.
             yd = view(py, (2 + (o + 1) % W):(n + 1 + (o + 1) % W))
-            @test bits_equal(IB.dotc(x, yd), IB.dotc(xc, collect(yd)))
+            @test bits_equal(IB.dotc(x, yd, d), IB.dotc(xc, collect(yd), d))
         end
     end
     for T in (Float64, Float32, ComplexF32)

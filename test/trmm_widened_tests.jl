@@ -51,7 +51,7 @@ end
     @test bytes == 63 + 64 + 4 * 3 * 4
     @test IB.trmm_workspace_size(Float16, 'R', 3, 4, WV) == bytes
     @test IB.trmm_workspace_size(Float32, 'L', 4, 3, WV) == bytes
-    @test IB.trmm_workspace_size(Float64, 'L', 40, 30) == 0
+    @test IB.trmm_workspace_size(Float64, 'L', 40, 30, IB.default_algorithm(IB.trmm!, Float64)) == 0
     @test IB.trmm_workspace_size(Float64, 'L', 40, 30, IB.Reference()) == 0
     @test IB.trmm_workspace_size(Float16, 'L', 0, 0, WV) == 63
     @test_throws ArgumentError IB.trmm_workspace_size(Float16, 'X', 4, 3, WV)

@@ -26,7 +26,7 @@ does. With `β == 0`, `C` is written without being read. If `k == 0` or
 `α == 0`, the triangle is `β*C`, with a real diagonal for `herk!`, and `A`
 is not read.
 
-`alg` defaults to [`default_algorithm(syrk!, A, C)`](@ref default_algorithm):
+A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(syrk!, A, C)`](@ref default_algorithm):
 for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, with the
 bits of `gemm!`'s default, those of the reference kernel on blocks of
 `kc = 256` steps of `k`; other types take [`Reference`](@ref). With a
@@ -54,42 +54,46 @@ must not alias either array and must be exclusive to this call.
 """
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        n = size(C, 1); k = length(A) ÷ max(n, 1)
+        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) &&
+            return with_task_workspace(syrk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+    end
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, nothing,
                    alg)
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix)
-    alg = default_algorithm(syrk!, A, C)
-    T = eltype(C)
-    n = size(C, 1); k = length(A) ÷ max(n, 1)
-    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) || return syrk!(uplo, trans, α, A, β, C, alg)
-    return with_task_workspace(syrk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+    return syrk!(uplo, trans, α, A, β, C, plain_algorithm(syrk!, A, C))
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(syrk!, A, C))
+               alg::Algorithm=plain_algorithm(syrk!, A, C))
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, ws, alg)
 end
 
 @doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                  A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        n = size(C, 1); k = length(A) ÷ max(n, 1)
+        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) &&
+            return with_task_workspace(herk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+    end
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, nothing,
                    alg)
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix)
-    alg = default_algorithm(herk!, A, C)
-    T = eltype(C)
-    n = size(C, 1); k = length(A) ÷ max(n, 1)
-    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) || return herk!(uplo, trans, α, A, β, C, alg)
-    return with_task_workspace(herk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+    return herk!(uplo, trans, α, A, β, C, plain_algorithm(herk!, A, C))
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(herk!, A, C))
+               alg::Algorithm=plain_algorithm(herk!, A, C))
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, ws, alg)
 end
@@ -104,11 +108,11 @@ The number of bytes of workspace that `syrk!` and `herk!` with the algorithm
 [`BySize`](@ref) needs that of its packed algorithm for the products that
 reach one of its thresholds `rank_k`, `rank_k_transposed` and `rank_k_small`,
 and none for others.
-`alg` defaults to the default algorithm for arrays of element type `T`. The
+Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. The
 rules of `gemm_workspace_size` apply, with the checks of `syrk!`.
 """
 function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
-                             alg::Algorithm=default_gemm(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
     check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
     bytes = product_workspace_size(:syrk_workspace_size, T, n, n, k,

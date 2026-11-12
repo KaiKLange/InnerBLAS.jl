@@ -6,10 +6,12 @@ CurrentModule = InnerBLAS
 
 InnerBLAS provides dense linear-algebra kernels for code that runs its own
 threads. Kernels run on the calling thread and use caller-owned scratch memory.
-They allocate nothing when element arithmetic does not allocate. Algorithms
-without `Fast` reproduce the same bits for fixed inputs, parameters and
-floating-point environment, except arithmetic NaN signs and payloads. `Fast`
-permits reassociation within the precision and structural contracts. The
+They allocate nothing when element arithmetic does not allocate. A call
+without an algorithm runs `Fast`, which selects the fastest schedule and
+permits reassociation within the precision and structural contracts.
+Explicit algorithms without `Fast` reproduce the same bits for fixed inputs,
+parameters and floating-point environment, except arithmetic NaN signs and
+payloads. The
 `Tuned()` convenience layer resolves a cached profile outside the kernels.
 This guide explains how to call the kernels,
 how to supply workspace, how to choose an algorithm, and how to use the
@@ -41,7 +43,8 @@ w = zeros(2)
 IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
 ```
 
-A plain call is all that most code needs: a large level 3 call takes its
+A plain call is all that most code needs. A call without an algorithm runs
+`Fast()`, and a large level 3 call takes its
 scratch memory from a byte vector of its task (see [Workspace](@ref)). For
 the fastest calls, measure the machine once at setup and pass the resulting
 policy, with a workspace of your own where a call must not allocate:
@@ -52,9 +55,10 @@ ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, policy))
 IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
 ```
 
-The defaults use the same parameters on every machine and give the same bits
-everywhere; the tuned policy trades that for speed
-(see [Profiles tuned to a machine](@ref)).
+`Fast` permits differences in the last bits between machines, layouts and
+releases. Pass `IB.default_algorithm(kernel, T)` as the last argument for the
+same bits everywhere (see [Reproducibility](@ref)); the tuned policy gives
+the fastest calls on one machine (see [Profiles tuned to a machine](@ref)).
 
 Kernels whose names end in `!` overwrite their output in place, as in the
 BLAS, and return it: one array for most of them, both vectors for `swap!`
@@ -536,9 +540,9 @@ profile, with the additional schedule choices allowed by Fast.
 For `geqrf!`, `vectorized_geqrf(T)` composes the vectorized `nrm2`, `gemv!`
 and `gerc!` column by column without a workspace; `blocked_geqrf(T)` groups
 reflector applications into matrix products, needs a workspace and produces
-different bits. A call without an algorithm takes the blocked schedule when
-it has a workspace, its own or that of its task, and the vectorized one
-otherwise. Both can be named explicitly:
+different bits. `Fast`, and so a call without an algorithm, takes the blocked
+schedule when it has a workspace, its own or that of its task, and the
+vectorized one otherwise. Both can be named explicitly:
 
 ```@example guide
 A = rand(300, 300)
@@ -556,13 +560,14 @@ a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
 the required byte count for the dimensions and algorithm.
 
 A plain call needs none of this. A level 3 kernel with an optional workspace,
-called without an algorithm and without a workspace, takes the workspace of
-its task (`task_workspace`) once its work reaches `TASK_WORKSPACE_WORK`
-elementary products, as does `gemm!` with `Fast()` and no workspace: a byte vector in the task's local
+called without a workspace and without an algorithm or with `Fast`, takes the
+workspace of its task (`task_workspace`) once its work reaches
+`TASK_WORKSPACE_WORK` elementary products: a byte vector in the task's local
 storage that is created on first use, grows on demand and is never shared
 between tasks. The first such call of a task allocates it; later calls
-allocate nothing. Pass a workspace, or an explicit algorithm, where a call
-must never allocate, as in a loop that preallocates everything. Compositions with a
+allocate nothing. Pass a workspace, or an explicit algorithm other than
+`Fast`, where a call must never allocate, as in a loop that preallocates
+everything. Compositions with a
 non-bits compute type, such as `BigFloat`, allocate typed intermediates because
 a byte workspace cannot hold those values; see [Element types](@ref).
 
@@ -611,8 +616,12 @@ minimum raises an
 workspace is written during the call and must not be shared with another
 active call or alias an operand.
 
-With the default algorithms a workspace changes the implementation only: a call with
-the queried workspace gives the same bits as the call without one. Some
+A query without an algorithm sizes the workspace of a call without one. With
+`Fast` the query covers every schedule that it can select, a shorter buffer
+selects among the schedules that fit it, and the bits can depend on the
+workspace. With the reproducible algorithms a workspace below the query
+raises, and the docstring of a kernel states where a call with the queried
+workspace gives the bits of the call without one. Some
 explicit algorithms need a workspace, such as `Packed` and the blocked
 `geqrf!`; the docstring of each states what happens without one.
 
@@ -675,8 +684,10 @@ nothing # hide
 ## Algorithms
 
 Every kernel takes an optional algorithm as its last argument. Without one
-it uses `default_algorithm(kernel, args...)`, which depends only on the
-kernel and the element types, never on the machine:
+it runs `Fast()`, which selects among the algorithms below by dimensions,
+element types, layout and workspace. `default_algorithm(kernel, args...)` is
+the reproducible default of a kernel, called "the default" in this guide; it
+depends only on the kernel and the element types, never on the machine:
 
 ```@example guide
 x = rand(1000)
@@ -809,8 +820,9 @@ nothing # hide
 
 ## Profiles tuned to a machine
 
-The defaults use one portable register tile on every machine, so that a
-default call gives the same bits everywhere. The supplied profiles provide
+The algorithms of `default_algorithm` use one portable register tile on every
+machine, so that they give the same bits everywhere, and `Fast()` uses the
+same tile. The supplied profiles provide
 tiles and thresholds for named register files. Their `BySize` choices preserve
 the default arithmetic because they share its inner block `kc = 256`:
 
@@ -865,13 +877,24 @@ For the same inputs, the same algorithm and parameters, and the same
 floating-point environment, an algorithm that does not contain Fast returns the same bits on every call
 and on every machine, including x86 and AArch64, with or without hardware
 fused multiply-add. The only exception is the sign and payload of a NaN that
-arithmetic produces. The default parameters are the same on every machine,
-so a default call gives the same bits everywhere.
+arithmetic produces.
 
-This holds within one release. A default algorithm selects the schedule that
-measurements favor, and a minor release may select another one, which changes
-default bits; the release notes state such changes. Pass an explicit
-algorithm with its parameters to keep one schedule across releases. Equal
+A call without an algorithm runs `Fast()`, which is outside this guarantee.
+`default_algorithm(kernel, T)` returns the reproducible algorithm of a kernel
+for arrays of element type `T`; its parameters are the same on every machine,
+so a call with it gives the same bits everywhere:
+
+```@example guide
+d = IB.default_algorithm(IB.gemm!, Float64)
+P, Q, R = rand(4, 3), rand(3, 5), zeros(4, 5)
+IB.gemm!('N', 'N', 1.0, P, Q, 0.0, R, d)
+nothing # hide
+```
+
+This holds within one release. `default_algorithm` returns the schedule that
+measurements favor, and a minor release may return another one, which changes
+its bits; the release notes state such changes. Pass an algorithm written
+out with its parameters to keep one schedule across releases. Equal
 bits between different kernels, or between a call with and without a
 workspace, are promised only where a docstring states them.
 

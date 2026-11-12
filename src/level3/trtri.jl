@@ -41,7 +41,7 @@ right side of a Sided solve. A larger workspace may also hold TRMM's packed
 blocks, sized by `trmm_workspace_size(T, 'L', rows, nb, panel)`, without
 changing reproducible arithmetic.
 
-The default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
+A call without an algorithm runs [`Fast`](@ref). The reproducible default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
 [`Fast`](@ref) selects that algorithm, or the profile's solve and panel
 algorithms, retaining the singularity check and workspace requirements; for
 a BLAS type up to order 384 it inverts unblocked with the default
@@ -51,17 +51,19 @@ invalid flags, offset axes, unsupported types or algorithms, or a missing
 required or short supplied workspace.
 """
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(A)
+        n = size(A, 1)
+        takes_task_workspace(T, task_work(n, n, n), A) &&
+            return with_task_workspace(trtri!, trtri_workspace_size(T, n, alg), alg, uplo, diag, A)
+    end
     return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg)
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix)
-    alg = default_algorithm(trtri!, A)
-    T = eltype(A)
-    n = size(A, 1)
-    takes_task_workspace(T, task_work(n, n, n), A) || return trtri!(uplo, diag, A, alg)
-    return with_task_workspace(trtri!, trtri_workspace_size(T, n, alg), alg, uplo, diag, A)
+    return trtri!(uplo, diag, A, plain_algorithm(trtri!, A))
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(trtri!, A))
+                alg::Algorithm=plain_algorithm(trtri!, A))
     return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, ws, alg)
 end
 
@@ -147,7 +149,7 @@ beside it, whose packed blocks give the same bits, and 0 for the unblocked
 algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
 with the checks of `trtri!`.
 """
-function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
+function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_workspace_size, :n => n)
     alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)

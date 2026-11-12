@@ -25,8 +25,8 @@ and the bits do not change. The workspace `ws`, of at least
 workspace of `gemm!`; it is required, must be exclusive to the call and
 must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
 `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize` or [`Fast`](@ref), and defaults
-to [`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm); the
+`Packed`, `BySize` or [`Fast`](@ref), a call without it runs [`Fast`](@ref), and the reproducible default is
+[`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm); the
 tiled algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.
 
@@ -39,7 +39,7 @@ that the call allocates, since the byte workspace holds bits types only.
 """
 function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=default_algorithm(gemmw!, A, d, B, C))
+                ws::Workspace, alg::Algorithm=plain_algorithm(gemmw!, A, d, B, C))
     alg = reference_precision(alg)
     check_arrays(:gemmw!, A, d, B, C)
     fa = op_flag(transA, eltype(A))
@@ -104,7 +104,7 @@ written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
 are filled with the elements of `W` as they are computed, with the same
 bits, and `W` is not formed. The workspace, of at least
 [`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
-is an algorithm of `gemmt!` and defaults to
+is an algorithm of `gemmt!`, a call without it runs [`Fast`](@ref), and the reproducible default is
 [`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm); the tiled
 algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.
@@ -118,13 +118,13 @@ that the call allocates, since the byte workspace holds bits types only.
 """
 function syrkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(syrkw!, A, d, C))
+                alg::Algorithm=plain_algorithm(syrkw!, A, d, C))
     return weighted_rank_k!(:syrkw!, Val(false), uplo_flag(uplo), trans, α, A, d, β, C, ws,
                             alg)
 end
 function herkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(herkw!, A, d, C))
+                alg::Algorithm=plain_algorithm(herkw!, A, d, C))
     return weighted_rank_k!(:herkw!, Val(true), uplo_flag(uplo), trans, α, A, d, β, C, ws,
                             alg)
 end
@@ -293,13 +293,13 @@ compute type `T`: the weighted copy of `k n` elements of `T` at a 64-byte
 boundary, and after it the workspace of `gemm!` for `m × n` with inner
 dimension `k` (`gemm_workspace_size`), or of `gemmt!` for order `n` and
 inner dimension `k` (`gemmt_workspace_size`); for `Packed`, which forms no
-copy, the workspace of `gemm!` or `gemmt!` alone. `alg` defaults to the default
+copy, the workspace of `gemm!` or `gemmt!` alone. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default
 algorithm for arrays of element type `T`. Negative dimensions, a byte count
 above `typemax(Int)` and an algorithm that the kernel rejects raise an
 `ArgumentError`.
 """
 function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                              alg::Algorithm=default_gemm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0 && k >= 0) ||
         throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
@@ -310,7 +310,7 @@ function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
     return Int(total)
 end
 function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
-                              alg::Algorithm=default_gemm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (n >= 0 && k >= 0) ||
         throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())

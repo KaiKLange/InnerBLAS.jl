@@ -18,7 +18,7 @@ scalars, `β == 0` without reading `C`, the quick path for `k == 0` or
 the reference loops for other layouts. `gemmt!` neither makes the diagonal
 real nor assumes any symmetry of the result.
 
-`alg` defaults to [`default_algorithm(gemmt!, A, B, C)`](@ref
+A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(gemmt!, A, B, C)`](@ref
 default_algorithm): for arrays of one BLAS element type the
 [`BySize`](@ref) of `gemm!`; other types take [`Reference`](@ref). The drivers
 are those of [`syrk!`](@ref): with a workspace `ws` of
@@ -44,19 +44,21 @@ exclusive to this call.
 """
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        n = size(C, 1); k = length(A) ÷ max(n, 1)
+        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) &&
+            return with_task_workspace(gemmt!, gemmt_workspace_size(T, n, k, alg), alg, uplo, transA, transB, α, A, B, β, C)
+    end
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, nothing, alg)
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(gemmt!, A, B, C)
-    T = eltype(C)
-    n = size(C, 1); k = length(A) ÷ max(n, 1)
-    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return gemmt!(uplo, transA, transB, α, A, B, β, C, alg)
-    return with_task_workspace(gemmt!, gemmt_workspace_size(T, n, k, alg), alg, uplo, transA, transB, α, A, B, β, C)
+    return gemmt!(uplo, transA, transB, α, A, B, β, C, plain_algorithm(gemmt!, A, B, C))
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=default_algorithm(gemmt!, A, B, C))
+                ws::Workspace, alg::Algorithm=plain_algorithm(gemmt!, A, B, C))
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, ws, alg)
 end
 
@@ -147,12 +149,12 @@ end
 The number of bytes of workspace that `gemmt!` with the algorithm `alg` needs
 for `op(A)` of size `n × k` and `op(B)` of size `k × n` in the compute type
 `T`: that of [`syrk_workspace_size`](@ref)`(T, n, k, alg)`, whose drivers
-`gemmt!` shares. `alg` defaults to the default algorithm for arrays of
+`gemmt!` shares. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of
 element type `T`. A call with a smaller workspace raises an `ArgumentError`.
 The rules of `gemm_workspace_size` apply, with the checks of `gemmt!`.
 """
 function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer,
-                              alg::Algorithm=default_gemm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (n >= 0 && k >= 0) || throw_gemmt_workspace_dims(n, k)
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     bytes = product_workspace_size(:gemmt_workspace_size, T, n, n, k,

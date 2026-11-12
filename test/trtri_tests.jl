@@ -100,13 +100,13 @@ end
         # layout.
         default = IB.default_algorithm(IB.trtri!, A)
         composed = trtri_composed!(copy(A), uplo, diag, default.nb)
-        @test bits_equal(first(IB.trtri!(uplo, diag, copy(A))), composed)
+        @test bits_equal(first(IB.trtri!(uplo, diag, copy(A), default)), composed)
         ws = trtri_ws(T, n, default)
         for (_, Av) in matrix_variants(A)
-            @test bits_equal(collect(first(IB.trtri!(uplo, diag, Av, ws))), composed)
+            @test bits_equal(collect(first(IB.trtri!(uplo, diag, Av, ws, default))), composed)
         end
         for (_, Av) in matrix_variants(A)
-            @test bits_equal(collect(first(IB.trtri!(uplo, diag, Av))), composed)
+            @test bits_equal(collect(first(IB.trtri!(uplo, diag, Av, default))), composed)
         end
     end
 end
@@ -244,14 +244,14 @@ end
         @test default.panel === IB.default_algorithm(IB.trmm!, A, A)
         # The workspace: the largest query of the solves and of the products
         # over the block columns; a short one is rejected before any write.
-        @test IB.trtri_workspace_size(T, n) ==
+        @test IB.trtri_workspace_size(T, n, default) ==
               max(maximum(IB.trsm_workspace_size(T, 'R', r, b, default.solve)
                           for (r, b) in ((86, 64), (64, 64), (128, 22))),
                   maximum(IB.trmm_workspace_size(T, 'L', r, b, default.panel)
                           for (r, b) in ((86, 64), (64, 64), (22, 64), (128, 22))))
         # A complex left product of these orders does not pack.
         panel_bytes = IB.trmm_workspace_size(T, 'L', 86, 64, default.panel)
-        @test IB.trtri_workspace_size(T, n) >= panel_bytes
+        @test IB.trtri_workspace_size(T, n, default) >= panel_bytes
         @test (panel_bytes > 0) == (T <: Real)
         @test IB.trtri_workspace_size(T, n, IB.Reference()) == 0
         @test IB.trtri_workspace_size(T, n, IB.Vectorized{4,2}()) == 0
@@ -293,17 +293,17 @@ end
             tuned = IB.Blocked(nb, IB.Tuned(), IB.Tuned(), panel)
             ws = zeros(UInt8, IB.trtri_workspace_size(T, n, tuned))
             @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), ws, tuned)),
-                             first(IB.trtri!(uplo, 'N', copy(A))))
+                             first(IB.trtri!(uplo, 'N', copy(A), trtri_ws(T, n, default), default)))
             # A workspace that holds the packed blocks of trmm! packs the
             # products.
             p = panel isa IB.Tuned ? IB.tuned_profile(T).bysize : panel
             big = zeros(UInt8, max(length(ws), IB.trmm_workspace_size(T, 'L', n, nb, p)))
             @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), big, tuned)),
-                             first(IB.trtri!(uplo, 'N', copy(A))))
+                             first(IB.trtri!(uplo, 'N', copy(A), trtri_ws(T, n, default), default)))
             @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), IB.Blocked(nb, default.update,
                                                                              default.solve,
                                                                              panel))),
-                             first(IB.trtri!(uplo, 'N', copy(A))))
+                             first(IB.trtri!(uplo, 'N', copy(A), trtri_ws(T, n, default), default)))
             panel isa IB.Tuned || @test IB.rounding_depth(IB.trtri!, tuned, T, n) ==
                                         IB.rounding_depth(IB.trtri!, default, T, n)
         end

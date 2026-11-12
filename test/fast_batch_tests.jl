@@ -84,7 +84,8 @@ end
                     IB.gemm_workspace_size(T, m, b, n, g))
         for w in ((), (zeros(UInt8, bytes),))
             expected = selected ? IB.gemm!(trans, 'N', 0.7, A, X, beta, copy(Y), w..., g) :
-                       IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w...)
+                       IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w...,
+                                      IB.default_algorithm(IB.gemv_batch!, A, X, Y))
             @test bits_equal(IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w..., alg),
                              expected)
         end

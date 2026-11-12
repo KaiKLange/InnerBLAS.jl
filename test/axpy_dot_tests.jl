@@ -11,7 +11,7 @@
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16)
         R = real(T)
         dflt = IB.default_algorithm(IB.dotc, T)
-        algs = Any[nothing, IB.Reference()]
+        algs = Any[IB.default_algorithm(IB.axpy_dot!, T), IB.Reference()]
         if IB.is_blas_type(T)
             W, U = typeof(dflt).parameters
             append!(algs, [dflt, IB.Vectorized{W,1}(), IB.Vectorized{4,3}()])
@@ -32,9 +32,8 @@
                 single = alg isa IB.Widened ? alg : IB.Reference()
                 IB.axpy!(α, x0, expected_y, single)
                 expected_z = same ? expected_y : z0
-                expected = alg === nothing ? IB.dotc(expected_z, expected_y) :
-                           IB.dotc(expected_z, expected_y, alg)
-                got = alg === nothing ? IB.axpy_dot!(α, x, y, z) : IB.axpy_dot!(α, x, y, z, alg)
+                expected = IB.dotc(expected_z, expected_y, alg)
+                got = IB.axpy_dot!(α, x, y, z, alg)
                 @test bits_equal(got, expected)
                 @test bits_equal(collect(y), expected_y)
             end
@@ -51,11 +50,12 @@ end
         # z aliases x, which is only read.
         y1 = copy(y)
         expected_y = IB.axpy!(2, x, copy(y))
-        @test bits_equal(IB.axpy_dot!(2, x, y1, x), IB.dotc(x, expected_y))
+        d = IB.default_algorithm(IB.axpy_dot!, T)
+        @test bits_equal(IB.axpy_dot!(2, x, y1, x, d), IB.dotc(x, expected_y, d))
         @test bits_equal(y1, expected_y)
         # α = 0 reads neither x nor writes y.
         y2 = copy(y)
-        @test bits_equal(IB.axpy_dot!(0, fill(T(NaN), n), y2, x), IB.dotc(x, y))
+        @test bits_equal(IB.axpy_dot!(0, fill(T(NaN), n), y2, x, d), IB.dotc(x, y, d))
         @test bits_equal(y2, y)
         n == 0 && @test IB.axpy_dot!(1, x, copy(y), x) === zero(T)
     end

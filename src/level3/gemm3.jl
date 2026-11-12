@@ -23,7 +23,7 @@ array for `V` and `U` gives the congruence `op(U)*A*op(U)` of a general
 `Y` and the workspace of `gemm!`; it is required, must be exclusive to the
 call and must not alias the arrays. `alg` is an algorithm of `gemm!`:
 `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
-`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), and defaults to
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), a call without it runs [`Fast`](@ref), and the reproducible default is
 [`default_algorithm(gemm3!, V, A, U, C)`](@ref default_algorithm).
 
 Raises an `ArgumentError` for an order other than `'L'` or `'R'`, a
@@ -37,7 +37,7 @@ that the call allocates, since the byte workspace holds bits types only.
 function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
                 V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
                 C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(gemm3!, V, A, U, C))
+                alg::Algorithm=plain_algorithm(gemm3!, V, A, U, C))
     alg = reference_precision(alg)
     left = order_flag(order)
     check_arrays(:gemm3!, V, A, U, C)
@@ -133,13 +133,13 @@ end
 The bytes of workspace of `gemm3!` with the order `order` in the compute
 type `T`: the intermediate, `m q` elements of `T` for `'L'` and `p n` for
 `'R'`, at a 64-byte boundary, and after it the larger of the workspaces of
-the two calls of `gemm!` (`gemm_workspace_size`). `alg` defaults to the
+the two calls of `gemm!` (`gemm_workspace_size`). Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
 default algorithm for arrays of element type `T`. Negative dimensions, a
 byte count above `typemax(Int)`, an invalid order and an algorithm that the
 kernel rejects raise an `ArgumentError`.
 """
 function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
-                              q::Integer, n::Integer, alg::Algorithm=default_gemm(T)) where {T}
+                              q::Integer, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     left = order_flag(order)
     (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
         throw_named_workspace_dims(:gemm3_workspace_size, :m => m, :p => p, :q => q,

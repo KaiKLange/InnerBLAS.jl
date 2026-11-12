@@ -369,19 +369,17 @@ workspace_bytes(c::Case{SymvKernel,T}, alg) where {T} =
 """
     backend_operands(backend, case, ops) -> NamedTuple
 
-The operands of `make_operands` for the backend: unchanged for the default
-InnerBLAS mode and the libraries; for another InnerBLAS mode, with a
-workspace `ws` of at least the bytes that the backend's algorithm takes
-(`workspace_bytes`), so that every mode runs with the workspace that a
+The operands of `make_operands` for the backend: unchanged for the
+libraries; for an InnerBLAS mode, with a workspace `ws` of at least the
+bytes that the algorithm of its call takes (`case_algorithm`,
+`workspace_bytes`), so that every mode runs with the workspace that a
 caller would pass to it. The query runs here, outside the timed calls.
 """
 function backend_operands(b::Backend, c::Case, ops)
     (b isa InnerBLASBackend && haskey(ops, :ws)) || return ops
     op = algorithm_op(kernel_name(c))
     op === nothing && return ops
-    alg = backend_algorithm(b, op, eltype_of(c))
-    alg === nothing && return ops
-    bytes = workspace_bytes(c, alg)
+    bytes = workspace_bytes(c, case_algorithm(c, b))
     bytes <= length(ops.ws) && return ops
     return merge(ops, (; ws=Vector{UInt8}(undef, bytes)))
 end
@@ -650,7 +648,7 @@ function make_operands(c::Case{TrtriKernel,T}, rng::AbstractRNG;
             A[i, j] /= n
         end
     end
-    ws = Vector{UInt8}(undef, InnerBLAS.trtri_workspace_size(T, n))
+    ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.trtri_workspace_size, InnerBLAS.trtri!, T, n))
     return (; A, A0=copy(A), ws)
 end
 function make_operands(c::Case{PotriKernel,T}, rng::AbstractRNG;
@@ -664,10 +662,15 @@ function make_operands(c::Case{PotriKernel,T}, rng::AbstractRNG;
         A[i, j] = A[i, j] / n + (i == j ? one(T) : zero(T))
     end
     InnerBLAS.potrf!(c.kernel.uplo, A, InnerBLAS.Reference())
-    ws = Vector{UInt8}(undef, InnerBLAS.potri_workspace_size(T, n))
-    wst = Vector{UInt8}(undef, InnerBLAS.trtri_workspace_size(T, n))
+    ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.potri_workspace_size, InnerBLAS.potri!, T, n))
+    wst = Vector{UInt8}(undef, operand_bytes(InnerBLAS.trtri_workspace_size, InnerBLAS.trtri!, T, n))
     return (; A, A0=copy(A), ws, wst)
 end
+# The bytes of a workspace that covers a call of `f` without an algorithm and
+# with its reproducible default, which select different routes. `query` is
+# the workspace query of `f` and `dims` its arguments after the element type.
+operand_bytes(query, f, ::Type{T}, dims...) where {T} =
+    max(query(T, dims...), query(T, dims..., InnerBLAS.default_algorithm(f, T)))
 function make_operands(c::Case{PotrsKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     # The Cholesky factor of B B^H / m + I, computed by the reference potrf!,

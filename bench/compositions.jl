@@ -82,7 +82,7 @@ function make_operands(c::Case{CongruenceCaseKernel,T}, rng::AbstractRNG;
     A = stored_symmetric(rng, T, m, c.kernel.herm)
     U = left ? stable_randn(rng, T, m, n) : stable_randn(rng, T, n, m)
     y = stored_symmetric(rng, T, n, c.kernel.herm)
-    ws = Vector{UInt8}(undef, InnerBLAS.sycong_workspace_size(T, c.kernel.trans, m, n))
+    ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.sycong_workspace_size, InnerBLAS.sycong!, T, c.kernel.trans, m, n))
     # The intermediate of the libraries' composition.
     Y = left ? zeros(T, m, n) : zeros(T, n, m)
     return (; A, U, y, y0=copy(y), ws, Y)
@@ -97,7 +97,7 @@ function make_operands(c::Case{Gemm3CaseKernel,T}, rng::AbstractRNG;
     U = k.transU == 'N' ? stable_randn(rng, T, q, n) : stable_randn(rng, T, n, q)
     y = stable_randn(rng, T, m, n)
     # gemm3! requires its workspace, so every case passes one.
-    ws = Vector{UInt8}(undef, InnerBLAS.gemm3_workspace_size(T, k.order, m, p, q, n))
+    ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.gemm3_workspace_size, InnerBLAS.gemm3!, T, k.order, m, p, q, n))
     # The intermediate of the libraries' composition.
     Y = k.order == 'L' ? zeros(T, m, q) : zeros(T, p, n)
     return (; V, A, U, y, y0=copy(y), ws, Y)
@@ -485,13 +485,13 @@ function make_operands(c::Case{WeightedCaseKernel,T}, rng::AbstractRNG;
         A = stable_randn(rng, T, n, kk)
         B = A
         y = stored_symmetric(rng, T, n, k.herm)
-        ws = Vector{UInt8}(undef, InnerBLAS.syrkw_workspace_size(T, n, kk))
+        ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.syrkw_workspace_size, InnerBLAS.syrkw!, T, n, kk))
         W = zeros(T, n, kk)
     else
         A = k.transA == 'N' ? stable_randn(rng, T, m, kk) : stable_randn(rng, T, kk, m)
         B = stable_randn(rng, T, kk, n)
         y = stable_randn(rng, T, m, n)
-        ws = Vector{UInt8}(undef, InnerBLAS.gemmw_workspace_size(T, m, n, kk))
+        ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.gemmw_workspace_size, InnerBLAS.gemmw!, T, m, n, kk))
         W = zeros(T, kk, n)
     end
     return (; A, d, B, y, y0=copy(y), ws, W)
@@ -510,7 +510,7 @@ function make_operands(c::Case{PocongCaseKernel,T}, rng::AbstractRNG;
     InnerBLAS.potrf!('L', F, InnerBLAS.Reference())
     U = stable_randn(rng, T, m, n)
     y = stored_symmetric(rng, T, n, true)
-    ws = Vector{UInt8}(undef, InnerBLAS.pocong_workspace_size(T, m, n))
+    ws = Vector{UInt8}(undef, operand_bytes(InnerBLAS.pocong_workspace_size, InnerBLAS.pocong!, T, m, n))
     # The solve of the libraries' composition.
     Y = zeros(T, m, n)
     return (; F, U, y, y0=copy(y), ws, Y)

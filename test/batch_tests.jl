@@ -17,7 +17,8 @@
 
         algs = IB.is_blas_type(T) ? (nothing, IB.Reference(), IB.Vectorized{4,2}()) :
                (nothing, IB.Reference())
-        call(f, args, alg) = alg === nothing ? f(args...) : f(args..., alg)
+        # `nothing` stands for the default algorithm of each kernel.
+        call(f, args, alg) = f(args..., something(alg, IB.default_algorithm(f, T)))
         X, Y, A = test_randn(rng, T, m, b), test_randn(rng, T, n, b), test_randn(rng, T, m, n, b)
         for alg in algs, (f, single) in ((IB.ger_batch!, IB.ger!), (IB.gerc_batch!, IB.gerc!)),
             Xv in (X, strided(X)), Av in (A, strided(A))
@@ -63,11 +64,9 @@
             expected = copy(Yg)
             for i in 1:b
                 y = view(expected, :, i)
-                alg === nothing ? IB.gemv!(ta, α, G, Xg[:, i], β, y, ws) :
-                IB.gemv!(ta, α, G, Xg[:, i], β, y, ws, alg)
+                call(IB.gemv!, (ta, α, G, Xg[:, i], β, y, ws), alg)
             end
-            got = alg === nothing ? IB.gemv_batch!(ta, α, G, Xg, β, copy(Yg), ws) :
-                  IB.gemv_batch!(ta, α, G, Xg, β, copy(Yg), ws, alg)
+            got = call(IB.gemv_batch!, (ta, α, G, Xg, β, copy(Yg), ws), alg)
             @test bits_equal(got, expected)
             for (_, Gv) in matrix_variants(G)
                 @test bits_equal(collect(call(IB.gemv_batch!, (ta, α, Gv, Xg, β, copy(Yg)), alg)),
@@ -183,6 +182,8 @@ end
         b in (0, 1, 3)
 
         R = real(T)
+        # `nothing` stands for the default algorithm of each kernel.
+        call(f, args, alg) = f(args..., something(alg, IB.default_algorithm(f, args...)))
         algs = IB.is_blas_type(T) ?
                (nothing, IB.Reference(), IB.Vectorized{4,2}(), IB.Nrm2Sequential{8,1}()) :
                (nothing, IB.Reference())
@@ -194,9 +195,9 @@ end
         end
         for alg in algs, (_, Xv) in matrix_variants(X)
             r = fill(R(NaN), b)
-            got = alg === nothing ? IB.nrm2_batch!(r, Xv) : IB.nrm2_batch!(r, Xv, alg)
+            got = call(IB.nrm2_batch!, (r, Xv), alg)
             @test got === r
-            expected = R[alg === nothing ? IB.nrm2(view(Xv, :, j)) : IB.nrm2(view(Xv, :, j), alg)
+            expected = R[call(IB.nrm2, (view(Xv, :, j),), alg)
                          for j in 1:b]
             @test bits_equal(r, expected)
         end

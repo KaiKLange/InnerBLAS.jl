@@ -142,17 +142,18 @@ end
     for c in CONTRACTS, T in (Float64, ComplexF32)
         c.workspace === nothing && continue
         a = c.arrays(T)
-        bytes = c.workspace(T, a)
+        alg = c.default(a)
+        bytes = c.workspace(T, a, alg)
         @test bytes >= 0
         if bytes > 0
             before = copy(a[c.output])
-            @test_throws ArgumentError c.callws(a, zeros(UInt8, bytes - 1))
+            @test_throws ArgumentError c.callws(a, zeros(UInt8, bytes - 1), alg)
             @test bits_equal(a[c.output], before)
         end
         # The call with the queried workspace gives the bits of the call
         # without one.
-        expected = c.call(c.arrays(T), nothing)
-        @test bits_equal(c.callws(a, zeros(UInt8, bytes)), expected)
+        expected = c.call(c.arrays(T), alg)
+        @test bits_equal(c.callws(a, zeros(UInt8, bytes), alg), expected)
     end
 end
 
@@ -203,7 +204,9 @@ end
                 s = shared_with(s, k1, k2, s[k1])
                 d = deepcopy(a)
                 d = shared_with(d, k1, k2, copy(d[k1]))
-                go(x) = usews ? c.callws(x, zeros(UInt8, c.workspace(T, x))) : c.call(x, nothing)
+                alg = c.default(a)
+                go(x) = usews ? c.callws(x, zeros(UInt8, c.workspace(T, x, alg)), alg) :
+                        c.call(x, alg)
                 @test same(go(s), go(d))
                 for k in written
                     @test same(s[k], d[k])

@@ -50,9 +50,7 @@
             inner = f === IB.potri! && T <: Real ? IB.TransposedLauum(d) : d
             @test query(T, n, IB.Fast()) == (unblocked ? 0 : query(T, n, inner))
         end
-        for rest in ((), (Vector{UInt8},))
-            @test isempty(allocations(f, map(typeof, prefix)..., Matrix{T}, rest..., typeof(IB.Fast())))
-        end
+        @test isempty(allocations(f, map(typeof, prefix)..., Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
         bytes = query(T, o + 1, IB.Fast())
         @test bytes > 0
         F = Matrix{T}(I, o + 1, o + 1)

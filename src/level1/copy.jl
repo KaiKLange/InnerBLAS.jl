@@ -10,14 +10,13 @@ Returns `y` unchanged for empty vectors. Raises a `DimensionMismatch` if the
 lengths differ, and an `ArgumentError` for arrays with offset axes or with
 element types that are not concrete, and for a complex `x` with a real `y`. A
 conversion that the types do not allow, such as `0.5` to an integer type, raises
-the error of `convert` after the elements before it have been copied. `alg`
-defaults to [`default_algorithm(copy!, y, x)`](@ref default_algorithm): for the
+the error of `convert` after the elements before it have been copied. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(copy!, y, x)`](@ref default_algorithm): for the
 four BLAS types `Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which requests
 non-temporal stores when both vectors have unit stride and hold at least
 16 MiB together. Cache behavior is target-dependent; see [`Streaming`](@ref).
 """
 function copy!(y::AbstractVector, x::AbstractVector,
-               alg::Algorithm=default_algorithm(copy!, y, x))
+               alg::Algorithm=plain_algorithm(copy!, y, x))
     check_arrays(:copy!, y, x)
     n = check_lengths(:copy!, x, y)
     check_algorithm(:copy!, loop_algorithm(alg), y, x)
@@ -35,11 +34,10 @@ same element type, and must not alias. The exchange is exact.
 
 Returns `(x, y)` unchanged for empty vectors. Raises a `DimensionMismatch` if
 the lengths differ, and an `ArgumentError` for arrays with offset axes or with
-element types that are not concrete, and for different element types. `alg`
-defaults to [`default_algorithm(swap!, x, y)`](@ref default_algorithm).
+element types that are not concrete, and for different element types. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(swap!, x, y)`](@ref default_algorithm).
 """
 function swap!(x::AbstractVector, y::AbstractVector,
-               alg::Algorithm=default_algorithm(swap!, x, y))
+               alg::Algorithm=plain_algorithm(swap!, x, y))
     check_arrays(:swap!, x, y)
     n = check_lengths(:swap!, x, y)
     check_algorithm(:swap!, alg, x, y)
@@ -60,13 +58,13 @@ Set every element of `x` to `a`, converted once to the element type of `x`.
 Raises an `ArgumentError` for arrays with offset axes or with element types that
 are not concrete, and for a complex `a` with a nonzero imaginary part when `x` is
 real. A conversion that the type does not allow, such as `0.5` for integer data,
-raises the error of `convert` before anything is written. `alg` defaults to
+raises the error of `convert` before anything is written. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(fill!, x)`](@ref default_algorithm): for the four BLAS types
 `Streaming{W,2}(DEFAULT_STREAMING_BYTES)`, which requests non-temporal stores for
 a unit-stride x of at least 16 MiB. Cache behavior is target-dependent; see
 [`Streaming`](@ref).
 """
-function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
+function fill!(x::AbstractVector, a::Number, alg::Algorithm=plain_algorithm(fill!, x))
     fill_checked!(x, a, alg)
     return x
 end

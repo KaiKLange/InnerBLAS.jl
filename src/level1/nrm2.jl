@@ -21,13 +21,12 @@ norm.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes, non-concrete element types, or a norm result type
-that is not an `AbstractFloat`. `alg`
-defaults to [`default_algorithm(nrm2, x)`](@ref default_algorithm).
+that is not an `AbstractFloat`. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(nrm2, x)`](@ref default_algorithm).
 [`Nrm2Sequential{W,U}`](@ref Nrm2Sequential) uses the same arithmetic as
 `Vectorized{W,U}` with a different load schedule; pass it explicitly when
 measurements of the caller's input and machine favor it.
 """
-function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
+function nrm2(x::AbstractVector, alg::Algorithm=plain_algorithm(nrm2, x))
     R, n = nrm2_check(:nrm2, x, alg)
     n == 0 && return zero(R)
     return nrm2_kernel(alg, layout(x), x, n, NormResult())
@@ -95,7 +94,7 @@ accumulators of the kernel before its last step, so that `nrm2(sumsq(x,
 alg))` gives the bits of `nrm2(x, alg)`, with `depth` equal to the depth
 that `nrm2` uses, [`rounding_depth`](@ref)`(nrm2, alg, T, length(x))` for
 the element type `T` of `x`, and zero for an empty `x`, whose sums are
-zero. The checks and the errors are those of `nrm2`. `alg` defaults to
+zero. The checks and the errors are those of `nrm2`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(sumsq, x)`](@ref default_algorithm), the default of
 `nrm2`.
 
@@ -113,7 +112,7 @@ two accumulators and one addition. The combination is commutative but not
 associative: a fold over the parts in a fixed order, or a fixed tree, gives
 the same bits on every call, and each order its own bits.
 """
-function sumsq(x::AbstractVector, alg::Algorithm=default_algorithm(sumsq, x))
+function sumsq(x::AbstractVector, alg::Algorithm=plain_algorithm(sumsq, x))
     R, n = nrm2_check(:sumsq, x, alg)
     n == 0 && return SumOfSquares(zero(R), zero(R), zero(R), 0)
     small, medium, big, depth = nrm2_kernel(alg, layout(x), x, n, NormSums())

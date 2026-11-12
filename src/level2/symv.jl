@@ -29,25 +29,25 @@ be exclusive to the call, and not alias an operand.
 
 Raises `DimensionMismatch` for incompatible sizes, and `ArgumentError` for
 invalid flags, offset axes, non-concrete element types, unsupported scalar or
-output conversions, or insufficient workspace. The default algorithm is
+output conversions, or insufficient workspace. A call without an algorithm runs [`Fast`](@ref). The reproducible default algorithm is
 [`default_algorithm(symv!, A, x, y)`](@ref default_algorithm), matching GEMV.
 """
 function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
-               β::Number, y::AbstractVector, alg::Algorithm=default_algorithm(symv!, A, x, y))
+               β::Number, y::AbstractVector, alg::Algorithm=plain_algorithm(symv!, A, x, y))
     return symv_checked!(:symv!, Val(false), uplo_flag(uplo), α, A, x, β, y, nothing, alg)
 end
 function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(symv!, A, x, y))
+               alg::Algorithm=plain_algorithm(symv!, A, x, y))
     return symv_checked!(:symv!, Val(false), uplo_flag(uplo), α, A, x, β, y, ws, alg)
 end
 function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
-               β::Number, y::AbstractVector, alg::Algorithm=default_algorithm(hemv!, A, x, y))
+               β::Number, y::AbstractVector, alg::Algorithm=plain_algorithm(hemv!, A, x, y))
     return symv_checked!(:hemv!, Val(true), uplo_flag(uplo), α, A, x, β, y, nothing, alg)
 end
 function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(hemv!, A, x, y))
+               alg::Algorithm=plain_algorithm(hemv!, A, x, y))
     return symv_checked!(:hemv!, Val(true), uplo_flag(uplo), α, A, x, β, y, ws, alg)
 end
 
@@ -105,7 +105,7 @@ The number of bytes of workspace that `symv!` and `hemv!` with the algorithm
 accumulators when `y` cannot, and 0 for the reference kernel. The rules of
 [`gemv_workspace_size`](@ref) apply, with the checks of `symv!`.
 """
-function symv_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemv(T)) where {T}
+function symv_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_workspace_dims(:symv_workspace_size, n, n)
     check_algorithm(:symv!, loop_algorithm(alg), NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0

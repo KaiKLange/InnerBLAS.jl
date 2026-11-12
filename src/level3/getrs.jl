@@ -38,24 +38,25 @@ empty `B` returns `B`. Raises a `DimensionMismatch` if `A` is not square or
 element types that differ or are not supported, for pivots that are not
 `Int` or not row indices, for an algorithm that `trsm!` does not accept or
 that widens the arithmetic, and for a workspace of fewer bytes than the
-query, before any write. `B` must not alias `A` or `ipiv`. `alg` defaults
-to [`default_algorithm(getrs!, A, ipiv, B)`](@ref default_algorithm), that
+query, before any write. `B` must not alias `A` or `ipiv`. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(getrs!, A, ipiv, B)`](@ref default_algorithm), that
 of `trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the
 profile.
 """
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(B)
+        n, r = size(A, 1), size(B, 2)
+        takes_task_workspace(T, task_work(n, n, r), A, B) &&
+            return with_task_workspace(getrs!, getrs_workspace_size(T, n, r, alg), alg, trans, A, ipiv, B)
+    end
     return getrs_checked!(trans, A, ipiv, B, nothing, alg)
 end
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
                 B::AbstractMatrix)
-    alg = default_algorithm(getrs!, A, ipiv, B)
-    T = eltype(B)
-    n, r = size(A, 1), size(B, 2)
-    takes_task_workspace(T, task_work(n, n, r), A, B) || return getrs!(trans, A, ipiv, B, alg)
-    return with_task_workspace(getrs!, getrs_workspace_size(T, n, r, alg), alg, trans, A, ipiv, B)
+    return getrs!(trans, A, ipiv, B, plain_algorithm(getrs!, A, ipiv, B))
 end
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=default_algorithm(getrs!, A, ipiv, B))
+                ws::Workspace, alg::Algorithm=plain_algorithm(getrs!, A, ipiv, B))
     return getrs_checked!(trans, A, ipiv, B, ws, alg)
 end
 
@@ -170,7 +171,7 @@ element type `T`: [`trsm_workspace_size`](@ref)`(T, 'L', n, m, alg)`, whose
 rules apply with the checks of `getrs!`.
 """
 function getrs_workspace_size(::Type{T}, n::Integer, m::Integer,
-                              alg::Algorithm=default_trsm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (n >= 0 && m >= 0) ||
         throw_solve_workspace_dims(:getrs_workspace_size, n, m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg

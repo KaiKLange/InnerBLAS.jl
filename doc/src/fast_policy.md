@@ -12,6 +12,13 @@ arithmetic, exceptional values, zero-scalar access rules, structure, pivot rules
 and partial output on failure. Integer overflow and dual-number branch rules
 remain unchanged. A performance choice is not a speed guarantee.
 
+A call without an algorithm runs `Fast()`, and a workspace query without an
+algorithm sizes that call. Without a workspace, a level 3 call whose work
+reaches `TASK_WORKSPACE_WORK` elementary products takes the workspace of its
+task ([`task_workspace`](@ref)). Pass
+[`default_algorithm`](@ref)`(kernel, T)` for the reproducible algorithm of a
+kernel.
+
 This page describes the current implementation. The individual kernel docstrings
 specify argument and output contracts. Historical timings belong in
 `bench/results/`; the harness is documented in `bench/README.md`.
@@ -180,7 +187,7 @@ or the default composition are selected by the explicit cutoffs in
 `src/fast_congruence.jl`. Direct tiles follow the left-associated GEMM3 order;
 the scalar and composition routes follow the default congruence order. For
 `'N'` the left-associated order is that of the default composition, so the
-default call takes the same small routes, with the bits of the composition,
+default algorithm takes the same small routes, with the bits of the composition,
 when its algorithm sums the inner dimension in one block.
 Profiles can select the composition at additional small orders. Larger ordinary
 compositions use panels of 1024 output columns (rows for `'N'`). The split

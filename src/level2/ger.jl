@@ -23,22 +23,21 @@ without reading `x` or `y`, as the reference BLAS does. Raises a
 arrays with offset axes or with element types that are not concrete, for a
 complex `α` with a nonzero imaginary part when `T` is real, and for an `A`
 that cannot hold values of `T` (`check_result_type`): a real `A` for a
-complex `T`, or an integer or rational `A` for floating-point data. `alg`
-defaults to [`default_algorithm(ger!, x, y, A)`](@ref default_algorithm);
+complex `T`, or an integer or rational `A` for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(ger!, x, y, A)`](@ref default_algorithm);
 with [`Vectorized`](@ref) every layout gives the bits of the reference
 kernel. With operands of one element type, a unit-stride `A` is loaded and
 stored by vectors whatever the strides of `x` and `y`.
 """
 function ger!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=default_algorithm(ger!, x, y, A))
+              alg::Algorithm=plain_algorithm(ger!, x, y, A))
     ger_checked!(:ger!, Val(false), α, x, y, A, alg)
     return A
 end
 geru!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-      alg::Algorithm=default_algorithm(geru!, x, y, A)) =
+      alg::Algorithm=plain_algorithm(geru!, x, y, A)) =
     (ger_checked!(:geru!, Val(false), α, x, y, A, alg); A)
 function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-               alg::Algorithm=default_algorithm(ger!, x, y, A))
+               alg::Algorithm=plain_algorithm(ger!, x, y, A))
     ger_checked!(:gerc!, Val(eltype(y) <: Complex), α, x, y, A, alg)
     return A
 end

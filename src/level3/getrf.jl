@@ -45,23 +45,25 @@ Sided solve is used.
 
 Raises `DimensionMismatch` for an incorrect pivot-vector length, and
 `ArgumentError` for unsupported types or algorithms, `nb` beyond a packed
-update's `kc`, or a missing required or short supplied workspace. The
-default for BLAS element types is Blocked with
+update's `kc`, or a missing required or short supplied workspace. A call without an algorithm runs [`Fast`](@ref). The
+reproducible default for BLAS element types is Blocked with
 [`DEFAULT_FACTORIZATION_NB`](@ref) columns and the default GEMM and TRSM algorithms; other supported types use Reference. Profiles can supply inner
 algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(A)
+        m, n = size(A)
+        takes_task_workspace(T, task_work(m, n, min(m, n)), A) &&
+            return with_task_workspace(getrf!, getrf_workspace_size(T, m, n, alg), alg, A, ipiv)
+    end
     return getrf_checked!(A, ipiv, nothing, alg)
 end
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector)
-    alg = default_algorithm(getrf!, A, ipiv)
-    T = eltype(A)
-    m, n = size(A)
-    takes_task_workspace(T, task_work(m, n, min(m, n)), A) || return getrf!(A, ipiv, alg)
-    return with_task_workspace(getrf!, getrf_workspace_size(T, m, n, alg), alg, A, ipiv)
+    return getrf!(A, ipiv, plain_algorithm(getrf!, A, ipiv))
 end
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector, ws::Workspace,
-                alg::Algorithm=default_algorithm(getrf!, A, ipiv))
+                alg::Algorithm=plain_algorithm(getrf!, A, ipiv))
     return getrf_checked!(A, ipiv, ws, alg)
 end
 
@@ -115,7 +117,7 @@ the reference algorithm. The rules of `gemm_workspace_size` apply, with the
 checks of `getrf!`.
 """
 function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
-                              alg::Algorithm=default_getrf(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_workspace_size, m, n)
     alg = resolve_tuned(factorization_roles(getrf!, alg), T)
     alg = resolve_factorization(getrf!, alg, T)

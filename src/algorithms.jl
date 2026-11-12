@@ -880,7 +880,9 @@ const DEFAULT_STREAMING_BYTES = 16 * 2^20
 """
     default_algorithm(kernel, args...) -> Algorithm
 
-Return the algorithm that `kernel` uses when the caller does not pass one. The
+Return the reproducible default algorithm of `kernel`: the algorithm to pass
+for the same bits on every machine, and the one that [`Fast`](@ref) starts
+from. A call without an algorithm runs `Fast()`, not this algorithm. The
 result depends only on the kernel and the types of `args`, never on global
 state or on the machine. A kernel with an optimized implementation defaults to
 [`Vectorized`](@ref) with the width `default_width(T)`, or `narrow_width(T)`

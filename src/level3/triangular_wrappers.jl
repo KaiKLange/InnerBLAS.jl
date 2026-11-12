@@ -63,16 +63,16 @@ diagonal of the `Unit` wrappers, and gives its bits, with the fast paths of
 `P`. A wrapper passed as the matrix of the flag form is an ordinary matrix
 instead: its zeros are read as stored, and it takes the loops of
 [`Reference`](@ref). A conjugate without transposition, a transpose of an
-adjoint of a complex matrix, raises an `ArgumentError`. `alg` defaults to
+adjoint of a complex matrix, raises an `ArgumentError`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 the default of the flag form.
 """
 function trsv!(A::TriangularOperand, x::AbstractVector,
-               alg::Algorithm=default_algorithm(trsv!, A, x))
+               alg::Algorithm=plain_algorithm(trsv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
     return triangular_checked!(trsv!, upper, fa, unit, P, x, nothing, alg)
 end
 function trsv!(A::TriangularOperand, x::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(trsv!, A, x))
+               alg::Algorithm=plain_algorithm(trsv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
     return triangular_checked!(trsv!, upper, fa, unit, P, x, ws, alg)
 end
@@ -87,12 +87,12 @@ Arithmetic, workspace requirements and aliasing follow the flag form of
 [`trmv!`](@ref) on the underlying matrix.
 """
 function trmv!(A::TriangularOperand, x::AbstractVector,
-               alg::Algorithm=default_algorithm(trmv!, A, x))
+               alg::Algorithm=plain_algorithm(trmv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
     return triangular_checked!(trmv!, upper, fa, unit, P, x, nothing, alg)
 end
 function trmv!(A::TriangularOperand, x::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(trmv!, A, x))
+               alg::Algorithm=plain_algorithm(trmv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
     return triangular_checked!(trmv!, upper, fa, unit, P, x, ws, alg)
 end
@@ -107,12 +107,12 @@ workspace requirements and aliasing follow the flag form of [`trsm!`](@ref)
 on the underlying matrix.
 """
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               alg::Algorithm=default_algorithm(trsm!, A, B))
+               alg::Algorithm=plain_algorithm(trsm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=default_algorithm(trsm!, A, B))
+               ws::Workspace, alg::Algorithm=plain_algorithm(trsm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
 end
@@ -127,12 +127,12 @@ workspace requirements and aliasing follow the flag form of [`trmm!`](@ref)
 on the underlying matrix.
 """
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               alg::Algorithm=default_algorithm(trmm!, A, B))
+               alg::Algorithm=plain_algorithm(trmm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=default_algorithm(trmm!, A, B))
+               ws::Workspace, alg::Algorithm=plain_algorithm(trmm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
 end

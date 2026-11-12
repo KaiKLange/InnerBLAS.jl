@@ -11,10 +11,9 @@ entry gives `Inf`. A floating-point sum beyond the largest finite value
 overflows to `Inf`; integer inputs use their type's integer arithmetic.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
-for arrays with offset axes or with element types that are not concrete. `alg`
-defaults to [`default_algorithm(asum, x)`](@ref default_algorithm).
+for arrays with offset axes or with element types that are not concrete. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(asum, x)`](@ref default_algorithm).
 """
-function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
+function asum(x::AbstractVector, alg::Algorithm=plain_algorithm(asum, x))
     check_arrays(:asum, x)
     check_algorithm(:asum, alg, x)
     n = vector_length(x)
@@ -44,10 +43,9 @@ keys of dual numbers compare by their values: the partials never select an
 index.
 
 Returns 0 for an empty vector without reading it. Raises an `ArgumentError` for
-arrays with offset axes or with element types that are not concrete. `alg`
-defaults to [`default_algorithm(iamax, x)`](@ref default_algorithm).
+arrays with offset axes or with element types that are not concrete. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(iamax, x)`](@ref default_algorithm).
 """
-function iamax(x::AbstractVector, alg::Algorithm=default_algorithm(iamax, x))
+function iamax(x::AbstractVector, alg::Algorithm=plain_algorithm(iamax, x))
     check_arrays(:iamax, x)
     check_algorithm(:iamax, alg, x)
     n = vector_length(x)

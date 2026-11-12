@@ -38,7 +38,7 @@ the array types for every `itype`, and for arrays of one BLAS element type
 from order `HEGST_FAST_ORDER` (96) takes the blocked reduction below,
 `Blocked(64, d, d)` with `d` that default or the `bysize` of the policy's
 profile; `Widened{F}(Fast())` selects the widened reference composition.
-`alg` defaults to
+A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(hegst!, A, B)`](@ref default_algorithm), that of
 `gemm!`. The workspace, of at least
 [`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes, holds `Y` and the
@@ -77,11 +77,11 @@ arithmetic allocates on every operation, keeps the intermediate in an array
 that the call allocates, since the byte workspace holds bits types only.
 """
 function hegst!(itype::Integer, uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=default_algorithm(hegst!, A, B))
+                ws::Workspace, alg::Algorithm=plain_algorithm(hegst!, A, B))
     return reduce_generalized!(:hegst!, Val(true), itype, uplo_flag(uplo), A, B, ws, alg)
 end
 function sygst!(itype::Integer, uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=default_algorithm(sygst!, A, B))
+                ws::Workspace, alg::Algorithm=plain_algorithm(sygst!, A, B))
     return reduce_generalized!(:sygst!, Val(false), itype, uplo_flag(uplo), A, B, ws, alg)
 end
 
@@ -305,13 +305,12 @@ the right of `trsm!` (`trsm_workspace_size`) for `itype == 1` and of
 [`Blocked`](@ref) there is no `n × n` intermediate: the workspace holds the
 reduction of an `nb × nb` diagonal block, with its `Y` in the compute type
 of `solve`, and the largest workspace of the
-`trsm!` or `trmm!`, `symm!` or `hemm!` and rank-2k calls beside it. `alg`
-defaults to the default algorithm for arrays of element type `T`.
+`trsm!` or `trmm!`, `symm!` or `hemm!` and rank-2k calls beside it. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`.
 Negative dimensions, a byte count above `typemax(Int)`, an invalid
 `itype` and an algorithm that the kernels reject raise an `ArgumentError`.
 """
 function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
-                              alg::Algorithm=default_gemm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     alg = resolve_factorization(hegst!, alg, T)
     alg isa Blocked && return blocked_hegst_workspace_size(T, itype, n, alg)
     solve = check_itype(:hegst!, itype)

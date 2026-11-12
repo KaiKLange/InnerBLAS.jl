@@ -322,12 +322,12 @@ end
             edge in (:start, :end), padded in (Val(false), Val(true)), step in (1, -1, 2)
             A0 = guard_triangle(T, uplo, n)
             x0 = guard_values(T, n)
-            expected = f(uplo, trans, diag, A0, copy(x0))
+            expected = f(uplo, trans, diag, A0, copy(x0), alg)
             @test all(isfinite, expected)
             with_guarded_matrix(A0; edge, padded) do A
                 with_guarded_vector(T, n; step, edge) do x
                     copyto!(x, x0)
-                    f(uplo, trans, diag, A, x)
+                    f(uplo, trans, diag, A, x, alg)
                     @test isequal(collect(x), expected)
                 end
             end

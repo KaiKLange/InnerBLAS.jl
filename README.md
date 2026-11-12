@@ -69,9 +69,11 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C)
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
 
-A plain call is all that most code needs. Large level 3 calls take scratch
-memory from a byte vector that each task keeps for itself, created at the
-first such call. Two additions give the fastest calls:
+A plain call is all that most code needs. A call without an algorithm runs
+`Fast()`, which selects the fastest schedule for the dimensions, element types
+and layout. Large level 3 calls take scratch memory from a byte vector that
+each task keeps for itself, created at the first such call. Two additions give
+the fastest calls:
 
 ```julia
 # Once, at setup: measure this machine's register tiles (about a second per type).
@@ -81,8 +83,15 @@ ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k, policy))
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
 ```
 
-The default parameters are the same on every machine, so a plain call gives
-the same bits everywhere; the tuned policy trades that for speed. Workspace
+`Fast` permits differences in the last bits between machines, layouts and
+releases. For the same bits everywhere, pass the reproducible algorithm of
+the kernel as the last argument:
+
+```julia
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64))
+```
+
+Workspace
 queries return byte counts including alignment slack; reuse one buffer across
 sequential calls, and give each concurrent call its own. The
 [user guide](doc/src/guide.md#workspace) lists the queries and explains
@@ -118,7 +127,9 @@ and [Fast policy](doc/src/fast_policy.md) describes explicit schedule selection.
 Workspace is written during a call and must be exclusive to that call. It must
 not alias an operand or storage used by another active call.
 
-Defaults depend on element types, never on the host CPU. For fixed inputs,
+A call without an algorithm runs `Fast()`. `default_algorithm(kernel, T)` is
+the reproducible algorithm of a kernel; it depends on element types, never on
+the host CPU. For fixed inputs,
 algorithm parameters, and floating-point environment, algorithms without Fast repeat
 bit for bit across supported targets, except arithmetic NaN signs and payloads.
 Different algorithms, reduction widths, or accumulator counts can change results.

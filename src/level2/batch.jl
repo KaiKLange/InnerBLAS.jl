@@ -15,7 +15,7 @@ this order, where `A` is `m × n × b`, `X` is `m × b` and `Y` is `n × b`.
 Each problem gives the bits of `ger!(α, view(X, :, i), view(Y, :, i),
 view(A, :, :, i), alg)`, or of `gerc!`. The arrays, the dimensions, the
 algorithm, the compute type and `α` are checked once, before any write. `A`
-must not alias `X` or `Y`. `alg` defaults to the default of `ger!` for the
+must not alias `X` or `Y`. A call without `alg` runs [`Fast`](@ref). The reproducible default is the default of `ger!` for the
 element types, [`default_algorithm(ger_batch!, X, Y, A)`](@ref
 default_algorithm).
 
@@ -23,13 +23,13 @@ Raises the errors of `ger!`, with a `DimensionMismatch` unless the sizes
 and the batch counts fit.
 """
 function ger_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix, A::AbstractArray{<:Any,3},
-                    alg::Algorithm=default_algorithm(ger_batch!, X, Y, A))
+                    alg::Algorithm=plain_algorithm(ger_batch!, X, Y, A))
     ger_batch_checked!(:ger_batch!, Val(false), α, X, Y, A, alg)
     return A
 end
 function gerc_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix,
                      A::AbstractArray{<:Any,3},
-                     alg::Algorithm=default_algorithm(gerc_batch!, X, Y, A))
+                     alg::Algorithm=plain_algorithm(gerc_batch!, X, Y, A))
     ger_batch_checked!(:gerc_batch!, Val(eltype(Y) <: Complex), α, X, Y, A, alg)
     return A
 end
@@ -69,7 +69,7 @@ of `trsv!(uplo, trans, diag, view(A, :, :, i), view(X, :, i), alg)`.
 Fast resolves the batch default once; it does not select standalone TRSV's
 blocked or narrower transposed routes. The
 flags, the arrays, the dimensions, the algorithm and the compute type are
-checked once, before any write. `X` must not alias `A`. `alg` defaults to
+checked once, before any write. `X` must not alias `A`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 the default of `trsv!` for the element types,
 [`default_algorithm(trsv_batch!, A, X)`](@ref default_algorithm).
 
@@ -78,7 +78,7 @@ and the batch counts fit.
 """
 function trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                      A::AbstractArray{<:Any,3}, X::AbstractMatrix,
-                     alg::Algorithm=default_algorithm(trsv_batch!, A, X))
+                     alg::Algorithm=plain_algorithm(trsv_batch!, A, X))
     upper = uplo_flag(uplo) isa Upper
     fa = op_flag(trans, eltype(A))
     unit = diag_flag(diag)
@@ -114,7 +114,7 @@ without reading it, and `α == 0` or `n == 0` gives `β*Y` without reading
 `A` or `X`. The arrays, the dimensions, the algorithm, the compute type, the
 scalars and the workspace are checked once, before any write; the
 workspace, of [`gemv_workspace_size`](@ref)`(T, m, n, alg)` bytes, serves
-the columns in turn. `Y` must not alias `A` or `X`. `alg` defaults to the
+the columns in turn. `Y` must not alias `A` or `X`. A call without `alg` runs [`Fast`](@ref). The reproducible default is the
 default of `gemv!` for the element types,
 [`default_algorithm(gemv_batch!, A, X, Y)`](@ref default_algorithm).
 
@@ -134,12 +134,12 @@ and the column counts fit.
 """
 function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
                      β::Number, Y::AbstractMatrix,
-                     alg::Algorithm=default_algorithm(gemv_batch!, A, X, Y))
+                     alg::Algorithm=plain_algorithm(gemv_batch!, A, X, Y))
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, nothing, alg)
 end
 function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
                      β::Number, Y::AbstractMatrix, ws::Workspace,
-                     alg::Algorithm=default_algorithm(gemv_batch!, A, X, Y))
+                     alg::Algorithm=plain_algorithm(gemv_batch!, A, X, Y))
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, ws, alg)
 end
 
@@ -195,7 +195,7 @@ is `m × b` and `r` has length `b`. Each gives the bits of
 arrays, the dimensions, the algorithm, the element type and the type of `r`
 are checked once, before any write. `r` must not alias `X`, and it holds
 the real result type of `nrm2`, or a floating-point type to which the
-results are rounded. `alg` defaults to the default of `nrm2` for the
+results are rounded. A call without `alg` runs [`Fast`](@ref). The reproducible default is the default of `nrm2` for the
 element type of `X` when `r` has its real type, and to `Reference()`
 otherwise, [`default_algorithm(nrm2_batch!, r, X)`](@ref
 default_algorithm). With `Fast()`, the batch selects that default once;
@@ -208,7 +208,7 @@ of `r` is the number of columns of `X`, and an `ArgumentError` for an `r`
 that cannot hold the norms.
 """
 function nrm2_batch!(r::AbstractVector, X::AbstractMatrix,
-                     alg::Algorithm=default_algorithm(nrm2_batch!, r, X))
+                     alg::Algorithm=plain_algorithm(nrm2_batch!, r, X))
     check_arrays(:nrm2_batch!, r, X)
     m, b = size(X)
     vector_length(r) == b ||

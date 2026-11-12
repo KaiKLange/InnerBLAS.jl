@@ -15,7 +15,9 @@
                 R = T <: Complex ? ComplexF64 : Float64
                 err, scale = qr_residuals(R, A, F, tau)
                 @test all(err .<= 50max(m, n, 1) * eps(real(T)) .* max.(scale, 1))
-                if !supplied || min(m, n) <= alg.qr_crossover
+                # A large call without a workspace takes the workspace of its task.
+                blocked = supplied || IB.task_work(m, n, min(m, n))
+                if !blocked || min(m, n) <= alg.qr_crossover
                     E, et = copy(A), similar(tau)
                     IB.geqrf!(E, et, IB.vectorized_geqrf(T))
                     # Wide matrices have a trailing update in a blocked call
@@ -169,9 +171,7 @@ end
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, V, W = Matrix{T}, Vector{T}, Vector{UInt8}
-        @test isempty(allocations(IB.geqrf!, M, V, typeof(IB.Fast())))
         @test isempty(allocations(IB.geqrf!, M, V, W, typeof(IB.Fast())))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, typeof(IB.Fast())))
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, W, typeof(IB.Fast())))
     end
     rng = StableRNG(20261028)
@@ -216,7 +216,8 @@ end
             lower = uplo == 'U'
             columns = lower ? max(m <= 32 ? 8 : m <= 64 ? 16 : 24, m ÷ 8) :
                       max(m < 12 ? 16 : 12, m ÷ 32)
-            packs = supplied && m >= 4 && n >= min(128, columns)
+            # A large call without a workspace takes the workspace of its task.
+            packs = (supplied || IB.task_work(m, n, m)) && m >= 4 && n >= min(128, columns)
             tiles = lower ? (m <= 256 && n >= 12) || (m <= 64 && n >= 4) : m <= 384
             inner = packs ? IB.gemm_profile(T, :default).packed :
                     IB.default_algorithm(IB.trmm!, T)
@@ -282,5 +283,5 @@ end
     @test IB.peeled_panel(IB.Reference()) === IB.Reference()
     A = randn(rng, r, 8)
     M, V = typeof(A), Vector{Float64}
-    @test isempty(allocations(IB.geqrf!, M, V, typeof(IB.Fast())))
+    @test isempty(allocations(IB.geqrf!, M, V, Vector{UInt8}, typeof(IB.Fast())))
 end

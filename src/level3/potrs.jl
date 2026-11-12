@@ -34,22 +34,24 @@ an `ArgumentError` for an invalid `uplo`, for arrays with offset axes, for
 element types that differ or are not supported, for an algorithm that
 `trsm!` does not accept or that widens the arithmetic, and for a workspace
 of fewer bytes than the query.
-`B` must not alias `A`. `alg` defaults to
+`B` must not alias `A`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(potrs!, A, B)`](@ref default_algorithm), that of
 `trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the profile.
 """
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(B)
+        n, r = size(A, 1), size(B, 2)
+        takes_task_workspace(T, task_work(n, n, r), A, B) &&
+            return with_task_workspace(potrs!, potrs_workspace_size(T, n, r, alg), alg, uplo, A, B)
+    end
     return potrs_checked!(uplo_flag(uplo), A, B, nothing, alg)
 end
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix)
-    alg = default_algorithm(potrs!, A, B)
-    T = eltype(B)
-    n, r = size(A, 1), size(B, 2)
-    takes_task_workspace(T, task_work(n, n, r), A, B) || return potrs!(uplo, A, B, alg)
-    return with_task_workspace(potrs!, potrs_workspace_size(T, n, r, alg), alg, uplo, A, B)
+    return potrs!(uplo, A, B, plain_algorithm(potrs!, A, B))
 end
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(potrs!, A, B))
+                alg::Algorithm=plain_algorithm(potrs!, A, B))
     return potrs_checked!(uplo_flag(uplo), A, B, ws, alg)
 end
 
@@ -112,7 +114,7 @@ element type `T`: [`trsm_workspace_size`](@ref)`(T, 'L', n, m, alg)`, whose
 rules apply with the checks of `potrs!`.
 """
 function potrs_workspace_size(::Type{T}, n::Integer, m::Integer,
-                              alg::Algorithm=default_trsm(T)) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (n >= 0 && m >= 0) ||
         throw_solve_workspace_dims(:potrs_workspace_size, n, m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg

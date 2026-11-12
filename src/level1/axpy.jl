@@ -14,11 +14,11 @@ lengths differ, and an `ArgumentError` for arrays with offset axes or with
 element types that are not concrete, for a complex `α` with a nonzero imaginary
 part when `T` is real, and for a `y` that cannot hold values of `T`
 (`check_result_type`): a real `y` for a complex `T`, or an integer or rational
-`y` for floating-point data. `alg` defaults to
+`y` for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
 """
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
-               alg::Algorithm=default_algorithm(axpy!, x, y))
+               alg::Algorithm=plain_algorithm(axpy!, x, y))
     check_arrays(:axpy!, x, y)
     n = check_lengths(:axpy!, x, y)
     check_algorithm(:axpy!, alg, x, y)

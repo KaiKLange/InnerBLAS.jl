@@ -14,10 +14,10 @@ being read, so NaN and Inf entries do not propagate; the reference BLAS
 multiplies instead. With `α == 1`, or an empty `x`, `x` is neither read nor
 written. Raises an `ArgumentError` for arrays with offset axes or with element
 types that are not concrete, and for a complex `α` with a nonzero imaginary part
-when `x` is real. `alg` defaults to
+when `x` is real. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(scal!, x)`](@ref default_algorithm).
 """
-function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
+function scal!(α::Number, x::AbstractVector, alg::Algorithm=plain_algorithm(scal!, x))
     scal_checked!(α, x, alg)
     return x
 end

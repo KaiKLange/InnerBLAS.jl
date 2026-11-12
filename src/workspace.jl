@@ -20,8 +20,8 @@ const Workspace = Union{Vector{UInt8},Memory{UInt8},
     TASK_WORKSPACE_WORK = 262144
 
 Smallest number of elementary products (`m n k` for a matrix product) at
-which a call without an algorithm and without a workspace takes the
-workspace of its task ([`task_workspace`](@ref)). Smaller calls run without
+which a call without a workspace and without an algorithm, or with
+[`Fast`](@ref), takes the workspace of its task ([`task_workspace`](@ref)). Smaller calls run without
 scratch memory and allocate nothing.
 """
 const TASK_WORKSPACE_WORK = 262144
@@ -37,10 +37,10 @@ used. Each task has its own vector, so concurrent callers do not share it.
 The level 3 kernels with an optional workspace (`gemm!`, `symm!`, `hemm!`,
 `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrf!`,
 `getrf!`, `geqrf!`, `trtri!`, `potri!`, `potrs!` and `getrs!`), called
-without an algorithm and without a workspace on arrays of one BLAS type, take
-this vector when their work reaches `TASK_WORKSPACE_WORK`, eight times that
-for the products on a triangle, and then run as the call with a workspace
-does; `gemm!` with `Fast()` and no workspace does the same. The first such
+without a workspace and without an algorithm or with [`Fast`](@ref) on arrays
+of one BLAS type, take this vector when their work reaches
+`TASK_WORKSPACE_WORK`, eight times that for the products on a triangle, and
+then run as the call with a workspace does. The first such
 call in a task allocates, later ones do not. A call
 that passes a workspace or an explicit algorithm other than [`Fast`](@ref)
 never uses it and allocates nothing. Code that holds the vector must not call

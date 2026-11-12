@@ -20,7 +20,7 @@ parts of `A` and `C`, and write a real diagonal. With `β == 0`, `C` is
 not read. With `α == 0` or `m == 0`, scale the selected triangle by `β`
 without reading `A` or `U`.
 
-The default composes [`symm!`](@ref) or [`hemm!`](@ref) with
+A call without an algorithm runs [`Fast`](@ref). The reproducible default composes [`symm!`](@ref) or [`hemm!`](@ref) with
 [`gemmt!`](@ref): first compute `Y = U*A` for `'N'` or `Y = A*U`
 otherwise, then apply the remaining factor into the selected triangle.
 The intermediate uses the compute type. Panels of at most 256 output
@@ -67,13 +67,13 @@ algorithms, invalid scalar or output types, or a short workspace.
 """
 function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
-                 ws::Workspace, alg::Algorithm=default_algorithm(sycong!, A, U, C))
+                 ws::Workspace, alg::Algorithm=plain_algorithm(sycong!, A, U, C))
     return congruence_update!(:sycong!, Val(false), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
 function hecong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
-                 ws::Workspace, alg::Algorithm=default_algorithm(hecong!, A, U, C))
+                 ws::Workspace, alg::Algorithm=plain_algorithm(hecong!, A, U, C))
     return congruence_update!(:hecong!, Val(true), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
@@ -101,15 +101,14 @@ The call is that of the flag form on `parent(A)`, `U` or `V`, and
 `parent(C)`, with the triangles of the wrappers, and gives its bits. Its
 workspace is that of the flag form ([`sycong_workspace_size`](@ref)). For a
 basis wrapper reduced to the flag `'N'`, use `'N'` in that query as well;
-the two orientations can require different workspace sizes. `alg` defaults
-to the default of the flag form. Another wrapper of `U` is an ordinary matrix
+the two orientations can require different workspace sizes. A call without `alg` runs [`Fast`](@ref). The reproducible default is the default of the flag form. Another wrapper of `U` is an ordinary matrix
 of the flag form, read through its own indexing. Raises an `ArgumentError`
 when a complex `C` is of the other kind than `A`, and the errors of the flag
 form.
 """
 function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Number,
                      C::SymmetricWrapper, ws::Workspace,
-                     alg::Algorithm=default_algorithm(sycong!, parent(A), unwrap_basis(U),
+                     alg::Algorithm=plain_algorithm(sycong!, parent(A), unwrap_basis(U),
                                                       parent(C)))
     herm = eltype(A) <: Real ? C isa LinearAlgebra.Hermitian : A isa LinearAlgebra.Hermitian
     eltype(C) <: Complex && herm != (C isa LinearAlgebra.Hermitian) &&
@@ -429,13 +428,12 @@ elements of `T` for `b = min(n, 256)` (`CONGRUENCE_PANEL`), at a 64-byte
 boundary, and after it the largest of the workspaces of the composed
 `symm!` (`symm_workspace_size`), `gemmt!` (`gemmt_workspace_size`) and
 `gemm!` (`gemm_workspace_size`) on the panel, and for the calls with `'N'`
-that take the register tiles, at least the bytes of the tiles. `alg`
-defaults to the default algorithm for arrays of element type `T`. Negative
+that take the register tiles, at least the bytes of the tiles. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. Negative
 dimensions or a byte count above `typemax(Int)` raise an `ArgumentError`, as
 does an algorithm that the kernels do not accept.
 """
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                               alg::Algorithm=default_gemm(T)) where {T}
+                               alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
     alg isa Split && return split_workspace_size(T, trans, m, n, alg)
     bytes = panel_workspace_size(T, trans, m, n, alg, CONGRUENCE_PANEL)
@@ -491,7 +489,7 @@ boundary, and after it the larger of the workspaces of the composed `symm!`
 [`sycong_workspace_size`](@ref) apply.
 """
 function sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                                alg::Algorithm=default_gemm(T)) where {T}
+                                alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sy2cong_workspace_size, m, n)
     check_congruence_algorithm(:sy2cong!, alg, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
@@ -551,7 +549,7 @@ With `β == 0`, `C` is not read; with `α == 0` or `m == 0`, the triangle is
 workspaces of the two kernels; it is required and must be exclusive to the
 call. `alg` is an algorithm of `herk!` and of `trsm!` with the same
 parameters: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`, `Packed`,
-`BySize` or `Fast()`, and defaults to [`default_algorithm(pocong!, F, U, C)`](@ref
+`BySize` or `Fast()`, a call without it runs [`Fast`](@ref), and the reproducible default is [`default_algorithm(pocong!, F, U, C)`](@ref
 default_algorithm), that of `gemm!`. The depth is that of the solve plus
 that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
 
@@ -564,7 +562,7 @@ that the call allocates, since the byte workspace holds bits types only.
 """
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
                  U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                 alg::Algorithm=default_algorithm(pocong!, F, U, C))
+                 alg::Algorithm=plain_algorithm(pocong!, F, U, C))
     alg = reference_precision(alg)
     lowerC = uplo_flag(uploC) isa Lower
     lowerF = uplo_flag(uploF) isa Lower
@@ -614,7 +612,7 @@ order `n` in the compute type `T`: the copy `Y` of `U`, `m n` elements of
 (`syrk_workspace_size`). The rules of `sycong_workspace_size` apply.
 """
 function pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
-                               alg::Algorithm=default_gemm(T)) where {T}
+                               alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:pocong_workspace_size, m, n)
     check_congruence_algorithm(:pocong!, alg, NoElements{T}())
     inner = max(trsm_workspace_size(T, 'L', m, n, solve_algorithm(alg)),
@@ -658,7 +656,7 @@ algorithm `alg`, with the bits of these calls and the sum of their depths;
 `he2cong!` writes a real diagonal. The quick paths are those of
 `sycong!`. The workspace, of [`sy2cong_workspace_size`](@ref)`(T, trans,
 m, n, alg)` bytes, is required. `alg` is an algorithm of `symm!` and
-`syr2k!` and defaults to that of `gemm!`.
+`syr2k!`; a call without it runs [`Fast`](@ref), and the reproducible default is that of `gemm!`.
 
 Raises the errors of `sycong!`, with a `DimensionMismatch` unless `U` and
 `V` have the same size.
@@ -666,14 +664,14 @@ Raises the errors of `sycong!`, with a `DimensionMismatch` unless `U` and
 function sy2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                   A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
                   C::AbstractMatrix, ws::Workspace,
-                  alg::Algorithm=default_algorithm(sy2cong!, A, U, V, C))
+                  alg::Algorithm=plain_algorithm(sy2cong!, A, U, V, C))
     return paired_congruence!(:sy2cong!, Val(false), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
 end
 function he2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                   A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
                   C::AbstractMatrix, ws::Workspace,
-                  alg::Algorithm=default_algorithm(he2cong!, A, U, V, C))
+                  alg::Algorithm=plain_algorithm(he2cong!, A, U, V, C))
     return paired_congruence!(:he2cong!, Val(true), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
 end

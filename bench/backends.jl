@@ -230,10 +230,10 @@ end
     backend_algorithm(backend, op::Symbol, T) -> Union{Nothing,InnerBLAS.Algorithm}
 
 The algorithm that the backend passes to the InnerBLAS function `op` for arrays
-of element type `T`, or `nothing` for a call without one, which takes the
-default: `nothing` for the default mode, so that its calls are those of a
-caller who passes no algorithm; see [`InnerBLASBackend`](@ref) for the
-other modes.
+of element type `T`, or `nothing` for the reproducible default of the kernel
+(`InnerBLAS.default_algorithm`), which the call then passes explicitly: a
+call without an algorithm runs `Fast()`, which the fast mode measures. See
+[`InnerBLASBackend`](@ref) for the other modes.
 """
 backend_algorithm(::InnerBLASBackend{:default}, op::Symbol, ::Type) = nothing
 backend_algorithm(::InnerBLASBackend{:fast}, op::Symbol, ::Type) = InnerBLAS.Fast()
@@ -257,13 +257,14 @@ const PROFILE_TRSM_OPS = (:trsm!, :potrs!, :getrs!)
 end
 
 # A call of the InnerBLAS function `f` named `op` for element type `T`, with
-# the workspace `ws` when it is not `nothing` and the backend's algorithm
-# when it has one.
+# the workspace `ws` when it is not `nothing` and the backend's algorithm,
+# or the reproducible default of `f` when it has none.
 @inline function ib_call(f, b::InnerBLASBackend, op::Symbol, ::Type{T}, ws,
                          args...) where {T}
     alg = backend_algorithm(b, op, T)
     if alg === nothing
-        return ws === nothing ? f(args...) : f(args..., ws)
+        d = InnerBLAS.default_algorithm(f, T)
+        return ws === nothing ? f(args..., d) : f(args..., ws, d)
     end
     return ws === nothing ? f(args..., alg) : f(args..., ws, alg)
 end

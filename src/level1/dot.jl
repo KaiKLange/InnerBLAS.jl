@@ -8,11 +8,11 @@ product type, widened when an explicit [`Widened`](@ref) policy requests it.
 
 Returns `zero` of the result type for empty vectors without reading them. Raises
 a `DimensionMismatch` if the lengths differ and an `ArgumentError` for arrays
-with offset axes or with element types that are not concrete. `alg` defaults to
+with offset axes or with element types that are not concrete. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(dotc, x, y)`](@ref default_algorithm).
 """
 function dotc(x::AbstractVector, y::AbstractVector,
-              alg::Algorithm=default_algorithm(dotc, x, y))
+              alg::Algorithm=plain_algorithm(dotc, x, y))
     return dot_checked(:dotc, x, y, alg)
 end
 
@@ -33,7 +33,7 @@ vectors. Read-only operands may alias. The result type, empty-input behavior,
 algorithm choices, and errors are those of [`dotc`](@ref); x is not conjugated.
 """
 function dotu(x::AbstractVector, y::AbstractVector,
-              alg::Algorithm=default_algorithm(dotu, x, y))
+              alg::Algorithm=plain_algorithm(dotu, x, y))
     check_arrays(:dotu, x, y)
     n = check_lengths(:dotu, x, y)
     check_algorithm(:dotu, alg, x, y)
@@ -48,7 +48,7 @@ Return `Σᵢ conj(xᵢ) yᵢ`, with the first argument conjugated as in
 `LinearAlgebra.dot` for numeric vectors. This is an alias of [`dotc`](@ref),
 including its result type, aliasing rules, empty-input behavior, and errors.
 """
-dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y)) =
+dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=plain_algorithm(dotc, x, y)) =
     dot_checked(:dot, x, y, alg)
 
 dot_result_type(x::AbstractVector, y::AbstractVector) = product_type(eltype(x), eltype(y))

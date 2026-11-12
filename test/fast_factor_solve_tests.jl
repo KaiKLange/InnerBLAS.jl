@@ -36,10 +36,8 @@
                   IB.underflow_weight(f, IB.Reference(), T, 5)
         end
         M, W = Matrix{T}, Vector{UInt8}
-        for rest in ((), (W,))
-            @test isempty(allocations(IB.potrs!, Char, M, M, rest..., typeof(IB.Fast())))
-            @test isempty(allocations(IB.getrs!, Char, M, Vector{Int}, M, rest..., typeof(IB.Fast())))
-        end
+        @test isempty(allocations(IB.potrs!, Char, M, M, W, typeof(IB.Fast())))
+        @test isempty(allocations(IB.getrs!, Char, M, Vector{Int}, M, W, typeof(IB.Fast())))
     end
     A, B = Matrix{Float64}(2I, 7, 7), ones(7, 3)
     @test_throws ArgumentError IB.getrs!('N', A, [1, 2, 3, 4, 5, 6, 8], B, IB.Fast())

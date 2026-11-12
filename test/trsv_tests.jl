@@ -110,16 +110,17 @@ end
         A, x = triangular_operands(rng, T, uplo, diag, 37)
         W = IB.default_width(T)
         for f in (IB.trsv!, IB.trmv!)
+            d = IB.default_algorithm(f, T)
             # trmv! with op(A) transposed: the inner products in lanes.
             expected(B, y) = f === IB.trmv! && trans != 'N' ?
                              trmv_dots(W, uplo, trans, diag, B, y, fma_dot_written) :
                              f(uplo, trans, diag, B, copy(y), IB.Reference())
             for xx in exceptional_copies(x)
-                @test bits_equal(f(uplo, trans, diag, A, copy(xx)), expected(A, xx);
+                @test bits_equal(f(uplo, trans, diag, A, copy(xx), d), expected(A, xx);
                                  nan_bits=false)
             end
             for Ax in exceptional_copies(A)
-                @test bits_equal(f(uplo, trans, diag, Ax, copy(x)), expected(Ax, x);
+                @test bits_equal(f(uplo, trans, diag, Ax, copy(x), d), expected(Ax, x);
                                  nan_bits=false)
             end
         end
@@ -178,22 +179,23 @@ end
     rng = StableRNG(173)
     # Every layout of A and x gives the bits of the unit-stride call.
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
-        W, U = typeof(IB.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0))).parameters
+        d = IB.default_algorithm(f, T)
+        W, U = typeof(d).parameters
         for uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
             n in (0, 3, 2W + 5, 3U * W + 1)
             A, x = triangular_operands(rng, T, uplo, diag, n)
-            y = f(uplo, trans, diag, A, copy(x))
+            y = f(uplo, trans, diag, A, copy(x), d)
             As = matrix_variants(A)
             for (i, (_, xv)) in enumerate(vector_variants(x))
                 Av = As[mod1(i, length(As))][2]
-                f(uplo, trans, diag, Av, xv)
+                f(uplo, trans, diag, Av, xv, d)
                 @test bits_equal(collect(xv), y)
             end
             # A strided and a reversed x with a contiguous A: the vectorized
             # kernels read x by its stride.
             for (name, xv) in vector_variants(x)
                 name in ("stride 2", "reversed") || continue
-                f(uplo, trans, diag, A, xv)
+                f(uplo, trans, diag, A, xv, d)
                 @test bits_equal(collect(xv), y)
             end
         end

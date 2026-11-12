@@ -25,8 +25,15 @@ kernels, or widened Fast selection.
 `Fast(Tuned())` measures on first use and can allocate through dynamic dispatch.
 For allocation-free repeated calls, build `Fast(tuned_profile(T))` once and
 pass it to a worker specialized on its concrete type. Fast itself does not
-detect the host, allocate workspace, enable compiler fast math, or guarantee
-a speedup for every call.
+detect the host, enable compiler fast math, or guarantee a speedup for every
+call.
+
+A call without an algorithm runs `Fast()`. Without a workspace, a level 3 call
+of arrays of one BLAS type whose work reaches [`TASK_WORKSPACE_WORK`](@ref)
+elementary products takes the workspace of its task
+([`task_workspace`](@ref)), which the first such call of a task allocates;
+other calls without a workspace select among the schedules that need none.
+Pass a workspace for a call that must not allocate.
 
 The nonnegative `Int` thresholds control these choices:
 
@@ -354,3 +361,8 @@ function underflow_weight(::typeof(trmm!), ::Fast, ::Type{T}, alpha::Number,
     return max(underflow_weight(trmm!, default_triangular(T), T, alpha, k),
                underflow_weight(trmm!, Reference(), T, alpha, k))
 end
+
+# The algorithm of a call without an algorithm argument: the Fast policy with
+# its default thresholds.
+const PLAIN_FAST = Fast()
+plain_algorithm(args...) = PLAIN_FAST

@@ -111,14 +111,14 @@ end
         # The default algorithm, with and without its workspace, and every
         # layout: the composition with the default inner algorithms.
         ws = potri_ws(T, n, d)
-        expected = first(IB.potri!(uplo, copy(F), ws))
+        expected = first(IB.potri!(uplo, copy(F), ws, d))
         for (_, Fv) in matrix_variants(F)
-            @test bits_equal(collect(first(IB.potri!(uplo, Fv, ws))), expected)
+            @test bits_equal(collect(first(IB.potri!(uplo, Fv, ws, d))), expected)
         end
         # The call without a workspace runs other schedules of its products.
-        expected = first(IB.potri!(uplo, copy(F)))
+        expected = first(IB.potri!(uplo, copy(F), d))
         for (_, Fv) in matrix_variants(F)
-            @test bits_equal(collect(first(IB.potri!(uplo, Fv))), expected)
+            @test bits_equal(collect(first(IB.potri!(uplo, Fv, d))), expected)
         end
     end
 end
@@ -214,14 +214,14 @@ end
         @test default === IB.default_algorithm(IB.trtri!, F)
         # The workspace: the largest query of the composed kernels; a short
         # one is rejected before any write.
-        @test IB.potri_workspace_size(T, n) ==
-              max(IB.trtri_workspace_size(T, n),
+        @test IB.potri_workspace_size(T, n, default) ==
+              max(IB.trtri_workspace_size(T, n, default),
                   maximum(max(IB.gemm_workspace_size(T, m, b, k, default.update),
                               IB.gemm_workspace_size(T, b, m, k, default.update),
                               IB.syrk_workspace_size(T, b, k, default.update))
                           for (m, b, k) in ((0, 64, 86), (64, 64, 22))))
         @test IB.potri_workspace_size(T, n, IB.Reference()) == 0
-        @test IB.potri_workspace_size(T, 0) == 0
+        @test IB.potri_workspace_size(T, 0, default) == 0
         @test_throws ArgumentError IB.potri_workspace_size(T, -1)
         # The last block of an order near typemax(Int) ends the loops of the
         # queries without an overflow of the next block's start.
@@ -264,7 +264,7 @@ end
             tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned(), panel)
             ws = zeros(UInt8, IB.potri_workspace_size(T, n, tuned))
             @test bits_equal(first(IB.potri!(uplo, copy(F), ws, tuned)),
-                             first(IB.potri!(uplo, copy(F))))
+                             first(IB.potri!(uplo, copy(F), potri_ws(T, n, default), default)))
         end
     end
 end

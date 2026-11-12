@@ -26,7 +26,7 @@ one `kc`-sized inner block at a time. [`BySize`](@ref) selects packed or
 unpacked access with the same inner blocks, so supplying a workspace does
 not change its bits. These algorithms match Reference when `kc >= k`;
 otherwise their blockwise accumulation defines a different association.
-The default for arrays of one BLAS element type is BySize with the default
+A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays of one BLAS element type is BySize with the default
 register tile, row blocks, [`GEMM_THRESHOLDS`](@ref) and
 `kc = PROFILE_KC = 256`; other types use Reference. See
 [`default_algorithm`](@ref).
@@ -67,26 +67,11 @@ function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstra
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(gemm!, A, B, C)
-    bytes = gemm_task_bytes(alg, A, B, C)
-    bytes < 0 && return gemm!(transA, transB, α, A, B, β, C, alg)
-    return with_task_workspace(gemm!, bytes, alg, transA, transB, α, A, B, β, C)
-end
-# The bytes of the workspace of the task for a default product of one BLAS
-# type whose work reaches TASK_WORKSPACE_WORK, and -1 for a product that runs
-# without it. The inner dimension follows from the sizes of A and C for either
-# flag of A.
-@inline function gemm_task_bytes(alg::Algorithm, A::AbstractMatrix, B::AbstractMatrix,
-                                 C::AbstractMatrix)
-    T = eltype(C)
-    m, n = size(C)
-    k = length(A) ÷ max(m, 1)
-    (alg isa BySize && takes_task_workspace(T, task_work(m, n, k), A, B)) || return -1
-    return gemm_workspace_size(T, m, n, k, alg)
+    return gemm!(transA, transB, α, A, B, β, C, plain_algorithm(gemm!, A, B, C))
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(gemm!, A, B, C))
+               alg::Algorithm=plain_algorithm(gemm!, A, B, C))
     return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
 end
 
@@ -106,14 +91,11 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix)
-    alg = default_algorithm(gemm!, opA, opB, C)
-    bytes = gemm_task_bytes(alg, last(unwrap_op(opA)), last(unwrap_op(opB)), C)
-    bytes < 0 && return gemm!(α, opA, opB, β, C, alg)
-    return with_task_workspace(gemm!, bytes, alg, α, opA, opB, β, C)
+    return gemm!(α, opA, opB, β, C, plain_algorithm(gemm!, opA, opB, C))
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(gemm!, opA, opB, C))
+               alg::Algorithm=plain_algorithm(gemm!, opA, opB, C))
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, alg)
@@ -210,15 +192,14 @@ larger and a product with `op(A)` transposed and `op(B) = B` copies it
 ([`BySize`](@ref)); the query does not see strides, so a product that packs
 only by the strides of its operands ([`StrideThreshold`](@ref)) needs the
 workspace of the packed algorithm, as the query without dimensions gives.
-It is 0 for the reference and the unpacked algorithms. `alg` defaults
-to the default algorithm of `gemm!` for arrays of element type `T`. A call
+It is 0 for the reference and the unpacked algorithms. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm of `gemm!` for arrays of element type `T`. A call
 with a workspace smaller than that of `mc` rows raises an `ArgumentError`. Negative dimensions
 raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
 an algorithm that `gemm!` rejects for arrays of element type `T` raises the
 `ArgumentError` of `gemm!`.
 """
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                             alg::Algorithm=default_gemm(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
     check_gemm_algorithm(alg, NoElements{T}())
     bytes = product_workspace_size(:gemm_workspace_size, T, m, n, k, alg, Val(true))

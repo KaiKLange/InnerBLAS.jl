@@ -24,7 +24,7 @@ produce NaN even when a finite quotient exists. A zero diagonal is not checked;
 it produces infinities or NaNs through division. Empty x is neither read nor
 written.
 
-The default for arrays of one BLAS type is [`Vectorized`](@ref), otherwise
+A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays of one BLAS type is [`Vectorized`](@ref), otherwise
 [`Reference`](@ref). Untransposed vectorized solves update groups of columns;
 transposed solves use register blocks while preserving substitution order,
 and below small orders the loop of the reference, with the same operations.
@@ -46,14 +46,14 @@ insufficient workspace, or a missing required workspace raise `ArgumentError`.
 """
 function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,
-               alg::Algorithm=default_algorithm(trsv!, A, x))
+               alg::Algorithm=plain_algorithm(trsv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trsv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
                                x, nothing, alg)
 end
 function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(trsv!, A, x))
+               alg::Algorithm=plain_algorithm(trsv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trsv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
                                x, ws, alg)
@@ -83,7 +83,7 @@ matches transposed GEMV and depends on W but not the column group count U.
 Each operand uses its own layout, including scalar lane loads for generic
 or strided arrays. [`Fast`](@ref) may select other reduction orders.
 
-The default algorithm is [`default_algorithm(trmv!, A, x)`](@ref
+A call without an algorithm runs [`Fast`](@ref). The reproducible default algorithm is [`default_algorithm(trmv!, A, x)`](@ref
 default_algorithm), the same choice as TRSV. An optional workspace of
 [`trsv_workspace_size`](@ref) bytes can hold a contiguous copy of strided x
 for either form, preserving its bits. The workspace must be exclusive to the
@@ -99,14 +99,14 @@ Raises the errors of TRSV, except the compute type may have integer components.
 """
 function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,
-               alg::Algorithm=default_algorithm(trmv!, A, x))
+               alg::Algorithm=plain_algorithm(trmv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trmv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
                                x, nothing, alg)
 end
 function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(trmv!, A, x))
+               alg::Algorithm=plain_algorithm(trmv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trmv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
                                x, ws, alg)
@@ -153,13 +153,13 @@ bytes for the compute type `S`, for [`Vectorized`](@ref) and for
 `promote_type(F, T)`, and 0 for the other algorithms. The widened algorithm
 needs it; `Vectorized` uses it for a strided `x` and an `A` of unit stride
 of one BLAS element type, as the docstrings of the kernels state, and runs
-without one. `alg` defaults to the default algorithm for arrays of element
+without one. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element
 type `T`. A negative dimension or a byte count that does not fit `Int`
 raises an `ArgumentError`, and an algorithm that the kernels reject for
 arrays of element type `T` raises their `ArgumentError`.
 """
 function trsv_workspace_size(::Type{T}, n::Integer,
-                             alg::Algorithm=default_triangular(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_workspace_dims(:trsv_workspace_size, n, 1)
     check_triangular_algorithm(:trsv!, alg, NoElements{T}())
     alg isa Union{WidenedTriangular,Vectorized} || return 0

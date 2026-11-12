@@ -271,16 +271,16 @@ end
         default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
         @test default === IB.vectorized_geqrf(T)
         expected, scalars = qr_unblocked_oracle!(copy(A), zeros(T, k), default)
-        r, tau = IB.geqrf!(copy(A), zeros(T, k))
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), default)
         @test bits_equal(r, expected) && bits_equal(tau, scalars)
         ws = zeros(UInt8, 64)
-        r, tau = IB.geqrf!(copy(A), zeros(T, k), ws)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), ws, default)
         @test bits_equal(r, expected) && bits_equal(tau, scalars)
         for (_, tv) in vector_variants(zeros(T, k)), (_, Av) in matrix_variants(A)
-            r, tau = IB.geqrf!(Av, tv, ws)
+            r, tau = IB.geqrf!(Av, tv, ws, default)
             @test bits_equal(collect(r), expected) && bits_equal(collect(tau), scalars)
         end
-        r, tau = IB.geqrf!(copy(A), zeros(T, k), view(ws, 3:length(ws)))
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), view(ws, 3:length(ws)), default)
         @test bits_equal(r, expected) && bits_equal(tau, scalars)
         # The explicit blocked form: the bits of the composition written with
         # the public kernels, for every layout of A.

@@ -37,28 +37,28 @@ alias an operand. Invalid workspace is rejected before output is written.
 
 Raises `DimensionMismatch` for incompatible sizes and `ArgumentError` for
 invalid flags, offset axes, non-concrete element types, unsupported conjugation,
-or scalar and output types that cannot represent the compute result. The
-default is [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
+or scalar and output types that cannot represent the compute result. A call without an algorithm runs [`Fast`](@ref). The
+reproducible default is [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,
-               alg::Algorithm=default_algorithm(gemv!, A, x, y))
+               alg::Algorithm=plain_algorithm(gemv!, A, x, y))
     return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, nothing, alg)
 end
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(gemv!, A, x, y))
+               alg::Algorithm=plain_algorithm(gemv!, A, x, y))
     return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, ws, alg)
 end
 
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
-               y::AbstractVector, alg::Algorithm=default_algorithm(gemv!, opA, x, y))
+               y::AbstractVector, alg::Algorithm=plain_algorithm(gemv!, opA, x, y))
     flag, A = unwrap_op(opA)
     return gemv_checked!(flag, α, A, x, β, y, nothing, alg)
 end
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
                y::AbstractVector, ws::Workspace,
-               alg::Algorithm=default_algorithm(gemv!, opA, x, y))
+               alg::Algorithm=plain_algorithm(gemv!, opA, x, y))
     flag, A = unwrap_op(opA)
     return gemv_checked!(flag, α, A, x, β, y, ws, alg)
 end
@@ -93,7 +93,7 @@ at a 64-byte boundary,
 `m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
-without it. The default algorithm is the default for arrays of type `T`.
+without it. Without an algorithm the query sizes a call without one, which runs [`Fast`](@ref). The reproducible default algorithm is the default for arrays of type `T`.
 Negative dimensions raise an `ArgumentError` for every algorithm, and an
 algorithm that `gemv!` rejects for arrays of element type `T` raises the
 `ArgumentError` of `gemv!`.
@@ -101,7 +101,7 @@ For a vectorized algorithm, the same error is raised when the required byte
 count exceeds `typemax(Int)`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
-                             alg::Algorithm=default_gemv(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:gemv_workspace_size, m, n)
     check_algorithm(:gemv!, loop_algorithm(alg), NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0

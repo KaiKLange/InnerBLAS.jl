@@ -49,10 +49,8 @@
             @test IB.underflow_weight(f, IB.Fast(), T, dims...) == IB.underflow_weight(f, alg, T, dims...)
         end
         M = Matrix{T}
-        for rest in ((), (Vector{UInt8},))
-            @test isempty(allocations(IB.potrf!, Char, M, rest..., typeof(IB.Fast())))
-            @test isempty(allocations(IB.getrf!, M, Vector{Int}, rest..., typeof(IB.Fast())))
-        end
+        @test isempty(allocations(IB.potrf!, Char, M, Vector{UInt8}, typeof(IB.Fast())))
+        @test isempty(allocations(IB.getrf!, M, Vector{Int}, Vector{UInt8}, typeof(IB.Fast())))
     end
     A = Matrix{Float64}(I, 129, 129)
     for (f, args, bytes) in ((IB.potrf!, ('U', A), IB.potrf_workspace_size(Float64, 129, IB.Fast())),

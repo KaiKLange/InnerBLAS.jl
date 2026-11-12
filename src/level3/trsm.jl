@@ -37,7 +37,7 @@ handling.
 [`Unpacked`](@ref) solves register tiles directly from the operands.
 [`Packed`](@ref) requires a byte workspace, solves blocks of `kc` unknowns,
 and subtracts the solved terms with GEMM tiles. [`BySize`](@ref) selects
-between these paths using [`TRSM_THRESHOLDS`](@ref). The default for arrays
+between these paths using [`TRSM_THRESHOLDS`](@ref). A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
 of one BLAS element type is a [`Sided`](@ref) pair of BySize algorithms;
 other arrays use [`Reference`](@ref). Single right-hand sides use TRSV,
 with factor order adjusted for complex right solves. Layouts unsupported
@@ -61,21 +61,23 @@ real or complex kind.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(B)
+        m, n = size(B)
+        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) &&
+            return with_task_workspace(trsm!, trsm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
+    end
     upper = uplo_flag(uplo) isa Upper
     return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, nothing, alg)
 end
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
-    alg = default_algorithm(trsm!, A, B)
-    T = eltype(B)
-    m, n = size(B)
-    takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) || return trsm!(side, uplo, transA, diag, α, A, B, alg)
-    return with_task_workspace(trsm!, trsm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
+    return trsm!(side, uplo, transA, diag, α, A, B, plain_algorithm(trsm!, A, B))
 end
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=default_algorithm(trsm!, A, B))
+               ws::Workspace, alg::Algorithm=plain_algorithm(trsm!, A, B))
     upper = uplo_flag(uplo) isa Upper
     return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, ws, alg)
@@ -101,14 +103,14 @@ inner algorithm in the compute type and the copies of `A` and `B` in it,
 each at a 64-byte boundary; of `BySize`, that of its widened packed
 algorithm when it packs for some flag and layout, and of its widened
 unpacked algorithm otherwise.
-`alg` defaults to the default algorithm for arrays of element type `T`.
+Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`.
 Negative dimensions, an invalid side, or a required byte count that does
 not fit `Int` raise an `ArgumentError`, and an algorithm that `trsm!`
 rejects for arrays of element type `T` raises the `ArgumentError` of
 `trsm!`.
 """
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm=default_trsm(T)) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
     alg isa Sided &&

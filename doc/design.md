@@ -2017,8 +2017,8 @@ columns, by unordered atomic loads, which LLVM does not combine into a
 hardware gather; the complex tails keep plain loads, which compile to no
 gather. The opt-in codegen check `Codegen: geqrf! column reflections avoid
 gathers` counts the gathers of the unit-stride instances. The default, `vectorized_geqrf(T)`, is
-the vectorized composition: it uses no workspace, so a default call gives
-the same bits with or without one, as the cross-cutting rules require.
+the vectorized composition: it uses no workspace, so a call with it gives
+the same bits with or without one.
 The reflector scalars are an
 output vector of the element type. The accuracy query returns the test-model
 depth `4 k (m + 4)` for a real type and twice that for a complex one, with
@@ -2330,6 +2330,11 @@ the following rules.
    except the sign and payload of NaN results. This is the reproducibility
    contract, and tests check it against a reference implementation where one
    computes the same schedule.
+   A call without an algorithm runs `Fast()` (`plain_algorithm`), which is
+   outside this contract, and a workspace query without an algorithm sizes
+   that call. `default_algorithm` returns the reproducible algorithm of a
+   kernel, which a caller passes for portable bits and which `Fast` starts
+   from.
    A minor release may change the schedule that a default algorithm selects,
    and with it the default bits, when measurements favor another schedule;
    the release notes state the change. An explicit algorithm with stated

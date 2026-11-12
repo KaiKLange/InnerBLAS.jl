@@ -64,8 +64,8 @@ do not commit when a check fails.
 - A kernel runs on the calling thread. It never starts tasks or threads.
 - A kernel called with a workspace, or with an explicit algorithm other than
   `Fast`, allocates nothing. Every public kernel has an AllocCheck test
-  (`check_allocs`) of such a form. A call without an algorithm and without a
-  workspace, and a `Fast` call without a workspace, can take the workspace of
+  (`check_allocs`) of such a form. A call without a workspace and without an
+  algorithm or with `Fast` can take the workspace of
   its task (`task_workspace`) from `TASK_WORKSPACE_WORK` elementary products:
   the first such call of a task allocates the vector, later calls do not. The contract covers element types whose arithmetic
   does not allocate. For a type whose arithmetic allocates, such as
@@ -98,7 +98,10 @@ do not commit when a check fails.
   with and without a workspace, or between a profile and the default are a
   contract only where a docstring states them; a faster schedule replaces
   them otherwise, and tests then compare with error bounds.
-- Default parameters are the same on every machine, so a default call gives
+- A call without an algorithm runs `Fast()` (`plain_algorithm`), and its
+  workspace query sizes that call. `default_algorithm(kernel, ...)` is the
+  reproducible algorithm of a kernel, which `Fast` starts from. Its
+  parameters are the same on every machine, so a call with it gives
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
   for a kernel whose operands and scalar broadcasts of one vector exceed the

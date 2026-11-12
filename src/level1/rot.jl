@@ -20,11 +20,11 @@ arrays with offset axes or with element types that are not concrete, for a `c`
 with a nonzero imaginary part, for a complex `s` with a nonzero imaginary part
 when `T` is real, and for an `x` or `y` that cannot hold values of `T`
 (`check_result_type`): a real one for a complex `T`, or an integer or rational
-one for floating-point data. `alg` defaults to
+one for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(rot!, x, y)`](@ref default_algorithm).
 """
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
-              alg::Algorithm=default_algorithm(rot!, x, y))
+              alg::Algorithm=plain_algorithm(rot!, x, y))
     rot_checked!(x, y, c, s, alg)
     return (x, y)
 end
@@ -106,7 +106,7 @@ NaN in at least one result. Unlike `drotg`,
 promotion and `float` do not yield a type with
 `AbstractFloat` components.
 """
-@inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
+@inline function rotg(a::Number, b::Number, alg::Algorithm=plain_algorithm(rotg, a, b))
     alg isa Reference ||
         throw(ArgumentError("rotg: only the Reference and Fast algorithms are supported"))
     P = promote_type(typeof(a), typeof(b))

@@ -57,7 +57,6 @@ end
                   IB.underflow_weight(IB.gemmt!, alg, T, 0.7, n, k)
         end
         M = Matrix{T}
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, Int, M, M, Int, M, typeof(IB.Fast())))
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, Int, M, M, Int, M,
                                  Vector{UInt8}, typeof(IB.Fast())))
     end

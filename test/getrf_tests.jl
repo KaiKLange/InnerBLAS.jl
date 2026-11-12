@@ -389,7 +389,7 @@ end
             expected = copy(A)
             pivots = zeros(Int, k)
             @test lu_oracle!(expected, pivots, IB.DEFAULT_FACTORIZATION_NB) == 0
-            r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k))
+            r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k), IB.default_algorithm(IB.getrf!, T))
             @test info == 0 && bits_equal(r, expected) && ipiv == pivots
         end
     end

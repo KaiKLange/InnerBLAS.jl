@@ -31,7 +31,7 @@ components, such as a dual number, is not zero. Raises a
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when the scalar must be real, and for an `A` that cannot
 hold values of `T` (`check_result_type`), and for a workspace shorter
-than [`syr_workspace_size`](@ref) for the algorithm. `alg` defaults to
+than [`syr_workspace_size`](@ref) for the algorithm. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(syr!, x, A)`](@ref default_algorithm); with
 [`Vectorized`](@ref) every layout gives the bits of the reference kernel,
 and a unit-stride `A` is loaded and stored by vectors whatever the stride
@@ -41,22 +41,22 @@ type of a unit-stride `A` of a BLAS type into it once, with the same bits:
 without it, each column loads the strided elements of its rows again.
 """
 function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=default_algorithm(syr!, x, A))
+              alg::Algorithm=plain_algorithm(syr!, x, A))
     syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, nothing, alg)
     return A
 end
 function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              ws::Workspace, alg::Algorithm=default_algorithm(syr!, x, A))
+              ws::Workspace, alg::Algorithm=plain_algorithm(syr!, x, A))
     syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
 function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=default_algorithm(her!, x, A))
+              alg::Algorithm=plain_algorithm(her!, x, A))
     syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, nothing, alg)
     return A
 end
 function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              ws::Workspace, alg::Algorithm=default_algorithm(her!, x, A))
+              ws::Workspace, alg::Algorithm=plain_algorithm(her!, x, A))
     syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
@@ -94,24 +94,24 @@ The quick paths, errors, algorithms and workspace are those of
 differ; the workspace holds a copy of each strided vector operand.
 """
 function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
-               A::AbstractMatrix, alg::Algorithm=default_algorithm(syr2!, x, y, A))
+               A::AbstractMatrix, alg::Algorithm=plain_algorithm(syr2!, x, y, A))
     syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, nothing, alg)
     return A
 end
 function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(syr2!, x, y, A))
+               alg::Algorithm=plain_algorithm(syr2!, x, y, A))
     syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
 function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
-               A::AbstractMatrix, alg::Algorithm=default_algorithm(her2!, x, y, A))
+               A::AbstractMatrix, alg::Algorithm=plain_algorithm(her2!, x, y, A))
     syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, nothing, alg)
     return A
 end
 function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=default_algorithm(her2!, x, y, A))
+               alg::Algorithm=plain_algorithm(her2!, x, y, A))
     syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
@@ -199,12 +199,12 @@ type `T`: for [`Vectorized`](@ref), copies of the two vector operands at
 64-byte boundaries, `2 * (n * sizeof(T) + 63)` bytes, and 0 for the other
 algorithms. The kernels run without a workspace and copy only a strided
 vector operand of the element type of a unit-stride `A` of a BLAS type.
-`alg` defaults to the default algorithm for arrays of element type `T`. A
+Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. A
 negative dimension or a byte count that does not fit `Int` raises an
 `ArgumentError`, and an algorithm that the kernels reject for arrays of
 element type `T` raises their `ArgumentError`.
 """
-function syr_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_ger(T)) where {T}
+function syr_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_workspace_dims(:syr_workspace_size, n, n)
     check_algorithm(:syr!, alg, NoElements{T}())
     alg isa Vectorized || return 0

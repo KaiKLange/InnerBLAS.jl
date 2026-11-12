@@ -360,9 +360,10 @@ end
         @test bits_equal(B1, B)
         # Workspace sizes: none for the vectorized algorithm on small orders
         # and the packed blocks otherwise.
-        @test IB.trmm_workspace_size(T, 'L', 64, 1000) == 0
-        @test (IB.trmm_workspace_size(T, 'L', 65, 1) > 0) == (T <: Real)
-        @test IB.trmm_workspace_size(T, 'R', 1000, 256) == 0
+        d = IB.default_algorithm(IB.trmm!, T)
+        @test IB.trmm_workspace_size(T, 'L', 64, 1000, d) == 0
+        @test (IB.trmm_workspace_size(T, 'L', 65, 1, d) > 0) == (T <: Real)
+        @test IB.trmm_workspace_size(T, 'R', 1000, 256, d) == 0
         # The right side packs above order 256 from the rows and bytes of B
         # of TRMM_RIGHT_PACK for each flag of op(A); the query needs a
         # workspace where some flag packs.

@@ -19,7 +19,8 @@
                 A = randn(rng, T, k, k) ./ T(2k) + I
                 B = side == 'L' ? randn(rng, T, k, r) : randn(rng, T, r, k)
                 ref = IB.trsm!(side, uplo, trans, diag, T(0.5), A, copy(B), IB.Reference())
-                @test bits_equal(IB.trsm!(side, uplo, trans, diag, T(0.5), A, copy(B)), ref)
+                @test bits_equal(IB.trsm!(side, uplo, trans, diag, T(0.5), A, copy(B),
+                                          IB.default_algorithm(IB.trsm!, T)), ref)
             end
         end
     end

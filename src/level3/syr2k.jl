@@ -30,7 +30,7 @@ scalars as `gemm!` does, and `her2k!` converts `α` so. With `β == 0`, `C` is
 written without being read. If `k == 0` or `α == 0`, the triangle is `β*C`,
 with a real diagonal for `her2k!`, and `A` and `B` are not read.
 
-`alg` defaults to [`default_algorithm(syr2k!, A, B, C)`](@ref
+A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(syr2k!, A, B, C)`](@ref
 default_algorithm), that of `gemmt!`, and the workspace is that of
 `gemmt!`: [`gemmt_workspace_size`](@ref)`(T, n, k, alg)` bytes, which both
 calls use in turn. [`Packed`](@ref) requires a workspace.
@@ -45,21 +45,23 @@ workspace must not alias any array and must be exclusive to this call.
 """
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        n = size(C, 1); k = length(A) ÷ max(n, 1)
+        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) &&
+            return with_task_workspace(syr2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
+    end
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
                     rank_k_flag(:syr2k!, Val(false), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, nothing, alg)
 end
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(syr2k!, A, B, C)
-    T = eltype(C)
-    n = size(C, 1); k = length(A) ÷ max(n, 1)
-    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return syr2k!(uplo, trans, α, A, B, β, C, alg)
-    return with_task_workspace(syr2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
+    return syr2k!(uplo, trans, α, A, B, β, C, plain_algorithm(syr2k!, A, B, C))
 end
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(syr2k!, A, B, C))
+                alg::Algorithm=plain_algorithm(syr2k!, A, B, C))
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
                     rank_k_flag(:syr2k!, Val(false), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)
@@ -68,21 +70,23 @@ end
 @doc (@doc syr2k!) function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                    A::AbstractMatrix, B::AbstractMatrix, β::Number,
                                    C::AbstractMatrix, alg::Algorithm)
+    if alg isa Fast
+        T = eltype(C)
+        n = size(C, 1); k = length(A) ÷ max(n, 1)
+        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) &&
+            return with_task_workspace(her2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
+    end
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),
                     rank_k_flag(:her2k!, Val(true), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, nothing, alg)
 end
 function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    alg = default_algorithm(her2k!, A, B, C)
-    T = eltype(C)
-    n = size(C, 1); k = length(A) ÷ max(n, 1)
-    takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) || return her2k!(uplo, trans, α, A, B, β, C, alg)
-    return with_task_workspace(her2k!, gemmt_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, B, β, C)
+    return her2k!(uplo, trans, α, A, B, β, C, plain_algorithm(her2k!, A, B, C))
 end
 function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=default_algorithm(her2k!, A, B, C))
+                alg::Algorithm=plain_algorithm(her2k!, A, B, C))
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),
                     rank_k_flag(:her2k!, Val(true), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)

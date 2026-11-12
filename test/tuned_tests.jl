@@ -22,24 +22,25 @@ end
         ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, tuned))
         @test length(ws) == IB.gemm_workspace_size(T, m, n, k,
                                                    IB.tuned_profile(T).bysize)
-        D = IB.gemm!('N', 'N', α, A, B, β, copy(C0))
+        D = IB.gemm!('N', 'N', α, A, B, β, copy(C0), IB.default_algorithm(IB.gemm!, T))
         @test bits_equal(IB.gemm!('N', 'N', α, A, B, β, copy(C0), tuned), D)
         @test bits_equal(IB.gemm!('N', 'N', α, A, B, β, copy(C0), ws, tuned), D)
         @test bits_equal(IB.gemm!(α, A, B, β, copy(C0), tuned), D)
-        Dt = IB.gemm!(α, transpose(B), transpose(A), β, copy(transpose(C0)))
+        Dt = IB.gemm!(α, transpose(B), transpose(A), β, copy(transpose(C0)),
+                      IB.default_algorithm(IB.gemm!, T))
         @test bits_equal(IB.gemm!(α, transpose(B), transpose(A), β,
                                   copy(transpose(C0)), ws, tuned), Dt)
         # syrk! and herk!.
         S0 = test_randn(rng, T, m, m)
         wsk = zeros(UInt8, IB.syrk_workspace_size(T, m, k, tuned))
         @test bits_equal(IB.syrk!('L', 'N', α, A, β, copy(S0), wsk, tuned),
-                         IB.syrk!('L', 'N', α, A, β, copy(S0)))
+                         IB.syrk!('L', 'N', α, A, β, copy(S0), IB.default_algorithm(IB.syrk!, T)))
         @test bits_equal(IB.syrk!('U', 'N', α, A, β, copy(S0), tuned),
-                         IB.syrk!('U', 'N', α, A, β, copy(S0)))
+                         IB.syrk!('U', 'N', α, A, β, copy(S0), IB.default_algorithm(IB.syrk!, T)))
         @test bits_equal(IB.herk!('U', 'N', α, A, β, copy(S0), wsk, tuned),
-                         IB.herk!('U', 'N', α, A, β, copy(S0)))
+                         IB.herk!('U', 'N', α, A, β, copy(S0), IB.default_algorithm(IB.herk!, T)))
         @test bits_equal(IB.herk!('L', 'N', α, A, β, copy(S0), tuned),
-                         IB.herk!('L', 'N', α, A, β, copy(S0)))
+                         IB.herk!('L', 'N', α, A, β, copy(S0), IB.default_algorithm(IB.herk!, T)))
         # trsm!, with a workspace that takes the packed driver: B reaches
         # the threshold `large` of TRSM_THRESHOLDS for every type.
         L = Matrix(LowerTriangular(test_randn(rng, T, 600, 600) ./ 600))
@@ -47,7 +48,7 @@ end
         X0 = test_randn(rng, T, 600, 200)
         wst = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 600, 200, tuned))
         @test length(wst) > 0
-        X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0))
+        X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), IB.default_algorithm(IB.trsm!, T))
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), wst, tuned), X)
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), tuned), X)
         @test length(wst) == IB.trsm_workspace_size(T, 'L', 600, 200,
@@ -55,12 +56,13 @@ end
         # The right side, and small problems, which take the unpacked tiles.
         Y0 = test_randn(rng, T, 40, 600)
         wsr = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 40, 600, tuned))
-        Y = IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0))
+        Y = IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0), IB.default_algorithm(IB.trsm!, T))
         @test bits_equal(IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0), wsr, tuned), Y)
         for s in (1, 7, 17, 33)
             Ls, Bs = L[1:s, 1:s], test_randn(rng, T, s, 9)
             @test bits_equal(IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs), tuned),
-                             IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs)))
+                             IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs),
+                                      IB.default_algorithm(IB.trsm!, T)))
         end
         # As the algorithm of a side of a Sided algorithm.
         sided = IB.Sided(tuned, IB.Reference())
@@ -93,7 +95,7 @@ end
             A = test_randn(rng, T, op_dims(ta, m, k)...)
             B = test_randn(rng, T, op_dims(tb, k, n)...)
             C = test_randn(rng, T, m, n)
-            expected = IB.gemm!(ta, tb, alpha, A, B, beta, copy(C))
+            expected = IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), IB.default_algorithm(IB.gemm!, T))
             @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), tuned), expected)
             @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), ws, tuned), expected)
         end
@@ -103,7 +105,7 @@ end
             for uplo in ('L', 'U'), trans in letters
                 A = test_randn(rng, T, (trans == 'N' ? (n, k) : (k, n))...)
                 C = test_randn(rng, T, n, n)
-                expected = f(uplo, trans, alpha, A, beta, copy(C))
+                expected = f(uplo, trans, alpha, A, beta, copy(C), IB.default_algorithm(f, T))
                 @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), tuned), expected)
                 @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), wsk, tuned), expected)
             end
@@ -114,7 +116,8 @@ end
             wst = zeros(UInt8, IB.trsm_workspace_size(T, side, rows, cols, tuned))
             for uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
                 A, B = trsm_operands(rng, T, side, uplo, diag, rows, cols)
-                expected = IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B))
+                expected = IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B),
+                                    IB.default_algorithm(IB.trsm!, T))
                 @test bits_equal(IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), tuned),
                                  expected)
                 @test bits_equal(IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), wst, tuned),
@@ -130,7 +133,8 @@ end
             for uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
                 A = test_randn(rng, T, order, order)
                 B = test_randn(rng, T, rows, cols)
-                expected = IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B))
+                expected = IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B),
+                                    IB.default_algorithm(IB.trmm!, T))
                 @test bits_equal(IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B), tuned),
                                  expected)
                 @test bits_equal(IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B), wsm, tuned),
@@ -175,6 +179,7 @@ function check_tuned_congruence(::Type{T}, test_randn, bits_equal) where {T}
     rng = StableRNG(162)
     tuned = IB.Tuned()
     bysize = IB.tuned_profile(T).bysize
+    dflt = IB.default_algorithm(IB.sycong!, T)
     α, β = real(T)(0.75), real(T)(-0.5)
     # The empty cases, sizes about the tile, the inner dimension above kc
     # and more than one panel of C.
@@ -192,15 +197,15 @@ function check_tuned_congruence(::Type{T}, test_randn, bits_equal) where {T}
                 U = test_randn(rng, T, (left ? (m, n) : (n, m))...)
                 C0 = test_randn(rng, T, n, n)
                 for uc in ('U', 'L'), ua in ('U', 'L')
-                    d = IB.sycong_workspace_size(T, trans, m, n)
-                    expected = f(uc, trans, ua, α, A, U, β, copy(C0), zeros(UInt8, d))
+                    d = IB.sycong_workspace_size(T, trans, m, n, dflt)
+                    expected = f(uc, trans, ua, α, A, U, β, copy(C0), zeros(UInt8, d), dflt)
                     @test bits_equal(f(uc, trans, ua, α, A, U, β, copy(C0), ws, tuned),
                                      expected)
                 end
                 # β == 0 does not read C.
                 Cn = fill(T(NaN), n, n)
-                d = IB.sycong_workspace_size(T, trans, m, n)
-                expected = f('L', trans, 'U', α, A, U, 0, copy(Cn), zeros(UInt8, d))
+                d = IB.sycong_workspace_size(T, trans, m, n, dflt)
+                expected = f('L', trans, 'U', α, A, U, 0, copy(Cn), zeros(UInt8, d), dflt)
                 @test bits_equal(f('L', trans, 'U', α, A, U, 0, copy(Cn), ws, tuned),
                                  expected)
                 # Split(Tuned()) gives the bits of Split of the default; one
@@ -225,12 +230,12 @@ function check_tuned_congruence(::Type{T}, test_randn, bits_equal) where {T}
     C0 = test_randn(rng, T, n, n)
     f, t, W = T <: Real ? (IB.sycong!, 'T', Symmetric) : (IB.hecong!, 'C', Hermitian)
     ws = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n, tuned))
-    d = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n))
+    d = zeros(UInt8, IB.sycong_workspace_size(T, t, m, n, dflt))
     @test bits_equal(f('U', t, 'L', α, A, U, β, copy(C0), ws, tuned),
-                     f('U', t, 'L', α, A, U, β, copy(C0), d))
+                     f('U', t, 'L', α, A, U, β, copy(C0), d, dflt))
     @test bits_equal(parent(IB.congruence!(α, W(Matrix(A), :L), U, β, W(copy(C0), :U),
                                            ws, tuned)),
-                     f('U', t, 'L', α, Matrix(A), U, β, copy(C0), d))
+                     f('U', t, 'L', α, Matrix(A), U, β, copy(C0), d, dflt))
     # The workspace query covers the call; one byte less raises.
     bytes = IB.sycong_workspace_size(T, 'N', 5, 7, tuned)
     @test_throws ArgumentError IB.sycong!('U', 'N', 'U', α, test_randn(rng, T, 5, 5),
