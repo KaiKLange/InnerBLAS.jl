@@ -291,6 +291,25 @@ explicit algorithm or an explicit `Fast` choice.
   Configure GitHub Pages deployment when requested.
 - Prepare package registration metadata: version, release notes and citation.
 
+## Defaults before publication
+
+- Measure the defaults that follow the Xeon W-2145 on an M1 and an AMD
+  machine before the first release: `TRMM_TRANSPOSED_TILES`,
+  `TASK_WORKSPACE_WORK` and its factor of eight for the products on a
+  triangle, `QR_WIDE_BLOCK`, and the Fast thresholds of TRSM, GETRF, TRTRI,
+  TRMM and the GEMM inner products.
+- With the workspace of the task, right `trsm!` of Float64 at order 256 is
+  1.12 times slower than without it: refit the packing threshold of the
+  right solve with a workspace.
+- Remaining gaps of a plain call against OpenBLAS at one thread on the Xeon:
+  real `gemm!` 1.25 to 1.46 at orders 512 to 2048 and complex about 2 (the
+  portable tile; `Fast(tuned_profile(T))` is at 0.76 to 1.0); Float64
+  products with few output columns and a large `A` (2.5 without the
+  workspace of the task at 1000 × 8 × 1000; measure with it); the unblocked
+  `geqrf!` below the work of the task workspace.
+- Write release notes that state the reproducibility rule per release and
+  list the schedules of the defaults that depend on dimensions.
+
 ## Interfaces and research requiring a caller or a separate design
 
 - Add banded and BLAS packed-storage interfaces when a caller needs them;
