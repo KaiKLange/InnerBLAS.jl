@@ -366,3 +366,116 @@ end
 # its default thresholds.
 const PLAIN_FAST = Fast()
 plain_algorithm(args...) = PLAIN_FAST
+
+"""
+    PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, order=96, calls=5, gain=0.9)
+
+The second tile of `gemm!` without an algorithm, on x86-64, for arrays of one
+BLAS element type: the profile of [`gemm_profile`](@ref)`(T, :avx512)`,
+whose tile takes 32 registers of 64 bytes. It gives the bits of the default
+tile and changes the speed only. The first call of `gemm!` without an
+algorithm and without a workspace in a process, for each element type, times
+both tiles on a product of order `order`, each as the least time of `calls`
+calls, on the calling thread, and the process then runs the wide tile in the
+calls of `gemm!` without an algorithm when its time is below `gain` times
+that of the default tile, for outputs whose columns exceed `row_bytes` bytes;
+shorter columns keep the default tile, which is as fast or faster there (to
+1.17 times on a Xeon W-2145). The timing runs the code that the process loaded,
+so a code variant without these registers keeps the default tile. It takes
+about a millisecond and allocates its operands. Calls before or during the
+timing, from any thread, run the default tile and do not wait. A call with a
+workspace reads the choice and never times. Work on other threads of the
+same core during the timing can change the choice. The choice is not saved
+in the package image, and other architectures have the default tile only.
+A call with an algorithm, `Fast()` included, reads no state of the process.
+"""
+const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, order=96, calls=5, gain=0.9)
+
+# The state of the choice for one element type: not timed, timing, the
+# default tile, the wide tile. The image holds `PLAIN_TILE_OPEN`: no process
+# that writes an image stores another state (`resolve_plain_tile!`).
+const PLAIN_TILE_OPEN, PLAIN_TILE_TIMING, PLAIN_TILE_DEFAULT, PLAIN_TILE_WIDE = 0, 1, 2, 3
+mutable struct PlainTileChoice
+    @atomic state::Int
+end
+plain_wide(::Type) = nothing
+plain_tile_choice(::Type) = nothing
+@static if Sys.ARCH === :x86_64
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        wide = Symbol(:PLAIN_WIDE_, T)
+        choice = Symbol(:PLAIN_TILE_, T)
+        @eval begin
+            const $wide = Fast(gemm_profile($T, PLAIN_WIDE_TILE.register_file))
+            const $choice = PlainTileChoice(PLAIN_TILE_OPEN)
+            plain_wide(::Type{$T}) = $wide
+            plain_tile_choice(::Type{$T}) = $choice
+        end
+    end
+end
+
+# Whether the wide tile is faster than the default tile in the code that runs.
+function measure_wide_tile(::Type{T}) where {T}
+    wide = plain_wide(T)
+    wide === nothing && return false
+    n = PLAIN_WIDE_TILE.order
+    A, B, C = Matrix{T}(undef, n, n), Matrix{T}(undef, n, n), Matrix{T}(undef, n, n)
+    for j in 1:n, i in 1:n
+        A[i, j] = T((i + 2j) % 7 - 3) / 4
+        B[i, j] = T((3i + j) % 5 - 2) / 4
+    end
+    ws = Vector{UInt8}(undef, max(gemm_workspace_size(T, n, n, n, PLAIN_FAST),
+                                  gemm_workspace_size(T, n, n, n, wide)))
+    return least_gemm_time(A, B, C, ws, wide) <
+           PLAIN_WIDE_TILE.gain * least_gemm_time(A, B, C, ws, PLAIN_FAST)
+end
+@noinline function least_gemm_time(A, B, C, ws, alg::Fast)
+    gemm!(1, A, B, 0, C, ws, alg)
+    least = typemax(UInt64)
+    for _ in 1:PLAIN_WIDE_TILE.calls
+        start = time_ns()
+        gemm!(1, A, B, 0, C, ws, alg)
+        least = min(least, time_ns() - start)
+    end
+    return least
+end
+
+# Time the tiles when no call has: one caller takes the timing, and the
+# others, and a process that writes a package image, keep the default tile.
+@noinline function resolve_plain_tile!(choice::PlainTileChoice, ::Type{T}) where {T}
+    ccall(:jl_generating_output, Cint, ()) == 1 && return PLAIN_TILE_DEFAULT
+    (@atomicreplace choice.state PLAIN_TILE_OPEN => PLAIN_TILE_TIMING).success ||
+        return PLAIN_TILE_DEFAULT
+    state = PLAIN_TILE_DEFAULT
+    try
+        measure_wide_tile(T) && (state = PLAIN_TILE_WIDE)
+    finally
+        @atomic choice.state = state
+    end
+    return state
+end
+
+# Whether `gemm!` without an algorithm runs the wide tile: arrays of one
+# element type, a process that chose the tile, and output columns longer than
+# `row_bytes`. `time` permits the timing, in a call without a workspace.
+@inline function plain_gemm_wide(::AbstractMatrix{T}, ::AbstractMatrix{T},
+                                 C::AbstractMatrix{T}, time::Bool) where {T}
+    choice = plain_tile_choice(T)
+    choice === nothing && return false
+    state = @atomic choice.state
+    state == PLAIN_TILE_OPEN && time && (state = resolve_plain_tile!(choice, T))
+    return state == PLAIN_TILE_WIDE && size(C, 1) * sizeof(T) > PLAIN_WIDE_TILE.row_bytes
+end
+@inline plain_gemm_wide(::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix, ::Bool) = false
+
+# `gemm!` with the wide tile for element type `T`. The algorithm is a large
+# value with references: the call boundary keeps its copy and its GC frame
+# out of the entry point, which runs the default tile without either.
+@noinline function gemm_wide!(::Type{T}, args::Vararg{Any,N}) where {T,N}
+    return gemm!(args..., plain_wide(T))
+end
+
+# The bytes of a query without an algorithm, which cover both tiles.
+@inline function plain_gemm_bytes(query::F, ::Type{T}) where {F,T}
+    wide = plain_wide(T)
+    return wide === nothing ? query(PLAIN_FAST) : max(query(PLAIN_FAST), query(wide))
+end

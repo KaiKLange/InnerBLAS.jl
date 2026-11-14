@@ -247,6 +247,18 @@ function core_calls(T; fast=true)
                          ("getrf!","copy(S),ipiv,wsgf"),("potri!","'L',copy(S),wsof"))
             add(f,"$args,InnerBLAS.Fast()")
         end
+        # The wide tile of gemm! without an algorithm (`PLAIN_WIDE_TILE`), in
+        # the forms of those calls, and its timing: a process that selects
+        # the tile compiles nothing on its first calls.
+        wide(args) = push!(calls,"InnerBLAS.plain_wide(T)===nothing||InnerBLAS.gemm_wide!(T,$args)")
+        for b in scalars, ta in ('N','T','C'), tb in ('N','T','C')
+            wide("'$ta','$tb',a,A,A,$b,C")
+            wide("'$ta','$tb',a,P,P,$b,Q,ws")
+        end
+        for b in scalars, (opA,opB) in (("A","A"),("At","A"),("A","At"),("Ah","Ah"))
+            wide("a,$opA,$opB,$b,C")
+        end
+        add("measure_wide_tile","T")
         # Fast Level 1 calls beyond those above, and Fast symv! and hemv!
         # without a workspace: first calls of 0.06 to 0.5 s.
         add("asum","x,InnerBLAS.Fast()"); add("dotc","xv,yv,InnerBLAS.Fast()")

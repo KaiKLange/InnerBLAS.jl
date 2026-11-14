@@ -50,6 +50,14 @@ products for arrays of one BLAS type, and then runs as the call with a
 workspace does; the first such call of a task allocates that vector. Pass a
 workspace, or an algorithm, for a call that never allocates.
 
+On x86-64, a call without an algorithm runs `Fast()` with a second tile for
+32 registers of 64 bytes when a timing in the process found it faster
+([`PLAIN_WIDE_TILE`](@ref)). Both tiles give the same bits. The first call
+without an algorithm and without a workspace of a process, for each BLAS
+element type, runs the timing and allocates its operands; a call with a
+workspace never times. A call with an algorithm reads no state of the
+process.
+
 Size the optional workspace with [`gemm_workspace_size`](@ref), using the
 promoted array element type, dimensions and algorithm. It must be exclusive to the
 call and must not alias any operand. Algorithms that do not need it ignore
@@ -67,11 +75,19 @@ function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstra
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    return gemm!(transA, transB, α, A, B, β, C, plain_algorithm(gemm!, A, B, C))
+    plain_gemm_wide(A, B, C, true) &&
+        return gemm_wide!(eltype(C), transA, transB, α, A, B, β, C)
+    return gemm!(transA, transB, α, A, B, β, C, PLAIN_FAST)
+end
+function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    plain_gemm_wide(A, B, C, false) &&
+        return gemm_wide!(eltype(C), transA, transB, α, A, B, β, C, ws)
+    return gemm!(transA, transB, α, A, B, β, C, ws, PLAIN_FAST)
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(gemm!, A, B, C))
+               alg::Algorithm)
     return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
 end
 
@@ -91,11 +107,17 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix)
-    return gemm!(α, opA, opB, β, C, plain_algorithm(gemm!, opA, opB, C))
+    plain_gemm_wide(opA, opB, C, true) && return gemm_wide!(eltype(C), α, opA, opB, β, C)
+    return gemm!(α, opA, opB, β, C, PLAIN_FAST)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
-               C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(gemm!, opA, opB, C))
+               C::AbstractMatrix, ws::Workspace)
+    plain_gemm_wide(opA, opB, C, false) &&
+        return gemm_wide!(eltype(C), α, opA, opB, β, C, ws)
+    return gemm!(α, opA, opB, β, C, ws, PLAIN_FAST)
+end
+function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
+               C::AbstractMatrix, ws::Workspace, alg::Algorithm)
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, alg)
@@ -198,8 +220,10 @@ raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
 an algorithm that `gemm!` rejects for arrays of element type `T` raises the
 `ArgumentError` of `gemm!`.
 """
+gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer) where {T} =
+    plain_gemm_bytes(alg -> gemm_workspace_size(T, m, n, k, alg), T)
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                             alg::Algorithm=plain_algorithm()) where {T}
+                             alg::Algorithm) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
     check_gemm_algorithm(alg, NoElements{T}())
     bytes = product_workspace_size(:gemm_workspace_size, T, m, n, k, alg, Val(true))

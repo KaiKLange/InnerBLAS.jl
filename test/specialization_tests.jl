@@ -120,11 +120,14 @@
         # workspace, with one instance per element type and flags for all of
         # them. The Level 3 entries run views and matrices in a workspace on
         # the same type (`runs_canonical`), so that the views of the
-        # factorizations and of the workload share these instances.
-        bounds = Dict("gemm_unpacked_blocks!" => 72, "gemm_kernel!" => 92,
-                      "rank_k_blocks!" => 46, "rank_k_packed!" => 50, "gemm_tile!" => 322,
-                      "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 352,
-                      "gemm_tile_store!" => 724)
+        # factorizations and of the workload share these instances. The wide
+        # tile of gemm! without an algorithm (`PLAIN_WIDE_TILE`) adds, for the
+        # forms of gemm! in the image, 56 unpacked and 52 packed driver
+        # instances, 434 tiles, 336 edges, 90 lane tiles and 880 stores.
+        bounds = Dict("gemm_unpacked_blocks!" => 128, "gemm_kernel!" => 144,
+                      "rank_k_blocks!" => 46, "rank_k_packed!" => 50, "gemm_tile!" => 756,
+                      "gemm_tile_edge!" => 540, "gemm_tile_lanes!" => 442,
+                      "gemm_tile_store!" => 1604)
         for (name, bound) in bounds
             @test haskey(counts, name)
             @test get(counts, name, 0) <= bound

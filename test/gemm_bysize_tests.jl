@@ -164,7 +164,7 @@ end
     @test IB.gemm_workspace_size(Float64, 16, 512, 512, alg) ==
           IB.gemm_workspace_size(Float64, 16, 512, 512, alg.packed)
     @test IB.gemm_workspace_size(Float64, 15, 7, 512, alg) == 0
-    @test IB.gemm_workspace_size(Float64, 100, 100, 100) ==
+    @test IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast()) ==
           IB.gemm_workspace_size(Float64, 100, 100, 100,
                                  IB.default_algorithm(IB.gemm!, zeros(1, 1), zeros(1, 1),
                                                       zeros(1, 1)).packed)
@@ -173,14 +173,15 @@ end
     # anything is written; no workspace runs the unpacked driver.
     A, B, C0 = test_randn(rng, Float64, 80, 70), test_randn(rng, Float64, 70, 90),
                 test_randn(rng, Float64, 80, 90)
-    bytes = IB.gemm_workspace_size(Float64, 80, 90, 70)
+    bytes = IB.gemm_workspace_size(Float64, 80, 90, 70, IB.Fast())
     @test bytes > 0
     Cw = copy(C0)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 0.5, Cw,
-                                        zeros(UInt8, bytes - 1))
+                                        zeros(UInt8, bytes - 1), IB.Fast())
     @test Cw == C0
-    @test bits_equal(IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0)),
-                     IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), zeros(UInt8, bytes)))
+    @test bits_equal(IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), IB.Fast()),
+                     IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), zeros(UInt8, bytes),
+                              IB.Fast()))
 end
 
 @testitem "gemm!: BySize parameters, depth and allocation" tags = [:products, :allocation] setup = [TestUtils] begin

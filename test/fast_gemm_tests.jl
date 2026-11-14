@@ -16,15 +16,19 @@
         B = randn(rng, T, tb == 'N' ? (k, n) : (n, k))
         C = fill(T(NaN), m, n)
         compare_call(ta, tb, 0.7, A, B, 0, C)
-        bytes = IB.gemm_workspace_size(T, m, n, k, IB.Fast())
-        @test bytes <= IB.gemm_workspace_size(T, IB.Fast())
+        @test IB.gemm_workspace_size(T, m, n, k, IB.Fast()) <=
+              IB.gemm_workspace_size(T, IB.Fast())
+        # The query without an algorithm sizes both calls.
+        bytes = IB.gemm_workspace_size(T, m, n, k)
+        @test IB.gemm_workspace_size(T, m, n, k, IB.Fast()) <= bytes <=
+              IB.gemm_workspace_size(T)
         compare_call(ta, tb, 0.7, A, B, 0, C, zeros(UInt8, bytes))
     end
     for T in (Float64, ComplexF64)
         A, B, C = randn(rng, T, 9, 7), randn(rng, T, 9, 5), randn(rng, T, 7, 5)
         compare_call(0.7, adjoint(A), B, 0.2, C)
         strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
-        ws = zeros(UInt8, IB.gemm_workspace_size(T, IB.Fast()))
+        ws = zeros(UInt8, IB.gemm_workspace_size(T))
         compare_call('C', 'N', 0.7, strided(A), strided(B), 0.2, strided(C), ws)
         compare_call('N', 'T', 0.7, strided(C), strided(B), 0.2, strided(copy(transpose(A))))
     end

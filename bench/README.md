@@ -484,7 +484,7 @@ The general harness implements these backends in `bench/backends.jl`:
 | backend | kernels |
 |---|---|
 | `innerblas` | the reproducible default algorithms (`default_algorithm`), passed explicitly |
-| `innerblas-fast` | `Fast()` on every kernel, including the Level 1 and Level 2 selections; a call without an algorithm runs the same |
+| `innerblas-fast` | `Fast()` on every kernel, including the Level 1 and Level 2 selections; a call without an algorithm runs the same, except the timed tile of `gemm!` on x86-64 |
 | `innerblas-tuned` | `Fast(tuned_profile(T))` for the four BLAS types, `Fast()` for others |
 | `innerblas-profile` | the same-bits algorithms of `tuned_profile(T)` for the kernels that `Tuned()` serves, defaults otherwise |
 | `openblas` | OpenBLAS, the library that Julia loads |

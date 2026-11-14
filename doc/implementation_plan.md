@@ -301,12 +301,20 @@ explicit algorithm or an explicit `Fast` choice.
 - With the workspace of the task, right `trsm!` of Float64 at order 256 is
   1.12 times slower than without it: refit the packing threshold of the
   right solve with a workspace.
-- Remaining gaps of a call without an algorithm, which runs `Fast()`,
-  against OpenBLAS at one thread on the Xeon: real `gemm!` 1.26 to 1.49 at
-  orders 512 to 2048 and complex 2.0 to 2.2, because `Fast()` keeps the
-  portable tile (`Fast(tuned_profile(T))` is at 0.76 to 1.0); the unblocked
-  `geqrf!` below the work of the task workspace. Decide whether a call
-  without an algorithm takes a tile for the machine.
+- The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
+  measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
+  AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an
+  Apple M-series CPU needs a tile of its own. The other level 3 kernels
+  without an algorithm keep the default tile (1.3 to 2.2 times the time of
+  the `:avx512` profile on the Xeon): giving them the tile needs their
+  kernels in the image (554 MB for `syrk!`, `trsm!`, `trmm!`, `potrf!` and
+  `getrf!` with two tiles). The unblocked `geqrf!` below the work of the
+  task workspace is slower than the blocked form.
+- With the generic `x86-64` target, which has no fused multiply-add,
+  `gemm!` takes about 2500 times the time of OpenBLAS with the default tile
+  and 65 times with the `:avx512` tile. Find the cause.
+- A call with integer scalars, as `gemm!(1, A, B, 0, C)`, compiles its entry
+  point on the first call (60 ms): the workload holds floating-point scalars.
 - Write release notes that state the reproducibility rule per release and
   list the schedules of the defaults that depend on dimensions.
 

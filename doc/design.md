@@ -2335,6 +2335,20 @@ the following rules.
    that call. `default_algorithm` returns the reproducible algorithm of a
    kernel, which a caller passes for portable bits and which `Fast` starts
    from.
+   `gemm!` without an algorithm is the one call that reads state of the
+   process: on x86-64 it runs `Fast()` with the tile of the `:avx512`
+   profile when a timing of both tiles in the process found it faster
+   (`PLAIN_WIDE_TILE`, `plain_gemm_wide`). The state is one atomic integer per
+   BLAS element type, which the package image holds unset; the entry point
+   reads it and passes an ordinary algorithm, so the kernels keep no state.
+   The call with the wide tile is a separate function (`gemm_wide!`), so
+   the entry point sets up no GC frame.
+   Both tiles give the same bits. The timing runs in a call without a
+   workspace only, so a call with a workspace allocates nothing, and the
+   workspace query without an algorithm covers both tiles. The tile is
+   precompiled for the forms of `gemm!` in the workload (about 133 MB of the
+   image); the other kernels keep the default tile, because their first
+   calls with a profile compile for seconds (`trsm!` 45 s, `trmm!` 18 s).
    A minor release may change the schedule that a default algorithm selects,
    and with it the default bits, when measurements favor another schedule;
    the release notes state the change. An explicit algorithm with stated

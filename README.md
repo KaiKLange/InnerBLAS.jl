@@ -72,7 +72,10 @@ operands. Products with beta zero overwrite their output without reading it.
 A plain call is all that most code needs. A call without an algorithm runs
 `Fast()`, which selects the fastest schedule for the dimensions, element types
 and layout. Large level 3 calls take scratch memory from a byte vector that
-each task keeps for itself, created at the first such call. Two additions give
+each task keeps for itself, created at the first such call. On x86-64, the
+first plain `gemm!` of a process times a second register tile for AVX-512
+code, about a millisecond, and plain `gemm!` calls then use the faster one;
+the results are the same bits with either. Two additions give
 the fastest calls:
 
 ```julia

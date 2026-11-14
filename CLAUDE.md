@@ -100,7 +100,11 @@ do not commit when a check fails.
   them otherwise, and tests then compare with error bounds.
 - A call without an algorithm runs `Fast()` (`plain_algorithm`), and its
   workspace query sizes that call. `default_algorithm(kernel, ...)` is the
-  reproducible algorithm of a kernel, which `Fast` starts from. Its
+  reproducible algorithm of a kernel, which `Fast` starts from. On x86-64,
+  `gemm!` without an algorithm also times a second tile once per process and
+  runs the faster one (`PLAIN_WIDE_TILE`): the entry point reads that
+  choice, both tiles give the same bits, and no other call reads process
+  state. Its
   parameters are the same on every machine, so a call with it gives
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
@@ -112,7 +116,8 @@ do not commit when a check fails.
   nominal widths (128-byte interleaved vectors); full-logical-vector counts
   can exceed the budget. `doc/design.md`, section 3, records these
   qualifications.
-- Parameters tuned to a machine are an input, never a default. A caller
+- Parameters tuned to a machine are an input, never a default, except the
+  timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`). A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a
   measurement on the host (doc/design.md, section 10), and passes them as the

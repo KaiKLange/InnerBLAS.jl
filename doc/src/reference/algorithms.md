@@ -50,3 +50,10 @@ its task.
 task_workspace
 TASK_WORKSPACE_WORK
 ```
+
+On x86-64, `gemm!` without an algorithm chooses between two register tiles
+once per process.
+
+```@docs
+PLAIN_WIDE_TILE
+```
