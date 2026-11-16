@@ -109,6 +109,14 @@ on the underlying matrix.
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
                alg::Algorithm=plain_algorithm(trsm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
+    # The workspace of the task, as in the flag form.
+    if alg isa Fast
+        T = eltype(B)
+        m, n = size(B)
+        takes_task_workspace(T, task_work(m, n, size(P, 1)), P, B) &&
+            return with_task_workspace(trsm!, trsm_workspace_size(T, side, m, n, alg), alg,
+                                       side, α, A, B)
+    end
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
@@ -129,6 +137,14 @@ on the underlying matrix.
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
                alg::Algorithm=plain_algorithm(trmm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
+    # The workspace of the task, as in the flag form.
+    if alg isa Fast
+        T = eltype(B)
+        m, n = size(B)
+        takes_task_workspace(T, task_work(m, n, size(P, 1)), P, B) &&
+            return with_task_workspace(trmm!, trmm_workspace_size(T, side, m, n, alg), alg,
+                                       side, α, A, B)
+    end
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,

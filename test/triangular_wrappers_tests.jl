@@ -80,9 +80,9 @@ end
                   Transpose{T,LowerTriangular{T,M}})
             @test isempty(allocations(IB.trsv!, W, V))
             @test isempty(allocations(IB.trmv!, W, V))
-            @test isempty(allocations(IB.trsm!, Char, real(T), W, M))
+            # Without a workspace the level 3 forms can take that of the task.
             @test isempty(allocations(IB.trsm!, Char, real(T), W, M, Vector{UInt8}))
-            @test isempty(allocations(IB.trmm!, Char, real(T), W, M))
+            @test isempty(allocations(IB.trmm!, Char, real(T), W, M, Vector{UInt8}))
         end
         A = UpperTriangular(ones(T, 3, 3))
         @test_throws DimensionMismatch IB.trsv!(A, ones(T, 4))

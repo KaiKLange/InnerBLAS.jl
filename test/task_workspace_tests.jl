@@ -87,3 +87,35 @@ end
     @test bits_equal(first(IB.geqrf!(copy(A), zeros(12))),
                      first(IB.geqrf!(copy(A), zeros(12), IB.Fast())))
 end
+
+@testitem "task workspace: the triangular wrappers of trsm! and trmm! take it as the flag forms do" tags = [:structured] setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261116)
+    held() = get(task_local_storage(), :InnerBLAS_task_workspace, nothing)
+    # The result and the vector of a fresh task after the call.
+    fresh(f, args...) = fetch(Threads.@spawn (f(args...), held()))
+    for T in (Float64, ComplexF32), side in ('L', 'R'), f in (IB.trsm!, IB.trmm!)
+        for n in (8, 96)
+            A = test_randn(rng, T, n, n) + n * I
+            B = test_randn(rng, T, n, n)
+            forms = ((UpperTriangular(A), 'U', 'N', 'N'),
+                     (transpose(UnitLowerTriangular(A)), 'L', 'T', 'U'),
+                     (adjoint(LowerTriangular(A)), 'L', 'C', 'N'))
+            for (wrapped, uplo, trans, diag) in forms, extra in ((), (IB.Fast(),))
+                expected, flag_vector = fresh(f, side, uplo, trans, diag, 0.7, A, copy(B),
+                                              extra...)
+                got, vector = fresh(f, side, 0.7, wrapped, copy(B), extra...)
+                @test bits_equal(got, expected)
+                @test (vector === nothing) == (flag_vector === nothing)
+                vector === nothing || @test length(vector) == length(flag_vector)
+            end
+            # The flag form takes the vector at the larger order only.
+            taken = last(fresh(f, side, 'U', 'N', 'N', 0.7, A, copy(B))) !== nothing
+            @test taken == (n == 96)
+            # An explicit reproducible algorithm leaves the storage of the task alone.
+            d = IB.default_algorithm(f, A, B)
+            @test last(fresh(f, side, 0.7, UpperTriangular(A), copy(B), d)) === nothing
+        end
+    end
+end
