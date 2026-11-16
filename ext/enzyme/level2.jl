@@ -23,10 +23,12 @@ function default_pullback(::DefaultPullbackKernel, ::Type{T}, arrays::Tuple,
     return !explicit && uniform ? IB.default_gemm(T) : IB.Reference()
 end
 # Whether a reverse rule computes its cotangents with the default level 2
-# kernels directly: a call without an explicit algorithm on arrays of one
-# BLAS type `T`. Other calls take the matrix pullbacks on one column.
+# kernels directly: a call without an algorithm, or with `Fast`, which is
+# the algorithm of such a call, on arrays of one BLAS type `T`. Other calls
+# take the matrix pullbacks on one column.
 function direct_cotangents(::Type{T}, rest::Tuple, arrays::AbstractArray...) where {T}
-    explicit = !isempty(rest) && last(rest).val isa IB.Algorithm
+    explicit = !isempty(rest) && last(rest).val isa IB.Algorithm &&
+               !(last(rest).val isa IB.Fast)
     return !explicit && IB.is_blas_type(T) && all(a -> eltype(a) === T, arrays)
 end
 # Ā[i, j] += a[i] b[j] on the triangle of Ā, without the diagonal for `unit`.

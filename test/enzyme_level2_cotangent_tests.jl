@@ -1,7 +1,8 @@
 # The reverse rules of trmv!, symv!, hemv!, syr!, her!, syr2! and her2! compute
 # the cotangents of a default call on arrays of one BLAS type with the default
-# level 2 kernels. A call with an explicit algorithm takes the matrix
-# pullbacks on one column; both give the same cotangents up to rounding.
+# level 2 kernels, and so does a call with `Fast`. A call with another
+# explicit algorithm takes the matrix pullbacks on one column; both give the
+# same cotangents up to rounding.
 
 @testitem "Enzyme rules: level 2 cotangents by the default kernels match the matrix pullbacks" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme
@@ -88,7 +89,9 @@
     Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
     v, w = ones(3), ones(Float32, 3)
     @test Ext.direct_cotangents(Float64, (), v, v)
+    @test Ext.direct_cotangents(Float64, (Const(IB.Fast()),), v, v)
     @test !Ext.direct_cotangents(Float64, (Const(IB.Reference()),), v, v)
+    @test !Ext.direct_cotangents(Float64, (Const(IB.Widened{Float64}(IB.Fast())),), w, w)
     @test !Ext.direct_cotangents(Float64, (), v, w)
     @test !Ext.direct_cotangents(BigFloat, (), big.(v))
 end
