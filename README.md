@@ -5,10 +5,15 @@
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
 
 InnerBLAS is a pure-Julia package of dense linear-algebra kernels for use
-inside threaded code. Kernels run on the calling thread, take scratch memory
-from the caller, and keep no mutable global state. They allocate nothing for
-element types whose arithmetic does not allocate. Types such as `BigFloat`
-remain supported for correctness, with the allocation costs of their arithmetic.
+inside threaded code. Kernels run on the calling thread and keep no mutable
+global state. A call with a workspace, or with an explicit algorithm other
+than `Fast`, allocates nothing for element types whose arithmetic does not
+allocate. A call without a workspace and without an algorithm, or with
+`Fast`, can take the workspace of its task: the first such call of a task
+allocates that vector, and a later call that needs more bytes grows it. On
+x86-64, `gemm!` without an algorithm also keeps one choice of register tile
+per process. Types such as `BigFloat` remain supported for correctness, with
+the allocation costs of their arithmetic.
 
 ## Operations
 

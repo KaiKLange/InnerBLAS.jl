@@ -47,6 +47,14 @@ explicit algorithm or an explicit `Fast` choice.
   helpers. Resolve compute type, scalar kinds, algorithm support and operand
   access consistently in execution, workspace queries, accuracy queries and
   derivatives. Type-only queries must bound cases that need array information.
+  The selection of a call without an algorithm (`Fast()`, the workspace of
+  the task, the timed tile of `gemm!`) is repeated in the flag entries, the
+  wrapper entries, the workspace queries and the derivative resolvers
+  (`qr_pullback_algorithm`, `direct_cotangents`): move it into one resolver
+  that all of them call.
+- Evaluate one structured matrix–vector product with a diagonal correction
+  for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
+  two triangular products of `triangle_sum_product`.
 - Extend Enzyme boundary coverage for shadow types and inactive inputs. Add
   strided-view integration cases for `trmv!`, `trmm!`, `symm!`, `potrf!`,
   `potrs!`, `trtri!`, `potri!`, `geqrf!` and batched kernels. Check QR's
@@ -251,6 +259,16 @@ explicit algorithm or an explicit `Fast` choice.
   `-x86-branches-within-32B-boundaries` and measure its cost on CPUs without the
   relevant erratum. With Julia 1.13.2 the option crashed LLVM
   (`MCAssembler::layout`) while building the package image.
+- Add a harness backend that calls without an algorithm: `innerblas-fast`
+  passes an explicit algorithm and does not run the timed tile of `gemm!`.
+  Cover first calls, warm calls, growth of the workspace of the task and
+  concurrent callers. Validate the tile selection on x86-64 with alternating
+  measurement order and with shapes and layouts outside the timed product.
+- Reduce the compilation of the contract test items: three of them take 182
+  to 251 s, over 99% of it compilation. Keep the contract and allocation
+  checks of every public kernel in the default suite, move redundant
+  signature combinations to the sweeps, and add small cases for ignored
+  components, zero scalars, mixed activity and workspace thresholds.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
 - Define a layout-robust acceptance rule for same-bits changes: on the Xeon,
