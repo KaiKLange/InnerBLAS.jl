@@ -42,12 +42,17 @@ end
 # The algorithm of geqrf_pullback! for the call's algorithm: the call's
 # Reference, Unblocked or Blocked algorithm, and the default otherwise. A
 # Blocked call without a workspace runs the reference, and so does its
-# pullback.
+# pullback. A call without an algorithm runs `Fast()`, and `Fast` runs the
+# blocked QR with a workspace, its own or that of the task
+# (`takes_task_workspace`), and the default otherwise: the pullback follows
+# the same selection.
 function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) where {T}
-    alg = derivative_algorithm(IB.default_geqrf(T), rest)
+    alg = derivative_algorithm(IB.plain_algorithm(IB.geqrf!), rest)
     ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
-    alg isa IB.Fast &&
-        return ws === nothing ? IB.default_geqrf(T) : IB.fast_qr_blocked(T, alg, m, n)
+    if alg isa IB.Fast
+        blocked = ws !== nothing || IB.takes_task_workspace(T, IB.task_work(m, n, min(m, n)))
+        return blocked ? IB.fast_qr_blocked(T, alg, m, n) : IB.default_geqrf(T)
+    end
     alg isa IB.Blocked && ws === nothing && return IB.Reference()
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end

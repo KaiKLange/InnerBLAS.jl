@@ -240,6 +240,18 @@ end
                   IB.fast_qr(T, policy, 9, 7)
         end
     end
+    # The pullback follows the primal call: a call without an algorithm runs
+    # Fast(), and Fast without a workspace runs the blocked QR from the work
+    # at which it takes the workspace of the task, for the BLAS types.
+    n = 96
+    @test n^3 >= IB.TASK_WORKSPACE_WORK
+    for T in (Float64, ComplexF64, Float16), rest in ((), (Const(IB.Fast()),))
+        @test Ext.qr_pullback_algorithm(T, rest, 9, 7) === IB.default_geqrf(T)
+        @test Ext.qr_pullback_algorithm(T, rest, n, n) ===
+              (T === Float16 ? IB.default_geqrf(T) : IB.fast_qr(T, IB.Fast(), n, n))
+        @test Ext.qr_pullback_algorithm(T, (Const(UInt8[]), rest...), 9, 7) ===
+              IB.fast_qr(T, IB.Fast(), 9, 7)
+    end
     for T in (Float64, ComplexF64), workspace in (false, true)
         A = randn(rng, T, 4, 3)
         policy = IB.Fast(qr_crossover=0)
