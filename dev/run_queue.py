@@ -291,12 +291,25 @@ def job_environment(job):
     return env
 
 
+# The variables of a job's environment that select threads, libraries, the Julia depot
+# and the test workers: a job that passed runs again when one of them differs.
+ENVIRONMENT_PREFIXES = ("JULIA_", "OPENBLAS_", "OMP_", "MKL_", "BLIS_", "RETESTITEMS_",
+                        "VECLIB_", "GOTO_", "LD_", "DYLD_", "INNERBLAS_")
+ENVIRONMENT_NAMES = ("PATH",)
+
+
+def effective_environment(env):
+    return {name: value for name, value in sorted(env.items())
+            if name.startswith(ENVIRONMENT_PREFIXES) or name in ENVIRONMENT_NAMES}
+
+
 def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_environment,
              after_job=None):
     """Run the jobs in order with the status in output/status.json; return the exit code.
     With resume, a job that passed in an earlier run of the same tree is skipped when
-    its definition (command, timeout and flags) is the one that ran; a job whose
-    definition changed runs again. Each attempt of a job writes its own log, so that the
+    its definition (command, timeout and flags) and its environment
+    (effective_environment) are those that ran; a job whose definition or environment
+    changed runs again, and the run is not complete until it has. Each attempt of a job writes its own log, so that the
     records of a failed attempt do not enter the checks of a later one."""
     output.mkdir(parents=True, exist_ok=True)
     status_path = output / "status.json"
@@ -309,6 +322,8 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
             raise SystemExit("Output already contains a run; use --resume or a new directory.")
         state = {"source": identity, "started": timestamp(), "jobs": {}, "complete": False}
     state.update(extra_state or {})
+    # A resumed run is complete again only when its last job has finished.
+    state["complete"] = False
 
     def save():
         # Replace atomically so an interrupted writer leaves a readable status.
@@ -322,11 +337,14 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
     for job in jobs:
         name = job["name"]
         earlier = state["jobs"].get(name, {})
+        job_env = environment(job)
+        relevant = effective_environment(job_env)
         if earlier.get("status") in ("passed", "failed_allowed"):
-            if all(earlier.get(key) == value for key, value in job.items()):
+            if (all(earlier.get(key) == value for key, value in job.items())
+                    and earlier.get("environment") == relevant):
                 continue
-            print(f"{timestamp()} CHANGED {name}: its definition differs from the run "
-                  "that passed; running it again", flush=True)
+            print(f"{timestamp()} CHANGED {name}: its definition or environment differs "
+                  "from the run that passed; running it again", flush=True)
         if source_identity() != identity:
             state["error"] = "Source changed between jobs; stopped without measuring another tree."
             save()
@@ -336,7 +354,8 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
         log_name = f"{name}.log" if attempt == 1 else f"{name}.attempt{attempt}.log"
         earlier_logs = earlier.get("earlier_logs", []) + ([earlier["log"]] if earlier else [])
         entry = dict(job, status="running", started=timestamp(), attempt=attempt,
-                     log=str(output / log_name), earlier_logs=earlier_logs)
+                     log=str(output / log_name), earlier_logs=earlier_logs,
+                     environment=relevant)
         for directory in job.get("makedirs", ()):
             Path(directory).mkdir(parents=True, exist_ok=True)
         state["jobs"][name] = entry
@@ -344,7 +363,7 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
         print(f"{timestamp()} START {name}", flush=True)
         start = time.monotonic()
         with open(entry["log"], "w") as log:
-            process = subprocess.Popen(job["command"], cwd=ROOT, env=environment(job),
+            process = subprocess.Popen(job["command"], cwd=ROOT, env=job_env,
                                        stdout=log, stderr=subprocess.STDOUT,
                                        start_new_session=True)
             entry["pid"] = process.pid

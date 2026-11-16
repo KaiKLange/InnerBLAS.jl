@@ -154,6 +154,48 @@ class Loop(unittest.TestCase):
             self.assertEqual([Path(p).read_text() for p in entry["earlier_logs"]],
                              ["two callers\n"])
 
+    def test_resume_reruns_a_job_whose_environment_changed(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            jobs = [self.job("measure", "import os; print(os.environ['JULIA_NUM_THREADS'])")]
+            threads = {"count": "1"}
+
+            def environment(job):
+                return dict(queue.job_environment(job), JULIA_NUM_THREADS=threads["count"],
+                            UNRELATED_SETTING=threads["count"])
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity,
+                                            environment=environment), 0)
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity,
+                                            environment=environment), 0)
+            entry = json.loads((out / "status.json").read_text())["jobs"]["measure"]
+            self.assertEqual(entry["attempt"], 1)
+            self.assertEqual(entry["environment"]["JULIA_NUM_THREADS"], "1")
+            self.assertNotIn("UNRELATED_SETTING", entry["environment"])
+            threads["count"] = "4"
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity,
+                                            environment=environment), 0)
+            entry = json.loads((out / "status.json").read_text())["jobs"]["measure"]
+            self.assertEqual(entry["attempt"], 2)
+            self.assertEqual(Path(entry["log"]).read_text(), "4\n")
+
+    def test_a_rerun_clears_completion_until_it_finishes(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            status = out / "status.json"
+            jobs = [self.job("measure", "print('two callers')")]
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 0)
+            self.assertTrue(json.loads(status.read_text())["complete"])
+            # The changed job reads the status while it runs, and fails.
+            code = (f"import json, sys; "
+                    f"sys.exit(1 if json.load(open({str(status)!r}))['complete'] else 3)")
+            jobs = [self.job("measure", code)]
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 1)
+            state = json.loads(status.read_text())
+            self.assertEqual(state["jobs"]["measure"]["exit_code"], 3)
+            self.assertFalse(state["complete"])
+
     def test_retry_ignores_the_records_of_a_failed_attempt(self):
         identity = queue.source_identity()
         with tempfile.TemporaryDirectory() as directory:

@@ -1096,8 +1096,11 @@ python3 dev/run_queue.py --julia "$(which julia)" --machine-label zen4-c7a \
 On Arm, `--backends innerblas,innerblas-fast,innerblas-tuned,openblas,armpl`.
 `--list` prints the jobs; `--phases` selects some of the phases; `--resume`
 continues an interrupted queue of the same tree: it skips a job that passed
-with the same command and settings and runs a job whose definition changed
-again. Each attempt of a job writes its own log (`<name>.log`, then
+with the same command, settings and environment (the variables that select
+threads, libraries, the Julia depot and the test workers) and runs a job
+whose definition or environment changed again. `status.json` holds
+`complete = false` from the start of a resumed run until its last job has
+finished. Each attempt of a job writes its own log (`<name>.log`, then
 `<name>.attempt<k>.log`). The output directory,
 `doc/measurements/queue-<label>/`, holds `status.json` (each job's command,
 exit status, duration, log and retained records with their qualification),
