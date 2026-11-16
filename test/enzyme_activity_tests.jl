@@ -63,6 +63,22 @@
     @test xr ≈ c .* x0 .+ s .* y0 && yr ≈ c .* y0 .- s .* x0
     @test r isa Duplicated && r.val === (xr, yr)
     @test r.dval[1] === xr && r.dval[2] === dyr && dyr ≈ c .* dy0
+    # With static activity the shadow of the constant array is a new array
+    # of zeros of its type, not the primal: for an array and for a view.
+    static = EnzymeRules.FwdConfig{true,true,1,false,false}()
+    reverse_static = EnzymeRules.RevConfig{true,true,1,ntuple(_ -> false, 5),false,false}()
+    for xc in ([1.0, 2.0], view([1.0, 2.0, 9.0], 1:2))
+        yc, dyc = [3.0, -1.0], [0.5, 4.0]
+        r = EnzymeRules.forward(static, Const(IB.rot!), Duplicated, Const(xc),
+                                Duplicated(yc, dyc), Const(c), Const(s))
+        @test r isa Duplicated && r.val === (xc, yc) && r.dval[2] === dyc
+        @test r.dval[1] !== xc && typeof(r.dval[1]) === typeof(xc) && iszero(r.dval[1])
+        @test !Base.mightalias(r.dval[1], xc)
+        aug = EnzymeRules.augmented_primal(reverse_static, Const(IB.rot!), Duplicated,
+                                           Const(xc), Duplicated(yc, dyc), Const(c), Const(s))
+        @test aug.shadow[1] !== xc && iszero(aug.shadow[1]) && aug.shadow[2] === dyc
+        @test !Base.mightalias(aug.shadow[1], xc)
+    end
     rotated(t) = (u = [1.0, 2.0]; w = [t, 3t]; IB.rot!(u, w, 0.6, 0.8)[2][2])
     @test only(autodiff(set_runtime_activity(Forward), rotated, Duplicated(1.0, 1.0))) ≈ 1.8
 

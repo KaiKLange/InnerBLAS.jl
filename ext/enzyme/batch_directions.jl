@@ -122,17 +122,27 @@ end
 # equal to its tangent, as `Duplicated(1.0, 1.0)`, is active. The rules
 # always return the primal here; the shadow of a constant result is the
 # result itself for an array or a tuple that holds one, and zero for a number.
+# In a returned pair with one active array, the shadow of an array that is
+# constant at run time is that array, where the rule with static activity
+# returns zeros (`pair_shadow`).
 runtime_constant(a) = a isa Dup && !isbits(a.val) && a.dval === a.val
 static_annotation(a) = runtime_constant(a) ? Const(a.val) : a
 static_config(::FwdConfig{P,S,W,R,Z}) where {P,S,W,R,Z} = FwdConfig{true,S,W,false,Z}()
 static_config(::RevConfig{P,S,W,O,R,Z}) where {P,S,W,O,R,Z} = RevConfig{true,S,W,O,false,Z}()
 constant_shadow(p::Number) = zero(p)
 constant_shadow(p) = p
+runtime_pair_shadow(shadow, primal, args) = shadow
+function runtime_pair_shadow(shadow::Tuple, primal::Tuple, args)
+    return map(shadow, primal) do s, p
+        any(a -> runtime_constant(a) && a.val === p, args) ? p : s
+    end
+end
 function runtime_forward(config::FwdConfig, f, RT, args)
     r = EnzymeRules.forward(static_config(config), f, RT, map(static_annotation, args)...)
     primal = r isa Duplicated ? r.val : r
     if needs_shadow(config)
-        shadow = r isa Duplicated ? r.dval : constant_shadow(r)
+        shadow = r isa Duplicated ? runtime_pair_shadow(r.dval, primal, args) :
+                 constant_shadow(r)
         return needs_primal(config) ? Duplicated(primal, shadow) : shadow
     end
     return needs_primal(config) ? primal : nothing
@@ -141,7 +151,8 @@ function runtime_augmented(config::RevConfig, f, RT, args)
     aug = EnzymeRules.augmented_primal(static_config(config), f, RT,
                                        map(static_annotation, args)...)
     shadow = !needs_shadow(config) ? nothing :
-             aug.shadow === nothing ? constant_shadow(aug.primal) : aug.shadow
+             aug.shadow === nothing ? constant_shadow(aug.primal) :
+             runtime_pair_shadow(aug.shadow, aug.primal, args)
     return AugmentedReturn(needs_primal(config) ? aug.primal : nothing, shadow, aug.tape)
 end
 runtime_reverse(config::RevConfig, f, dret, tape, args) =

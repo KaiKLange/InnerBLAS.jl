@@ -5,10 +5,15 @@ EnzymeRules.inactive(::typeof(IB.iamax), args...) = nothing
 # The forward return and the augmented return of a kernel that returns the
 # pair (x, y).
 # The shadow of a returned pair with at least one active array: the shadow of
-# each active array, and a constant array itself, as Enzyme passes the shadow
-# of a constant under run-time activity. `nothing` when both are constant.
+# each active array, and for a constant array a new array of zeros of its
+# type, so that code that takes the pair as active reads a zero tangent and
+# writes no derivative into the primal. Under run-time activity the wrapper
+# replaces that array by the constant array itself (`runtime_pair_shadow`).
+# `nothing` when both are constant.
+zero_shadow(x) = (z = deepcopy(x); fill!(z, zero(eltype(z))); z)
 pair_shadow(x, y) = x isa Dup || y isa Dup ?
-                    (x isa Dup ? x.dval : value(x), y isa Dup ? y.dval : value(y)) : nothing
+                    (x isa Dup ? x.dval : zero_shadow(value(x)),
+                     y isa Dup ? y.dval : zero_shadow(value(y))) : nothing
 function pair_return(config, x, y)
     shadow = pair_shadow(x, y)
     if needs_shadow(config) && shadow !== nothing
