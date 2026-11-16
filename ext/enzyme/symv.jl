@@ -15,8 +15,10 @@ end
 
 # (Ct + op(Ct)) v for the cotangent Ct of the triangle `u` of a symmetric or,
 # for `herm`, Hermitian update, with op the transpose or the adjoint: two
-# products of trmv!. The imaginary diagonal of Ā, which a Hermitian update
-# does not read, cancels in the sum.
+# products of trmv!. A Hermitian update does not read the imaginary diagonal
+# of Ā: the caller makes that diagonal real first (`real_diagonal!`), because
+# the two products cancel an imaginary diagonal only up to rounding, and not
+# at all for one that is infinite or NaN.
 function triangle_sum_product(u::AbstractChar, herm::Bool, Ā::AbstractMatrix,
                               v::AbstractVector)
     w = IB.trmv!(u, 'N', 'N', Ā, copy(v))
@@ -25,9 +27,11 @@ end
 # The cotangent of the triangle `u` of A in y = α A x + β y of symv!, or
 # hemv! for `herm`, by the default kernels: the rank-two update of syr2! or
 # her2! with conj(α), ȳ and x, which counts the diagonal twice; the diagonal
-# takes one term, its real part for `herm`.
+# takes one term, its real part for `herm`. A zero α leaves Ā untouched, as
+# the product does not read A: no value of x or ȳ enters Ā.
 function symv_cotangent_a!(u::AbstractChar, herm::Bool, α::Number, x::AbstractVector,
                            ȳ::AbstractVector, Ā::AbstractMatrix)
+    IB.exact_zero(α) && return Ā
     c = conj(α)
     diagonal = map(eachindex(x)) do i
         g = c * ȳ[i] * conj(x[i])
@@ -165,6 +169,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             Ā = A.dval
             T = IB.compute_type(precision_algorithm(rest), xv, Ā)
             hc = $herm && T <: Complex
+            # The update reads the real part of a Hermitian diagonal.
+            hc && !zero_update(α) && real_diagonal!(Ā)
             n = length(xv)
             if α isa Active
                 P = zeros(T, n, n)
@@ -183,8 +189,6 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                     pb(u, 'N', value(α), as_column(xv), Ā, one(real(T)), X̄, ws, alg)
                 end
             end
-            # The update reads the real part of a Hermitian diagonal.
-            hc && !zero_update(α) && real_diagonal!(Ā)
             return (nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
         end
 
@@ -230,6 +234,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             Ā = A.dval
             T = IB.compute_type(precision_algorithm(rest), xv, yv, Ā)
             hc = $herm && T <: Complex
+            # The update reads the real part of a Hermitian diagonal.
+            hc && !zero_update(α) && real_diagonal!(Ā)
             αv = convert(T, value(α))
             if !(α isa Active) &&
                direct_cotangents(T, rest, xv, yv, Ā, (x isa Dup ? (x.dval,) : ())...,
@@ -242,7 +248,6 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                       x.dval)
                 y isa Dup && IB.axpy!(hc ? αv : conj(αv),
                                       triangle_sum_product(u, hc, Ā, hc ? xv : conj(xv)), y.dval)
-                hc && !zero_update(α) && real_diagonal!(Ā)
                 return (nothing, dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
             end
             Ct = triangle_cotangent(T, Ā, lower, hc)
@@ -258,7 +263,6 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             rank_2k_cotangents!(f1, f2, αv, α₂, X, Y, Ct,
                                 x isa Dup ? as_column(x.dval) : nothing,
                                 y isa Dup ? as_column(y.dval) : nothing, precision_algorithm(rest))
-            hc && !zero_update(α) && real_diagonal!(Ā)
             return (nothing, dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
         end
     end

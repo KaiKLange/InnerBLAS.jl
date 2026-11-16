@@ -55,6 +55,35 @@
             check(IB.her!, (u, real(α), x, A), active, 4)
         end
     end
+    # A Hermitian update does not read the imaginary diagonal of the cotangent
+    # of A: a large, infinite or NaN imaginary diagonal changes no cotangent,
+    # and the cotangent of A leaves the rule with a real diagonal.
+    for T in (ComplexF32, ComplexF64), u in ('U', 'L'), bad in (1e30, Inf, NaN)
+        n = 5
+        A, x, y = randn(rng, T, n, n), randn(rng, T, n), randn(rng, T, n)
+        seed = randn(rng, T, n, n)
+        polluted = seed + Diagonal(fill(T(0, bad), n))
+        for (f, args, active, out) in ((IB.her!, (u, real(T)(0.7), x, A), (3, 4), 4),
+                                       (IB.her2!, (u, T(0.7, -0.4), x, y, A), (3, 4, 5), 5))
+            shadow0 = map(a -> a isa AbstractArray ? zeros(T, size(a)) : nothing, args)
+            clean = shadows(f, args, active, out, seed - im * Diagonal(imag(diag(seed))),
+                            shadow0, ())
+            dirty = shadows(f, args, active, out, polluted, shadow0, ())
+            for i in active
+                @test isequal(dirty[i], clean[i])
+            end
+        end
+    end
+    # A zero α: symv! and hemv! do not read A, and the cotangent of A stays
+    # as it is, whatever x and the cotangent of y hold.
+    for T in (Float64, ComplexF64), u in ('U', 'L'), f in (IB.symv!, IB.hemv!)
+        n = 4
+        A, y = randn(rng, T, n, n), randn(rng, T, n)
+        x = fill(T(NaN), n)
+        shadow0 = (nothing, nothing, randn(rng, T, n, n), zeros(T, n), nothing, zeros(T, n))
+        sh = shadows(f, (u, zero(T), A, x, T(0.3), y), (3, 6), 6, fill(T(Inf), n), shadow0, ())
+        @test sh[3] == shadow0[3]
+    end
     # The default kernels run for a default call, the matrix pullbacks otherwise.
     Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
     v, w = ones(3), ones(Float32, 3)
