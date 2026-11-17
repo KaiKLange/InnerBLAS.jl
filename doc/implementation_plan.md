@@ -333,9 +333,10 @@ explicit algorithm or an explicit `Fast` choice.
   kernels in the image (554 MB for `syrk!`, `trsm!`, `trmm!`, `potrf!` and
   `getrf!` with two tiles). The unblocked `geqrf!` below the work of the
   task workspace is slower than the blocked form.
-- With the generic `x86-64` target, which has no fused multiply-add,
-  `gemm!` takes about 2500 times the time of OpenBLAS with the default tile
-  and 65 times with the `:avx512` tile. Find the cause.
+- Decide whether a target without hardware fused multiply-add gets a
+  vectorized error-free emulation of the fused product for Float64, with the
+  bits of the library routine, in place of one call of the software routine
+  per lane ([design](design.md), section 3).
 - A call with integer scalars, as `gemm!(1, A, B, 0, C)`, compiles its entry
   point on the first call (60 ms): the workload holds floating-point scalars.
 - Write release notes that state the reproducibility rule per release and

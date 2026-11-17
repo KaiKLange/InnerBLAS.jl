@@ -891,6 +891,15 @@ and on every machine, including x86 and AArch64, with or without hardware
 fused multiply-add. The only exception is the sign and payload of a NaN that
 arithmetic produces.
 
+Code compiled for a target without hardware fused multiply-add, such as the
+generic `x86-64` target, calls the library routine `fma` once per product.
+Julia loads the software routine of its own math library for it: about 58 ns
+per `Float64` product and 2.6 ns per `Float32` product on a Xeon W-2145, so
+that a `Float64` `gemm!` takes 2000 to 3000 times the time of OpenBLAS. The
+bits are those of the other targets. Julia compiles a package image for
+the host by default, so the software routine runs only with an explicit
+target without the instruction or on a CPU without it.
+
 A call without an algorithm runs `Fast()`, which is outside this guarantee.
 `default_algorithm(kernel, T)` returns the reproducible algorithm of a kernel
 for arrays of element type `T`; its parameters are the same on every machine,

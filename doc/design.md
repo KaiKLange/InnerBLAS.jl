@@ -788,6 +788,13 @@ select each component.
 explicit reduction trees through SIMD.jl. Lane operations and explicit shuffles
 preserve arithmetic when LLVM splits a wide vector into hardware vectors.
 Reassociating floating-point reductions are not used.
+Every product that a kernel adds is an explicit fused multiply-add. For a
+target without the instruction, LLVM splits a vector `fma` into one call of
+the library routine `fma` per lane, which resolves to the software routine
+of the math library that Julia loads (58 ns per `Float64` call on a Xeon
+W-2145 against 2 ns for a routine that dispatches to the instruction, and
+2.6 ns for `Float32`). The results are the correctly rounded ones of the
+instruction; the kernels then run at the speed of that routine.
 
 The portable vector width is `DEFAULT_VECTOR_BYTES = 64`; `narrow_width`
 uses 32 bytes where register pressure requires it. Width counts use the real
