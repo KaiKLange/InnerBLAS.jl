@@ -275,10 +275,6 @@ explicit algorithm or an explicit `Fast` choice.
   public Level 3 cases beyond 3% or 2 ns (ComplexF64 `trmm!` 'R','U','C','U'
   order 2 +16%, Float32 `symm!` 'L','U' order 16 +14%) with the same
   instructions. Compare medians per order, or both trees in one image.
-- Make the test item "gemm profiles: weighted row products" independent of
-  machine load: it compares the tile of a profile measured in one round with
-  the fastest of separately measured tiles, and failed once with four test
-  workers on the Xeon while passing alone.
 - Add weekly smoke coverage and retained reports for symmetric, triangular and
   factorization suites, with meaningful budget limits. Add pullback rows
   (time relative to the primal), widened GEMM/TRSM rows, no-workspace

@@ -228,7 +228,8 @@ end
     end
     profile, seconds = IB.measure_gemm_profile(ComplexF32;
         register_files=(:avx2,), rounds=1, row_shapes=shapes)
-    tile = IB.GEMM_TILES[:avx2].complex[argmin(last.(seconds))]
+    # The profile takes the first tile within the margin of the least time.
+    tile = IB.GEMM_TILES[:avx2].complex[IB.within_margin(last.(seconds))]
     steps = IB.profile_row_steps(ComplexF32, tile, (:avx2,))
     @test any(s -> profile.unpacked === first(IB.profile_algorithms(ComplexF32, tile,
                                                                   s * sizeof(ComplexF32))), steps)
