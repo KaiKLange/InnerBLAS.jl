@@ -1730,6 +1730,16 @@ stride of B still packs by the stride threshold. The threshold combines size,
 a stride-based cache-span estimate, and a condition for columns not aligned to
 64 bytes. This constant is a selection heuristic, not a machine query. Without
 workspace the driver is unpacked.
+The default right thresholds follow timings of the packed against the
+unpacked solve on a Xeon W-2145 at orders 64 to 640 and 64 to 2048 rows. A
+`B` with columns a power of two of bytes apart packs from a span of 640 KiB
+and order 128 (768 KiB and order 160 for Float64 with `op(A) = A`; 1 MiB and
+order 64 for Float32). A complex `B` of at least 256 rows packs from order
+320. A `B` whose columns do not all start at a multiple of 64 bytes packs
+from order 256 with at least 64 rows for Float64 with `op(A) = A`, from
+order 128 with `op(A)` transposed, and for the complex types from orders 64
+to 192. Below these sizes the unpacked solve took 0.84 to 0.97 of the
+packed time.
 
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
 layout that could need packing. Negative dimensions, an invalid side or a
