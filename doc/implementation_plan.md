@@ -263,11 +263,11 @@ explicit algorithm or an explicit `Fast` choice.
   Cover first calls, warm calls, growth of the workspace of the task and
   concurrent callers. Validate the tile selection on x86-64 with alternating
   measurement order and with shapes and layouts outside the timed product.
-- Reduce the compilation of the contract test items: three of them take 182
-  to 251 s, over 99% of it compilation. Keep the contract and allocation
-  checks of every public kernel in the default suite, move redundant
-  signature combinations to the sweeps, and add small cases for ignored
-  components, zero scalars, mixed activity and workspace thresholds.
+- Add small contract cases for ignored components, zero scalars, mixed
+  activity and workspace thresholds. The remaining compilation of the
+  contract items is one entry specialization per kernel and array type: the
+  item for offset axes takes 61 s and the item for abstract element types
+  27 s on the Xeon, nearly all of it compilation.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
 - Define a layout-robust acceptance rule for same-bits changes: on the Xeon,

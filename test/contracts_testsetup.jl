@@ -6,8 +6,9 @@
 # no entry.
 
 @testsetup module KernelContracts
-using InnerBLAS, LinearAlgebra
-export Contract, CONTRACTS, array_contracts, call_with, output_of
+using InnerBLAS, LinearAlgebra, Test
+export Contract, CONTRACTS, array_contracts, call_with, output_of, offset_axes_rejected
+export check_small_workspace, check_readonly_aliasing
 
 """
     Contract(name, arrays, call, output, default, family, workspace, callws)
@@ -529,4 +530,88 @@ array_contracts() = filter(c -> c.name !== :rotg, CONTRACTS)
 call_with(c::Contract, a::NamedTuple, key::Symbol, value) =
     c.call(merge(a, NamedTuple{(key,)}((value,))), nothing)
 output_of(c::Contract, a::NamedTuple) = c.output === nothing ? nothing : a[c.output]
+# Whether the call with the array `key` replaced by a view of it with offset
+# axes raises an `ArgumentError` and leaves the output unchanged.
+function offset_axes_rejected(c::Contract, a::NamedTuple, key::Symbol)
+    v = a[key]
+    shifted = view(v, Base.IdentityUnitRange(2:size(v, 1)),
+                   ntuple(_ -> Colon(), ndims(v) - 1)...)
+    Base.has_offset_axes(shifted) || return false
+    before = c.output === nothing ? nothing : copy(a[c.output])
+    raised = try
+        call_with(c, a, key, shifted)
+        false
+    catch e
+        e isa ArgumentError
+    end
+    return raised && (c.output === nothing || isequal(reinterpret(UInt8, vec(a[c.output])),
+                                                      reinterpret(UInt8, vec(before))))
+end
+
+# Equal bits of two results: numbers, arrays or tuples of them.
+same_bits(x::Tuple, y::Tuple) = length(x) == length(y) && all(map(same_bits, x, y))
+same_bits(x::AbstractArray, y::AbstractArray) = size(x) == size(y) && all(map(===, x, y))
+same_bits(x, y) = x === y
+
+# For every kernel with a workspace and the element type `T`: a workspace of
+# one byte less than the query raises an `ArgumentError` before any write, and
+# the call with the queried workspace gives the bits of the call without one.
+function check_small_workspace(::Type{T}) where {T}
+    for c in CONTRACTS
+        c.workspace === nothing && continue
+        a = c.arrays(T)
+        alg = c.default(a)
+        bytes = c.workspace(T, a, alg)
+        @test bytes >= 0
+        if bytes > 0
+            before = copy(a[c.output])
+            @test_throws ArgumentError c.callws(a, zeros(UInt8, bytes - 1), alg)
+            @test same_bits(a[c.output], before)
+        end
+        expected = c.call(c.arrays(T), alg)
+        @test same_bits(c.callws(a, zeros(UInt8, bytes), alg), expected)
+    end
+    return nothing
+end
+
+# For every kernel and the element type `T`: every pair of read-only arrays of
+# one type and size, the second replaced by the first, gives the bits of the
+# call with a copy, also with the queried workspace. The written arrays are
+# the output and those that the call changes.
+function check_readonly_aliasing(::Type{T}) where {T}
+    shared_with(a, k, value) = merge(a, NamedTuple{(k,)}((value,)))
+    covered = Set{Symbol}()
+    for c in array_contracts()
+        a = c.arrays(T)
+        b = deepcopy(a)
+        c.call(b, nothing)
+        written = [k for k in keys(a) if k === c.output || !same_bits(a[k], b[k])]
+        readonly = [k for k in keys(a) if !(k in written)]
+        for k1 in readonly, k2 in readonly
+            k1 === k2 && continue
+            typeof(a[k1]) === typeof(a[k2]) && size(a[k1]) == size(a[k2]) || continue
+            push!(covered, c.name)
+            for usews in (false, c.workspace !== nothing)
+                s = deepcopy(a)
+                s = shared_with(s, k2, s[k1])
+                d = deepcopy(a)
+                d = shared_with(d, k2, copy(d[k1]))
+                alg = c.default(a)
+                go(x) = usews ? c.callws(x, zeros(UInt8, c.workspace(T, x, alg)), alg) :
+                        c.call(x, alg)
+                @test same_bits(go(s), go(d))
+                for k in written
+                    @test same_bits(s[k], d[k])
+                end
+                # The shared array is read only.
+                @test same_bits(s[k1], a[k1])
+            end
+        end
+    end
+    # The kernels whose read-only arrays the table builds with one type and size.
+    @test issubset([:dot, :ger!, :gerc!, :syr2!, :her2!, :gemm!, :gemmt!, :syr2k!,
+                    :her2k!, :symm!, :hemm!, :sycong!, :sy2cong!, :he2cong!, :gemm3!, :gemmw!],
+                   covered)
+    return nothing
+end
 end

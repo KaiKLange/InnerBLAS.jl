@@ -61,20 +61,32 @@ end
     end
 end
 
+# Each array of a call compiles the entry point for one more view type, which
+# is nearly all the time of these items: the default suite shifts one array of
+# every kernel, its position rotating over the kernels so that every position
+# occurs, and the sweep shifts every array of every kernel.
 @testitem "contracts: offset axes are rejected before any write" tags = [:contracts] setup = [
+    KernelContracts, TestUtils,
+] begin
+    const IB = InnerBLAS
+    positions = Set{Int}()
+    for (i, c) in enumerate(array_contracts())
+        a = c.arrays(Float64)
+        p = mod1(i, length(a))
+        push!(positions, p)
+        @test offset_axes_rejected(c, a, keys(a)[p])
+    end
+    @test issubset(1:3, positions)
+end
+
+@testitem "contracts: offset axes of every array are rejected before any write" tags = [:sweep, :contracts] setup = [
     KernelContracts, TestUtils,
 ] begin
     const IB = InnerBLAS
     for c in array_contracts()
         a = c.arrays(Float64)
         for key in keys(a)
-            v = a[key]
-            shifted = view(v, Base.IdentityUnitRange(2:size(v, 1)),
-                           ntuple(_ -> Colon(), ndims(v) - 1)...)
-            @test Base.has_offset_axes(shifted)
-            before = c.output === nothing ? nothing : copy(a[c.output])
-            @test_throws ArgumentError call_with(c, a, key, shifted)
-            c.output === nothing || @test bits_equal(a[c.output], before)
+            @test offset_axes_rejected(c, a, key)
         end
     end
 end
@@ -135,26 +147,18 @@ end
     @test IB.gemm_profile(BigFloat, :default).bysize === IB.Reference()
 end
 
+# Float64 in the default suite; the second element type compiles every entry
+# point again and runs with the sweeps.
 @testitem "contracts: a workspace smaller than the query is rejected before any write" tags = [:contracts] setup = [
-    KernelContracts, TestUtils,
+    KernelContracts,
 ] begin
-    const IB = InnerBLAS
-    for c in CONTRACTS, T in (Float64, ComplexF32)
-        c.workspace === nothing && continue
-        a = c.arrays(T)
-        alg = c.default(a)
-        bytes = c.workspace(T, a, alg)
-        @test bytes >= 0
-        if bytes > 0
-            before = copy(a[c.output])
-            @test_throws ArgumentError c.callws(a, zeros(UInt8, bytes - 1), alg)
-            @test bits_equal(a[c.output], before)
-        end
-        # The call with the queried workspace gives the bits of the call
-        # without one.
-        expected = c.call(c.arrays(T), alg)
-        @test bits_equal(c.callws(a, zeros(UInt8, bytes), alg), expected)
-    end
+    check_small_workspace(Float64)
+end
+
+@testitem "contracts: a workspace smaller than the query is rejected before any write, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_small_workspace(ComplexF32)
 end
 
 @testitem "contracts: the support predicates of the families" tags = [:contracts] begin
@@ -181,49 +185,19 @@ end
 # of the call with a copy, also with the queried workspace. The written arrays
 # are the output and those that the call changes.
 @testitem "contracts: read-only arrays may alias each other" tags = [:contracts] setup = [
-    KernelContracts, TestUtils,
+    KernelContracts,
 ] begin
-    const IB = InnerBLAS
-    same(x::Tuple, y::Tuple) = length(x) == length(y) && all(map(same, x, y))
-    same(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}) = bits_equal(x, y)
-    same(x, y) = isequal(x, y)
-    shared_with(a, k1, k2, value) = merge(a, NamedTuple{(k2,)}((value,)))
-    covered = Set{Symbol}()
-    for c in array_contracts(), T in (Float64, ComplexF64)
-        a = c.arrays(T)
-        b = deepcopy(a)
-        c.call(b, nothing)
-        written = [k for k in keys(a) if k === c.output || !same(a[k], b[k])]
-        readonly = [k for k in keys(a) if !(k in written)]
-        for k1 in readonly, k2 in readonly
-            k1 === k2 && continue
-            typeof(a[k1]) === typeof(a[k2]) && size(a[k1]) == size(a[k2]) || continue
-            push!(covered, c.name)
-            for usews in (false, c.workspace !== nothing)
-                s = deepcopy(a)
-                s = shared_with(s, k1, k2, s[k1])
-                d = deepcopy(a)
-                d = shared_with(d, k1, k2, copy(d[k1]))
-                alg = c.default(a)
-                go(x) = usews ? c.callws(x, zeros(UInt8, c.workspace(T, x, alg)), alg) :
-                        c.call(x, alg)
-                @test same(go(s), go(d))
-                for k in written
-                    @test same(s[k], d[k])
-                end
-                # The shared array is read only.
-                @test same(s[k1], a[k1])
-            end
-        end
-    end
-    # The kernels whose read-only arrays the table builds with one type and size.
-    @test issubset([:dot, :ger!, :gerc!, :syr2!, :her2!, :gemm!, :gemmt!, :syr2k!,
-                    :her2k!, :symm!, :hemm!, :sycong!, :sy2cong!, :he2cong!, :gemm3!, :gemmw!],
-                   covered)
+    check_readonly_aliasing(Float64)
 end
 
-# The same at sizes that take the tiles, the packed drivers and the split
-# congruence, with the default, a packed algorithm and Fast with a workspace.
+# The second element type compiles every entry point again and runs with the
+# sweeps.
+@testitem "contracts: read-only arrays may alias each other, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_readonly_aliasing(ComplexF64)
+end
+
 @testitem "contracts: read-only aliasing at tile and packed sizes" tags = [:contracts] setup = [TestUtils] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS

@@ -15,7 +15,7 @@ library, except as a test reference.
   Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
   regular expression matched against test item names.
 - Parameter sweeps (every tuning candidate tile, the shipped profiles, the
-  remaining element types of the stride checks) are opt-in with
+  remaining element types of the stride and contract checks) are opt-in with
   `test_args=["--sweep"]` and run weekly on CI; run them after changing a
   tile, a driver or a profile.
 - CI domains use explicit test tags, selected with `--group=products`,
