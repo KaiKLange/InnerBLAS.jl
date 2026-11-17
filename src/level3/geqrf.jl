@@ -62,10 +62,9 @@ unsupported outer or inner algorithms, or a short workspace.
 """
 function geqrf!(A::AbstractMatrix, tau::AbstractVector, alg::Algorithm)
     if alg isa Fast
-        T = eltype(A)
-        m, n = size(A)
-        takes_task_workspace(T, task_work(m, n, min(m, n)), A, tau) &&
-            return with_task_workspace(geqrf!, geqrf_workspace_size(T, m, n, alg), alg, A, tau)
+        dims = size(A)
+        takes_task_workspace(geqrf!, alg, dims, A, tau) &&
+            return with_task_workspace(geqrf!, alg, eltype(A), dims, A, tau)
     end
     return geqrf_checked!(A, tau, nothing, alg)
 end

@@ -44,10 +44,9 @@ profile.
 """
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(B)
-        n, r = size(A, 1), size(B, 2)
-        takes_task_workspace(T, task_work(n, n, r), A, B) &&
-            return with_task_workspace(getrs!, getrs_workspace_size(T, n, r, alg), alg, trans, A, ipiv, B)
+        dims = (size(A, 1), size(B, 2))
+        takes_task_workspace(getrs!, alg, dims, A, B) &&
+            return with_task_workspace(getrs!, alg, eltype(B), dims, trans, A, ipiv, B)
     end
     return getrs_checked!(trans, A, ipiv, B, nothing, alg)
 end

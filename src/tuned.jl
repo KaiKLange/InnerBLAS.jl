@@ -123,7 +123,7 @@ end
 # which is the default of mixed or other types.
 function tuned_algorithm(arrays::AbstractArray...)
     T = eltype(first(arrays))
-    (is_blas_type(T) && all(a -> eltype(a) === T, arrays)) || return Reference()
+    uniform_blas(T, arrays...) || return Reference()
     return tuned_cached_algorithm(T, Val(:bysize))
 end
 tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(T, Val(:bysize)) : Reference()

@@ -58,18 +58,6 @@ end
 # The products on a triangle take the workspace from eight times the work:
 # below, their unpacked forms are faster (order 96: 1.1 to 1.2 times).
 const TASK_WORKSPACE_TRIANGLE_WORK = 8 * TASK_WORKSPACE_WORK
-# Whether a level 3 call without an algorithm and without a workspace takes
-# the workspace of the task: arrays of one BLAS type `T` whose work reaches
-# its bound (`reached`).
-@inline takes_task_workspace(::Type{T}, reached::Bool, arrays::AbstractArray...) where {T} =
-    reached && is_blas_type(T) && all(a -> eltype(a) === T, arrays)
-# The call `f(args..., ws, alg)` with the workspace of the task of at least
-# `bytes` bytes. Not inline: the entry that calls it in tail position keeps no
-# reference to the vector and sets up no GC frame for its small calls.
-@noinline with_task_workspace(f::F, bytes::Integer, alg::Algorithm,
-                              args::Vararg{Any,N}) where {F,N} =
-    f(args..., task_workspace(bytes), alg)
-
 """
     check_workspace(kernel::Symbol, ws, required::Integer)
 

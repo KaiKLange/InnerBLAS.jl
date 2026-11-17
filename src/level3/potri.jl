@@ -53,10 +53,9 @@ or a missing required or short supplied workspace.
 """
 function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(A)
-        n = size(A, 1)
-        takes_task_workspace(T, task_work(n, n, n), A) &&
-            return with_task_workspace(potri!, potri_workspace_size(T, n, alg), alg, uplo, A)
+        dims = (size(A, 1),)
+        takes_task_workspace(potri!, alg, dims, A) &&
+            return with_task_workspace(potri!, alg, eltype(A), dims, uplo, A)
     end
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)
 end

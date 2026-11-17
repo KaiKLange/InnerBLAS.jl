@@ -41,9 +41,13 @@ or scalar and output types that cannot represent the compute result. A call with
 reproducible default is [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
-               β::Number, y::AbstractVector,
-               alg::Algorithm=plain_algorithm(gemv!, A, x, y))
+               β::Number, y::AbstractVector, alg::Algorithm)
     return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, nothing, alg)
+end
+function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
+               β::Number, y::AbstractVector)
+    a, b = plain_scalar(:gemv!, :α, α, A, x, y), plain_scalar(:gemv!, :β, β, A, x, y)
+    return gemv!(trans, a, A, x, b, y, plain_algorithm(gemv!, A, x, y))
 end
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
@@ -52,9 +56,14 @@ function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVe
 end
 
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
-               y::AbstractVector, alg::Algorithm=plain_algorithm(gemv!, opA, x, y))
+               y::AbstractVector, alg::Algorithm)
     flag, A = unwrap_op(opA)
     return gemv_checked!(flag, α, A, x, β, y, nothing, alg)
+end
+function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
+               y::AbstractVector)
+    a, b = plain_scalar(:gemv!, :α, α, opA, x, y), plain_scalar(:gemv!, :β, β, opA, x, y)
+    return gemv!(a, opA, x, b, y, plain_algorithm(gemv!, opA, x, y))
 end
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
                y::AbstractVector, ws::Workspace,

@@ -40,10 +40,9 @@ of fewer bytes than the query.
 """
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(B)
-        n, r = size(A, 1), size(B, 2)
-        takes_task_workspace(T, task_work(n, n, r), A, B) &&
-            return with_task_workspace(potrs!, potrs_workspace_size(T, n, r, alg), alg, uplo, A, B)
+        dims = (size(A, 1), size(B, 2))
+        takes_task_workspace(potrs!, alg, dims, A, B) &&
+            return with_task_workspace(potrs!, alg, eltype(B), dims, uplo, A, B)
     end
     return potrs_checked!(uplo_flag(uplo), A, B, nothing, alg)
 end

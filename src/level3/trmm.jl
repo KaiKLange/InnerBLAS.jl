@@ -64,10 +64,10 @@ computation, or an output type that cannot represent the result's kind.
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(B)
-        m, n = size(B)
-        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B) &&
-            return with_task_workspace(trmm!, trmm_workspace_size(T, side, m, n, alg), alg, side, uplo, transA, diag, α, A, B)
+        dims = (side, size(B)...)
+        takes_task_workspace(trmm!, alg, dims, A, B) &&
+            return with_task_workspace(trmm!, alg, eltype(B), dims, side, uplo, transA,
+                                       diag, α, A, B)
     end
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
@@ -75,7 +75,8 @@ function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
-    return trmm!(side, uplo, transA, diag, α, A, B, plain_algorithm(trmm!, A, B))
+    a = plain_scalar(:trmm!, :α, α, A, B)
+    return trmm!(side, uplo, transA, diag, a, A, B, plain_algorithm(trmm!, A, B))
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,

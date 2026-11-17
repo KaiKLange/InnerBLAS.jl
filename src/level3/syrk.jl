@@ -55,10 +55,10 @@ must not alias either array and must be exclusive to this call.
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(C)
-        n = size(C, 1); k = length(A) ÷ max(n, 1)
-        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) &&
-            return with_task_workspace(syrk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+        n = size(C, 1)
+        dims = (n, length(A) ÷ max(n, 1))
+        takes_task_workspace(syrk!, alg, dims, A, C) &&
+            return with_task_workspace(syrk!, alg, eltype(C), dims, uplo, trans, α, A, β, C)
     end
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, nothing,
@@ -66,7 +66,9 @@ function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix)
-    return syrk!(uplo, trans, α, A, β, C, plain_algorithm(syrk!, A, C))
+    a = plain_scalar(:syrk!, :α, α, A, C)
+    b = plain_scalar(:syrk!, :β, β, A, C)
+    return syrk!(uplo, trans, a, A, b, C, plain_algorithm(syrk!, A, C))
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
@@ -78,10 +80,10 @@ end
 @doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                  A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(C)
-        n = size(C, 1); k = length(A) ÷ max(n, 1)
-        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, C) &&
-            return with_task_workspace(herk!, syrk_workspace_size(T, n, k, alg), alg, uplo, trans, α, A, β, C)
+        n = size(C, 1)
+        dims = (n, length(A) ÷ max(n, 1))
+        takes_task_workspace(herk!, alg, dims, A, C) &&
+            return with_task_workspace(herk!, alg, eltype(C), dims, uplo, trans, α, A, β, C)
     end
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, nothing,
@@ -89,7 +91,9 @@ end
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix)
-    return herk!(uplo, trans, α, A, β, C, plain_algorithm(herk!, A, C))
+    a = plain_scalar(:herk!, :α, α, A, C)
+    b = plain_scalar(:herk!, :β, β, A, C)
+    return herk!(uplo, trans, a, A, b, C, plain_algorithm(herk!, A, C))
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,

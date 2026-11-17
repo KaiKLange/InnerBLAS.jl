@@ -47,11 +47,10 @@ explicit algorithm or an explicit `Fast` choice.
   helpers. Resolve compute type, scalar kinds, algorithm support and operand
   access consistently in execution, workspace queries, accuracy queries and
   derivatives. Type-only queries must bound cases that need array information.
-  The selection of a call without an algorithm (`Fast()`, the workspace of
-  the task, the timed tile of `gemm!`) is repeated in the flag entries, the
-  wrapper entries, the workspace queries and the derivative resolvers
-  (`qr_pullback_algorithm`, `direct_cotangents`): move it into one resolver
-  that all of them call.
+  The entry points with a workspace and the level 1, rank-one and
+  composition entry points without an algorithm pass their scalars
+  unconverted (`plain_scalar` serves the others), so their first call with
+  integer scalars compiles the checked entry point (5 to 17 ms).
 - Evaluate one structured matrix–vector product with a diagonal correction
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.
@@ -337,8 +336,6 @@ explicit algorithm or an explicit `Fast` choice.
   vectorized error-free emulation of the fused product for Float64, with the
   bits of the library routine, in place of one call of the software routine
   per lane ([design](design.md), section 3).
-- A call with integer scalars, as `gemm!(1, A, B, 0, C)`, compiles its entry
-  point on the first call (60 ms): the workload holds floating-point scalars.
 - Write release notes that state the reproducibility rule per release and
   list the schedules of the defaults that depend on dimensions.
 

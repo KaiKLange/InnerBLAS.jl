@@ -46,17 +46,19 @@ computation, or an output type that cannot represent the result's kind.
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(C)
-        m, n = size(C)
-        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) &&
-            return with_task_workspace(symm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+        dims = (side, size(C)...)
+        takes_task_workspace(symm!, alg, dims, A, B, C) &&
+            return with_task_workspace(symm!, alg, eltype(C), dims, side, uplo, α, A, B, β,
+                                       C)
     end
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    return symm!(side, uplo, α, A, B, β, C, plain_algorithm(symm!, A, B, C))
+    a = plain_scalar(:symm!, :α, α, A, B, C)
+    b = plain_scalar(:symm!, :β, β, A, B, C)
+    return symm!(side, uplo, a, A, B, b, C, plain_algorithm(symm!, A, B, C))
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -67,17 +69,19 @@ end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(C)
-        m, n = size(C)
-        takes_task_workspace(T, task_work(m, n, size(A, 1)), A, B, C) &&
-            return with_task_workspace(hemm!, symm_workspace_size(T, side, m, n, alg), alg, side, uplo, α, A, B, β, C)
+        dims = (side, size(C)...)
+        takes_task_workspace(hemm!, alg, dims, A, B, C) &&
+            return with_task_workspace(hemm!, alg, eltype(C), dims, side, uplo, α, A, B, β,
+                                       C)
     end
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          nothing, alg)
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    return hemm!(side, uplo, α, A, B, β, C, plain_algorithm(hemm!, A, B, C))
+    a = plain_scalar(:hemm!, :α, α, A, B, C)
+    b = plain_scalar(:hemm!, :β, β, A, B, C)
+    return hemm!(side, uplo, a, A, B, b, C, plain_algorithm(hemm!, A, B, C))
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,

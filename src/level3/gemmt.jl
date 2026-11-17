@@ -45,16 +45,19 @@ exclusive to this call.
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(C)
-        n = size(C, 1); k = length(A) ÷ max(n, 1)
-        takes_task_workspace(T, task_work(n, n, k, TASK_WORKSPACE_TRIANGLE_WORK), A, B, C) &&
-            return with_task_workspace(gemmt!, gemmt_workspace_size(T, n, k, alg), alg, uplo, transA, transB, α, A, B, β, C)
+        n = size(C, 1)
+        dims = (n, length(A) ÷ max(n, 1))
+        takes_task_workspace(gemmt!, alg, dims, A, B, C) &&
+            return with_task_workspace(gemmt!, alg, eltype(C), dims, uplo, transA, transB,
+                                       α, A, B, β, C)
     end
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, nothing, alg)
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    return gemmt!(uplo, transA, transB, α, A, B, β, C, plain_algorithm(gemmt!, A, B, C))
+    a = plain_scalar(:gemmt!, :α, α, A, B, C)
+    b = plain_scalar(:gemmt!, :β, β, A, B, C)
+    return gemmt!(uplo, transA, transB, a, A, B, b, C, plain_algorithm(gemmt!, A, B, C))
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,

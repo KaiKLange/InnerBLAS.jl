@@ -119,3 +119,162 @@ end
         end
     end
 end
+
+# The rule of the workspace of the task is stated once (`takes_task_workspace`)
+# for the entry points, the wrappers and the derivative rules.
+@testitem "task workspace: one rule per kernel for the work and the query" tags = [:other] begin
+    const IB = InnerBLAS
+    fast, T = IB.Fast(), Float64
+    w = IB.TASK_WORKSPACE_WORK
+    @test w == 64^3
+    # The elementary products of each kernel from the dimensions of its query.
+    @test IB.task_products(IB.gemm!, 2, 3, 5) == (2, 3, 5)
+    for f in (IB.symm!, IB.hemm!, IB.trsm!, IB.trmm!)
+        @test IB.task_products(f, 'L', 2, 3) == IB.task_products(f, 'l', 2, 3) == (2, 3, 2)
+        @test IB.task_products(f, 'R', 2, 3) == (2, 3, 3)
+    end
+    for f in (IB.syrk!, IB.herk!, IB.gemmt!, IB.syr2k!, IB.her2k!)
+        @test IB.task_products(f, 3, 5) == (3, 3, 5)
+        @test IB.task_work_bound(f) == 8w
+        @test !IB.takes_task_workspace(f, fast, T, (64, 8 * 64 - 1))
+        @test IB.takes_task_workspace(f, fast, T, (64, 8 * 64))
+    end
+    for f in (IB.potrf!, IB.trtri!, IB.potri!)
+        @test IB.task_products(f, 7) == (7, 7, 7)
+        @test !IB.takes_task_workspace(f, fast, T, (63,))
+        @test IB.takes_task_workspace(f, fast, T, (64,))
+    end
+    for f in (IB.getrf!, IB.geqrf!)
+        @test IB.task_products(f, 7, 3) == (7, 3, 3)
+        @test !IB.takes_task_workspace(f, fast, T, (4096, 7))
+        @test IB.takes_task_workspace(f, fast, T, (4096, 8))
+    end
+    for f in (IB.potrs!, IB.getrs!)
+        @test IB.task_products(f, 7, 3) == (7, 7, 3)
+        @test IB.takes_task_workspace(f, fast, T, (64, 64))
+    end
+    @test IB.takes_task_workspace(IB.gemm!, fast, T, (64, 64, 64))
+    @test !IB.takes_task_workspace(IB.gemm!, fast, T, (64, 64, 63))
+    @test IB.takes_task_workspace(IB.trsm!, fast, T, ('R', 1, 512))
+    @test !IB.takes_task_workspace(IB.trsm!, fast, T, ('L', 1, 512))
+    # Fast only, a BLAS type, and arrays of one element type.
+    for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Tuned())
+        @test !IB.takes_task_workspace(IB.gemm!, alg, T, (64, 64, 64))
+    end
+    @test !IB.takes_task_workspace(IB.gemm!, fast, Float16, (64, 64, 64))
+    @test !IB.takes_task_workspace(IB.gemm!, fast, BigFloat, (64, 64, 64))
+    A, B = zeros(64, 64), zeros(Float32, 64, 64)
+    @test IB.takes_task_workspace(IB.gemm!, fast, (64, 64, 64), A, A, A)
+    @test !IB.takes_task_workspace(IB.gemm!, fast, (64, 64, 64), A, B, A)
+    @test !IB.takes_task_workspace(IB.gemm!, fast, (64, 64, 64), B, A, A)
+    @test IB.uniform_blas(Float64, A, A) && !IB.uniform_blas(Float64, A, B)
+    @test !IB.uniform_blas(BigFloat, zeros(BigFloat, 1))
+    # The query of each kernel takes the dimensions of the rule.
+    for (f, dims) in ((IB.gemm!, (64, 64, 64)), (IB.symm!, ('L', 64, 64)),
+                      (IB.hemm!, ('R', 64, 64)), (IB.syrk!, (64, 512)), (IB.herk!, (64, 512)),
+                      (IB.gemmt!, (64, 512)), (IB.syr2k!, (64, 512)), (IB.her2k!, (64, 512)),
+                      (IB.trsm!, ('L', 64, 64)), (IB.trmm!, ('R', 64, 64)), (IB.potrf!, (64,)),
+                      (IB.getrf!, (64, 64)), (IB.geqrf!, (64, 64)), (IB.trtri!, (64,)),
+                      (IB.potri!, (64,)), (IB.potrs!, (64, 64)), (IB.getrs!, (64, 64)))
+        @test IB.takes_task_workspace(f, fast, T, dims)
+        @test IB.workspace_query(f)(T, dims..., fast) isa Int
+    end
+    @test IB.plain_algorithm() === IB.plain_algorithm(IB.gemm!, A, A, A) === IB.PLAIN_FAST ===
+          IB.Fast()
+end
+
+# A call without an algorithm converts integer and floating-point scalars of
+# the machine before its checked entry point (`plain_scalar`), so that the
+# entry point runs with the scalars of the compute type.
+@testitem "plain call: scalars convert before the checked entry point" tags = [:other] setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    ps(a, arrays...) = IB.plain_scalar(:gemm!, :α, a, arrays...)
+    A64, A32, Ac = zeros(2, 2), zeros(Float32, 2, 2), zeros(ComplexF32, 2, 2)
+    for a in (1, true, 0x02, Int8(-3), 0.5f0, 0.5, Float16(0.5))
+        @test ps(a, A64, A64) === Float64(a)
+        @test ps(a, A32) === Float32(a)
+        @test ps(a, A32, A64) === Float64(a)
+        # A real scalar stays real for a complex compute type.
+        @test ps(a, Ac, A32) === Float32(a)
+        @test ps(a, Ac, A64) === Float64(a)
+        # Other compute types keep the scalar for the entry point.
+        for X in (zeros(Float16, 2), zeros(BigFloat, 2), zeros(Int, 2), Real[1.0])
+            @test ps(a, X) === a
+        end
+    end
+    @test ps(0.1, A32) === Float32(0.1)
+    @test ps(1 + 2im, Ac) === ComplexF32(1, 2)
+    @test ps(1.0 + 2.0im, Ac, A64) === ComplexF64(1, 2)
+    # A complex scalar for a real compute type keeps its check in the entry.
+    @test ps(1 + 2im, A64) === 1 + 2im
+    @test ps(1 + 0im, A64) === 1 + 0im
+    # Scalars of other types are unchanged.
+    for a in (1 // 2, big(1), big(0.5), π)
+        @test ps(a, A64) === a
+    end
+    @test ps(2, adjoint(A64), A64) === 2.0
+    # The calls give the bits of the calls with the converted scalars.
+    rng = StableRNG(20261117)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        n = 9
+        A, B, C = test_randn(rng, T, n, n), test_randn(rng, T, n, n), test_randn(rng, T, n, n)
+        x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+        R = real(T)
+        tc = T <: Complex ? 'C' : 'T'
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, n, n, n))
+        @test bits_equal(IB.gemm!('N', tc, 2, A, B, true, copy(C)),
+                         IB.gemm!('N', tc, R(2), A, B, R(1), copy(C)))
+        @test bits_equal(IB.gemm!('N', tc, 2, A, B, 0.5, copy(C), ws),
+                         IB.gemm!('N', tc, R(2), A, B, R(0.5), copy(C), ws))
+        @test bits_equal(IB.gemm!(2, A, adjoint(B), -1, copy(C)),
+                         IB.gemm!(R(2), A, adjoint(B), R(-1), copy(C)))
+        @test bits_equal(IB.gemm!(2, A, adjoint(B), -1, copy(C), ws),
+                         IB.gemm!(R(2), A, adjoint(B), R(-1), copy(C), ws))
+        @test bits_equal(IB.gemv!(tc, 2, A, x, -1, copy(y)),
+                         IB.gemv!(tc, R(2), A, x, R(-1), copy(y)))
+        @test bits_equal(IB.gemv!(2, transpose(A), x, -1, copy(y)),
+                         IB.gemv!(R(2), transpose(A), x, R(-1), copy(y)))
+        for (f!, g!) in ((IB.symv!, IB.symm!), (IB.hemv!, IB.hemm!))
+            @test bits_equal(f!('U', 2, A, x, -1, copy(y)), f!('U', R(2), A, x, R(-1), copy(y)))
+            @test bits_equal(g!('L', 'U', 2, A, B, -1, copy(C)),
+                             g!('L', 'U', R(2), A, B, R(-1), copy(C)))
+        end
+        for f! in (IB.syrk!, IB.herk!)
+            @test bits_equal(f!('U', 'N', 2, A, -1, copy(C)), f!('U', 'N', R(2), A, R(-1), copy(C)))
+        end
+        for f! in (IB.syr2k!, IB.her2k!)
+            @test bits_equal(f!('L', 'N', 2, A, B, -1, copy(C)),
+                             f!('L', 'N', R(2), A, B, R(-1), copy(C)))
+        end
+        @test bits_equal(IB.gemmt!('U', 'N', tc, 2, A, B, -1, copy(C)),
+                         IB.gemmt!('U', 'N', tc, R(2), A, B, R(-1), copy(C)))
+        U = A + n * I
+        for f! in (IB.trsm!, IB.trmm!)
+            @test bits_equal(f!('L', 'U', tc, 'N', 2, U, copy(B)),
+                             f!('L', 'U', tc, 'N', R(2), U, copy(B)))
+        end
+        # A Float64 scalar is rounded to the compute type once.
+        @test bits_equal(IB.gemm!('N', 'N', 0.1, A, B, 0.3, copy(C)),
+                         IB.gemm!('N', 'N', R(0.1), A, B, R(0.3), copy(C)))
+        # A complex scalar: converted for a complex type, rejected for a real
+        # type unless its imaginary part is zero.
+        if T <: Complex
+            @test bits_equal(IB.gemm!('N', 'N', 1 + 2im, A, B, 0, copy(C)),
+                             IB.gemm!('N', 'N', T(1, 2), A, B, R(0), copy(C)))
+            @test_throws ArgumentError IB.herk!('U', 'N', 1 + 2im, A, 0, copy(C))
+        else
+            @test_throws ArgumentError IB.gemm!('N', 'N', 1 + 2im, A, B, 0, copy(C))
+            @test bits_equal(IB.gemm!('N', 'N', 1 + 0im, A, B, 0, copy(C)),
+                             IB.gemm!('N', 'N', R(1), A, B, R(0), copy(C)))
+        end
+    end
+    # Mixed element types and types outside the BLAS keep their conversions.
+    A, B, C = ones(Float32, 3, 3), ones(3, 3), ones(3, 3)
+    @test IB.gemm!('N', 'N', 2, A, B, 1, copy(C)) == 2 * A * B + C
+    Ab = ones(BigFloat, 3, 3)
+    @test IB.gemm!('N', 'N', 2, Ab, Ab, 1, copy(Ab)) == 2 * Ab * Ab + Ab
+    Ai = ones(Int, 3, 3)
+    @test IB.gemm!('N', 'N', 2, Ai, Ai, 1, copy(Ai)) == 2 * Ai * Ai + Ai
+    @test_throws InexactError IB.gemm!('N', 'N', 0.5, Ai, Ai, 1, copy(Ai))
+end

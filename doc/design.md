@@ -2366,6 +2366,20 @@ the following rules.
    precompiled for the forms of `gemm!` in the workload (about 133 MB of the
    image); the other kernels keep the default tile, because their first
    calls with a profile compile for seconds (`trsm!` 45 s, `trmm!` 18 s).
+   The selections of such a call are stated once, in `src/plain.jl`: its
+   algorithm (`plain_algorithm`), the rule of the workspace of the task
+   (`takes_task_workspace(f, alg, T, dims)`, with the elementary products
+   and the workspace query of each kernel), which the entry points with
+   flags, the triangular wrappers, the `Fast` driver of `gemm!` and the QR
+   rule of the Enzyme extension call, and the conversion of its scalars
+   (`plain_scalar`). The entry points of `gemm!`, `gemv!`, `symv!`, `hemv!`,
+   `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`
+   and `trmm!` without an algorithm convert an integer or floating-point
+   scalar of the machine to the compute type before the checked entry
+   point, when that type is a BLAS type. The value is the one the checked
+   entry point computes with, and a call with integer scalars then compiles
+   its small entry method only (6 to 17 ms on a Xeon W-2145 in place of 28
+   to 193 ms).
    A minor release may change the schedule that a default algorithm selects,
    and with it the default bits, when measurements favor another schedule;
    the release notes state the change. An explicit algorithm with stated

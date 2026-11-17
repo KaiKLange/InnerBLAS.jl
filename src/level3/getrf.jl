@@ -52,10 +52,9 @@ algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector, alg::Algorithm)
     if alg isa Fast
-        T = eltype(A)
-        m, n = size(A)
-        takes_task_workspace(T, task_work(m, n, min(m, n)), A) &&
-            return with_task_workspace(getrf!, getrf_workspace_size(T, m, n, alg), alg, A, ipiv)
+        dims = size(A)
+        takes_task_workspace(getrf!, alg, dims, A) &&
+            return with_task_workspace(getrf!, alg, eltype(A), dims, A, ipiv)
     end
     return getrf_checked!(A, ipiv, nothing, alg)
 end

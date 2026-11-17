@@ -50,7 +50,7 @@ function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) w
     alg = derivative_algorithm(IB.plain_algorithm(IB.geqrf!), rest)
     ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
     if alg isa IB.Fast
-        blocked = ws !== nothing || IB.takes_task_workspace(T, IB.task_work(m, n, min(m, n)))
+        blocked = ws !== nothing || IB.takes_task_workspace(IB.geqrf!, alg, T, (m, n))
         return blocked ? IB.fast_qr_blocked(T, alg, m, n) : IB.default_geqrf(T)
     end
     alg isa IB.Blocked && ws === nothing && return IB.Reference()

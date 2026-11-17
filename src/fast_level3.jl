@@ -7,7 +7,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     uniform = eltype(A) === T && eltype(B) === T && eltype(C) === T
     if ws === nothing
         # Without a workspace a large product takes the workspace of the task.
-        uniform && is_blas_type(T) && task_work(m, n, k) &&
+        uniform && takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
             (ws = task_workspace(gemm_workspace_size(T, m, n, k, tiles)))
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))

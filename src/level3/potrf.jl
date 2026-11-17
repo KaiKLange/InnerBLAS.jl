@@ -55,10 +55,9 @@ algorithms through `Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)`.
 """
 function potrf!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(A)
-        n = size(A, 1)
-        takes_task_workspace(T, task_work(n, n, n), A) &&
-            return with_task_workspace(potrf!, potrf_workspace_size(T, n, alg), alg, uplo, A)
+        dims = (size(A, 1),)
+        takes_task_workspace(potrf!, alg, dims, A) &&
+            return with_task_workspace(potrf!, alg, eltype(A), dims, uplo, A)
     end
     return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
 end

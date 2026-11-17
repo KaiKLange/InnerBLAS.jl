@@ -52,10 +52,9 @@ required or short supplied workspace.
 """
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
-        T = eltype(A)
-        n = size(A, 1)
-        takes_task_workspace(T, task_work(n, n, n), A) &&
-            return with_task_workspace(trtri!, trtri_workspace_size(T, n, alg), alg, uplo, diag, A)
+        dims = (size(A, 1),)
+        takes_task_workspace(trtri!, alg, dims, A) &&
+            return with_task_workspace(trtri!, alg, eltype(A), dims, uplo, diag, A)
     end
     return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg)
 end

@@ -75,15 +75,17 @@ function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstra
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
+    a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
     plain_gemm_wide(A, B, C, true) &&
-        return gemm_wide!(eltype(C), transA, transB, α, A, B, β, C)
-    return gemm!(transA, transB, α, A, B, β, C, PLAIN_FAST)
+        return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C)
+    return gemm!(transA, transB, a, A, B, b, C, PLAIN_FAST)
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
     plain_gemm_wide(A, B, C, false) &&
-        return gemm_wide!(eltype(C), transA, transB, α, A, B, β, C, ws)
-    return gemm!(transA, transB, α, A, B, β, C, ws, PLAIN_FAST)
+        return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C, ws)
+    return gemm!(transA, transB, a, A, B, b, C, ws, PLAIN_FAST)
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -107,14 +109,18 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix)
-    plain_gemm_wide(opA, opB, C, true) && return gemm_wide!(eltype(C), α, opA, opB, β, C)
-    return gemm!(α, opA, opB, β, C, PLAIN_FAST)
+    a = plain_scalar(:gemm!, :α, α, opA, opB, C)
+    b = plain_scalar(:gemm!, :β, β, opA, opB, C)
+    plain_gemm_wide(opA, opB, C, true) && return gemm_wide!(eltype(C), a, opA, opB, b, C)
+    return gemm!(a, opA, opB, b, C, PLAIN_FAST)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:gemm!, :α, α, opA, opB, C)
+    b = plain_scalar(:gemm!, :β, β, opA, opB, C)
     plain_gemm_wide(opA, opB, C, false) &&
-        return gemm_wide!(eltype(C), α, opA, opB, β, C, ws)
-    return gemm!(α, opA, opB, β, C, ws, PLAIN_FAST)
+        return gemm_wide!(eltype(C), a, opA, opB, b, C, ws)
+    return gemm!(a, opA, opB, b, C, ws, PLAIN_FAST)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace, alg::Algorithm)

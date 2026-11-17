@@ -362,11 +362,6 @@ function underflow_weight(::typeof(trmm!), ::Fast, ::Type{T}, alpha::Number,
                underflow_weight(trmm!, Reference(), T, alpha, k))
 end
 
-# The algorithm of a call without an algorithm argument: the Fast policy with
-# its default thresholds.
-const PLAIN_FAST = Fast()
-plain_algorithm(args...) = PLAIN_FAST
-
 """
     PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, order=96, calls=5, gain=0.9)
 
