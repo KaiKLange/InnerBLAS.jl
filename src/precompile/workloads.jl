@@ -238,8 +238,8 @@ function core_calls(T; fast=true)
                          ("trsm!","'L','L','N','N',a,A,C"),
                          # The selections of Fast with their own kernels: the
                          # lanes of symv!, the blocks and narrow vectors of
-                         # transposed trsv! and trmv!, the left trsm! blocks,
-                         # the recursive LU and the copied adjoints of potri!.
+                         # transposed trsv! and trmv!, the left trsm! blocks
+                         # and the copied adjoints of potri!.
                          ("symv!","'L',a,A,x,a,y,wsy"),
                          ("trsv!","'U','T','N',F,f"),("trsv!","'U','T','N',S,s"),
                          ("trmv!","'U','T','N',F,f"),("trmv!","'U','T','N',S,s"),

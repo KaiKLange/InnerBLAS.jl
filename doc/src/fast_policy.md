@@ -161,8 +161,9 @@ columns, and `DEFAULT_QR_NB` otherwise; the pullback follows the same rule.
 Without workspace it uses vectorized QR. Reflector products can peel their
 alignment heads from 512 rows. Other element types retain the default.
 
-GETRF uses recursion for Float32 and Float64 matrices with at least as many
-rows as columns and 64 to 128 columns. Lower POTRI of
+GETRF runs the default: a recursion on halves of the columns took 0.90 to
+1.28 times the time of the blocked default for Float32 and Float64 matrices
+of 64 to 128 columns on the Xeon W-2145. Lower POTRI of
 Float32 or Float64 with workspace multiplies through copied adjoints of its
 diagonal blocks. TRTRI, and the inversion step of POTRI, of a BLAS type up to
 the order of `TRTRI_FAST_UNBLOCKED_ORDER` (384 for real types, 160 for

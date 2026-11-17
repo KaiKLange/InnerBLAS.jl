@@ -2224,8 +2224,7 @@ arithmetic mechanisms are:
   output stores or change grouping; their accuracy queries account for both.
   Batch conversion requires finite alpha because applying a nonfinite alpha
   to a zero block sum can introduce NaN that the original batch does not.
-- **Factorizations and compositions.** Recursive LU splits columns and applies
-  triangular solves and products between recursive panels. Cholesky inversion
+- **Factorizations and compositions.** Cholesky inversion
   can multiply by a copied adjoint block. QR can use blocked reflector
   applications and alignment heads in panel products. Small congruences use
   direct reference loops, register tiles or the composition; larger ones can

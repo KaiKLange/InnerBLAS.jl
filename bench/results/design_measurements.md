@@ -305,8 +305,6 @@ code unless stated:
 | `geqrf!` with `Peeled` products | from 512 rows | 0.85 to 0.98 |
 | `geqrf!` with `Peeled` products | below 512 rows | 1.00 to 1.04 |
 | `TransposedLauum` in `potri!` | orders 64 to 1024 | 0.52 to 0.97 |
-| `RecursiveGetrf`, real types | | 0.62 to 0.86 |
-| `RecursiveGetrf`, complex types | | 0.73 to 1.05 |
 | ComplexF32 dots with two accumulators | from 256 elements | 0.70 to 0.91 |
 
 Misaligned loads took up to twice the time of aligned ones in L1 and L2.

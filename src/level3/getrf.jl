@@ -35,8 +35,7 @@ sum is subtracted as one term. The block width changes association and can
 change pivot choices. Reproducible inner algorithms preserve the reference
 composition for the same blocks; `nb` must not exceed a packed update's
 `kc`. With `nb >= min(m,n)`, Blocked gives Reference's bits. Its `panel`
-field does not select a different LU panel. [`Fast`](@ref) may select a
-recursive association while preserving the pivot and singularity rules.
+field does not select a different LU panel. [`Fast`](@ref) runs the default.
 
 Size the optional byte workspace with [`getrf_workspace_size`](@ref).
 Composed kernels use disjoint views of A and share workspace in sequence.

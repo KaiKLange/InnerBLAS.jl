@@ -146,11 +146,8 @@ explicit algorithm or an explicit `Fast` choice.
   rented CPUs. On Zen 4, compare the measured profile with the `:avx512`
   profile on packed and L2-sized products before changing the tile tie-break of
   `measure_gemm_profile`.
-- Refit or drop the Fast GETRF recursion: after the column-block panel, it is
-  slower than the default for ComplexF64 (up to 1.37 at 512×64), ComplexF32,
-  Float32 and tall Float64, and gains 3–6% only for square Float64 of order
-  64–128. Measure the same register-tile column blocks in the lower POTRF
-  panel.
+- Measure the register-tile column blocks of the GETRF panel in the lower
+  POTRF panel.
 - Decide whether right TRMM with op(A) transposed requires a workspace when
   the column stride of A is a multiple of 4 KiB: at orders 512–1024 with
   32–64 rows, the unpacked groups take up to 1.41 times the packed time
@@ -200,10 +197,9 @@ explicit algorithm or an explicit `Fast` choice.
   (1.6–1.9 times MKL; Fast uses the transposed LAUUM), and the remaining
   scalar loops of `potrf_pullback!`.
 - Extend blocked Fast TRSM, fused SYMV/HEMV, blocked TRSV, shared-A batched GEMV,
-  recursive LU, transposed lower-POTRI copies, interleaved complex dots and
+  transposed lower-POTRI copies, interleaved complex dots and
   masked tails to concurrent callers and x86 library comparisons. Measure
-  narrow triangular vectors on more layouts; evaluate recursive LU panels
-  separately from complete recursive factorizations.
+  narrow triangular vectors on more layouts.
 - Extend M1 alignment-head measurements to Float64/complex Level 1 and GEMV/TRMV.
   Validate norm schedules and the cross-batch SIMD prototype across CPUs;
   preserve scaled arithmetic, IAMAX ties/NaNs and rounded `axpy_dot!` inputs.
