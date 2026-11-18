@@ -185,10 +185,8 @@ explicit algorithm or an explicit `Fast` choice.
   tails measured 0.91–1.10 and moved ±7% between builds. Fast transposed TRSV
   with blocks of 8 would gain about 5% for Float64 and ComplexF64 at orders
   40–64.
-- Remove the remaining per-call copy of BySize tables in resolved `Blocked`
-  policies (about 45 ns of default `trtri!` at order 4). Evaluate a whole-order
-  half-width ComplexF32 left TRSM tile at 8–20 rows (0.67–0.85) against its
-  image size.
+- Evaluate a whole-order half-width ComplexF32 left TRSM tile at 8–20 rows
+  (0.67–0.85) against its image size.
 - Speed up the default real lower `potri!`, which runs the dot-lane TRMM
   (1.6–1.9 times MKL; Fast uses the transposed LAUUM), and the remaining
   scalar loops of `potrf_pullback!`.

@@ -694,10 +694,8 @@ check_solve_algorithm(::Tuned, A::AbstractMatrix) = nothing
 # defaults of herk! and trsm!, and the reference for other element types.
 default_algorithm(::typeof(potrf!), A::AbstractMatrix{T}) where {T<:BlasFloat} =
     default_potrf(T)
-function default_potrf(::Type{T}) where {T}
-    is_blas_type(T) || return Reference()
-    return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
-end
+default_potrf(::Type{T}) where {T} =
+    is_blas_type(T) ? type_entry(DEFAULT_FACTORIZATIONS, T) : Reference()
 
 # Default register-block width for upper-panel rows and lower-panel
 # columns. Independent sums share vector loads; each sum keeps its scalar

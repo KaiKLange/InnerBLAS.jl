@@ -434,11 +434,8 @@ end
 default_algorithm(::typeof(trtri!), A::AbstractMatrix{T}) where {T<:BlasFloat} =
     default_trtri(T)
 default_algorithm(::typeof(trtri!), A::AbstractMatrix) = Reference()
-function default_trtri(::Type{T}) where {T}
-    is_blas_type(T) || return Reference()
-    return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T),
-                   default_triangular(T))
-end
+default_trtri(::Type{T}) where {T} =
+    is_blas_type(T) ? type_entry(DEFAULT_INVERSES, T) : Reference()
 
 # The depth (theory, chapter "Factorizations, inverses and solves"): for the
 # unblocked algorithms, the depth Dy of the product of order n - 1, then

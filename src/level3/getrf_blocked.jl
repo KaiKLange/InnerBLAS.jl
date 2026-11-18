@@ -65,10 +65,8 @@ end
 # types.
 default_algorithm(::typeof(getrf!), A::AbstractMatrix{T},
                   ::AbstractVector{Int}) where {T<:BlasFloat} = default_getrf(T)
-function default_getrf(::Type{T}) where {T}
-    is_blas_type(T) || return Reference()
-    return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
-end
+default_getrf(::Type{T}) where {T} =
+    is_blas_type(T) ? type_entry(DEFAULT_FACTORIZATIONS, T) : Reference()
 
 # The panel of the blocked form. For a matrix of a BLAS type with unit-stride
 # columns, the elements on and below the diagonal of each column and the

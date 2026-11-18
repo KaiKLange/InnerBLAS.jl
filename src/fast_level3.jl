@@ -465,6 +465,8 @@ underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) wh
 # The inverses with a profile take its `BySize` also as the panel, which
 # serves the products of `trmm!` with the profile's tile and the bits of the
 # default `Vectorized`.
+# Without a profile it is the default itself, which is not built again.
+fast_inversion(::Fast{Nothing}, d::Algorithm, ::Type) = d
 function fast_inversion(alg::Fast, d::Algorithm, ::Type{T}) where {T}
     blk = fast_tiles(alg, d, T)
     blk isa Blocked || return blk
