@@ -1736,7 +1736,12 @@ of a complex type. Below these orders the packed solve took 1.03 to 1.26
 times the unpacked time on the Xeon W-2145, with the default tiles and
 with those of the `:avx512` profile. The threshold `large` of a left solve
 applies above order `kc`, where packed A serves several row blocks. Each
-profile supplies this value through `TRSM_THRESHOLDS`. Narrower solves need
+profile supplies this value through `TRSM_THRESHOLDS`. The left thresholds
+follow timings on the Xeon W-2145 at orders 64 to 2048 and 8 to 1024
+columns: with the tiles of the `:avx512` profile and `op(A)` transposed, the
+packed solve of a `B` of 8 to 32 columns took 1.2 to 5.7 times the unpacked
+time, so that profile packs such solves from 64 columns for Float64 and
+from 128 for the other types. Narrower solves need
 a matching threshold; below `kc`, the packing rules select transposed A. A power-of-two column
 stride of B still packs by the stride threshold. The threshold combines size,
 a stride-based cache-span estimate, and a condition for columns not aligned to
