@@ -430,6 +430,33 @@ end
     end
     @test IB.trsm_workspace_size(Float64, 'R', 64, 32, u) ==
           IB.trsm_workspace_size(Float64, 'R', 64, 32, P)
+    # Columns of which one to six are within 16 bytes of a multiple of 4 KiB
+    # apart pack from `near`, and need a workspace from it.
+    for (bytes, near) in ((2040, true), (2056, true), (2048, false), (2032, false),
+                          (4080, true), (4112, true), (4096, false), (1364, true),
+                          (680, true), (8184, true), (2036, false), (1, false), (0, false),
+                          (16, false), (64 * 33, false))
+        @test IB.near_page_stride(bytes) == near
+    end
+    q = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(IB.TRSM_NO_PACKING),
+                  IB.TrsmThreshold(IB.TRSM_NO_PACKING; near=IB.PackThreshold(0, 0, 96, 0)))
+    @test q.trsm_transposed.near === IB.PackThreshold(0, 0, 96, 0)
+    for n in (95, 96), bytes in (2040, 2048)
+        @test IB.trsm_packs(q, Float64, false, true, 255, n, bytes, false) ==
+              (n == 96 && bytes == 2040)
+        @test !IB.trsm_packs(q, Float64, false, false, 255, n, bytes, false)
+    end
+    @test IB.trsm_workspace_size(Float64, 'R', 255, 95, q) == 0
+    @test IB.trsm_workspace_size(Float64, 'R', 255, 96, q) ==
+          IB.trsm_workspace_size(Float64, 'R', 255, 96, P)
+    # The default packs such a `B` from order 96 on the right.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), transposed in (false, true)
+        d = IB.trsm_side_algorithm(IB.default_trsm(T), Val(false))
+        rows = 4080 ÷ sizeof(T)
+        @test IB.trsm_packs(d, T, false, transposed, rows, 96, 4080, false)
+        left = IB.trsm_side_algorithm(IB.default_trsm(T), Val(true))
+        @test left.trsm.near === IB.TRSM_NO_PACKING
+    end
     @test IB.trsm_workspace_size(Float64, 'R', 63, 32, u) == 0
     # The stride of a call is that of the columns of B in bytes, and its columns
     # are aligned when their first element and their stride are multiples of

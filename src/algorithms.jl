@@ -434,8 +434,8 @@ struct PackThreshold
 end
 
 """
-    TrsmThreshold(size, span, aliased[, unaligned]; large)
-    TrsmThreshold(size; large)
+    TrsmThreshold(size, span, aliased[, unaligned]; large, near)
+    TrsmThreshold(size; large, near)
 
 The shapes of `B` for which the [`BySize`](@ref) algorithm of `trsm!` runs its
 packed algorithm for one flag of `op(A)`:
@@ -444,12 +444,14 @@ as large as `aliased` for which the order of `A` times the largest power of
 two that divides the stride of its columns in bytes is at least `span`;
 `B` at least as large as `unaligned` whose columns do not all start at a
 multiple of 64 bytes, because its first element or the stride of its
-columns in bytes is not one; and on the left `B` at least as large as
+columns in bytes is not one; `B` at least as large as `near` for which one
+to six times the stride of its columns is within 16 bytes of a multiple of
+4 KiB without being one (`near_page_stride`); and on the left `B` at least as large as
 `large` with an order of `A` above the `kc` of the packed algorithm, for
 which the packed blocks of `A` serve more than one block of rows. The
 thresholds take the rows and columns of `B` as their rows and columns and
 the order of `A` as their `k`. `span` must be a positive `Int`; other values
-raise an `ArgumentError`. `unaligned` and `large` default to
+raise an `ArgumentError`. `unaligned`, `large` and `near` default to
 `PackThreshold(0, 0, 0, typemax(Int))`, and `TrsmThreshold(size)` packs by
 size only.
 
@@ -458,7 +460,10 @@ group of columns that they solve. Columns `2^p` bytes apart fall into a part
 of the cache sets that shrinks as `p` grows, and the columns of an order of
 `A` of `k` overflow it once `k 2^p` approaches the size of the cache. A
 column that does not start at a multiple of 64 bytes splits vectors of 64
-bytes across two cache lines. The packed algorithm solves its blocks on a
+bytes across two cache lines. Columns whose distance is within a few bytes
+of a multiple of 4 KiB make a load from one column depend on the store to
+another, because the processor compares the low 12 bits of the addresses
+first. The packed algorithm solves its blocks on a
 copy whose leading dimension adds 8 to 15 elements to the rows
 (`trsm_diagonal_ld`); this breaks power-of-two strides for row counts that are
 powers of two of at least 16, but not for every row count.
@@ -469,16 +474,19 @@ struct TrsmThreshold
     aliased::PackThreshold
     unaligned::PackThreshold
     large::PackThreshold
+    near::PackThreshold
     function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold,
                            unaligned::PackThreshold=TRSM_NO_PACKING;
-                           large::PackThreshold=TRSM_NO_PACKING)
+                           large::PackThreshold=TRSM_NO_PACKING,
+                           near::PackThreshold=TRSM_NO_PACKING)
         1 <= span <= typemax(Int) ||
             throw(ArgumentError("TrsmThreshold needs a positive Int span, got $span"))
-        return new(size, Int(span), aliased, unaligned, large)
+        return new(size, Int(span), aliased, unaligned, large, near)
     end
 end
-TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING) =
-    TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING; large)
+TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING,
+              near::PackThreshold=TRSM_NO_PACKING) =
+    TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING; large, near)
 
 # A threshold of the stride conditions that no product reaches: no array has
 # typemax(Int) rows, and the first comparison fails.

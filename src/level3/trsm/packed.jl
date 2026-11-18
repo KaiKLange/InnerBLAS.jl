@@ -52,7 +52,24 @@
     return trsm_large_order(alg.packed, t, T, left, m, n) ||
            packs(t.size, m, n, k) ||
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
-           (!aligned && packs(t.unaligned, m, n, k))
+           (!aligned && packs(t.unaligned, m, n, k)) ||
+           (packs(t.near, m, n, k) && near_page_stride(bytes))
+end
+# Whether one to six times `bytes`, the distance of the columns of `B`, is
+# within 16 bytes of a multiple of 4 KiB without being one. The unpacked
+# tiles then load from one column what looks, in the low 12 bits of the
+# address, like the element just stored to another, and wait for the store.
+# On a Xeon W-2145 the unpacked right solve of such a `B` takes 1.15 to 1.45
+# times the packed time from order 96 (255, 257, 341 or 1023 rows of
+# Float64; 255, 341, 511 or 1025 rows of Float32).
+@inline function near_page_stride(bytes::Integer)
+    bytes >= 512 || return false
+    b = Int(bytes) & 4095
+    for j in 1:6
+        r = (j * b) & 4095
+        0 < min(r, 4096 - r) <= 16 && return true
+    end
+    return false
 end
 # For orders above kc, pack a left solve once B reaches the `large`
 # threshold. A right solve also requires at least 32 rows and
@@ -87,7 +104,9 @@ end
 @inline function trsm_packs_some(alg::BySize, ::Type{T}, left::Bool, m::Integer,
                                  n::Integer) where {T}
     return trsm_packs(alg, T, left, false, m, n, 0, false) ||
-           trsm_packs(alg, T, left, true, m, n, 0, false)
+           trsm_packs(alg, T, left, true, m, n, 0, false) ||
+           (m > 0 && n > 0 && (packs(alg.trsm.near, m, n, left ? m : n) ||
+                               packs(alg.trsm_transposed.near, m, n, left ? m : n)))
 end
 
 # The bytes between the columns of `B` for its layout `lay`, and whether its

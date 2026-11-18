@@ -1746,7 +1746,14 @@ order 64 for Float32). A complex `B` of at least 256 rows packs from order
 from order 256 with at least 64 rows for Float64 with `op(A) = A`, from
 order 128 with `op(A)` transposed, and for the complex types from orders 64
 to 192. Below these sizes the unpacked solve took 0.84 to 0.97 of the
-packed time.
+packed time. A `B` for which one to six times the distance of the columns is
+within 16 bytes of a multiple of 4 KiB without being one (`near_page_stride`:
+255, 257, 341 or 1023 rows of Float64) packs from order 96: the unpacked
+tiles load from one column what has, in the low 12 bits of the address, the
+position of an element just stored to another column, the processor delays
+the load, and the unpacked solve takes 1.1 to 1.45 times the packed time.
+The workspace query does not know the stride, so it returns the bytes of
+the packed solve from order 96 on the right.
 
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
 layout that could need packing. Negative dimensions, an invalid side or a

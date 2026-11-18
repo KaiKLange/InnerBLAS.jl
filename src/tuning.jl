@@ -97,26 +97,31 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     # `t` that also packs a left solve of an order of A above kc from the
     # size `l`.
     large(t, l) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=l),
+    # `t` that also packs a `B` whose columns are nearly a multiple of 4 KiB
+    # apart (`near_page_stride`) from an order of A of 96.
+    near(t) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=t.large,
+                            near=PackThreshold(0, 0, 96, 0)),
     # Right solves, from timings of packed against unpacked solves on a
     # Xeon W-2145 at orders 64 to 640 and 64 to 2048 rows: a complex `B` of
-    # at least 256 rows packs from order 320, and a `B` with columns a power
-    # of two of bytes apart from a span of 640 KiB.
+    # at least 256 rows packs from order 320, a `B` with columns a power
+    # of two of bytes apart from a span of 640 KiB, and a `B` with columns
+    # nearly a multiple of 4 KiB apart from order 96.
     r = PackThreshold(256, 320, 0, 0),
-    complex_right(u=TRSM_NO_PACKING) = by_stride(640 * 1024, 128, r, u),
+    complex_right(u=TRSM_NO_PACKING) = near(by_stride(640 * 1024, 128, r, u)),
     f32_large = PackThreshold(512, 12, 0, 18 * 10^6),
     f32_large_t = PackThreshold(0, 16, 0, 0),
     c32_large_t = PackThreshold(0, 32, 0, 6 * 10^6),
     c64_large_t = PackThreshold(0, 8, 0, 128 * 10^6),
     default = (Float32=(left=(large(never, f32_large),
                               large(by_size(PackThreshold(0, 64, 0, 32^3)), f32_large_t)),
-                        right=both(by_stride(1024 * 1024, 64))),
+                        right=both(near(by_stride(1024 * 1024, 64)))),
                Float64=(left=(large(never, PackThreshold(448, 16, 0, 6 * 10^6)),
                               large(by_size(PackThreshold(0, 128, 0, 32^3)),
                                     PackThreshold(0, 32, 0, 32^3))),
-                        right=(by_stride(768 * 1024, 160, TRSM_NO_PACKING,
-                                         PackThreshold(64, 256, 0, 0)),
-                               by_stride(640 * 1024, 128, TRSM_NO_PACKING,
-                                         PackThreshold(8, 128, 0, 0)))),
+                        right=(near(by_stride(768 * 1024, 160, TRSM_NO_PACKING,
+                                              PackThreshold(64, 256, 0, 0))),
+                               near(by_stride(640 * 1024, 128, TRSM_NO_PACKING,
+                                              PackThreshold(8, 128, 0, 0))))),
                ComplexF32=(left=(large(never, PackThreshold(0, 24, 0, 8 * 10^6)),
                                  large(never, c32_large_t)),
                            right=(complex_right(PackThreshold(256, 192, 0, 0)),
