@@ -78,7 +78,7 @@ pair `(trsm, trsm_transposed)` for stored and transposed `op(A)`.
 Each [`TrsmThreshold`](@ref) combines alternative conditions on work, stride
 span, alignment, and order. Its `large` condition applies to left solves
 whose order exceeds the packed algorithm's `kc`. Right solves above `kc`
-also use `TRSM_RIGHT_ORDER_ELEMENTS`. A work cutoff of `256^3 + 1` requires
+also use [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref). A work cutoff of `256^3 + 1` requires
 strictly more than `256^3` multiply-adds; `typemax(Int)` disables a condition
 for practical problem sizes.
 
@@ -98,23 +98,24 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     # size `l`.
     large(t, l) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=l),
     # `t` that also packs a `B` whose columns are nearly a multiple of 4 KiB
-    # apart (`near_page_stride`) from an order of A of 96.
-    near(t) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=t.large,
-                            near=PackThreshold(0, 0, 96, 0)),
+    # apart (`near_page_stride`) from an order of A of k.
+    near(t, k=96) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=t.large,
+                                  near=PackThreshold(0, 0, k, 0)),
     # Right solves, from timings of packed against unpacked solves on a
     # Xeon W-2145 at orders 64 to 640 and 64 to 2048 rows: a complex `B` of
     # at least 256 rows packs from order 320, a `B` with columns a power
     # of two of bytes apart from a span of 640 KiB, and a `B` with columns
-    # nearly a multiple of 4 KiB apart from order 96.
+    # nearly a multiple of 4 KiB apart from order 96, or 64 in single
+    # precision.
     r = PackThreshold(256, 320, 0, 0),
-    complex_right(u=TRSM_NO_PACKING) = near(by_stride(640 * 1024, 128, r, u)),
+    complex_right(u=TRSM_NO_PACKING, k=96) = near(by_stride(640 * 1024, 128, r, u), k),
     f32_large = PackThreshold(512, 12, 0, 18 * 10^6),
     f32_large_t = PackThreshold(0, 16, 0, 0),
     c32_large_t = PackThreshold(0, 32, 0, 6 * 10^6),
     c64_large_t = PackThreshold(0, 8, 0, 128 * 10^6),
     default = (Float32=(left=(large(never, f32_large),
                               large(by_size(PackThreshold(0, 64, 0, 32^3)), f32_large_t)),
-                        right=both(near(by_stride(1024 * 1024, 64)))),
+                        right=both(near(by_stride(1024 * 1024, 64), 64))),
                Float64=(left=(large(never, PackThreshold(448, 16, 0, 6 * 10^6)),
                               large(by_size(PackThreshold(0, 128, 0, 32^3)),
                                     PackThreshold(0, 32, 0, 32^3))),
@@ -124,24 +125,28 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
                                               PackThreshold(8, 128, 0, 0))))),
                ComplexF32=(left=(large(never, PackThreshold(0, 24, 0, 8 * 10^6)),
                                  large(never, c32_large_t)),
-                           right=(complex_right(PackThreshold(256, 192, 0, 0)),
-                                  complex_right(PackThreshold(0, 64, 0, 0)))),
+                           right=(complex_right(PackThreshold(256, 192, 0, 0), 64),
+                                  complex_right(PackThreshold(0, 64, 0, 0), 64))),
                ComplexF64=(left=(large(never, PackThreshold(0, 16, 0, 20 * 10^6)),
                                  large(never, c64_large_t)),
                            right=(complex_right(PackThreshold(0, 96, 0, 0)),
                                   complex_right()))),
-    tuned_real = both(by_stride(1536 * 1024, 96)),
+    # Right solves of the `:avx512` profile. With its tiles, a `B` with
+    # columns nearly a multiple of 4 KiB apart took 0.84 to 0.95 of the
+    # unpacked time packed from order 128 for `op(A) = A`, and for Float32
+    # with `op(A)` transposed.
+    tuned_real = by_stride(1536 * 1024, 96),
     tuned_complex(u=TRSM_NO_PACKING) = by_stride(1024 * 1024, 0, TRSM_NO_PACKING, u)
 
     (default=default, avx2=default,
      avx512=(Float32=(left=(large(never, f32_large),
                             large(by_size(PackThreshold(256, 256, 0, 0)), f32_large_t)),
-                      right=tuned_real),
+                      right=both(near(tuned_real, 128))),
              Float64=(left=(large(by_size(PackThreshold(128, 128, 128, 0)),
                                   PackThreshold(384, 16, 0, 6 * 10^6)),
                             large(by_size(PackThreshold(96, 128, 0, 0)),
                                   PackThreshold(64, 0, 0, 64^3))),
-                      right=tuned_real),
+                      right=(near(tuned_real, 128), tuned_real)),
              ComplexF32=(left=(large(by_size(PackThreshold(448, 48, 448, 0)),
                                      PackThreshold(512, 12, 0, 4_500_000)),
                                large(by_size(PackThreshold(64, 128, 0, 0)), c32_large_t)),
@@ -150,7 +155,7 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
              ComplexF64=(left=(large(by_size(PackThreshold(256, 0, 256, 160^3)),
                                      PackThreshold(384, 12, 0, 0)),
                                large(never, PackThreshold(448, 64, 0, 0))),
-                         right=both(tuned_complex()))),
+                         right=(near(tuned_complex(), 128), tuned_complex()))),
      neon=default)
 end
 

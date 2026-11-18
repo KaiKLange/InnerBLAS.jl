@@ -72,26 +72,46 @@ end
     return false
 end
 # For orders above kc, pack a left solve once B reaches the `large`
-# threshold. A right solve also requires at least 32 rows and
-# TRSM_RIGHT_ORDER_ELEMENTS elements. Explicit thresholds can select other
-# crossovers; stride thresholds handle large power-of-two column spacing.
+# threshold. A right solve also requires the order and the rows of
+# `trsm_right_order` and TRSM_RIGHT_ORDER_ELEMENTS elements. Explicit
+# thresholds can select other crossovers; stride thresholds handle large
+# power-of-two column spacing.
 @inline function trsm_large_order(alg::Packed, t::TrsmThreshold, ::Type{T}, left::Bool,
                                   m::Integer, n::Integer) where {T}
     left && return T <: BlasFloat && m > alg.kc && packs(t.large, m, n, m)
-    return n > alg.kc && m >= 32 && m >= cld(TRSM_RIGHT_ORDER_ELEMENTS(T), n)
+    r = trsm_right_order(T)
+    return n > alg.kc && n >= r.order && m >= r.rows &&
+           m >= cld(TRSM_RIGHT_ORDER_ELEMENTS(T), n)
 end
+
+# The least order of `A` and the fewest rows of `B` with which a right solve
+# of an order above kc packs. On a Xeon W-2145, with the default tiles and
+# those of the `:avx512` profile, the packed solve of a `B` with aligned
+# columns took 1.03 to 1.26 times the unpacked time below these orders and
+# 0.50 to 1.07 of it from them, and a real `B` of 40 or 72 rows 1.0 to 2.0
+# times at every order up to 2048.
+@inline trsm_right_order(::Type{T}) where {T} = (order=1, rows=32)
+@inline trsm_right_order(::Type{Float64}) = (order=448, rows=128)
+@inline trsm_right_order(::Type{Float32}) = (order=384, rows=128)
+@inline trsm_right_order(::Type{ComplexF64}) = (order=320, rows=32)
+@inline trsm_right_order(::Type{ComplexF32}) = (order=384, rows=32)
 
 """
     TRSM_RIGHT_ORDER_ELEMENTS(T) -> Int
 
 The number of elements of `B` from which the [`BySize`](@ref) algorithm of
-`trsm!` packs a right solve with an order of `A` above `kc`, with at least
-32 rows: 1 MiB of a real type, and 16384 elements, 128 KiB of `ComplexF32`
-and 256 KiB of `ComplexF64`, of a complex type, whose solves take more
-operations per element. It changes the speed only.
+`trsm!` packs a right solve with an order of `A` above `kc`: 1 MiB of
+`Float64`, 512 KiB of `Float32` and 256 KiB of a complex BLAS type, whose
+solves take more operations per element, and 1 MiB of another type. A BLAS
+type also needs an order of `A` of at least 448 for `Float64`, 384 for
+`Float32` and `ComplexF32` and 320 for `ComplexF64`, and a `B` of at least
+128 rows of a real type or 32 rows of a complex type; another type needs 32
+rows. It changes the speed only.
 """
 TRSM_RIGHT_ORDER_ELEMENTS(::Type{T}) where {T} = max(1, 2^20 ÷ sizeof(T))
-TRSM_RIGHT_ORDER_ELEMENTS(::Type{<:Complex}) = 16384
+TRSM_RIGHT_ORDER_ELEMENTS(::Type{Float32}) = 131072
+TRSM_RIGHT_ORDER_ELEMENTS(::Type{ComplexF64}) = 16384
+TRSM_RIGHT_ORDER_ELEMENTS(::Type{ComplexF32}) = 32768
 
 # Whether k times the largest power of two that divides `bytes` is at least
 # `span`.

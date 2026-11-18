@@ -400,12 +400,17 @@ end
         @test IB.trsm_workspace_size(Float64, 'L', k, n, narrow) == 0
     end
     @test !IB.trsm_packs(t, Float64, false, false, 1, 257, 8, true)
-    for (T, m, n) in ((Float64, 32, 4096), (Float32, 64, 4096), (Float32, 32, 8192),
-                      (ComplexF64, 32, 512), (ComplexF32, 32, 512))
-        @test IB.TRSM_RIGHT_ORDER_ELEMENTS(T) == m * n
-        @test IB.trsm_packs(t, T, false, true, m, n, 8, true)
-        @test !IB.trsm_packs(t, T, false, true, m, n - 1, 8, true)
-        @test !IB.trsm_packs(t, T, false, true, m - 1, n, 8, true)
+    for (T, order, rows, elements) in ((Float64, 448, 128, 131072),
+                                       (Float32, 384, 128, 131072),
+                                       (ComplexF64, 320, 32, 16384),
+                                       (ComplexF32, 384, 32, 32768))
+        @test IB.TRSM_RIGHT_ORDER_ELEMENTS(T) == elements
+        @test IB.trsm_right_order(T) == (order=order, rows=rows)
+        m = max(rows, cld(elements, order))
+        @test IB.trsm_packs(t, T, false, true, m, order, 8, true)
+        @test !IB.trsm_packs(t, T, false, true, m, order - 1, 8, true)
+        @test !IB.trsm_packs(t, T, false, true, m - 1, order, 8, true)
+        @test !IB.trsm_packs(t, T, false, true, rows - 1, 2^20, 8, true)
     end
     @test !IB.trsm_packs(t, ComplexF64, false, true, 31, 2^20, 8, true)
     @test !IB.trsm_packs(t, Float64, true, true, 256, 10^6, 8, true)
@@ -449,11 +454,21 @@ end
     @test IB.trsm_workspace_size(Float64, 'R', 255, 95, q) == 0
     @test IB.trsm_workspace_size(Float64, 'R', 255, 96, q) ==
           IB.trsm_workspace_size(Float64, 'R', 255, 96, P)
-    # The default packs such a `B` from order 96 on the right.
+    # The default packs such a `B` on the right from order 96, or 64 in
+    # single precision, and the `:avx512` profile from order 128 for
+    # `op(A) = A`.
     for T in (Float32, Float64, ComplexF32, ComplexF64), transposed in (false, true)
         d = IB.trsm_side_algorithm(IB.default_trsm(T), Val(false))
         rows = 4080 ÷ sizeof(T)
-        @test IB.trsm_packs(d, T, false, transposed, rows, 96, 4080, false)
+        order = real(T) === Float32 ? 64 : 96
+        @test IB.trsm_packs(d, T, false, transposed, rows, order, 4080, false)
+        @test (transposed ? d.trsm_transposed : d.trsm).near ===
+              IB.PackThreshold(0, 0, order, 0)
+        w = IB.trsm_side_algorithm(IB.gemm_profile(T, :avx512).trsm, Val(false))
+        @test w.trsm.near ===
+              (T === ComplexF32 ? IB.TRSM_NO_PACKING : IB.PackThreshold(0, 0, 128, 0))
+        @test w.trsm_transposed.near ===
+              (T === Float32 ? IB.PackThreshold(0, 0, 128, 0) : IB.TRSM_NO_PACKING)
         left = IB.trsm_side_algorithm(IB.default_trsm(T), Val(true))
         @test left.trsm.near === IB.TRSM_NO_PACKING
     end

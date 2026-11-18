@@ -1728,8 +1728,13 @@ complex profiles with NEON thresholds use 2x4 on the right. A packed left
 solve of a complex type solves its diagonal blocks with the left tile of the
 BySize, and of a real type with its packed tile. With workspace, BySize packs
 when the `TrsmThreshold` of the flag of `op(A)` matches, and above order `kc`
-for right solves of `B` with at least 32 rows and 1 MiB of a real type or
-16384 elements of a complex type. The threshold `large` of a left solve
+for right solves from the order, the rows and the elements of `B` of
+`TRSM_RIGHT_ORDER_ELEMENTS`: order 448 for Float64, 384 for Float32 and
+ComplexF32 and 320 for ComplexF64, with at least 128 rows of a real type or
+32 of a complex type, and 1 MiB of Float64, 512 KiB of Float32 or 256 KiB
+of a complex type. Below these orders the packed solve took 1.03 to 1.26
+times the unpacked time on the Xeon W-2145, with the default tiles and
+with those of the `:avx512` profile. The threshold `large` of a left solve
 applies above order `kc`, where packed A serves several row blocks. Each
 profile supplies this value through `TRSM_THRESHOLDS`. Narrower solves need
 a matching threshold; below `kc`, the packing rules select transposed A. A power-of-two column
@@ -1748,12 +1753,17 @@ order 128 with `op(A)` transposed, and for the complex types from orders 64
 to 192. Below these sizes the unpacked solve took 0.84 to 0.97 of the
 packed time. A `B` for which one to six times the distance of the columns is
 within 16 bytes of a multiple of 4 KiB without being one (`near_page_stride`:
-255, 257, 341 or 1023 rows of Float64) packs from order 96: the unpacked
+255, 257, 341 or 1023 rows of Float64) packs from order 96, or from order
+64 in single precision: the unpacked
 tiles load from one column what has, in the low 12 bits of the address, the
 position of an element just stored to another column, the processor delays
 the load, and the unpacked solve takes 1.1 to 1.45 times the packed time.
 The workspace query does not know the stride, so it returns the bytes of
-the packed solve from order 96 on the right.
+the packed solve from that order on the right. The `:avx512` profile packs
+such a `B` from order 128 for `op(A) = A`, and for Float32 with `op(A)`
+transposed, where the packed solve took 0.84 to 0.95 of the unpacked time;
+for ComplexF32 the times did not separate. The unpacked left solves take
+the same time at these strides.
 
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
 layout that could need packing. Negative dimensions, an invalid side or a

@@ -307,13 +307,11 @@ explicit algorithm or an explicit `Fast` choice.
   `TASK_WORKSPACE_WORK` and its factor of eight for the products on a
   triangle, `QR_WIDE_BLOCK`, and the Fast thresholds of TRSM, GETRF, TRTRI,
   TRMM and the GEMM inner products.
-- Right `trsm!` with a workspace, on the Xeon W-2145: above order `kc`, a
-  `B` of 1 MiB with aligned columns packs and takes 1.05 to 1.17 times the
-  unpacked time at orders 320 to 640 (`TRSM_RIGHT_ORDER_ELEMENTS`). Validate
-  the refitted right thresholds and the condition on columns nearly a
-  multiple of 4 KiB apart (`near_page_stride`) on the M1 and an AVX2 CPU,
-  and measure that condition for left solves, for the `:avx512` profile
-  and for the unpacked tiles of `trmm!` and `gemm!`.
+- Right `trsm!` with a workspace: validate on the M1 and an AVX2 CPU the
+  refitted right thresholds, the orders and rows from which a right solve
+  above order `kc` packs (`trsm_right_order`), and the condition on columns
+  nearly a multiple of 4 KiB apart (`near_page_stride`). Measure that
+  condition for the unpacked tiles of `trmm!` and `gemm!`.
 - The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
   measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
   AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an

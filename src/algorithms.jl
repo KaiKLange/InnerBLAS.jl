@@ -615,8 +615,8 @@ products, and `gemmt!` with both flags transposed, decide by `rank_k` and
 [`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the
 [`TrsmThreshold`](@ref) `trsm` for `op(A) = A` or `trsm_transposed` for
 `op(A)` transposed, and on side 'R' for an order of `A` above `packed.kc`
-with `B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref)
-elements; every other call runs `unpacked`. All give the bits of
+with the order, the rows and the elements of `B` of
+[`TRSM_RIGHT_ORDER_ELEMENTS`](@ref); every other call runs `unpacked`. All give the bits of
 `Reference`. Without them, both are
 `TrsmThreshold(PackThreshold(0, 0, 0, 256^3 + 1))`, more than `256^3`
 multiply-adds whatever the stride of `B`.
