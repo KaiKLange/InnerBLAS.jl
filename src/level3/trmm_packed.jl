@@ -812,14 +812,18 @@ end
 # packed driver does not give the lane sums of its default arithmetic. A
 # right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
 # the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
-# groups load across rows of A, from fewer rows or bytes.
+# groups load across rows of A, from fewer rows or bytes. A real right
+# product also packs a `B` with columns `bytes` apart that are nearly a
+# multiple of 4 KiB (`near_page_stride`) from the sizes of
+# `trmm_near_packs`; `bytes = 0` stands for an unknown stride.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
-                            n::Integer) where {T}
+                            n::Integer, bytes::Integer=0) where {T}
     T <: BlasFloat || return false
     if left
         fa isa NoTrans || return false
         return m > (T <: Complex ? TRMM_LEFT_PACK_ORDER - 1 : TRMM_DIAGONAL_ORDER)
     end
+    trmm_near_packs(T, m, n) && near_page_stride(bytes) && return true
     n > TRMM_RIGHT_PACK_ORDER || return false
     th = T <: Complex ? TRMM_RIGHT_PACK.complex : TRMM_RIGHT_PACK.real
     stored = fa isa NoTrans
@@ -828,9 +832,20 @@ end
     return m >= (stored ? th.rows : th.transposed_rows) &&
            bytes >= (stored ? th.bytes : th.transposed_bytes)
 end
-# Whether it does for some flag of op(A): the calls that need a workspace.
+# Whether it does for some flag of op(A) and some stride of B: the calls
+# that need a workspace.
 @inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
-    trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n)
+    trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n) ||
+    (!left && trmm_near_packs(T, m, n))
+# The sizes from which a right product packs a `B` whose columns are nearly a
+# multiple of 4 KiB apart: at least 192 rows and order 192 for Float64 or 320
+# for Float32. On a Xeon W-2145 the unpacked groups of such a `B` take 1.2 to
+# 1.6 times their time at other strides, and the packed driver took 0.77 to
+# 0.97 of the unpacked time from these sizes up to order 384, and 1.0 to 1.2
+# times below them. The complex products did not gain below order 384.
+@inline trmm_near_packs(::Type{T}, m::Integer, n::Integer) where {T} = false
+@inline trmm_near_packs(::Type{Float64}, m::Integer, n::Integer) = m >= 192 && n >= 192
+@inline trmm_near_packs(::Type{Float32}, m::Integer, n::Integer) = m >= 192 && n >= 320
 const TRMM_RIGHT_PACK_ORDER = 256
 
 """

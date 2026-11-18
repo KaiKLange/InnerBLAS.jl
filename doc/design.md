@@ -1869,7 +1869,13 @@ order 2048 for a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right for
 an order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
 rows with `op(A)` transposed) for a real type and 2 MiB in at least 128
 rows (1.5 MiB with `op(A)` transposed) for a complex type
-(`TRMM_RIGHT_PACK`). Smaller right products retain
+(`TRMM_RIGHT_PACK`). A real right product also packs a `B` whose columns
+are nearly a multiple of 4 KiB apart (`near_page_stride`) from 192 rows and
+order 192 for Float64 or 320 for Float32 (`trmm_near_packs`): its unpacked
+groups take 1.2 to 1.6 times their time at other strides, and the packed
+driver took 0.77 to 0.97 of that time. The workspace query does not know
+the stride and returns the packed bytes from these sizes. `gemm!` and the
+left products take the same time at these strides. Smaller right products retain
 the unpacked schedule: while the rows of `B` that its groups share stay in
 cache, its wider register blocks take less time than the portable packed
 tile, by up to 1.9 times on the Xeon in cache. The complex left products

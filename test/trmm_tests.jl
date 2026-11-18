@@ -363,7 +363,33 @@ end
         d = IB.default_algorithm(IB.trmm!, T)
         @test IB.trmm_workspace_size(T, 'L', 64, 1000, d) == 0
         @test (IB.trmm_workspace_size(T, 'L', 65, 1, d) > 0) == (T <: Real)
-        @test IB.trmm_workspace_size(T, 'R', 1000, 256, d) == 0
+        @test IB.trmm_workspace_size(T, 'R', 191, 256, d) == 0
+        # A real right product packs a `B` with columns nearly a multiple of
+        # 4 KiB apart from 192 rows and order 192 for Float64 or 320 for
+        # Float32, with the bits of the unpacked groups; the query, which
+        # does not know the stride, needs a workspace from these sizes.
+        order = T === Float64 ? 192 : 320
+        for fa in (IB.NoTrans(), IB.Trans()), (r, n) in ((192, order), (191, order),
+                                                         (192, order - 1))
+            near = T <: Real && r == 192 && n == order
+            @test IB.trmm_packs(T, false, fa, r, n, 4088) == near
+            @test !IB.trmm_packs(T, false, fa, r, n, 4096)
+            @test !IB.trmm_packs(T, false, fa, r, n)
+            @test (IB.trmm_workspace_size(T, 'R', r, n, d) > 0) == near
+        end
+        if T <: Real
+            ld = 4096 ÷ sizeof(T) - 1
+            An, _ = trmm_operands(rng, T, 'R', 'L', 'N', 192, order)
+            P = test_randn(rng, T, ld, order)
+            wsn = fill(0xff, IB.trmm_workspace_size(T, 'R', 192, order, d))
+            for trans in ('N', 'T')
+                X = IB.trmm!('R', 'L', trans, 'N', 2, An, copy(P)[1:192, :], d)
+                Q = copy(P)
+                IB.trmm!('R', 'L', trans, 'N', 2, An, view(Q, 1:192, :), wsn, d)
+                @test bits_equal(Q[1:192, :], X)
+                @test bits_equal(Q[193:end, :], P[193:end, :])
+            end
+        end
         # The right side packs above order 256 from the rows and bytes of B
         # of TRMM_RIGHT_PACK for each flag of op(A); the query needs a
         # workspace where some flag packs.

@@ -79,8 +79,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
-  column-order and left-solve thresholds with NEON and AVX2 tiles; include
-  transposed AVX-512 solves and narrow Float64 left solves near order 1536.
+  column-order and left-solve thresholds with NEON and AVX2 tiles, and the
+  left thresholds of the default and of the `:avx512` profile, refitted on
+  the Xeon W-2145, on a second AVX-512 CPU.
   Extend GEMM cache-block sweeps to held-out shapes, layouts and caller counts,
   and record package-image construction and first-call compilation costs.
 - Close the outstanding [TRSM profile calibration gaps](../bench/results/2026-10-30_m1_trsm_callers.md):
@@ -310,8 +311,11 @@ explicit algorithm or an explicit `Fast` choice.
 - Right `trsm!` with a workspace: validate on the M1 and an AVX2 CPU the
   refitted right thresholds, the orders and rows from which a right solve
   above order `kc` packs (`trsm_right_order`), and the condition on columns
-  nearly a multiple of 4 KiB apart (`near_page_stride`). Measure that
-  condition for the unpacked tiles of `trmm!` and `gemm!`.
+  nearly a multiple of 4 KiB apart (`near_page_stride`), for `trsm!` and
+  for the real right `trmm!` (`trmm_near_packs`). The packed right `trmm!`
+  of ComplexF64 took 0.80 to 0.89 of the unpacked time at orders 384 to 512
+  with 250 rows at every stride, below the bytes of `TRMM_RIGHT_PACK`;
+  refit them.
 - The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
   measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
   AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an

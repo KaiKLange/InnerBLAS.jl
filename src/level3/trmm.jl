@@ -134,7 +134,7 @@ function trmm_arrays!(alg::Algorithm, left::Bool, upper::Bool, fa::OpFlag, unit:
             trmm_right!(Reference(), upper, fa, unit, αT, A, B, m, n)
         end
     elseif ws !== nothing && alg isa Union{Vectorized,BySize} && layout(A, B) isa UnitStride &&
-           trmm_packs(eltype(B), left, fa, m, n)
+           trmm_packs(eltype(B), left, fa, m, n, column_bytes(layout(B), B))
         trmm_packed!(trmm_gemm(alg, eltype(B)).packed, trmm_lanes(alg, eltype(B)), left, upper,
                      fa, unit, αT, A, B, m, n, ws)
     elseif left
