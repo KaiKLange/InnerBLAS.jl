@@ -149,11 +149,6 @@ explicit algorithm or an explicit `Fast` choice.
   `measure_gemm_profile`.
 - Measure the register-tile column blocks of the GETRF panel in the lower
   POTRF panel.
-- Decide whether right TRMM with op(A) transposed requires a workspace when
-  the column stride of A is a multiple of 4 KiB: at orders 512–1024 with
-  32–64 rows, the unpacked groups take up to 1.41 times the packed time
-  because of L1 set conflicts, and the workspace query does not know the
-  stride.
 - Validate `Fast(trmm_pack_columns=32)` with four Float64 callers and on other
   CPUs. Refit real transposed-left TRMM tile and packing thresholds on held-out
   shapes. Evaluate a packed diagonal-block kernel separately from whole-call
@@ -312,10 +307,10 @@ explicit algorithm or an explicit `Fast` choice.
   refitted right thresholds, the orders and rows from which a right solve
   above order `kc` packs (`trsm_right_order`), and the condition on columns
   nearly a multiple of 4 KiB apart (`near_page_stride`), for `trsm!` and
-  for the real right `trmm!` (`trmm_near_packs`). The packed right `trmm!`
-  of ComplexF64 took 0.80 to 0.89 of the unpacked time at orders 384 to 512
-  with 250 rows at every stride, below the bytes of `TRMM_RIGHT_PACK`;
-  refit them.
+  for the real right `trmm!` (`trmm_near_packs`). Validate there also the
+  sizes of `TRMM_RIGHT_PACK` per type and the sizes from which a right
+  `trmm!` packs when columns of `B` or of a transposed `A` are a multiple of
+  4 KiB apart (`trmm_page_packs`, `trmm_a_page_packs`).
 - The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
   measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
   AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an

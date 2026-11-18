@@ -810,33 +810,41 @@ end
 # its unpacked groups took at most 1.03 times the packed time at every
 # measured order up to 2048. A real one does not pack either, since the
 # packed driver does not give the lane sums of its default arithmetic. A
-# right product packs above order TRMM_RIGHT_PACK_ORDER from the rows and
-# the bytes of B of `TRMM_RIGHT_PACK`; with op(A) transposed, whose unpacked
-# groups load across rows of A, from fewer rows or bytes. A real right
-# product also packs a `B` with columns `bytes` apart that are nearly a
-# multiple of 4 KiB (`near_page_stride`) from the sizes of
-# `trmm_near_packs`; `bytes = 0` stands for an unknown stride.
+# right product packs from the order, the rows and the bytes of B of
+# `TRMM_RIGHT_PACK` for its type and its flag of op(A). It also packs from
+# smaller sizes at three strides at which the unpacked groups take longer:
+# a `B` with columns `bytes` apart that are nearly a multiple of 4 KiB
+# (`near_page_stride`), from the sizes of `trmm_near_packs`; a `B` with
+# columns a multiple of 4 KiB apart, from those of `trmm_page_packs`; and,
+# with op(A) transposed, an `A` with columns `abytes` apart that are a
+# multiple of 4 KiB, from those of `trmm_a_page_packs`. A stride of 0 stands
+# for an unknown one.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
-                            n::Integer, bytes::Integer=0) where {T}
+                            n::Integer, bytes::Integer=0, abytes::Integer=0) where {T}
     T <: BlasFloat || return false
     if left
         fa isa NoTrans || return false
         return m > (T <: Complex ? TRMM_LEFT_PACK_ORDER - 1 : TRMM_DIAGONAL_ORDER)
     end
     trmm_near_packs(T, m, n) && near_page_stride(bytes) && return true
-    n > TRMM_RIGHT_PACK_ORDER || return false
-    th = T <: Complex ? TRMM_RIGHT_PACK.complex : TRMM_RIGHT_PACK.real
+    trmm_page_packs(T, m, n) && page_stride(bytes) && return true
     stored = fa isa NoTrans
+    !stored && trmm_a_page_packs(T, m, n) && page_stride(abytes) && return true
+    th = trmm_right_pack(T)
     # Dimensions clamped to 2^40 compare as they are and take no wider type.
     bytes = Int128(min(m, 1 << 40)) * Int128(min(n, 1 << 40)) * sizeof(T)
-    return m >= (stored ? th.rows : th.transposed_rows) &&
+    return n >= (stored ? th.order : th.transposed_order) &&
+           m >= (stored ? th.rows : th.transposed_rows) &&
            bytes >= (stored ? th.bytes : th.transposed_bytes)
 end
-# Whether it does for some flag of op(A) and some stride of B: the calls
-# that need a workspace.
+# Whether it does for some flag of op(A) and some strides of A and B: the
+# calls that need a workspace.
 @inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
     trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n) ||
-    (!left && trmm_near_packs(T, m, n))
+    (!left && T <: BlasFloat && (trmm_near_packs(T, m, n) || trmm_page_packs(T, m, n) ||
+                                 trmm_a_page_packs(T, m, n)))
+# Whether columns `bytes` apart are a multiple of 4 KiB apart.
+@inline page_stride(bytes::Integer) = bytes > 0 && bytes % 4096 == 0
 # The sizes from which a right product packs a `B` whose columns are nearly a
 # multiple of 4 KiB apart: at least 192 rows and order 192 for Float64 or 320
 # for Float32. On a Xeon W-2145 the unpacked groups of such a `B` take 1.2 to
@@ -846,7 +854,29 @@ end
 @inline trmm_near_packs(::Type{T}, m::Integer, n::Integer) where {T} = false
 @inline trmm_near_packs(::Type{Float64}, m::Integer, n::Integer) = m >= 192 && n >= 192
 @inline trmm_near_packs(::Type{Float32}, m::Integer, n::Integer) = m >= 192 && n >= 320
-const TRMM_RIGHT_PACK_ORDER = 256
+# The sizes from which a right product packs a `B` whose columns are a
+# multiple of 4 KiB apart, as a matrix of Float64 with 512 rows: order 320
+# with 64 rows for a real type, also order 250 with 128 rows for Float64, and
+# order 400 with 128 rows for a complex type. On a Xeon W-2145 the unpacked
+# groups of such a `B` take 1.5 to 2.5 times their time at other strides from
+# these orders, and the packed driver took 0.60 to 0.92 of the unpacked time
+# for a real type and 0.87 to 1.04 for a complex type at these sizes up to
+# order 400, and less at larger orders.
+@inline trmm_page_packs(::Type{T}, m::Integer, n::Integer) where {T} =
+    T <: Complex ? (m >= 128 && n >= 400) : (m >= 64 && n >= 320)
+@inline trmm_page_packs(::Type{Float64}, m::Integer, n::Integer) =
+    (m >= 64 && n >= 320) || (m >= 128 && n >= 250)
+# The sizes from which a right product with op(A) transposed packs when the
+# columns of `A` are a multiple of 4 KiB apart: order 320 with 64 rows for a
+# real type and order 640 with 96 rows for ComplexF64. The unpacked groups,
+# which load across the rows of `A`, then take 1.4 to 1.6 times their time at
+# other strides; on a Xeon W-2145 the packed driver took 0.58 to 0.94 of the
+# unpacked time at these sizes up to order 1024. ComplexF32 gained at most
+# 0.93 below the sizes of `TRMM_RIGHT_PACK`.
+@inline trmm_a_page_packs(::Type{T}, m::Integer, n::Integer) where {T} = false
+@inline trmm_a_page_packs(::Type{<:Union{Float32,Float64}}, m::Integer, n::Integer) =
+    m >= 64 && n >= 320
+@inline trmm_a_page_packs(::Type{ComplexF64}, m::Integer, n::Integer) = m >= 96 && n >= 640
 
 """
     TRMM_LEFT_PACK_ORDER
@@ -863,20 +893,33 @@ const TRMM_LEFT_PACK_ORDER = 2048
 """
     TRMM_RIGHT_PACK
 
-The rows and bytes of `B` from which a right `trmm!` of order above 256 with
-a workspace takes the packed driver, for real and complex types: `rows` and
-`bytes` with `op(A) = A`, `transposed_rows` and `transposed_bytes` with
-`op(A)` transposed. Below them the unpacked groups of output columns, which
+The sizes from which a right `trmm!` with a workspace takes the packed
+driver, for each BLAS type: the order of `A` (`order`), the rows of `B`
+(`rows`) and the bytes of `B` (`bytes`) with `op(A) = A`, and
+`transposed_order`, `transposed_rows` and `transposed_bytes` with `op(A)`
+transposed. Below them the unpacked groups of output columns, which
 accumulate a block of rows of B in registers with a wider tile than the
 portable packed one, take less time; the packed driver gains once the rows
 of B that the groups share no longer stay in the 1 MiB L2 cache. Measured
-on the Xeon W-2145 at orders 288-1024 with 16-512 rows; they change the
-speed and not the bits.
+on the Xeon W-2145 at orders 264-1024 with 16-512 rows, with columns of `A`
+and of `B` that are not a multiple of 4 KiB apart; at these sizes the packed
+driver took 0.6 to 1.0 of the unpacked time, and up to 1.3 times it at the
+orders and rows below them. They change the speed and not the bits.
 """
-const TRMM_RIGHT_PACK = (real=(rows=192, bytes=2^20, transposed_rows=32,
-                               transposed_bytes=2^19),
-                         complex=(rows=128, bytes=2^21, transposed_rows=128,
-                                  transposed_bytes=3 * 2^19))
+const TRMM_RIGHT_PACK = (Float64=(order=512, rows=192, bytes=2^20, transposed_order=384,
+                                  transposed_rows=128, transposed_bytes=5 * 2^17),
+                         Float32=(order=257, rows=192, bytes=3 * 2^19, transposed_order=384,
+                                  transposed_rows=128, transposed_bytes=2^19),
+                         ComplexF64=(order=448, rows=128, bytes=7 * 2^18,
+                                     transposed_order=384, transposed_rows=128,
+                                     transposed_bytes=3 * 2^19),
+                         ComplexF32=(order=257, rows=128, bytes=3 * 2^20,
+                                     transposed_order=257, transposed_rows=128,
+                                     transposed_bytes=2^21))
+@inline trmm_right_pack(::Type{Float64}) = TRMM_RIGHT_PACK.Float64
+@inline trmm_right_pack(::Type{Float32}) = TRMM_RIGHT_PACK.Float32
+@inline trmm_right_pack(::Type{ComplexF64}) = TRMM_RIGHT_PACK.ComplexF64
+@inline trmm_right_pack(::Type{ComplexF32}) = TRMM_RIGHT_PACK.ComplexF32
 
 # Side 'L' with op(A) = A without a workspace: the blocks of the packed
 # driver, with the tiles reading A and B in place. Block `K` adds its terms to

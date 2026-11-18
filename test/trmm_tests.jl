@@ -340,8 +340,9 @@ end
         end
         # A right product of order 512 with the rows from which every flag
         # packs (`TRMM_RIGHT_PACK`) gives the bits of the unpacked groups.
-        th = T <: Complex ? IB.TRMM_RIGHT_PACK.complex : IB.TRMM_RIGHT_PACK.real
-        m = max(th.rows, cld(th.bytes, 512 * sizeof(T)))
+        th = IB.trmm_right_pack(T)
+        m = max(th.rows, th.transposed_rows,
+                cld(max(th.bytes, th.transposed_bytes), 512 * sizeof(T)))
         alg = first(triangular_algorithms(T))
         ws = fill(0xff, IB.trmm_workspace_size(T, 'R', m, 512, alg))
         for uplo in ('U', 'L'), trans in (T <: Complex ? ('N', 'C') : ('N', 'T'))
@@ -363,7 +364,7 @@ end
         d = IB.default_algorithm(IB.trmm!, T)
         @test IB.trmm_workspace_size(T, 'L', 64, 1000, d) == 0
         @test (IB.trmm_workspace_size(T, 'L', 65, 1, d) > 0) == (T <: Real)
-        @test IB.trmm_workspace_size(T, 'R', 191, 256, d) == 0
+        @test IB.trmm_workspace_size(T, 'R', 127, 256, d) == 0
         # A real right product packs a `B` with columns nearly a multiple of
         # 4 KiB apart from 192 rows and order 192 for Float64 or 320 for
         # Float32, with the bits of the unpacked groups; the query, which
@@ -373,9 +374,10 @@ end
                                                          (192, order - 1))
             near = T <: Real && r == 192 && n == order
             @test IB.trmm_packs(T, false, fa, r, n, 4088) == near
-            @test !IB.trmm_packs(T, false, fa, r, n, 4096)
+            @test IB.trmm_packs(T, false, fa, r, n, 4096) == IB.trmm_page_packs(T, r, n)
             @test !IB.trmm_packs(T, false, fa, r, n)
-            @test (IB.trmm_workspace_size(T, 'R', r, n, d) > 0) == near
+            @test (IB.trmm_workspace_size(T, 'R', r, n, d) > 0) ==
+                  (near || IB.trmm_page_packs(T, r, n))
         end
         if T <: Real
             ld = 4096 ÷ sizeof(T) - 1
@@ -390,24 +392,53 @@ end
                 @test bits_equal(Q[193:end, :], P[193:end, :])
             end
         end
-        # The right side packs above order 256 from the rows and bytes of B
+        # The right side packs from the order, the rows and the bytes of B
         # of TRMM_RIGHT_PACK for each flag of op(A); the query needs a
         # workspace where some flag packs.
-        th = T <: Complex ? IB.TRMM_RIGHT_PACK.complex : IB.TRMM_RIGHT_PACK.real
-        for (fa, r, b) in ((IB.NoTrans(), th.rows, th.bytes),
-                           (IB.Trans(), th.transposed_rows, th.transposed_bytes))
-            n = max(257, cld(b, r * sizeof(T)))
+        th = IB.trmm_right_pack(T)
+        for (fa, o, r, b) in ((IB.NoTrans(), th.order, th.rows, th.bytes),
+                              (IB.Trans(), th.transposed_order, th.transposed_rows,
+                               th.transposed_bytes))
+            n = max(o, cld(b, r * sizeof(T)))
             @test IB.trmm_packs(T, false, fa, r, n)
             @test IB.trmm_workspace_size(T, 'R', r, n) > 0
             @test !IB.trmm_packs(T, false, fa, r - 1, n)
-            @test !IB.trmm_packs(T, false, fa, cld(b, 256 * sizeof(T)), 256)
+            @test !IB.trmm_packs(T, false, fa, cld(b, (o - 1) * sizeof(T)), o - 1)
             short = cld(b, r * sizeof(T)) - 1
-            short > 256 && @test !IB.trmm_packs(T, false, fa, r, short)
+            short >= o && @test !IB.trmm_packs(T, false, fa, r, short)
         end
-        rows = min(th.rows, th.transposed_rows)
-        n = cld(min(th.bytes, th.transposed_bytes), rows * sizeof(T))
-        @test IB.trmm_workspace_size(T, 'R', rows - 1, n) == 0
+        @test IB.trmm_workspace_size(T, 'R', 63, 4096) == 0
         @test IB.trmm_workspace_size(T, 'R', 32, 257) == 0
+        # A right product packs a `B` whose columns are a multiple of 4 KiB
+        # apart (`trmm_page_packs`) and, with op(A) transposed, an `A` whose
+        # columns are (`trmm_a_page_packs`), from smaller sizes, with the
+        # bits of the unpacked groups.
+        r, n = T <: Complex ? (128, 400) : (64, 320)
+        for fa in (IB.NoTrans(), IB.Trans())
+            @test IB.trmm_packs(T, false, fa, r, n, 8192)
+            @test !IB.trmm_packs(T, false, fa, r - 1, n, 8192)
+            @test !IB.trmm_packs(T, false, fa, r, n - 1, 8192)
+            @test !IB.trmm_packs(T, false, fa, r, n, 8200)
+        end
+        ra, na = T === ComplexF64 ? (96, 640) : (64, 320)
+        @test IB.trmm_packs(T, false, IB.Trans(), ra, na, 8200, 4096) == (T !== ComplexF32)
+        @test !IB.trmm_packs(T, false, IB.NoTrans(), ra, na, 8200, 4096)
+        @test !IB.trmm_packs(T, false, IB.Trans(), ra - 1, na, 8200, 4096)
+        @test !IB.trmm_packs(T, false, IB.Trans(), ra, na, 8200, 4104)
+        @test IB.trmm_workspace_size(T, 'R', r, n, d) > 0
+        ldp = 4096 ÷ sizeof(T)
+        Ap = test_randn(rng, T, 2ldp, n)
+        Bp = test_randn(rng, T, ldp, n)
+        wsp = fill(0xff, IB.trmm_workspace_size(T, 'R', r, n, d))
+        for trans in ('N', T <: Complex ? 'C' : 'T'), (Av, ld) in ((Ap[1:n, :], ldp),
+                                                                   (view(Ap, 1:n, :), ldp + 1))
+            P = ld == ldp ? copy(Bp) : test_randn(rng, T, ld, n)
+            X = IB.trmm!('R', 'L', trans, 'N', 2, Av, P[1:r, :], d)
+            Q = copy(P)
+            IB.trmm!('R', 'L', trans, 'N', 2, Av, view(Q, 1:r, :), wsp, d)
+            @test bits_equal(Q[1:r, :], X)
+            @test bits_equal(Q[(r + 1):end, :], P[(r + 1):end, :])
+        end
         @test IB.trmm_workspace_size(T, 'L', 0, 0, alg) > 0
         # A byte count beyond Int128 is rejected, not wrapped.
         huge = IB.Packed{2,1,2,1}(1 << 62, 1 << 62, 1 << 62)

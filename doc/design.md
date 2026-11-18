@@ -1865,16 +1865,26 @@ For arrays of unit stride the vectorized algorithms run these forms:
 With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
 the left with `op(A) = A` for an order above 64 for a real type and from
-order 2048 for a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right for
-an order above 256 once `B` holds 1 MiB in at least 192 rows (512 KiB in 32
-rows with `op(A)` transposed) for a real type and 2 MiB in at least 128
-rows (1.5 MiB with `op(A)` transposed) for a complex type
-(`TRMM_RIGHT_PACK`). A real right product also packs a `B` whose columns
-are nearly a multiple of 4 KiB apart (`near_page_stride`) from 192 rows and
-order 192 for Float64 or 320 for Float32 (`trmm_near_packs`): its unpacked
-groups take 1.2 to 1.6 times their time at other strides, and the packed
-driver took 0.77 to 0.97 of that time. The workspace query does not know
-the stride and returns the packed bytes from these sizes. `gemm!` and the
+order 2048 for a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right from the
+sizes of `TRMM_RIGHT_PACK` for the type and the flag of `op(A)`: an order of
+`A`, a number of rows of `B` and a number of bytes of `B`, for Float64
+order 512 and 1 MiB in at least 192 rows, or order 384 and 640 KiB in at
+least 128 rows with `op(A)` transposed. A right product also packs from
+smaller sizes at three strides at which its unpacked groups take longer.
+A real `B` whose columns are nearly a multiple of 4 KiB apart
+(`near_page_stride`) packs from 192 rows and order 192 for Float64 or 320
+for Float32 (`trmm_near_packs`): the unpacked groups take 1.2 to 1.6 times
+their time at other strides, and the packed driver took 0.77 to 0.97 of
+that time. A `B` whose columns are a multiple of 4 KiB apart, as a matrix
+of Float64 with 512 rows, packs from order 320 with 64 rows for a real type
+and from order 400 with 128 rows for a complex type (`trmm_page_packs`):
+the unpacked groups take 1.5 to 2.5 times their time at other strides. With
+`op(A)` transposed, an `A` whose columns are a multiple of 4 KiB apart packs
+from order 320 with 64 rows for a real type and from order 640 with 96 rows
+for ComplexF64 (`trmm_a_page_packs`): the unpacked groups, which load across
+the rows of `A`, take 1.4 to 1.6 times their time at other strides. The
+workspace query does not know the strides and returns the packed bytes from
+the smallest of these sizes. `gemm!` and the
 left products take the same time at these strides. Smaller right products retain
 the unpacked schedule: while the rows of `B` that its groups share stay in
 cache, its wider register blocks take less time than the portable packed
