@@ -812,15 +812,17 @@ end
 # packed driver does not give the lane sums of its default arithmetic. A
 # right product packs from the order, the rows and the bytes of B of
 # `TRMM_RIGHT_PACK` for its type and its flag of op(A). It also packs from
-# smaller sizes at three strides at which the unpacked groups take longer:
+# smaller sizes at the layouts at which the unpacked groups take longer:
 # a `B` with columns `bytes` apart that are nearly a multiple of 4 KiB
 # (`near_page_stride`), from the sizes of `trmm_near_packs`; a `B` with
-# columns a multiple of 4 KiB apart, from those of `trmm_page_packs`; and,
-# with op(A) transposed, an `A` with columns `abytes` apart that are a
-# multiple of 4 KiB, from those of `trmm_a_page_packs`. A stride of 0 stands
-# for an unknown one.
+# columns a multiple of 4 KiB apart, from those of `trmm_page_packs`; with
+# op(A) transposed, an `A` with columns `abytes` apart that are a multiple of
+# 4 KiB, from those of `trmm_a_page_packs`; and a `B` whose columns do not
+# all start at a multiple of 64 bytes (`aligned` false), from those of
+# `trmm_unaligned_packs`. A stride of 0 stands for an unknown one.
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
-                            n::Integer, bytes::Integer=0, abytes::Integer=0) where {T}
+                            n::Integer, bytes::Integer=0, abytes::Integer=0,
+                            aligned::Bool=true) where {T}
     T <: BlasFloat || return false
     if left
         fa isa NoTrans || return false
@@ -830,6 +832,7 @@ end
     trmm_page_packs(T, m, n) && page_stride(bytes) && return true
     stored = fa isa NoTrans
     !stored && trmm_a_page_packs(T, m, n) && page_stride(abytes) && return true
+    !aligned && trmm_unaligned_packs(T, stored, m, n) && return true
     th = trmm_right_pack(T)
     # Dimensions clamped to 2^40 compare as they are and take no wider type.
     bytes = Int128(min(m, 1 << 40)) * Int128(min(n, 1 << 40)) * sizeof(T)
@@ -837,12 +840,13 @@ end
            m >= (stored ? th.rows : th.transposed_rows) &&
            bytes >= (stored ? th.bytes : th.transposed_bytes)
 end
-# Whether it does for some flag of op(A) and some strides of A and B: the
+# Whether it does for some flag of op(A) and some layout of A and B: the
 # calls that need a workspace.
 @inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
     trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n) ||
     (!left && T <: BlasFloat && (trmm_near_packs(T, m, n) || trmm_page_packs(T, m, n) ||
-                                 trmm_a_page_packs(T, m, n)))
+                                 trmm_a_page_packs(T, m, n) ||
+                                 trmm_unaligned_packs(T, false, m, n)))
 # Whether columns `bytes` apart are a multiple of 4 KiB apart.
 @inline page_stride(bytes::Integer) = bytes > 0 && bytes % 4096 == 0
 # The sizes from which a right product packs a `B` whose columns are nearly a
@@ -877,6 +881,18 @@ end
 @inline trmm_a_page_packs(::Type{<:Union{Float32,Float64}}, m::Integer, n::Integer) =
     m >= 64 && n >= 320
 @inline trmm_a_page_packs(::Type{ComplexF64}, m::Integer, n::Integer) = m >= 96 && n >= 640
+# The sizes from which a real right product packs a `B` whose columns do not
+# all start at a multiple of 64 bytes: order 200 with 300 rows or order 320
+# with 200 rows with op(A) transposed (`stored` false), and order 320 with
+# 520 rows with op(A) = A. The
+# unpacked groups then load and store vectors across cache lines; on a Xeon
+# W-2145 the packed driver took 0.6 to 0.97 of the unpacked time at these
+# sizes up to order 1032 and 1000 rows, and up to 1.2 times it below them. An
+# unaligned `A` did not change the times, and the complex products gained
+# only at the sizes of `TRMM_RIGHT_PACK`.
+@inline trmm_unaligned_packs(::Type{T}, stored::Bool, m::Integer, n::Integer) where {T} =
+    T <: Union{Float32,Float64} && (stored ? m >= 520 && n >= 320 :
+              (m >= 300 && n >= 200) || (m >= 200 && n >= 320))
 
 """
     TRMM_LEFT_PACK_ORDER
@@ -901,21 +917,22 @@ transposed. Below them the unpacked groups of output columns, which
 accumulate a block of rows of B in registers with a wider tile than the
 portable packed one, take less time; the packed driver gains once the rows
 of B that the groups share no longer stay in the 1 MiB L2 cache. Measured
-on the Xeon W-2145 at orders 264-1024 with 16-512 rows, with columns of `A`
-and of `B` that are not a multiple of 4 KiB apart; at these sizes the packed
-driver took 0.6 to 1.0 of the unpacked time, and up to 1.3 times it at the
-orders and rows below them. They change the speed and not the bits.
+on the Xeon W-2145 at orders 96-1024 with 16-1000 rows, with columns of `B`
+that start at multiples of 64 bytes and columns of `A` and of `B` that are
+not a multiple of 4 KiB apart; at these sizes the packed driver took 0.6 to
+1.05 of the unpacked time, and up to 1.3 times it at the orders and rows
+below them. They change the speed and not the bits.
 """
 const TRMM_RIGHT_PACK = (Float64=(order=512, rows=192, bytes=2^20, transposed_order=384,
-                                  transposed_rows=128, transposed_bytes=5 * 2^17),
-                         Float32=(order=257, rows=192, bytes=3 * 2^19, transposed_order=384,
+                                  transposed_rows=192, transposed_bytes=5 * 2^17),
+                         Float32=(order=1024, rows=256, bytes=3 * 2^19, transposed_order=384,
                                   transposed_rows=128, transposed_bytes=2^19),
                          ComplexF64=(order=448, rows=128, bytes=7 * 2^18,
                                      transposed_order=384, transposed_rows=128,
                                      transposed_bytes=3 * 2^19),
-                         ComplexF32=(order=257, rows=128, bytes=3 * 2^20,
-                                     transposed_order=257, transposed_rows=128,
-                                     transposed_bytes=2^21))
+                         ComplexF32=(order=768, rows=256, bytes=2^21,
+                                     transposed_order=640, transposed_rows=192,
+                                     transposed_bytes=3 * 2^19))
 @inline trmm_right_pack(::Type{Float64}) = TRMM_RIGHT_PACK.Float64
 @inline trmm_right_pack(::Type{Float32}) = TRMM_RIGHT_PACK.Float32
 @inline trmm_right_pack(::Type{ComplexF64}) = TRMM_RIGHT_PACK.ComplexF64

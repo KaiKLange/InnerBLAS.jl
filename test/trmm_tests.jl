@@ -338,16 +338,17 @@ end
             @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
                              IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg))
         end
-        # A right product of order 512 with the rows from which every flag
+        # A right product of the order and the rows from which every flag
         # packs (`TRMM_RIGHT_PACK`) gives the bits of the unpacked groups.
         th = IB.trmm_right_pack(T)
+        o = max(th.order, th.transposed_order)
         m = max(th.rows, th.transposed_rows,
-                cld(max(th.bytes, th.transposed_bytes), 512 * sizeof(T)))
+                cld(max(th.bytes, th.transposed_bytes), o * sizeof(T)))
         alg = first(triangular_algorithms(T))
-        ws = fill(0xff, IB.trmm_workspace_size(T, 'R', m, 512, alg))
+        ws = fill(0xff, IB.trmm_workspace_size(T, 'R', m, o, alg))
         for uplo in ('U', 'L'), trans in (T <: Complex ? ('N', 'C') : ('N', 'T'))
-            @test IB.trmm_packs(T, false, IB.op_flag(trans, T), m, 512)
-            A, B = trmm_operands(rng, T, 'R', uplo, 'N', m, 512)
+            @test IB.trmm_packs(T, false, IB.op_flag(trans, T), m, o)
+            A, B = trmm_operands(rng, T, 'R', uplo, 'N', m, o)
             @test bits_equal(IB.trmm!('R', uplo, trans, 'N', 2, A, copy(B), ws, alg),
                              IB.trmm!('R', uplo, trans, 'N', 2, A, copy(B), alg))
         end
@@ -408,6 +409,35 @@ end
             short >= o && @test !IB.trmm_packs(T, false, fa, r, short)
         end
         @test IB.trmm_workspace_size(T, 'R', 63, 4096) == 0
+        # A real right product packs a `B` whose columns do not all start at
+        # a multiple of 64 bytes from order 200 with 300 rows or order 320
+        # with 200 rows with op(A) transposed, and from order 320 with 520
+        # rows with op(A) = A
+        # (`trmm_unaligned_packs`), with the bits of the unpacked groups.
+        for (fa, r, n) in ((IB.Trans(), 300, 200), (IB.Trans(), 200, 320),
+                           (IB.NoTrans(), 520, 320))
+            @test IB.trmm_packs(T, false, fa, r, n, 0, 0, false) == (T <: Real)
+            @test !IB.trmm_packs(T, false, fa, r, n, 0, 0, true)
+            @test !IB.trmm_packs(T, false, fa, r - 1, n, 0, 0, false)
+            @test !IB.trmm_packs(T, false, fa, r, n - 1, 0, 0, false)
+        end
+        @test !IB.trmm_packs(T, false, IB.NoTrans(), 519, 319, 0, 0, false)
+        @test (IB.trmm_workspace_size(T, 'R', 300, 200, d) > 0) == (T <: Real)
+        @test (IB.trmm_workspace_size(T, 'R', 299, 200, d) > 0) ==
+              IB.trmm_near_packs(T, 299, 200)
+        if T <: Real
+            Au, _ = trmm_operands(rng, T, 'R', 'L', 'N', 520, 320)
+            Pu = test_randn(rng, T, 523, 320)
+            wsu = fill(0xff, IB.trmm_workspace_size(T, 'R', 520, 320, d))
+            @test !IB.columns_aligned(IB.UnitStride(), view(Pu, 1:520, :))
+            for trans in ('N', 'T')
+                X = IB.trmm!('R', 'L', trans, 'N', 2, Au, copy(Pu)[1:520, :], d)
+                Q = copy(Pu)
+                IB.trmm!('R', 'L', trans, 'N', 2, Au, view(Q, 1:520, :), wsu, d)
+                @test bits_equal(Q[1:520, :], X)
+                @test bits_equal(Q[521:end, :], Pu[521:end, :])
+            end
+        end
         @test IB.trmm_workspace_size(T, 'R', 32, 257) == 0
         # A right product packs a `B` whose columns are a multiple of 4 KiB
         # apart (`trmm_page_packs`) and, with op(A) transposed, an `A` whose

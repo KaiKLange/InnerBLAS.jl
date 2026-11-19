@@ -308,7 +308,8 @@ explicit algorithm or an explicit `Fast` choice.
   for the real right `trmm!` (`trmm_near_packs`). Validate there also the
   sizes of `TRMM_RIGHT_PACK` per type and the sizes from which a right
   `trmm!` packs when columns of `B` or of a transposed `A` are a multiple of
-  4 KiB apart (`trmm_page_packs`, `trmm_a_page_packs`).
+  4 KiB apart (`trmm_page_packs`, `trmm_a_page_packs`) or columns of `B` do
+  not start at multiples of 64 bytes (`trmm_unaligned_packs`).
 - The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
   measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
   AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an

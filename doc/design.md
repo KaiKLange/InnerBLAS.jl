@@ -1869,8 +1869,8 @@ order 2048 for a complex type (`TRMM_LEFT_PACK_ORDER`), and on the right from th
 sizes of `TRMM_RIGHT_PACK` for the type and the flag of `op(A)`: an order of
 `A`, a number of rows of `B` and a number of bytes of `B`, for Float64
 order 512 and 1 MiB in at least 192 rows, or order 384 and 640 KiB in at
-least 128 rows with `op(A)` transposed. A right product also packs from
-smaller sizes at three strides at which its unpacked groups take longer.
+least 192 rows with `op(A)` transposed. A right product also packs from
+smaller sizes at the layouts at which its unpacked groups take longer.
 A real `B` whose columns are nearly a multiple of 4 KiB apart
 (`near_page_stride`) packs from 192 rows and order 192 for Float64 or 320
 for Float32 (`trmm_near_packs`): the unpacked groups take 1.2 to 1.6 times
@@ -1882,9 +1882,13 @@ the unpacked groups take 1.5 to 2.5 times their time at other strides. With
 `op(A)` transposed, an `A` whose columns are a multiple of 4 KiB apart packs
 from order 320 with 64 rows for a real type and from order 640 with 96 rows
 for ComplexF64 (`trmm_a_page_packs`): the unpacked groups, which load across
-the rows of `A`, take 1.4 to 1.6 times their time at other strides. The
-workspace query does not know the strides and returns the packed bytes from
-the smallest of these sizes. `gemm!` and the
+the rows of `A`, take 1.4 to 1.6 times their time at other strides. A real
+`B` whose columns do not all start at a multiple of 64 bytes packs from
+order 200 with 300 rows or order 320 with 200 rows with `op(A)` transposed
+and from order 320 with 520 rows with `op(A) = A` (`trmm_unaligned_packs`): the unpacked groups load and
+store across cache lines, and the packed driver took 0.6 to 0.97 of their
+time. The workspace query does not know the layout and returns the packed
+bytes from the smallest of these sizes. `gemm!` and the
 left products take the same time at these strides. Smaller right products retain
 the unpacked schedule: while the rows of `B` that its groups share stay in
 cache, its wider register blocks take less time than the portable packed
