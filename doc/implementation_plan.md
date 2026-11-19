@@ -202,9 +202,16 @@ explicit algorithm or an explicit `Fast` choice.
   40–64.
 - Evaluate a whole-order half-width ComplexF32 left TRSM tile at 8–20 rows
   (0.67–0.85) against its image size.
-- Speed up the default real lower `potri!`, which runs the dot-lane TRMM
-  (1.6–1.9 times MKL; Fast uses the transposed LAUUM), and the remaining
-  scalar loops of `potrf_pullback!`.
+- The default real lower `potri!` with a workspace takes 1.01 to 1.18
+  (Float64) and 1.05 to 1.30 (Float32) times the time of the upper one at
+  orders 80 to 1024 on the Xeon W-2145, and 1.1 to 1.5 times the time of
+  MKL from order 192 (Float64) and 512 (Float32). The difference from the
+  upper triangle is in the products `gemm!('T', 'N')` and `syrk!('L', 'T')`
+  with the columns after each block, the inner products of columns that the
+  lower triangle needs where the upper one updates columns.
+  Without a workspace, the product of the block row still gathers the rows
+  of the diagonal block. Remove the remaining scalar loops of
+  `potrf_pullback!`.
 - Extend blocked Fast TRSM, fused SYMV/HEMV, blocked TRSV, shared-A batched GEMV,
   transposed lower-POTRI copies, interleaved complex dots and
   masked tails to concurrent callers and x86 library comparisons. Measure

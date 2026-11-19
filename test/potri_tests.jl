@@ -214,8 +214,11 @@ end
         @test default === IB.default_algorithm(IB.trtri!, F)
         # The workspace: the largest query of the composed kernels; a short
         # one is rejected before any write.
+        # A real type also holds the copy of the adjoint of a diagonal
+        # block of the lower product.
         @test IB.potri_workspace_size(T, n, default) ==
               max(IB.trtri_workspace_size(T, n, default),
+                  T <: Real ? 64^2 * sizeof(T) + 63 : 0,
                   maximum(max(IB.gemm_workspace_size(T, m, b, k, default.update),
                               IB.gemm_workspace_size(T, b, m, k, default.update),
                               IB.syrk_workspace_size(T, b, k, default.update))
@@ -305,4 +308,53 @@ end
         @test_throws ArgumentError IB.rounding_depth(IB.potri!, IB.Reference(), T, -1)
     end
     @test IB.default_algorithm(IB.potri!, zeros(Float16, 2, 2)) === IB.Reference()
+end
+
+@testitem "potri!: the lower product on copied adjoints keeps the bits" tags = [:structured] setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2611)
+    for T in (Float32, Float64)
+        d = IB.default_algorithm(IB.potri!, T)
+        # The product of a block row with the adjoint of a block: on the
+        # block, and on a copy of its adjoint, at the orders of
+        # `lauum_copies`.
+        for b in (1, 7, 63, 64, 65, 200, 384), k in (1, 5, 130)
+            D = cholesky_factor(rng, T, 'L', b)
+            B = test_randn(rng, T, b, k)
+            on_block = IB.trmm!('L', 'L', 'T', 'N', 1.0, D, copy(B), d.panel)
+            on_copy = IB.trmm!('L', 'U', 'N', 'N', 1.0, Matrix(D'), copy(B), d.panel)
+            @test bits_equal(on_block, on_copy)
+            @test bits_equal(on_block, IB.trmm!('L', 'L', 'T', 'N', 1.0, D, copy(B),
+                                                IB.Reference()))
+        end
+        # The copy needs the workspace from two blocks on, for blocks of at
+        # most 384 columns and a vectorized panel.
+        bytes = 64^2 * sizeof(T) + 63
+        @test IB.lauum_copy_bytes(d, T, 64) == 0 && IB.lauum_copy_bytes(d, T, 65) == bytes
+        @test IB.lauum_copy_bytes(IB.Blocked(385, d.update, d.solve, d.panel), T, 1000) == 0
+        @test IB.lauum_copy_bytes(IB.Blocked(64, d.update, d.solve, IB.Reference()), T, 1000) == 0
+        @test IB.potri_workspace_size(T, d) >= bytes
+        for n in (64, 65, 130, 200, 449)
+            F = cholesky_factor(rng, T, 'L', n)
+            F .+= triu(fill(T(NaN), n, n), 1)   # the other triangle is not read
+            ws = zeros(UInt8, IB.potri_workspace_size(T, n, d))
+            n > 64 && @test length(ws) >= bytes
+            with, info = IB.potri!('L', copy(F), ws, d)
+            @test info == 0
+            @test bits_equal(with, first(IB.potri!('L', copy(F), d)))
+            # At order 65 only the copy uses the workspace.
+            n == 65 && @test any(!iszero, ws)
+            # A matrix with strided columns keeps the product on the block.
+            S = view(zeros(T, 2n, n), 1:2:(2n), :)
+            copyto!(S, F)
+            @test bits_equal(collect(first(IB.potri!('L', S, fill!(ws, 0), d))), with)
+            # The upper product takes no copy.
+            U = Matrix(F')
+            @test bits_equal(first(IB.potri!('U', copy(U), ws, d)),
+                             first(IB.potri!('U', copy(U), d)))
+        end
+    end
+    @test IB.lauum_copy_bytes(IB.default_algorithm(IB.potri!, ComplexF64), ComplexF64, 1000) == 0
 end

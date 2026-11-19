@@ -160,5 +160,5 @@ function potri_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trtri_workspace_size(T, alg), gemm_workspace_size(T, alg.update),
-               syrk_workspace_size(T, alg.update))
+               syrk_workspace_size(T, alg.update), lauum_copy_bytes(alg, T, typemax(Int)))
 end

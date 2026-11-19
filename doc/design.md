@@ -2244,10 +2244,20 @@ the others read those elements, and no vector reads the other triangle
 ([measurements](../bench/results/design_measurements.md#potri)). Its bits are
 those of the composition: they depend on `nb`, on the `kc` of `update` and
 for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
-from the left accumulates in lanes. That lane order is a limit of the
-default for a real type. A product on a copied adjoint uses another
-association and needs workspace; Fast can select this form (`TransposedLauum`,
-section 14), while the default retains its lane order. The bound is the forward bound of the
+from the left takes the sums of a real type in the reference order through
+order 384 and in lanes beyond it (`TRMM_TRANSPOSED_TILES`). In the
+reference order, the product on a copy of the adjoint of the diagonal
+block, `trmm!('L', 'U', 'N')`, has the same terms from the diagonal on and
+the same bits, and reads the adjoint by columns where the product on the
+block gathers its rows. The lower product of Float32 and Float64 with a
+workspace, a vectorized panel, unit-stride columns and blocks of at most 384
+columns therefore takes the copy (`lauum_copies`), and the workspace query
+includes its `nb^2` elements. On the Xeon W-2145 at orders 80 to 1024 the
+call takes 0.76 to 0.87 of the time of the product on the block for Float32
+and 0.90 to 0.96 for Float64. Without a workspace, and for other panels and
+block sizes, the product runs on the block. With a profile, Fast takes the
+copy for every such panel (`TransposedLauum`, section 14), which can change
+the association. The bound is the forward bound of the
 theory from the residual of TRTRI and the error of the product, whose
 depth is that of the reference product of a block or its TRMM plus that of
 GEMM over the columns beyond it.
