@@ -126,10 +126,12 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure on a Graviton whether LLVM lowers fixed-width masked loads and
   stores to SVE predicated instructions (`--codegen` and the native code of a
   masked GEMV and AXPY remainder), with masked edges on and off.
-- Find the cause of the 1.25–1.33 time ratio of ComplexF64 `nrm2` on
-  non-`Vector` unit-stride operands to a `Vector` on the Xeon. Identical IR
-  runs at different speeds, which suggests code placement; use hardware
-  counters or a Zen 4 or Sapphire Rapids comparison.
+- Find the cause of the time ratio of ComplexF64 `nrm2` on non-`Vector`
+  unit-stride operands to a `Vector` on the Xeon: 1.25–1.33 in one package
+  image and 0.86–0.90 at n = 256 to 4096 in a later one, with identical IR,
+  which suggests code placement. Use hardware counters (on the Xeon they
+  need `kernel.perf_event_paranoid` of at most 1, which is 4) or a Zen 4 or
+  Sapphire Rapids comparison.
 
 ## Candidate algorithms and thresholds
 
