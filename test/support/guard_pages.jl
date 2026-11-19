@@ -1,6 +1,6 @@
 module GuardPages
 
-export with_guarded_vector, with_guarded_triangle, stored_element
+export with_guarded_vector, with_guarded_triangle, stored_element, with_readonly_array
 
 """
     with_guarded_vector(f, T, n; step=1, edge=:end, writable=true)
@@ -107,6 +107,35 @@ function with_guarded_triangle(f, values::AbstractMatrix{T}, uplo::Char; unit::B
             stored_element(uplo, unit, i, j) && (A[i, j] = values[i, j])
         end
         writable || protect(1)
+        return f(A)
+    finally
+        ccall(:munmap, Cint, (Ptr{Cvoid}, Csize_t), base, total) == 0 ||
+            error("guard-page munmap failed")
+    end
+end
+
+"""
+    with_readonly_array(f, values::Array)
+
+Call `f` with an `Array` of the type, size and values of `values` whose
+memory is read-only during the callback, so that a store to any element
+raises a `ReadOnlyMemoryError`. Only Linux and macOS are supported. The mapping is
+released when `f` returns or throws; the array must not escape the callback.
+"""
+function with_readonly_array(f, values::Array{T}) where {T}
+    (Sys.islinux() || Sys.isapple()) || error("guard pages require Linux or macOS")
+    isbitstype(T) || error("guard-page elements must be isbits")
+    page = Int(ccall(:getpagesize, Cint, ()))
+    total = cld(max(1, sizeof(values)), page) * page
+    flags = Cint(2 | (Sys.isapple() ? 0x1000 : 0x20))
+    base = ccall(:mmap, Ptr{UInt8}, (Ptr{Cvoid}, Csize_t, Cint, Cint, Cint, Int64),
+                 C_NULL, total, 3, flags, -1, 0)
+    base == Ptr{UInt8}(typemax(UInt)) && error("guard-page mmap failed")
+    try
+        A = unsafe_wrap(Array, Ptr{T}(base), size(values); own=false)
+        copyto!(A, values)
+        ccall(:mprotect, Cint, (Ptr{Cvoid}, Csize_t, Cint), base, total, 1) == 0 ||
+            error("read-only mprotect failed")
         return f(A)
     finally
         ccall(:munmap, Cint, (Ptr{Cvoid}, Csize_t), base, total) == 0 ||

@@ -97,12 +97,12 @@ end
     const IB = InnerBLAS
     for c in CONTRACTS
         for T in (Float32, Float64, ComplexF32, ComplexF64)
-            @test c.default(c.arrays(T)) isa c.family
+            @test default(c, c.arrays(T)) isa c.family
         end
         # Other element types take the reference, and so do mixed types.
         c.name === :rotg && continue
         for T in (Float16, BigFloat, Int)
-            @test c.default(c.arrays(T)) === IB.Reference()
+            @test default(c, c.arrays(T)) === IB.Reference()
         end
         # Mixed element types of the numeric arrays; an integer array,
         # the pivots, is not one of them.
@@ -111,7 +111,7 @@ end
         length(numeric) >= 2 || continue
         k = first(numeric)
         mixed = merge(a, NamedTuple{(k,)}((Float32.(a[k]),)))
-        @test c.default(mixed) === IB.Reference()
+        @test default(c, mixed) === IB.Reference()
     end
 end
 
@@ -123,7 +123,7 @@ end
         c.name === :rotg && continue
         f = getfield(IB, c.name)
         for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, BigFloat, Int)
-            @test IB.default_algorithm(f, T) === c.default(c.arrays(T))
+            @test IB.default_algorithm(f, T) === default(c, c.arrays(T))
         end
     end
     # One type per array argument, in the order of the kernel's arguments.
@@ -254,5 +254,252 @@ end
         sy2!('L', tc, 'U', 0.5, H, U, U, 0.25, C1, ws)
         sy2!('L', tc, 'U', 0.5, H, U, copy(U), 0.25, C2, ws)
         @test bits_equal(C1, C2)
+    end
+end
+
+# The items below apply one rule of section 1 of the design to every entry
+# of the table, with Float64 in the default suite. A second element type
+# compiles every entry point again and runs with the sweeps.
+
+# AllocCheck compiles each call apart from the package image, which is the
+# time of these items.
+@testitem "contracts: the default algorithm with a workspace allocates nothing" tags = [:contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_allocations(Float64)
+end
+
+@testitem "contracts: the default algorithm with a workspace allocates nothing, Float32" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_allocations(Float32)
+end
+
+@testitem "contracts: the default algorithm with a workspace allocates nothing, ComplexF32" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_allocations(ComplexF32)
+end
+
+@testitem "contracts: the default algorithm with a workspace allocates nothing, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_allocations(ComplexF64)
+end
+
+# A code-generation check on dense arrays, as the items of `entry_tests.jl`:
+# the entry point of each form of the call, without an algorithm, with the
+# default algorithm, and with a workspace and the default algorithm, sets up
+# no GC frame, so that a small call pays for none. The forms below set one
+# up: a factorization or inverse without a workspace takes the workspace of
+# the task in its entry point; `potri!`, and `trtri!` of a complex type,
+# with a workspace call their checked entry point for each triangle; the
+# batch entries build the message of a dimension error inline; and the
+# compositions and the QR pullback keep the matrices of their workspace.
+@testitem "contracts: entry points set up no GC frame" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    frames = Dict(:potrf! => [:plain], :getrf! => [:plain], :geqrf! => [:plain],
+                  :trtri! => [:plain, :workspace], :potri! => [:plain, :workspace],
+                  :trsv_batch! => [:algorithm], :nrm2_batch! => [:plain, :algorithm],
+                  :pocong! => [:algorithm], :gemm3! => [:algorithm], :gemmw! => [:algorithm],
+                  :geqrf_pullback! => [:algorithm])
+    for T in (Float64, ComplexF32), c in CONTRACTS
+        @testset "$(c.name) $T" begin
+            @test issubset(gc_frames(c, T), get(frames, c.name, Symbol[]))
+        end
+    end
+end
+
+@testitem "contracts: concurrent calls give the bits of the call alone" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_concurrent_calls(Float64)
+end
+
+@testitem "contracts: concurrent calls give the bits of the call alone, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_concurrent_calls(ComplexF32)
+end
+
+@testitem "contracts: exceptional values take the classes of the reference" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_exceptional_values(Float64)
+end
+
+@testitem "contracts: exceptional values take the classes of the reference, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_exceptional_values(ComplexF64)
+end
+
+@testitem "contracts: scalars of other types give the bits of the converted scalars" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_scalar_conversion(Float64)
+end
+
+@testitem "contracts: scalars of other types give the bits of the converted scalars, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_scalar_conversion(ComplexF32)
+end
+
+@testitem "contracts: a call without an algorithm runs Fast, and a pullback its default" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_plain_calls(Float64)
+end
+
+@testitem "contracts: a call without an algorithm runs Fast, and a pullback its default, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_plain_calls(ComplexF64)
+end
+
+# The operand catalogue: operands that are reinterpretations of a real or
+# complex array, a `Memory`, views with the step -1 and, for the arrays that
+# a call only reads, views with the step 0 give the bits of the call on
+# `Array`s. Each kind compiles an entry point again, about 5 s per kernel
+# with bounds checks: the default suite takes every third kernel with one
+# kind, rotating over the kinds, and every array of the call of that kind;
+# the sweeps take every kernel and kind, also for one array at a time beside
+# `Array`s, the complex types, for which a reinterpretation has unit stride,
+# and AllocCheck on the operands of every kind.
+@testitem "contracts: operand catalogue" tags = [:contracts] setup = [KernelContracts] begin
+    kinds(i) = i % 3 == 1 ? (OPERAND_KINDS[mod1(cld(i, 3), length(OPERAND_KINDS))],) : ()
+    check_operands(Float64, kinds)
+end
+
+# One kind and element type per item: an item of every kind compiles for
+# longer than the limit of 30 minutes of an item.
+@testitem "contracts: operand catalogue, reinterpreted, every array" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(Float64, _ -> (:reinterpreted,); each=true)
+end
+
+@testitem "contracts: operand catalogue, memory, every array" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(Float64, _ -> (:memory,); each=true)
+end
+
+@testitem "contracts: operand catalogue, reversed, every array" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(Float64, _ -> (:reversed,); each=true)
+end
+
+@testitem "contracts: operand catalogue, zero stride, every array" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(Float64, _ -> (:zero_stride,); each=true)
+end
+
+@testitem "contracts: operand catalogue, reinterpreted, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF64, _ -> (:reinterpreted,))
+end
+
+@testitem "contracts: operand catalogue, memory, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF64, _ -> (:memory,))
+end
+
+@testitem "contracts: operand catalogue, reversed, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF64, _ -> (:reversed,))
+end
+
+@testitem "contracts: operand catalogue, zero stride, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF64, _ -> (:zero_stride,))
+end
+
+@testitem "contracts: operand catalogue, reinterpreted, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF32, _ -> (:reinterpreted,))
+end
+
+@testitem "contracts: operand catalogue, memory, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF32, _ -> (:memory,))
+end
+
+@testitem "contracts: operand catalogue, reversed, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF32, _ -> (:reversed,))
+end
+
+@testitem "contracts: operand catalogue, zero stride, ComplexF32" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_operands(ComplexF32, _ -> (:zero_stride,))
+end
+
+# AllocCheck on the operands of one kind per item, which bounds the memory
+# of the compilation. `OPERAND_ALLOCATIONS` lists the kernels that allocate
+# on a kind.
+@testitem "contracts: operand catalogue, allocation, reinterpreted" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(Float64, _ -> (:reinterpreted,))
+end
+
+@testitem "contracts: operand catalogue, allocation, memory" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(Float64, _ -> (:memory,))
+end
+
+@testitem "contracts: operand catalogue, allocation, reversed" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(Float64, _ -> (:reversed,))
+end
+
+@testitem "contracts: operand catalogue, allocation, zero stride" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(Float64, _ -> (:zero_stride,))
+end
+
+@testitem "contracts: operand catalogue, allocation, reinterpreted ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(ComplexF64, _ -> (:reinterpreted,))
+end
+
+# The arrays that a call only reads lie on read-only pages in a subprocess,
+# which a store to one of them fails with a `ReadOnlyMemoryError`.
+@testitem "contracts: kernels do not write the arrays that they read" tags = [:contracts, :guard] begin
+    if Sys.islinux() || Sys.isapple()
+        script = joinpath(@__DIR__, "support", "readonly_operand_checks.jl")
+        project = dirname(Base.active_project())
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$project $script Float64`
+        @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
+    else
+        @test_skip "guard pages require Linux or macOS"
+    end
+end
+
+@testitem "contracts: kernels do not write the arrays that they read, other types" tags = [:sweep, :contracts, :guard] begin
+    if Sys.islinux() || Sys.isapple()
+        script = joinpath(@__DIR__, "support", "readonly_operand_checks.jl")
+        project = dirname(Base.active_project())
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$project $script Float32 ComplexF32 ComplexF64`
+        @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
+    else
+        @test_skip "guard pages require Linux or macOS"
     end
 end

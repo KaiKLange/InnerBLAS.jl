@@ -20,10 +20,13 @@ explicit algorithm or an explicit `Fast` choice.
   [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
-- Generate the remaining default-selection, allocation, concurrent-call,
-  workspace, exceptional-value, scalar-conversion and GC-frame checks from the
-  kernel contract table. Extend physical triangle guards to `sycong!` and
-  `hecong!`; keep their subprocess compilation bounded.
+- Remove the GC frames of the entry points that the generated item of
+  `test/contract_tests.jl` lists: the factorizations and inverses without a
+  workspace, `potri!` and complex `trtri!` with a workspace, `trsv_batch!`,
+  `nrm2_batch!`, `pocong!`, `gemm3!`, `gemmw!` and `geqrf_pullback!`.
+- Run the sweep items of the contract table (second element types, every
+  operand kind per array, AllocCheck on the operand kinds) and fit them to
+  the shards of the weekly sweep.
 - Add targeted JET checks, a source audit for reassociation primitives, and IR
   checks for reductions. Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
@@ -33,9 +36,19 @@ explicit algorithm or an explicit `Fast` choice.
   rented CPU with the committed files. On CPUs with AVX512-BF16 (Zen 4,
   Sapphire Rapids), the BFloat16 cases must equal the Xeon's. Keep explicit
   `Fast` results outside the cross-machine bitwise contract.
-- Extend the operand catalogue to complex reinterpretations, `Memory`,
-  read-only arrays, reversed strides and zero strides, with per-kernel
-  allocation checks. Add deterministic interior-tile checks and projection
+- Remove the allocations of the calls that `OPERAND_ALLOCATIONS`
+  (`test/contracts_testsetup.jl`) lists, 160 to 816 bytes per call with the
+  default algorithm: the Level 2 products and updates on the real parts of a
+  complex array (a view of stride 2 of a reinterpretation, whose alignment
+  is a run-time test, so that the layout has three outcomes per array), the
+  rank-two updates on views with the step -1, and `symm!`, `hemm!`, the
+  congruences and the pullbacks that call them on views with the step -1,
+  which pass a symmetric view to `gemm!` through a dynamic call. Find the
+  allocation of `gemmw!` on reinterpreted complex operands. Run AllocCheck
+  on the other kinds for the complex types.
+- Define the result of a call whose output is a view with the step 0, whose
+  elements share memory: the kernels write its elements in turn, and no test
+  states the result. Add deterministic interior-tile checks and projection
   checks for large products.
 - Check that default and table register tiles meet the stated register budget
   or appear in its exception list. Use pinned profiles in remaining default

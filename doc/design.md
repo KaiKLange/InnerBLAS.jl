@@ -447,6 +447,73 @@ result must be bitwise identical to the result of the same call made alone, and
 the shared inputs must be unchanged afterwards. CI runs these tests with four
 threads (`bench/README.md`, section 1.8).
 
+### Rules generated from the contract table
+
+The kernel contract table (`test/contracts_testsetup.jl`) has one entry per
+public kernel: the arrays of a small call, its arguments with the scalars as
+parameters, the output, the family of the default algorithm and the workspace
+query. A meta-test fails when a public kernel has no entry. The items of
+`test/contract_tests.jl` apply each rule below to every entry, for Float64
+in the default suite and for a second element type in the sweeps, which
+compile every entry point again.
+
+- Entry: an array of an abstract or union element type, or with offset axes,
+  raises an `ArgumentError` before any write.
+- Default selection: the default algorithm has the documented family for the
+  BLAS types and is the reference for other and mixed types, and the query by
+  element types alone returns it. A call without an algorithm gives the bits
+  of the call with `Fast()` on the same arrays and workspace, and its
+  workspace query is that of `Fast()`. A pullback without an algorithm runs
+  its default algorithm instead, which keeps the schedule of the primal
+  call.
+- Workspace: a workspace of one byte less than the query of the default
+  algorithm raises an `ArgumentError` before any write, and the call with the
+  queried workspace gives the bits of the call without one. A query of
+  `Fast` bounds the calls of every flag, so a shorter workspace can hold a
+  call; a call that rejects it writes nothing.
+- Allocation: AllocCheck finds no allocation in the call with the default
+  algorithm and, where the kernel takes one, a workspace.
+- GC frame: the entry point of each form of the call on dense arrays, without
+  an algorithm, with the default algorithm, and with a workspace, sets up no
+  GC frame, except the forms that the item lists: the factorizations and
+  inverses without a workspace, which take the workspace of the task in the
+  entry point; `potri!`, and `trtri!` of a complex type, with a workspace;
+  `trsv_batch!` and `nrm2_batch!`, which build the message of a dimension
+  error inline; and `pocong!`, `gemm3!`, `gemmw!` and `geqrf_pullback!` with
+  an algorithm.
+- Concurrent calls: tasks that share the arrays that the call reads and own
+  the arrays that it writes and a workspace give the bits of the call alone.
+- Exceptional values: with Inf, -Inf or NaN in the first, middle or last
+  element of one array, in the real or the imaginary part, the default
+  algorithm gives the class of the reference algorithm in every component of
+  the result and of the arrays, and the same integers.
+- Scalars: a scalar of another real or complex type gives the bits of the
+  call with the scalar converted, to `real(T)` or to `T`, or both calls
+  raise an `ArgumentError` before any write; for a real `T`, a complex scalar
+  with a nonzero imaginary part raises it before any write. The pairs of
+  calls run without an algorithm, with the default algorithm and with a
+  workspace.
+- Aliasing: two read-only arrays of one type and size may be one array.
+- Operand catalogue: operands that are the reinterpretation of an array of
+  the real type as complex numbers, the real parts of a complex array (a
+  view of stride 2 of its reinterpretation), a `Memory` or its reshape, a
+  view with the step -1 in every dimension, and, for the arrays that a call
+  only reads, a view with the step 0, whose elements share memory, give the
+  bits of the call on `Array`s of the same values. The default suite takes
+  every third kernel with one kind; the sweeps take every kernel and kind,
+  one array at a time as well, the complex types, and AllocCheck on the
+  operands of every kind.
+  The calls of 22 kernels allocate on one of the kinds, which the table
+  lists (`OPERAND_ALLOCATIONS`): the Level 2 products and updates on the
+  real parts of a complex array, the rank-two updates on views with the
+  step -1, `symm!`, `hemm!` and the kernels that call them on views with
+  the step -1, and `gemmw!` on reinterpreted complex operands. The entry
+  points of the first three reach the kernel through a dynamic call, which
+  boxes the views and the scalars.
+- Read-only operands: in a subprocess, the arrays that a call only reads lie
+  on read-only pages, so that a store to one of them, also one that the
+  kernel would undo, fails the process.
+
 
 ## 2. Common kernel contracts
 

@@ -247,14 +247,44 @@ if FAMILY in ("all", "generalized")
         ws = workspace(1 << 25)
         F0 = nan_outside(triangle_values(T, n; spd=true), uplo)
         f = T <: Complex ? IB.hegst! : IB.sygst!
-        # Bound this subprocess to default algorithms. Congruence guard
-        # coverage needs a separate compilation budget; see the open plan.
+        # Bound this subprocess to default algorithms; the congruences
+        # have a family and a subprocess of their own.
         for itype in (1, 2, 3), alg in (nothing,)
             expected = call(f, alg, itype, uplo, nan_outside(S0, uplo), F0, ws)
             with_guarded_triangle(S0, uplo) do A
                 with_guarded_triangle(F0, uplo; writable=false) do B
                     call(f, alg, itype, uplo, A, B, ws)
                     @test stored_equal(A, expected, uplo)
+                end
+            end
+        end
+    end
+end
+end
+
+# The family is not part of "all": the complex congruences compile outside
+# the package image, so they run in a subprocess of their own.
+if FAMILY == "congruence"
+@testset "guard pages: sycong! and hecong! use only the triangles" begin
+    # Orders of `A` and of `C`: below and above the order 64 to which the
+    # small route of `trans = 'N'` extends.
+    orders = SWEEP ? ((1, 3), (3, 1), (8, 17), (33, 8), (70, 33), (33, 70), (130, 70)) :
+                     ((3, 5), (17, 9), (70, 33))
+    ws = workspace(1 << 25)
+    for T in TYPES, (m, n) in orders, uplo_c in ('U', 'L'), uplo_a in ('U', 'L'),
+        herm in (T <: Complex ? (false, true) : (false,))
+        fits(T, m) && fits(T, n) || continue
+        f = herm ? IB.hecong! : IB.sycong!
+        A0, C0 = triangle_values(T, m), triangle_values(T, n)
+        for trans in ('N', herm ? 'C' : 'T'), β in (0.0, -1.5), alg in algorithms()
+            dims = trans == 'N' ? (n, m) : (m, n)
+            U = T[(i % 7 - 3) / 8 + (2j % 5 - 2) / 16 for i in 1:dims[1], j in 1:dims[2]]
+            expected = call(f, alg, uplo_c, trans, uplo_a, 0.5, nan_outside(A0, uplo_a), U, β,
+                            nan_outside(C0, uplo_c), ws)
+            with_guarded_triangle(A0, uplo_a; writable=false) do A
+                with_guarded_triangle(C0, uplo_c) do C
+                    call(f, alg, uplo_c, trans, uplo_a, 0.5, A, U, β, C, ws)
+                    @test stored_equal(C, expected, uplo_c)
                 end
             end
         end
