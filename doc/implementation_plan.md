@@ -282,11 +282,13 @@ explicit algorithm or an explicit `Fast` choice.
   27 s on the Xeon, nearly all of it compilation.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
-- Define a layout-robust acceptance rule for same-bits changes: on the Xeon,
-  a rebuild of an image whose matrix paths are unchanged moved 62 of 1,204
-  public Level 3 cases beyond 3% or 2 ns (ComplexF64 `trmm!` 'R','U','C','U'
-  order 2 +16%, Float32 `symm!` 'L','U' order 16 +14%) with the same
-  instructions. Compare medians per order, or both trees in one image.
+- Measure the limits of the acceptance rule for same-bits changes
+  (`bench/placement.jl`, `LIMITS`) on the M1 and on a second x86 CPU, where
+  `setarch -R` and huge pages have other equivalents, and extend its grid to
+  Level 1 and Level 2 kernels and to views. The paddings shift the code by
+  multiples of 16 bytes; compare with builds that differ by an unrelated
+  source change. Building both trees into one image would leave the
+  unchanged kernels at the same addresses and resolve smaller differences.
 - Add weekly smoke coverage and retained reports for symmetric, triangular and
   factorization suites, with meaningful budget limits. Add pullback rows
   (time relative to the primal), widened GEMM/TRSM rows, no-workspace

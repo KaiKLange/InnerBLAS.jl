@@ -39,6 +39,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/compare.jl` | Separate processes for backend comparisons |
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
+| `bench/placement.jl` | Public Level 3 timings on operands at fixed addresses, padded rebuilds, and the acceptance rule for changes that keep the bits (section "Same-bits changes") |
 | `bench/sweep_defaults.jl` | Compare Level 1 `Vectorized` candidates |
 | `bench/level1_study.jl` | Calibrated short/long reduction candidates, alignment peeling, and a cross-column norm prototype, with three shuffled passes and validation before calibration |
 | `bench/level2_study.jl` | Calibrated GEMV accumulators and layouts, SYMV/HEMV widths and lane reductions, fused rank-2 updates, shared-A batching and GEMV/TRMV peeling |
@@ -957,6 +958,60 @@ within ten times that floor are flagged for clock-resolution sensitivity.
 Constant observed ratios are marked as having unresolved spread rather than
 claimed to have zero uncertainty. Use the median-based paired results for
 confirmation; minimum-based results retain comparability with older screens.
+
+### Same-bits changes
+
+A change that keeps the bits of every call is judged by time alone, between
+two package images. The addresses at which an image places the kernels
+move the time of a call with the same instructions, so two images of one
+source differ, and a comparison case by case mistakes placement for the
+change. On the Xeon W-2145, two builds of one source that differ only in
+padding code at the head of the module differ by more than 3% and 2 ns in
+5 to 10% of the 1,974 cases of the grid below in each direction, by up to
+26% in one case, by up to 11% in the median of the orders of one kernel,
+type and flags, and by up to 4.5% in the geometric mean of all cases of one
+kernel and type ([measurements](results/2026-11-20_placement.md)).
+
+`bench/placement.jl` measures and judges such a change:
+
+- **Grid.** `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
+  `syr2k!`, `her2k!`, `trmm!` and `trsm!` with every flag, for the four BLAS
+  types at orders 2 to 128 in powers of two, with the default algorithm and
+  a workspace: 1,974 cases.
+- **Process.** The operands lie at fixed offsets in one allocation that
+  starts at a multiple of 2 MiB and asks for huge pages, so that their
+  alignment, their distances modulo 4 KiB and their sets of the second-level
+  cache are the same in every process; `setarch -R` gives the code the same
+  addresses in every process; the entry point is called out of line, so that
+  it is the code of the image; the process is pinned, with the governor
+  `performance` and turbo off. Without the fixed operands and addresses, two
+  processes of one image differ by more than 3% in 14 to 25% of the cases;
+  with them, in about 2%. Each case keeps the smallest of nine samples of
+  about 3 ms in each of two passes in opposite order.
+- **Builds.** Each tree is built `K` times, at least twice: the tree and
+  clones with padding of different lengths (`placement.jl pad TREE K`), each
+  in a depot of its own, and each build is timed in two processes. A build
+  takes about 11 minutes and 26 GB, a timing run about 4 minutes.
+- **Times.** The time of a case for a build is the smallest over its
+  processes; for a tree, the geometric mean over its builds.
+- **Rule.** `placement.jl compare` accepts the change unless a ratio of the
+  time of the new tree to that of the old one exceeds the limit of the
+  number of builds per tree (`LIMITS`):
+
+  | Builds per tree | Family: geometric mean over a kernel and type | Group: median over the orders of a kernel, type and flags | Case, if also more than 2 ns |
+  | --- | --- | --- | --- |
+  | 2 | 1.05 | 1.09 | 1.24 |
+  | 3 | 1.04 | 1.07 | 1.16 |
+  | 4 | 1.03 | 1.07 | 1.12 |
+
+The limits are the largest ratios between two sets of builds of one source
+(`placement.jl null`, eight builds), rounded up, so the rule did not reject
+placement alone in the measured splits. They are its resolution: a slowdown
+within them is not distinguished from placement by this comparison, and a
+change that needs a finer answer for one kernel takes more builds or the
+adjacent measurements of "Paired time ratios" on that kernel. A rejection
+names the families, groups and cases; a case that only one build of the new
+tree shows is placement. The limits belong to this CPU and grid.
 
 ### Audit follow-up measurements
 
