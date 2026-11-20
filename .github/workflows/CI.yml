@@ -152,13 +152,19 @@ jobs:
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
   sweeps:
-    name: Parameter sweeps - ubuntu-latest
+    name: Parameter sweeps - ubuntu-latest - shard ${{ matrix.shard }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The checks of the default algorithms repeated for every tuning candidate
     # tile, shipped profile and remaining element type (test_args --sweep),
-    # in one worker process that restarts when memory runs low.
+    # in one worker process that restarts when memory runs low. The items
+    # take about five hours in one process on a Xeon W-2145, so eight jobs
+    # run one shard each (--shard=k/8, by a hash of the item name).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       JULIA_NUM_THREADS: 4
       RETESTITEMS_NWORKER_THREADS: 4
@@ -177,7 +183,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--sweep --workers=1"
+          test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/8"
   allocation-auto-bounds:
     name: Allocation checks with automatic bounds - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

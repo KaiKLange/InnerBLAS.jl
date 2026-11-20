@@ -17,7 +17,9 @@ library, except as a test reference.
 - Parameter sweeps (every tuning candidate tile, the shipped profiles, the
   remaining element types of the stride and contract checks) are opt-in with
   `test_args=["--sweep"]` and run weekly on CI; run them after changing a
-  tile, a driver or a profile.
+  tile, a driver or a profile. `--shard=k/n` keeps the items of the
+  selection that a hash of the name puts in shard `k` of `n`; CI runs the
+  sweeps in eight such jobs.
 - CI domains use explicit test tags, selected with `--group=products`,
   `--group=structured`, `--group=compositions`, `--group=enzyme`,
   `--group=enzyme_factorizations`, `--group=contracts` or `--group=other`.

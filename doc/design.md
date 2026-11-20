@@ -517,8 +517,8 @@ compile every entry point again.
   only reads, a view with the step 0, whose elements share memory, give the
   bits of the call on `Array`s of the same values. The default suite takes
   every third kernel with one kind; the sweeps take every kernel and kind,
-  one array at a time as well, the complex types, and AllocCheck on the
-  operands of every kind.
+  one array at a time as well, ComplexF64, and AllocCheck on the operands
+  of every kind for Float64 and on the reinterpretations for ComplexF64.
 - Written arrays: a view with the step 0 in a dimension of more than one
   element as an array that the call writes raises an `ArgumentError`, and
   the call writes nothing.

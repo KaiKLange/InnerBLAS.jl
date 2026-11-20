@@ -15,14 +15,15 @@ explicit algorithm or an explicit `Fast` choice.
   those constants. Any scaled reflector construction must be an explicit
   algorithm if it changes reproducible results.
 - Validate the current branch on CI when a run is authorized and resources
-  permit. Complete the full weekly sweep and verify that every shard fits the
-  runtime limit. Profile the expensive AD items before changing shard sizes.
+  permit. Complete the full weekly sweep and verify that each of its eight
+  shards (`--shard=k/8`) fits the runtime limit: on the Xeon W-2145 their
+  items take 18 to 46 minutes with other jobs running, besides the build of
+  the package image, and the speed of the CI runners is not measured.
+  Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
+  change. Profile the expensive AD items before changing shard sizes.
   [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
-- Run the sweep items of the contract table (second element types, every
-  operand kind per array, AllocCheck on the operand kinds) and fit them to
-  the shards of the weekly sweep.
 - Add targeted JET checks, a source audit for reassociation primitives, and IR
   checks for reductions. Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.

@@ -21,6 +21,8 @@ assert_fp_environment()
 # (--group=products) and optional tags (--tag=allocation) further restrict the
 # selected tier: default, --sweep, or --codegen. Sweeps compile every tuning
 # candidate, profile and extended layout case; codegen checks depend on target.
+# --shard=k/n keeps the items of the selection whose names fall in the shard k
+# of n by a hash of the name, so that n jobs run every item once.
 #
 # --workers=N uses N independent processes, each with two threads unless
 # RETESTITEMS_NWORKER_THREADS overrides it. More workers consume more memory.
@@ -47,11 +49,16 @@ end
 domain = selection_option("--group=")
 domain === nothing || domain in TestSelection.DOMAINS || error("unknown test group: $domain")
 required_tag = selection_option("--tag=")
+shard_values = filter(startswith("--shard="), ARGS)
+length(shard_values) <= 1 || error("--shard= may appear only once")
+shard = TestSelection.parse_shard(isempty(shard_values) ? nothing :
+                                  last(split(only(shard_values), '=')))
 worker_args = filter(startswith("--workers="), ARGS)
 nworkers = isempty(worker_args) ? 0 : parse(Int, last(split(last(worker_args), '=')))
 nworkers >= 0 || throw(ArgumentError("--workers must be nonnegative, got $nworkers"))
 patterns = filter(a -> a ∉ ("--codegen", "--sweep") &&
-                      !any(p -> startswith(a, p), ("--workers=", "--group=", "--tag=")), ARGS)
+                      !any(p -> startswith(a, p),
+                           ("--workers=", "--group=", "--tag=", "--shard=")), ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
 check_bounds = Base.JLOptions().check_bounds
 worker_init = quote
@@ -67,7 +74,8 @@ end
 worker_options = nworkers == 0 ? (;) : (; worker_init_expr=worker_init)
 seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers, worker_options...,
                                         name=name_filter) do item
-    return TestSelection.selected(item.tags, group, domain, required_tag)
+    return TestSelection.selected(item.tags, group, domain, required_tag) &&
+           TestSelection.in_shard(item.name, shard)
 end
 println("Test run: ", round(seconds / 60; digits=1), " min with ", nworkers,
         " workers; peak resident memory: ", Sys.maxrss() ÷ 2^20, " MiB")

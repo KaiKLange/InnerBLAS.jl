@@ -411,8 +411,11 @@ Every run also starts a one-thread job on a generic x86 target with
 reuse and the package checks without forced bounds checks. A weekly and
 manual job runs the items tagged `:allocation` with
 `--check-bounds=auto` and four threads, against the package image that users
-load. Another weekly and manual job runs the parameter sweeps
-(`test_args=["--sweep"]`) with four threads in one worker process. The test runner prints the duration and the peak resident memory of the
+load. Eight further weekly and manual jobs run the parameter sweeps
+(`test_args=["--sweep"]`) with four threads in one worker process each, one
+shard of the items per job (`--shard=k/8`): the runner assigns an item to a
+shard by a hash of its name, and `dev/shard_loads.jl` computes the minutes
+of each shard from the logs of a run. The test runner prints the duration and the peak resident memory of the
 test process, which includes compiling the test code and kernel
 specializations outside the package image.
 

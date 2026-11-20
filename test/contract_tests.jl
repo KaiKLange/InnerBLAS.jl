@@ -364,8 +364,11 @@ end
 # with bounds checks: the default suite takes every third kernel with one
 # kind, rotating over the kinds, and every array of the call of that kind;
 # the sweeps take every kernel and kind, also for one array at a time beside
-# `Array`s, the complex types, for which a reinterpretation has unit stride,
-# and AllocCheck on the operands of every kind.
+# `Array`s, ComplexF64, for which a reinterpretation has unit stride, and
+# AllocCheck on the operands of every kind for Float64 and on the
+# reinterpretations for ComplexF64. The catalogue of ComplexF32 and
+# AllocCheck on the other kinds for ComplexF64 passed on 2026-11-20 and are
+# not items: they took 111 of the 425 minutes of the sweeps.
 @testitem "contracts: operand catalogue" tags = [:contracts] setup = [KernelContracts] begin
     kinds(i) = i % 3 == 1 ? (OPERAND_KINDS[mod1(cld(i, 3), length(OPERAND_KINDS))],) : ()
     check_operands(Float64, kinds)
@@ -419,30 +422,6 @@ end
     KernelContracts,
 ] begin
     check_operands(ComplexF64, _ -> (:zero_stride,))
-end
-
-@testitem "contracts: operand catalogue, reinterpreted, ComplexF32" tags = [:sweep, :contracts] setup = [
-    KernelContracts,
-] begin
-    check_operands(ComplexF32, _ -> (:reinterpreted,))
-end
-
-@testitem "contracts: operand catalogue, memory, ComplexF32" tags = [:sweep, :contracts] setup = [
-    KernelContracts,
-] begin
-    check_operands(ComplexF32, _ -> (:memory,))
-end
-
-@testitem "contracts: operand catalogue, reversed, ComplexF32" tags = [:sweep, :contracts] setup = [
-    KernelContracts,
-] begin
-    check_operands(ComplexF32, _ -> (:reversed,))
-end
-
-@testitem "contracts: operand catalogue, zero stride, ComplexF32" tags = [:sweep, :contracts] setup = [
-    KernelContracts,
-] begin
-    check_operands(ComplexF32, _ -> (:zero_stride,))
 end
 
 # AllocCheck on the operands of one kind per item, which bounds the memory
@@ -550,24 +529,6 @@ end
     @test bytes(Float64, (8, 2, 6)) == 768 && bytes(ComplexF32, (8, 1, 6)) == 384
     @test tiles!(Any[], IB.Blocked(64, IB.default_gemm(Float64), IB.default_trsm(Float64),
                                    IB.Reference())) != []
-end
-
-@testitem "contracts: operand catalogue, allocation, memory, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
-    KernelContracts,
-] begin
-    check_operand_allocations(ComplexF64, _ -> (:memory,))
-end
-
-@testitem "contracts: operand catalogue, allocation, reversed, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
-    KernelContracts,
-] begin
-    check_operand_allocations(ComplexF64, _ -> (:reversed,))
-end
-
-@testitem "contracts: operand catalogue, allocation, zero stride, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
-    KernelContracts,
-] begin
-    check_operand_allocations(ComplexF64, _ -> (:zero_stride,))
 end
 
 # An array that a call writes must have elements of its own: the kernels

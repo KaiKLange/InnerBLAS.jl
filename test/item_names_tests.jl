@@ -44,4 +44,21 @@
     @test !TestSelection.selected([:sweep, :other], :default, nothing, nothing)
     @test TestSelection.selected([:sweep, :other], :sweep, nothing, nothing)
     @test !TestSelection.selected([:enzyme, :ad], :default, :other, nothing)
+    # Shards: every name falls in one shard of n, the same in every process.
+    @test TestSelection.shard("gemm!: bits", 1) == 1
+    @test TestSelection.shard("", 7) == 6 && TestSelection.shard("a", 1000) == 1000
+    @test TestSelection.shard("gemm!: bits", 8) == 1
+    @test TestSelection.shard("a", 1000, 0) != TestSelection.shard("a", 1000, 1)
+    names = ["item $i" for i in 1:400]
+    for n in (2, 5, 12)
+        counts = [count(name -> TestSelection.in_shard(name, (k, n)), names) for k in 1:n]
+        @test sum(counts) == 400 && all(>(400 ÷ (3n)), counts)
+    end
+    @test TestSelection.in_shard("any name", nothing)
+    @test TestSelection.parse_shard(nothing) === nothing
+    @test TestSelection.parse_shard("3/12") == (3, 12)
+    for bad in ("0/3", "4/3", "3", "a/b", "1/0", "-1/3")
+        @test_throws ArgumentError TestSelection.parse_shard(bad)
+    end
+    @test_throws ArgumentError TestSelection.shard("x", 0)
 end
