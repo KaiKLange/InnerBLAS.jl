@@ -50,9 +50,8 @@ explicit algorithm or an explicit `Fast` choice.
   elements share memory: the kernels write its elements in turn, and no test
   states the result. Add deterministic interior-tile checks and projection
   checks for large products.
-- Check that default and table register tiles meet the stated register budget
-  or appear in its exception list. Use pinned profiles in remaining default
-  test items that otherwise run setup-time tuning.
+- Use pinned profiles in remaining default test items that otherwise run
+  setup-time tuning.
 
 ## Shared policy resolution and derivatives
 

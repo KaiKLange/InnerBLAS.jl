@@ -889,6 +889,14 @@ simultaneous live registers: broadcasts can occupy one hardware register, and
 temporaries can reuse dead values. Both defaults retain a 64-byte nominal
 width; narrowing either requires performance evidence. GEMM counts its 384
 bytes of accumulators separately from operand and broadcast registers. The
+accumulators of a register tile of `Unpacked` or `Packed`, `R` vectors of
+`W` lanes by `NR` columns and twice that for a complex type, take at most
+three quarters of the register file of its table: 384 bytes for the
+defaults and for the `:avx2` and `:neon` tables, and 1536 bytes for
+`:avx512`. A test checks this for every tile of the tables, of the profiles
+and of the default algorithm of every kernel; the one exception is the
+right TRSM tile of the complex NEON profiles, 2 vectors by 4 columns, 512
+bytes. The
 complex TRMM tiles of the right groups and of the left side with
 `op(A) = A` take 2 vectors of 64 bytes of each part by 4 columns, 1024 bytes
 of accumulators, and the left groups with `op(A)` transposed 1 vector by 6

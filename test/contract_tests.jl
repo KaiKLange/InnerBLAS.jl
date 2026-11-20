@@ -503,3 +503,54 @@ end
         @test_skip "guard pages require Linux or macOS"
     end
 end
+
+# The register budget of design section 3 for the register tiles: the
+# accumulators of a tile, `R` vectors of `W` lanes of the real type by `NR`
+# columns, and twice that for a complex type, whose parts take a vector
+# each, take at most three quarters of the register file: 384 of the 512
+# bytes of AVX2 (16 registers of 32 bytes) and of NEON (32 of 16 bytes),
+# which is also the budget of the defaults, and 1536 of the 2048 bytes of
+# AVX-512 (32 of 64 bytes). The check covers every tile of the tables,
+# of the profiles and of the default algorithm of every kernel. The one
+# exception is the right `trsm!` tile of the complex NEON profiles, 2
+# vectors by 4 columns, 512 bytes.
+@testitem "contracts: register tiles meet the register budget" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    const IB = InnerBLAS
+    budgets = (default=384, avx2=384, neon=384, avx512=1536)
+    exceptions = Dict((:neon, ComplexF32) => [(8, 2, 4)], (:neon, ComplexF64) => [(4, 2, 4)])
+    tiles!(out, ::Union{IB.Unpacked{W,R,NR},IB.Packed{W,R,NR}}) where {W,R,NR} =
+        push!(out, (W, R, NR))
+    tiles!(out, x::Union{IB.Algorithm,IB.GemmProfile}) =
+        (foreach(i -> tiles!(out, getfield(x, i)), 1:nfields(x)); out)
+    tiles!(out, x) = out
+    bytes(T, (W, R, NR)) = W * sizeof(real(T)) * R * NR * (T <: Complex ? 2 : 1)
+    table(T, (vector_bytes, R, NR)) = (vector_bytes ÷ sizeof(real(T)), R, NR)
+    types = (Float32, Float64, ComplexF32, ComplexF64)
+    for T in types
+        part = T <: Complex ? :complex : :real
+        @testset "defaults $T" begin
+            found = unique(mapreduce(c -> tiles!(Any[], default(c, c.arrays(T))), vcat, CONTRACTS))
+            push!(found, table(T, IB.BUDGET_TILES[part]), table(T, IB.TRSM_RIGHT_TILES[part]))
+            T <: Complex && push!(found, table(T, IB.TRSM_RIGHT_TILES.complex_packed))
+            @test length(found) >= 2
+            @test all(t -> bytes(T, t) <= budgets.default, found)
+        end
+        for file in keys(budgets)
+            @testset "$file $T" begin
+                found = unique(tiles!(Any[], IB.gemm_profile(T, file)))
+                if file !== :default
+                    append!(found, map(t -> table(T, t), IB.GEMM_TILES[file][part]))
+                    push!(found, table(T, IB.TRSM_LEFT_TILES[file][part]))
+                end
+                over = filter(t -> bytes(T, t) > budgets[file], unique(found))
+                @test over == get(exceptions, (file, T), [])
+            end
+        end
+    end
+    # The check sees a tile over the budget.
+    @test bytes(Float64, (8, 2, 6)) == 768 && bytes(ComplexF32, (8, 1, 6)) == 384
+    @test tiles!(Any[], IB.Blocked(64, IB.default_gemm(Float64), IB.default_trsm(Float64),
+                                   IB.Reference())) != []
+end
