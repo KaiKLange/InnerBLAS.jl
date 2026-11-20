@@ -504,8 +504,8 @@ function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
         return trtri_checked!(uplo, unit, A, ws, inversion_panel(blk.panel, T))
     return trtri_checked!(uplo, unit, A, ws, blk)
 end
-# The lower product of a real type with a workspace takes copied adjoints of
-# the diagonal blocks (`TransposedLauum`).
+# The lower product of a real type with a workspace runs its block rows on
+# copies at every block size (`TransposedLauum`).
 function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Fast)
     T = eltype(A)

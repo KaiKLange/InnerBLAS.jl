@@ -65,7 +65,7 @@
     end
 end
 
-@testitem "Fast inverses: lower potri! with copied adjoints" tags = [:other, :allocation] setup = [TestUtils, PotriCases] begin
+@testitem "Fast inverses: lower potri! on copies in the workspace" tags = [:other, :allocation] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

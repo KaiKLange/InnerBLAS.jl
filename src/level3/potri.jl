@@ -34,10 +34,10 @@ accepted as in TRTRI.
 For reproducible inner algorithms, bits depend on `nb`, the update's
 reduction block size `kc`, and for the lower triangle the panel's
 vectorized TRMM reduction. Register tiles and the solve algorithm preserve
-their reference orders. With a workspace, the lower product of a Float32 or
-Float64 matrix with unit-stride columns, a vectorized panel and blocks of at
-most 384 columns multiplies each block row by a copy of the adjoint of the
-diagonal block in the workspace, with the bits of the product without one. The forward error bound combines the TRTRI residual
+their reference orders. With a workspace, the lower product of a matrix of a
+BLAS type with unit-stride columns and a vectorized panel, and for a real
+type blocks of at most 384 columns, multiplies each block row on copies in
+the workspace, with the bits of the product without one. The forward error bound combines the TRTRI residual
 with the self-product error; [`rounding_depth`](@ref) supplies its product
 depth. See the theory chapter on factorizations, inverses and solves.
 
@@ -45,8 +45,9 @@ Size the optional byte workspace with [`potri_workspace_size`](@ref).
 An inner algorithm that requires workspace raises an error without it;
 only the right side of a Sided solve is used. A call without an algorithm runs [`Fast`](@ref). The reproducible default is TRTRI's default
 algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
-but for lower Float32/Float64 factors with workspace it can copy diagonal
-adjoints and change the product association, and for a BLAS type up to
+but for lower Float32/Float64 factors with workspace it multiplies the
+block rows on copies at every block size, which can change the product
+association, and for a BLAS type up to
 order 384 it inverts the factor as `trtri!` with `Fast` does, unblocked. A
 profile supplies its update, solve and BySize panel algorithms.
 
@@ -109,10 +110,10 @@ use for `A` of order `n` and element type `T`: the maximum of
 [`trtri_workspace_size`](@ref) and, over the block columns of the
 [`Blocked`](@ref) algorithm, of [`gemm_workspace_size`](@ref) and
 [`syrk_workspace_size`](@ref) for the products with the columns to the
-right of the block, and 0 for the reference algorithm. For Float32 and
-Float64 with a vectorized panel, more than one block and blocks of at most
-384 columns, it also holds the copy of the adjoint of a diagonal block,
-`nb^2` elements at a 64-byte boundary, which the lower product takes. The
+right of the block, and 0 for the reference algorithm. For a BLAS type with
+a vectorized panel and more than one block, and for a real type blocks of
+at most 384 columns, it also holds the copy of a block row that the lower
+product takes, `min(n - nb, 64) nb` elements at a 64-byte boundary. The
 rules of `gemm_workspace_size` apply, with the checks of `potri!`.
 """
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
@@ -148,25 +149,93 @@ Methods are defined per algorithm; the reference is in
 """
 function lauum_kernel! end
 
-# Whether the lower product of `alg` on blocks of order `b` can multiply the
-# block row before a diagonal block by a copy of the adjoint of the block,
-# as `trmm!('L', 'U', 'N')`, in place of `trmm!('L', 'L', 'T')` on the block,
-# with the same bits: for Float32 and Float64 with a vectorized panel, at the
+# Whether the lower product of `alg` on blocks of order `b` can take the
+# product of the block row before a diagonal block, `trmm!('L', 'L', 'C')`
+# with the block, on copies in the workspace with the same bits
+# (`lauum_row_product!`): for a BLAS type with a vectorized panel, at the
 # orders at which the product on the block takes its sums in the reference
-# order (`trmm_real_tiles`), as the product on the copy does at every order.
-# Both read the same terms from the diagonal on; the copy has the adjoint by
-# columns, where the product on the block gathers the rows of the block.
+# order, every order for a complex type and those of `trmm_real_tiles` for
+# a real one. The products on the copies take them in that order at every
+# order.
 @inline lauum_copies(alg::Blocked, ::Type{T}, b::Integer) where {T} =
-    T <: Union{Float32,Float64} && alg.panel isa Vectorized && trmm_real_tiles(T, false, b, 0)
-# The bytes of that copy for the order `n`: none for one block.
+    is_blas_type(T) && alg.panel isa Vectorized && (T <: Complex || trmm_real_tiles(T, false, b, 0))
+"""
+    LAUUM_ROW_PRODUCT = (order=24, columns=64)
+
+The lower product of `potri!` with a workspace takes the block row before a
+diagonal block of at least `order` columns through its adjoint: at most
+`columns` columns of the row at a time are copied as their adjoint into the
+workspace, multiplied from the right by the block, and copied back
+(`lauum_row_product!`). The copies stay in the cache, and their number
+changes the speed and not the bits: on a Xeon W-2145, copies of 64 columns
+took 0.65 to 0.97 of the time of the product on a copy of the adjoint of
+the block at orders 500 to 2000, and copies of 256 columns up to 0.24 more
+at leading dimensions that are a power of two. A smaller block of a real type takes
+the product with a copy of its adjoint from the left.
+"""
+const LAUUM_ROW_PRODUCT = (order=24, columns=64)
+# The bytes of the copies for the order `n` and blocks of `nb` columns: none
+# for one block, and otherwise `nb` rows of the columns of one copy. A block
+# of `b <= nb` columns has at least `b` columns before it and at most
+# `n - b`, so that this holds the copy of every block row, and the copy of
+# the adjoint of a block below `LAUUM_ROW_PRODUCT.order`.
+function lauum_row_bytes(::Type{T}, nb::Integer, n::Integer) where {T}
+    n > nb || return 0
+    columns = min(Int128(n) - nb, LAUUM_ROW_PRODUCT.columns)
+    total = bytes_product(columns, nb, sizeof(T)) + 63
+    total <= typemax(Int) || throw_named_workspace_dims(:potri_workspace_size, :n => n)
+    return Int(total)
+end
 lauum_copy_bytes(alg::Blocked, ::Type{T}, n::Integer) where {T} =
-    n > alg.nb && lauum_copies(alg, T, alg.nb) ? Int(alg.nb)^2 * sizeof(T) + 63 : 0
+    lauum_copies(alg, T, alg.nb) ? lauum_row_bytes(T, alg.nb, n) : 0
+
+# The product of the block row `A[block, before]` with the adjoint of the
+# lower triangular diagonal block `D` from the left, on copies in the
+# workspace, with the bits of `trmm!('L', 'L', 'C', 'N', 1, D, ·, panel)` in
+# the reference order. Element `(i, j)` of that product is the sum of
+# `conj(D[p, i]) B[p, j]` for increasing `p >= i`. For a block of at least
+# `LAUUM_ROW_PRODUCT.order` columns, the adjoint `W` of some columns of the
+# row is multiplied from the right, `trmm!('R', 'L', 'N')`: element `(j, i)`
+# is the sum of `W[j, p] D[p, i]`, the conjugates of the same terms in the
+# same order, by vectors down the columns of `W`, where the product from
+# the left takes one short sum per element; the copies are transposed in
+# registers. A smaller block of a real type is copied as its adjoint and
+# multiplied from the left, `trmm!('L', 'U', 'N')`, which reads the adjoint
+# by columns; one of a complex type is multiplied on the block.
+function lauum_row_product!(panel::Algorithm, A::AbstractMatrix{T}, D::AbstractMatrix{T},
+                            block::UnitRange{Int}, before::UnitRange{Int},
+                            ws::Workspace) where {T}
+    b, N = length(block), length(before)
+    o = one(real(T))
+    if b >= LAUUM_ROW_PRODUCT.order
+        H = Val(T <: Complex)
+        rows = min(N, LAUUM_ROW_PRODUCT.columns)
+        W, _ = workspace_buffer(T, ws, rows, b)
+        GC.@preserve A ws for q0 in 1:rows:N
+            nq = min(rows, N - q0 + 1)
+            B = view(A, block, (q0 + first(before) - 1):(q0 + first(before) + nq - 2))
+            Wq = view(W, 1:nq, 1:b)
+            copy_transposed!(H, ColumnAddress(Wq), ColumnAddress(B), nq, b)
+            trmm!('R', 'L', 'N', 'N', o, D, Wq, panel)
+            copy_transposed!(H, ColumnAddress(B), ColumnAddress(Wq), b, nq)
+        end
+    elseif T <: Real
+        U, _ = workspace_buffer(T, ws, b, b)
+        @inbounds for j in 1:b, i in 1:j
+            U[i, j] = D[j, i]
+        end
+        trmm!('L', 'U', 'N', 'N', o, U, view(A, block, before), panel)
+    else
+        trmm!('L', 'L', 'C', 'N', o, D, view(A, block, before), panel)
+    end
+    return nothing
+end
 
 # The blocked product, the order of LAPACK's lauum, on disjoint views of A.
-# With `copied`, or with a workspace where the copy keeps the bits
+# With `copied`, or with a workspace where the copies keep the bits
 # (`lauum_copies`) and the columns of A have unit stride, the lower product
-# of the block row before a diagonal block takes the copy of the adjoint of
-# the block in the workspace.
+# of the block row before a diagonal block runs on copies in the workspace
+# (`lauum_row_product!`).
 lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
               ws::Union{Workspace,Nothing}) = lauum_blocks!(alg, false, lower, A, n, ws)
 function lauum_blocks!(alg::Blocked, copied::Bool, lower::Bool, A::AbstractMatrix, n::Int,
@@ -174,8 +243,8 @@ function lauum_blocks!(alg::Blocked, copied::Bool, lower::Bool, A::AbstractMatri
     T = eltype(A)
     o = one(real(T))
     t = T <: Complex ? 'C' : 'T'
-    copied = ws !== nothing &&
-             (copied || (lauum_copies(alg, T, min(alg.nb, n)) && layout(A) isa UnitStride))
+    copied = ws !== nothing && layout(A) isa UnitStride &&
+             (copied || lauum_copies(alg, T, min(alg.nb, n)))
     j0 = 1
     while j0 <= n
         j1 = min(j0 + alg.nb - 1, n)
@@ -184,11 +253,7 @@ function lauum_blocks!(alg::Blocked, copied::Bool, lower::Bool, A::AbstractMatri
         D = view(A, block, block)
         if lower
             if j0 > 1 && copied
-                U, _ = workspace_buffer(T, ws, b, b)
-                @inbounds for j in 1:b, i in 1:j
-                    U[i, j] = adjoint(D[j, i])
-                end
-                trmm!('L', 'U', 'N', 'N', o, U, view(A, block, before), alg.panel)
+                lauum_row_product!(alg.panel, A, D, block, before, ws)
             elseif j0 > 1
                 trmm!('L', 'L', t, 'N', o, D, view(A, block, before), alg.panel)
             end
@@ -584,19 +649,19 @@ end
 
 # The product of `Fast` for the lower triangle of a real type
 # (`TransposedLauum`): the blocks of the order of `lauum_kernel!` with the
-# product of the block row before the diagonal block by the adjoint of the
-# block taken as `trmm!('L', 'U', 'N')` on a copy of that adjoint in the
-# workspace, in place of `trmm!('L', 'L', 'T')` on the block, whose inner
-# products the default keeps in its lane order. The other steps are those of
+# product of the block row before the diagonal block on copies in the
+# workspace (`lauum_row_product!`) at every block size and panel, in place
+# of `trmm!('L', 'L', 'T')` on the block, whose inner products the default
+# keeps in its lane order beyond order 384. The other steps are those of
 # the inner `Blocked` algorithm.
 """
     TransposedLauum(inner::Blocked)
 
 Internal lower-triangle POTRI algorithm selected by Fast for Float32 and
-Float64 with a workspace. Copy each diagonal block's adjoint into the
-workspace before multiplying the preceding block row. The copied layout
-changes the product's association under Fast, while retaining `inner`'s
-factorization and workspace checks.
+Float64 with a workspace. Multiply each block row before a diagonal block
+on copies in the workspace, at every block size. The copies change the
+product's association under Fast where the default keeps the product on
+the block, while retaining `inner`'s factorization and workspace checks.
 """
 struct TransposedLauum{B<:Blocked} <: Algorithm
     inner::B
@@ -607,8 +672,7 @@ needs_workspace(alg::TransposedLauum, side::Val) = needs_workspace(alg.inner, si
 trtri_kernel!(alg::TransposedLauum, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
               ws::Union{Workspace,Nothing}) = trtri_kernel!(alg.inner, lower, unit, A, n, ws)
 function potri_workspace_size(::Type{T}, n::Integer, alg::TransposedLauum) where {T}
-    b = Int(min(alg.inner.nb, n))
-    return max(potri_workspace_size(T, n, alg.inner), b * b * sizeof(T) + 63)
+    return max(potri_workspace_size(T, n, alg.inner), lauum_row_bytes(T, alg.inner.nb, n))
 end
 rounding_depth(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, alg.inner, T, n)

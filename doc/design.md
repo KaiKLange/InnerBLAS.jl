@@ -2273,19 +2273,34 @@ the others read those elements, and no vector reads the other triangle
 those of the composition: they depend on `nb`, on the `kc` of `update` and
 for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
 from the left takes the sums of a real type in the reference order through
-order 384 and in lanes beyond it (`TRMM_TRANSPOSED_TILES`). In the
-reference order, the product on a copy of the adjoint of the diagonal
-block, `trmm!('L', 'U', 'N')`, has the same terms from the diagonal on and
-the same bits, and reads the adjoint by columns where the product on the
-block gathers its rows. The lower product of Float32 and Float64 with a
-workspace, a vectorized panel, unit-stride columns and blocks of at most 384
-columns therefore takes the copy (`lauum_copies`), and the workspace query
-includes its `nb^2` elements. On the Xeon W-2145 at orders 80 to 1024 the
-call takes 0.76 to 0.87 of the time of the product on the block for Float32
-and 0.90 to 0.96 for Float64. Without a workspace, and for other panels and
+order 384 and in lanes beyond it (`TRMM_TRANSPOSED_TILES`); a complex type
+takes them in the reference order at every order. That product takes one
+short sum per element of the block row, whose 64 rows hold few whole
+vectors. In the reference order, element `(i, j)` is the sum of
+`conj(D[p, i]) B[p, j]` for increasing `p >= i`, and the product of the
+adjoint of the row with the block from the right, `trmm!('R', 'L', 'N')`,
+has the conjugates of the same terms in the same order and so the same
+bits, by vectors down the columns of the adjoint. The lower product of a
+BLAS type with a workspace, a vectorized panel, unit-stride columns and, for
+a real type, blocks of at most 384 columns (`lauum_copies`) therefore takes
+64 columns of the block row at a time as their adjoint in the workspace,
+transposed in registers, multiplies them from the right, and copies them
+back (`lauum_row_product!`, `LAUUM_ROW_PRODUCT`); a block of fewer than 24
+columns of a real type takes the product from the left on a copy of its
+adjoint, which reads the adjoint by columns, and one of a complex type the
+product on the block. The workspace query includes `min(n - nb, 64) nb`
+elements. On the Xeon W-2145 at orders 100 to 1024 the product of the block
+rows takes 0.56 to 0.81 (Float32), 0.61 to 0.78 (Float64, 0.98 at order
+1024, whose columns are 8 KiB apart), 0.42 to 0.51 (ComplexF32) and 0.68 to
+0.85 (ComplexF64) of the time of the product on a copy of the adjoint of
+the block for a real type and on the block for a complex one, and the call
+0.91 to 0.98, 0.91 to 1.00, 0.88 to 0.95 and 0.96 to 0.99 of its former
+time; copies of 64 columns took up to 0.24 less than copies of 256 at
+leading dimensions that are a power of two. Without a workspace, and for
+other panels and
 block sizes, the product runs on the block. With a profile, Fast takes the
-copy for every such panel (`TransposedLauum`, section 14), which can change
-the association. The bound is the forward bound of the
+copies for every such panel and block size of a real type
+(`TransposedLauum`, section 14), which can change the association. The bound is the forward bound of the
 theory from the residual of TRTRI and the error of the product, whose
 depth is that of the reference product of a block or its TRMM plus that of
 GEMM over the columns beyond it.
@@ -2372,7 +2387,7 @@ arithmetic mechanisms are:
   Batch conversion requires finite alpha because applying a nonfinite alpha
   to a zero block sum can introduce NaN that the original batch does not.
 - **Factorizations and compositions.** Cholesky inversion
-  can multiply by a copied adjoint block. QR can use blocked reflector
+  can multiply its block rows on copies in the workspace. QR can use blocked reflector
   applications and alignment heads in panel products. Small congruences use
   direct reference loops, register tiles or the composition; larger ones can
   use a split form or wider panels. Generalized reductions can use the blocked

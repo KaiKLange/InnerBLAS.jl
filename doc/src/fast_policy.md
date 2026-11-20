@@ -164,8 +164,9 @@ alignment heads from 512 rows. Other element types retain the default.
 GETRF runs the default: a recursion on halves of the columns took 0.90 to
 1.28 times the time of the blocked default for Float32 and Float64 matrices
 of 64 to 128 columns on the Xeon W-2145. Lower POTRI of
-Float32 or Float64 with workspace multiplies through copied adjoints of its
-diagonal blocks, as the default does where the copy keeps its bits. TRTRI, and the inversion step of POTRI, of a BLAS type up to
+Float32 or Float64 with workspace multiplies its block rows on copies in the
+workspace at every block size, as the default does where the copies keep
+its bits. TRTRI, and the inversion step of POTRI, of a BLAS type up to
 the order of `TRTRI_FAST_UNBLOCKED_ORDER` (384 for real types, 160 for
 ComplexF32, 224 for ComplexF64) take the unblocked default
 Vectorized inverse, whose products beside the diagonal blocks differ in
