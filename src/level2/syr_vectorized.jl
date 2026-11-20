@@ -12,7 +12,7 @@
 # taken one at a time.
 #
 # Layouts: the matrix and `x` are loaded by their own layouts, as in
-# `ger!` (`ger_layouts`); a strided or generic matrix takes one element per
+# `ger!` (`strided_layout`); a strided or generic matrix takes one element per
 # step. The default algorithm is that of `ger!`.
 
 default_algorithm(f::SyrKernel, x::AbstractVector{T}, A::AbstractMatrix{T}) where {T<:BlasFloat} =
@@ -23,8 +23,11 @@ default_algorithm(f::Syr2Kernel, x::AbstractVector{T}, y::AbstractVector{T},
 
 @inline function syr_kernel!(alg::Vectorized, lay::Layout, uplo::UpLo, herm::Val, α::Number,
                              x::AbstractVector, A::AbstractMatrix, n::Int)
-    alay, xlay = ger_layouts(lay, x, A)
-    syr_layout_kernel!(alg, alay, xlay, uplo, herm, α, x, A, n)
+    if lay isa GenericLayout
+        syr_layout_kernel!(alg, lay, lay, uplo, herm, α, x, A, n)
+    else
+        syr_layout_kernel!(alg, strided_layout(A), strided_layout(x), uplo, herm, α, x, A, n)
+    end
     return nothing
 end
 
@@ -109,9 +112,17 @@ end
 # strided.
 @inline function syr2_kernel!(alg::Vectorized, lay::Layout, uplo::UpLo, herm::Val, α::Number,
                               x::AbstractVector, y::AbstractVector, A::AbstractMatrix, n::Int)
-    alay, xlay = ger_layouts(lay, x, A)
-    ylay = lay isa NonUnitStride ? layout(y) : lay
-    syr2_layout_kernel!(alg, alay, xlay, ylay, uplo, herm, α, x, y, A, n)
+    # The layout of `y` is resolved here: the column loop compiled for the
+    # layouts of three arrays, of two outcomes each, has a dynamic call.
+    if lay isa GenericLayout
+        syr2_layout_kernel!(alg, lay, lay, lay, uplo, herm, α, x, y, A, n)
+    elseif stride(y, 1) == 1
+        syr2_layout_kernel!(alg, strided_layout(A), strided_layout(x), UnitStride(), uplo,
+                            herm, α, x, y, A, n)
+    else
+        syr2_layout_kernel!(alg, strided_layout(A), strided_layout(x), NonUnitStride(), uplo,
+                            herm, α, x, y, A, n)
+    end
     return nothing
 end
 

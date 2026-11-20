@@ -86,10 +86,19 @@ default_gemv(::Type{T}) where {T} =
                               α::Number, A::AbstractMatrix, x::AbstractVector, β::Number,
                               y::AbstractVector, m::Int, n::Int,
                               ws::Union{Workspace,Nothing}=nothing)
-    alay = layout(A)
-    looplay = flag isa NoTrans ? _combine(alay, layout(y)) : layout(x)
-    gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
-                        compute_type(alg, A, x, y))
+    S = compute_type(alg, A, x, y)
+    # Each array by its own layout, of two outcomes in each branch
+    # (`strided_layout`, `settled_layout`).
+    if lay isa GenericLayout
+        alay = settled_layout(A)
+        looplay = flag isa NoTrans ? common_layout(alay, settled_layout(y)) : settled_layout(x)
+        gemv_layout_kernel!(alg, alay, GenericLayout(), looplay, flag, α, A, x, β, y, m, n,
+                            ws, S)
+    else
+        alay = strided_layout(A)
+        looplay = flag isa NoTrans ? common_layout(alay, strided_layout(y)) : strided_layout(x)
+        gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws, S)
+    end
     return nothing
 end
 # The widened algorithm: the loops of the inner algorithm in the compute
@@ -98,10 +107,18 @@ end
                               A::AbstractMatrix, x::AbstractVector, β::Number,
                               y::AbstractVector, m::Int, n::Int,
                               ws::Union{Workspace,Nothing}=nothing)
-    alay = storage_layout(A)
-    looplay = flag isa NoTrans ? _combine(alay, storage_layout(y)) : storage_layout(x)
-    gemv_layout_kernel!(alg.inner, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
-                        compute_type(alg, A, x, y))
+    S = compute_type(alg, A, x, y)
+    if lay isa GenericLayout
+        alay = settled_storage_layout(A)
+        looplay = flag isa NoTrans ? common_layout(alay, settled_storage_layout(y)) :
+                  settled_storage_layout(x)
+        gemv_layout_kernel!(alg.inner, alay, GenericLayout(), looplay, flag, α, A, x, β, y,
+                            m, n, ws, S)
+    else
+        alay = strided_layout(A)
+        looplay = flag isa NoTrans ? common_layout(alay, strided_layout(y)) : strided_layout(x)
+        gemv_layout_kernel!(alg.inner, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws, S)
+    end
     return nothing
 end
 

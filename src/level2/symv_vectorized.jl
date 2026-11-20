@@ -38,7 +38,11 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
                               β::Number, y::AbstractVector, n::Int,
                               ws::Union{Workspace,Nothing})
     S = compute_type(alg, A, x, y)
-    ylay = layout(y)
+    # The vectors take layouts of two outcomes each (`strided_layout`,
+    # `settled_layout`): the layout of an array whose alignment is a
+    # run-time test has three.
+    generic = lay isa GenericLayout
+    ylay = generic ? settled_layout(y) : strided_layout(y)
     rows = layout(A) isa UnitStride && loop_algorithm(alg) isa Vectorized
     inplace = exact_zero(β) && ylay isa UnitStride && S === eltype(y)
     if (rows && n <= symv_row_order(alg, S, uplo)) ||
@@ -54,15 +58,16 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
     # Resolve the matrix layout before combining the two vector layouts.
     # Three independent stride unions otherwise exceed union splitting and
     # box scalar arguments at the call to the column driver.
-    alay = layout(A)
+    alay = generic ? settled_layout(A) : strided_layout(A)
+    xlay = generic ? settled_layout(x) : strided_layout(x)
     if alay isa UnitStride
-        symv_layout_kernel!(loop_algorithm(alg), UnitStride(), layout(x), ylay, uplo,
+        symv_layout_kernel!(loop_algorithm(alg), UnitStride(), xlay, ylay, uplo,
                             herm, α, A, x, β, y, n, ws, S)
     elseif alay isa NonUnitStride
-        symv_layout_kernel!(loop_algorithm(alg), NonUnitStride(), layout(x), ylay, uplo,
+        symv_layout_kernel!(loop_algorithm(alg), NonUnitStride(), xlay, ylay, uplo,
                             herm, α, A, x, β, y, n, ws, S)
     else
-        symv_layout_kernel!(loop_algorithm(alg), GenericLayout(), layout(x), ylay, uplo,
+        symv_layout_kernel!(loop_algorithm(alg), GenericLayout(), xlay, ylay, uplo,
                             herm, α, A, x, β, y, n, ws, S)
     end
     return nothing

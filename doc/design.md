@@ -52,6 +52,18 @@ narrow and integer storage for paths that convert on load. Kernel-specific
 capability checks decide which combinations are supported. A generic fallback
 uses indexing and preserves the selected arithmetic contract.
 
+The layout of an array whose type does not fix the alignment of its
+components, such as a reinterpretation, a `Memory` or a view of one, has
+three outcomes at run time, and a call compiled for three such outcomes of
+two or three arrays would select its loops through a dynamic call, which
+allocates. The common layout of several arrays is therefore the least of
+integer ranks (`common_layout`), and the Level 2 kernels that access each
+array by its own layout take layouts of two outcomes per array: the first
+stride decides when the common layout is strided (`strided_layout`), and
+when it is generic every array without alignment by type takes the generic
+layout (`settled_layout`). A misaligned operand thus moves the other
+operands of such types to indexed access, with the same bits.
+
 Drivers own blocking and dependency order. Tiles own local arithmetic; access
 helpers carry the stored triangle and diagonal rules to those tiles. A
 composition passes explicit inner algorithms and partitions its workspace
@@ -503,13 +515,6 @@ compile every entry point again.
   every third kernel with one kind; the sweeps take every kernel and kind,
   one array at a time as well, the complex types, and AllocCheck on the
   operands of every kind.
-  The calls of 22 kernels allocate on one of the kinds, which the table
-  lists (`OPERAND_ALLOCATIONS`): the Level 2 products and updates on the
-  real parts of a complex array, the rank-two updates on views with the
-  step -1, `symm!`, `hemm!` and the kernels that call them on views with
-  the step -1, and `gemmw!` on reinterpreted complex operands. The entry
-  points of the first three reach the kernel through a dynamic call, which
-  boxes the views and the scalars.
 - Read-only operands: in a subprocess, the arrays that a call only reads lie
   on read-only pages, so that a store to one of them, also one that the
   kernel would undo, fails the process.

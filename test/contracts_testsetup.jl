@@ -770,36 +770,17 @@ function check_operands(::Type{T}, kinds=_ -> OPERAND_KINDS; each::Bool=false) w
     return nothing
 end
 
-# The kernels whose call with the default algorithm allocates on operands of
-# a kind, for the real and for the complex types. On the real parts of a
-# complex array, whose alignment is known at run time only, and for the
-# rank-two updates on views with the step -1, the entry point selects a
-# kernel by the layouts of three arrays, a choice that the compiler leaves
-# to a dynamic call. `symm!` and `hemm!`, and the kernels that call them,
-# pass the symmetric view of a view with step ranges to `gemm!` through a
-# dynamic call. `gemmw!` allocates on reinterpreted complex operands.
-const OPERAND_ALLOCATIONS = (
-    real=(reinterpreted=(:gemv!, :symv!, :hemv!, :ger!, :geru!, :gerc!, :syr!, :her!, :syr2!,
-                         :her2!, :ger_batch!, :gerc_batch!, :gemv_batch!),
-          reversed=(:syr2!, :her2!, :symm!, :hemm!, :sycong!, :hecong!, :sy2cong!, :he2cong!,
-                    :symm_pullback_b!, :hemm_pullback_b!)),
-    complex=(reinterpreted=(:gemmw!,),),
-)
-
 # For every kernel that takes arrays, the element type `T` and each kind of
 # `kinds(i)`: the call of `check_allocations` on operands of the kind
-# allocates nothing, except the kernels of `OPERAND_ALLOCATIONS`. The
-# complex entries of that table cover the reinterpretations only.
+# allocates nothing.
 function check_operand_allocations(::Type{T}, kinds=_ -> OPERAND_KINDS) where {T}
     R = real(T)
-    known = T <: Real ? OPERAND_ALLOCATIONS.real : OPERAND_ALLOCATIONS.complex
     for (i, c) in enumerate(array_contracts())
         a0 = c.arrays(T)
         alg = default(c, a0)
         written = written_keys(c, a0)
         failures = Symbol[]
         for kind in kinds(i)
-            c.name in get(known, kind, ()) && continue
             x = with_operands(a0, kind, keys(a0), written)
             args = arguments(c, x, (R(0.5), R(0.25)))
             c.workspace === nothing || (args = (args..., scratch()))

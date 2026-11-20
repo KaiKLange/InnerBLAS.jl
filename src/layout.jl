@@ -107,11 +107,11 @@ generic layout.
 """
 function storage_layout(A::AbstractArray, B::AbstractArray)
     eltype(A) === eltype(B) || return GenericLayout()
-    return _combine(storage_layout(A), storage_layout(B))
+    return common_layout(storage_layout(A), storage_layout(B))
 end
 function storage_layout(A::AbstractArray, B::AbstractArray, C::AbstractArray)
     eltype(A) === eltype(B) === eltype(C) || return GenericLayout()
-    return _combine(_combine(storage_layout(A), storage_layout(B)), storage_layout(C))
+    return common_layout(storage_layout(A), storage_layout(B), storage_layout(C))
 end
 
 """
@@ -320,15 +320,48 @@ paths load all operands with the same type.
 """
 function layout(A::AbstractArray, B::AbstractArray)
     eltype(A) === eltype(B) || return GenericLayout()
-    return _combine(layout(A), layout(B))
+    return common_layout(layout(A), layout(B))
 end
 
 function layout(A::AbstractArray, B::AbstractArray, C::AbstractArray)
     eltype(A) === eltype(B) === eltype(C) || return GenericLayout()
-    return _combine(_combine(layout(A), layout(B)), layout(C))
+    return common_layout(layout(A), layout(B), layout(C))
 end
 
-_combine(::UnitStride, ::UnitStride) = UnitStride()
-_combine(::Union{UnitStride,NonUnitStride}, ::Union{UnitStride,NonUnitStride}) =
-    NonUnitStride()
-_combine(::Layout, ::Layout) = GenericLayout()
+# The common layout is the least of the layouts in the order generic,
+# strided, unit stride. It is computed on integers: the layout of an array
+# whose alignment its type does not fix, such as a view of a
+# reinterpretation, has three outcomes, and a method table over the nine
+# pairs of two such layouts would be a dynamic call, which allocates.
+@inline layout_rank(::UnitStride) = 2
+@inline layout_rank(::NonUnitStride) = 1
+@inline layout_rank(::Layout) = 0
+@inline ranked_layout(r::Int) =
+    r == 2 ? UnitStride() : r == 1 ? NonUnitStride() : GenericLayout()
+@inline common_layout(a::Layout, b::Layout) =
+    ranked_layout(min(layout_rank(a), layout_rank(b)))
+@inline common_layout(a::Layout, b::Layout, c::Layout) =
+    ranked_layout(min(layout_rank(a), layout_rank(b), layout_rank(c)))
+
+"""
+    strided_layout(A) -> Union{UnitStride,NonUnitStride}
+    settled_layout(A) -> Layout
+    settled_storage_layout(A) -> Layout
+
+The layout of one array of a call whose common layout is known, for a
+kernel that accesses each array by its own layout. `strided_layout` is the
+layout of an array of a call whose common layout is not generic, by its
+first stride. `settled_layout` is the layout of an array of a call whose
+common layout is generic: [`layout`](@ref) for an array whose type fixes
+the alignment of its components (`aligned_by_type`), and the generic layout
+for every other array, such as a view of a reinterpretation, also when its
+address is aligned; `settled_storage_layout` is the same with
+[`storage_layout`](@ref). Each has at most two outcomes for one array type,
+so that a kernel compiled for the layouts of two or three arrays selects
+its loops without a dynamic call, which allocates: the layout of an array
+whose alignment is a run-time test has three.
+"""
+@inline strided_layout(A::AbstractArray) = stride(A, 1) == 1 ? UnitStride() : NonUnitStride()
+@inline settled_layout(A::AbstractArray) = aligned_by_type(A) ? layout(A) : GenericLayout()
+@inline settled_storage_layout(A::AbstractArray) =
+    aligned_by_type(A) ? storage_layout(A) : GenericLayout()

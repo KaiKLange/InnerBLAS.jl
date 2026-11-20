@@ -448,8 +448,7 @@ end
 end
 
 # AllocCheck on the operands of one kind per item, which bounds the memory
-# of the compilation. `OPERAND_ALLOCATIONS` lists the kernels that allocate
-# on a kind.
+# of the compilation.
 @testitem "contracts: operand catalogue, allocation, reinterpreted" tags = [:sweep, :contracts, :allocation] setup = [
     KernelContracts,
 ] begin
@@ -553,4 +552,22 @@ end
     @test bytes(Float64, (8, 2, 6)) == 768 && bytes(ComplexF32, (8, 1, 6)) == 384
     @test tiles!(Any[], IB.Blocked(64, IB.default_gemm(Float64), IB.default_trsm(Float64),
                                    IB.Reference())) != []
+end
+
+@testitem "contracts: operand catalogue, allocation, memory, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(ComplexF64, _ -> (:memory,))
+end
+
+@testitem "contracts: operand catalogue, allocation, reversed, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(ComplexF64, _ -> (:reversed,))
+end
+
+@testitem "contracts: operand catalogue, allocation, zero stride, ComplexF64" tags = [:sweep, :contracts, :allocation] setup = [
+    KernelContracts,
+] begin
+    check_operand_allocations(ComplexF64, _ -> (:zero_stride,))
 end

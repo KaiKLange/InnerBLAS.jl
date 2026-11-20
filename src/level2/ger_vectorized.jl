@@ -26,7 +26,7 @@
 # one column per pass, each with its own head. A strided or generic matrix takes one
 # element per step, one column at a time.
 #
-# Layouts: the matrix and `x` are loaded by their own layouts (`ger_layouts`),
+# Layouts: the matrix and `x` are loaded by their own layouts (`strided_layout`),
 # so a unit-stride matrix keeps vector loads and stores with a strided or
 # reversed `x` or `y`; the vectors of a strided `x` are loaded one element at
 # a time, once per group. Operands of different element types take the
@@ -54,28 +54,21 @@ default_ger(::Type{T}) where {T} =
 @inline function ger_kernel!(alg::Vectorized, lay::Layout, conj_y::Val, α::Number,
                              x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
                              m::Int, n::Int)
-    alay, xlay = ger_layouts(lay, x, y, A)
-    ger_layout_kernel!(alg, alay, xlay, conj_y, α, x, y, A, m, n)
+    # The common layout of `x` and `A`: `y` is read one element at a time,
+    # so a generic `y` of their element type leaves them their layouts.
+    own = lay isa GenericLayout && eltype(y) === eltype(A) ? layout(x, A) : lay
+    if own isa GenericLayout
+        ger_layout_kernel!(alg, GenericLayout(), GenericLayout(), conj_y, α, x, y, A, m, n)
+    else
+        ger_layout_kernel!(alg, strided_layout(A), strided_layout(x), conj_y, α, x, y, A, m, n)
+    end
     return nothing
 end
 
-"""
-    ger_layouts(layout, x, A) -> (alayout, xlayout)
-    ger_layouts(layout, x, y, A) -> (alayout, xlayout)
-
-The layouts by which the Vectorized `ger!` loads and stores `A` and loads
-`x`, given the common layout of `x`, `y` and `A`, or of `x` and `A`: each
-array's own layout if all are strided with one element type, and the common
-layout otherwise. With `y`, which is read one element at a time, a generic
-common layout gives the layouts of `x` and `A` alone when `y` has their
-element type.
-"""
-ger_layouts(lay::Layout, x::AbstractVector, A::AbstractMatrix) = (lay, lay)
-ger_layouts(::NonUnitStride, x::AbstractVector, A::AbstractMatrix) = (layout(A), layout(x))
-ger_layouts(lay::Layout, x::AbstractVector, y::AbstractVector, A::AbstractMatrix) =
-    ger_layouts(lay, x, A)
-ger_layouts(lay::GenericLayout, x::AbstractVector, y::AbstractVector, A::AbstractMatrix) =
-    eltype(y) === eltype(A) ? ger_layouts(layout(x, A), x, A) : (lay, lay)
+# The Vectorized `ger!`, `syr!` and `syr2!` load and store `A` and load the
+# vectors by each array's own layout when all are strided with one element
+# type (`strided_layout`), and by the generic layout otherwise. The two
+# calls of each kernel keep the layouts of the arrays at two outcomes each.
 
 @noinline function ger_layout_kernel!(alg::Vectorized, alay::Layout, xlay::Layout,
                                       conj_y::Val, α::Number, x::AbstractVector{T},
