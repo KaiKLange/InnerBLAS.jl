@@ -58,16 +58,16 @@ function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
         dims = (size(A, 1),)
         takes_task_workspace(potri!, alg, dims, A) &&
-            return with_task_workspace(potri!, alg, eltype(A), dims, uplo, A)
+            return (A, task_workspace_info(potri!, alg, eltype(A), dims, uplo, A))
     end
-    return potri_checked!(uplo_flag(uplo), A, nothing, alg)
+    return (A, potri_checked!(uplo_flag(uplo), A, nothing, alg))
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix)
     return potri!(uplo, A, plain_algorithm(potri!, A))
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=plain_algorithm(potri!, A))
-    return potri_checked!(uplo_flag(uplo), A, ws, alg)
+    return (A, potri_checked!(uplo_flag(uplo), A, ws, alg))
 end
 
 function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
@@ -82,13 +82,13 @@ function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     ws === nothing && needs_workspace(alg, Val(false)) &&
         throw_factorization_workspace(:potri!, alg)
     ws === nothing || check_workspace(:potri!, ws, potri_workspace_size(T, n, alg))
-    n == 0 && return (A, 0)
+    n == 0 && return 0
     info = zero_diagonal(A, n)
-    info == 0 || return (A, info)
+    info == 0 || return info
     lower = uplo isa Lower
     trtri_kernel!(alg, lower, false, A, n, ws)
     lauum_kernel!(alg, lower, A, n, ws)
-    return (A, 0)
+    return 0
 end
 
 check_potri_algorithm(::Reference, A::AbstractMatrix) = nothing

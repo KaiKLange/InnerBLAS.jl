@@ -53,7 +53,7 @@ function getrf!(A::AbstractMatrix, ipiv::AbstractVector, alg::Algorithm)
     if alg isa Fast
         dims = size(A)
         takes_task_workspace(getrf!, alg, dims, A) &&
-            return with_task_workspace(getrf!, alg, eltype(A), dims, A, ipiv)
+            return (A, ipiv, task_workspace_info(getrf!, alg, eltype(A), dims, A, ipiv))
     end
     return getrf_checked!(A, ipiv, nothing, alg)
 end

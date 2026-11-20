@@ -54,16 +54,16 @@ function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, alg::
     if alg isa Fast
         dims = (size(A, 1),)
         takes_task_workspace(trtri!, alg, dims, A) &&
-            return with_task_workspace(trtri!, alg, eltype(A), dims, uplo, diag, A)
+            return (A, task_workspace_info(trtri!, alg, eltype(A), dims, uplo, diag, A))
     end
-    return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg)
+    return (A, trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg))
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix)
     return trtri!(uplo, diag, A, plain_algorithm(trtri!, A))
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=plain_algorithm(trtri!, A))
-    return trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, ws, alg)
+    return (A, trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, ws, alg))
 end
 
 function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
@@ -78,11 +78,11 @@ function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
     ws === nothing && trtri_needs_workspace(alg) &&
         throw_factorization_workspace(:trtri!, alg)
     ws === nothing || check_workspace(:trtri!, ws, trtri_workspace_size(T, n, alg))
-    n == 0 && return (A, 0)
+    n == 0 && return 0
     info = unit ? 0 : zero_diagonal(A, n)
-    info == 0 || return (A, info)
+    info == 0 || return info
     trtri_kernel!(alg, uplo isa Lower, unit, A, n, ws)
-    return (A, 0)
+    return 0
 end
 
 function check_square(kernel::Symbol, A::AbstractMatrix)

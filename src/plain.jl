@@ -101,3 +101,13 @@ end
                                        args::Vararg{Any,N}) where {F,T,N}
     return f(args..., task_workspace(workspace_query(f)(T, dims..., alg)), alg)
 end
+# The same call for a kernel that returns a tuple of its arrays and, for all
+# but `geqrf!`, the integer `info`: the result is `info`, or 0 without one,
+# and the entry builds the tuple. A tuple with an array that a function out
+# of line returns takes a slot in the GC frame of its caller.
+@noinline function task_workspace_info(f::F, alg::Algorithm, ::Type{T}, dims::Tuple,
+                                       args::Vararg{Any,N}) where {F,T,N}
+    r = f(args..., task_workspace(workspace_query(f)(T, dims..., alg)), alg)
+    info = r[end]
+    return info isa Int ? info : 0
+end

@@ -291,16 +291,14 @@ end
 # the entry point of each form of the call, without an algorithm, with the
 # default algorithm, and with a workspace and the default algorithm, sets up
 # no GC frame, so that a small call pays for none. The forms below set one
-# up: a factorization or inverse without a workspace takes the workspace of
-# the task in its entry point; `potri!`, and `trtri!` of a complex type,
-# with a workspace call their checked entry point for each triangle; the
-# batch entries build the message of a dimension error inline; and the
-# compositions and the QR pullback keep the matrices of their workspace.
+# up, because they pass views to kernels that are compiled out of line, and
+# a view holds a reference to its array, which the caller keeps in a frame:
+# the batch kernels pass the columns of the batch, and the compositions and
+# the QR pullback the part of the workspace after their intermediates.
 @testitem "contracts: entry points set up no GC frame" tags = [:contracts] setup = [
     KernelContracts,
 ] begin
-    frames = Dict(:potrf! => [:plain], :getrf! => [:plain], :geqrf! => [:plain],
-                  :trtri! => [:plain, :workspace], :potri! => [:plain, :workspace],
+    frames = Dict(:ger_batch! => [:plain, :algorithm], :gerc_batch! => [:plain, :algorithm],
                   :trsv_batch! => [:algorithm], :nrm2_batch! => [:plain, :algorithm],
                   :pocong! => [:algorithm], :gemm3! => [:algorithm], :gemmw! => [:algorithm],
                   :geqrf_pullback! => [:algorithm])

@@ -41,8 +41,7 @@ function ger_batch_checked!(kernel::Symbol, conj_y::Val, α::Number, X::Abstract
     check_arrays(kernel, X, Y, A)
     m, n, b = size(A)
     (size(X) == (m, b) && size(Y) == (n, b)) ||
-        throw_batch_dims(kernel, "A has size $m × $n × $b, X has size $(size(X, 1)) × " *
-                                 "$(size(X, 2)), Y has size $(size(Y, 1)) × $(size(Y, 2))")
+        throw_ger_batch_dims(kernel, size(A), size(X), size(Y))
     check_algorithm(kernel, alg, X, Y, A)
     T = compute_type(alg, X, Y, A)
     check_result_type(kernel, T, A, :A)
@@ -55,8 +54,22 @@ function ger_batch_checked!(kernel::Symbol, conj_y::Val, α::Number, X::Abstract
     return nothing
 end
 
+# The messages are built out of line from the sizes, so that the entries set
+# up no GC frame for them.
 @noinline throw_batch_dims(kernel::Symbol, sizes::String) =
     throw(DimensionMismatch("$kernel: $sizes"))
+@noinline throw_ger_batch_dims(kernel::Symbol, sa::Dims{3}, sx::Dims{2}, sy::Dims{2}) =
+    throw_batch_dims(kernel, "A has size $(sa[1]) × $(sa[2]) × $(sa[3]), X has size " *
+                             "$(sx[1]) × $(sx[2]), Y has size $(sy[1]) × $(sy[2])")
+@noinline throw_trsv_batch_dims(sa::Dims{3}, sx::Dims{2}) =
+    throw_batch_dims(:trsv_batch!, "A has size $(sa[1]) × $(sa[2]) × $(sa[3]), X has size " *
+                                   "$(sx[1]) × $(sx[2]); each A must be " *
+                                   "square with the order of its column of X")
+@noinline throw_gemv_batch_dims(sa::Dims{2}, sx::Dims{2}, sy::Dims{2}) =
+    throw_batch_dims(:gemv_batch!, "op(A) has size $(sa[1]) × $(sa[2]), X has size " *
+                                   "$(sx[1]) × $(sx[2]), Y has size $(sy[1]) × $(sy[2])")
+@noinline throw_nrm2_batch_dims(sx::Dims{2}, n::Int) =
+    throw_batch_dims(:nrm2_batch!, "X has size $(sx[1]) × $(sx[2]), r has length $n")
 
 """
     InnerBLAS.trsv_batch!(uplo, trans, diag, A, X[, alg]) -> X
@@ -85,9 +98,7 @@ function trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar
     check_arrays(:trsv_batch!, A, X)
     n, n2, b = size(A)
     (n == n2 && size(X) == (n, b)) ||
-        throw_batch_dims(:trsv_batch!, "A has size $n × $n2 × $b, X has size " *
-                                       "$(size(X, 1)) × $(size(X, 2)); each A must be " *
-                                       "square with the order of its column of X")
+        throw_trsv_batch_dims(size(A), size(X))
     check_algorithm(:trsv_batch!, alg, A, X)
     T = compute_type(alg, A, X)
     solve_supported(T) || throw_solve_type(:trsv_batch!, T)
@@ -149,8 +160,7 @@ function check_gemv_batch_dims(flag::OpFlag, A::AbstractMatrix, X::AbstractMatri
     m, n = op_size(flag, A)
     b = size(X, 2)
     (size(X, 1) == n && size(Y) == (m, b)) ||
-        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
-                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+        throw_gemv_batch_dims((m, n), size(X), size(Y))
     return m, n, b
 end
 
@@ -212,7 +222,7 @@ function nrm2_batch!(r::AbstractVector, X::AbstractMatrix,
     check_arrays(:nrm2_batch!, r, X)
     m, b = size(X)
     vector_length(r) == b ||
-        throw_batch_dims(:nrm2_batch!, "X has size $m × $b, r has length $(length(r))")
+        throw_nrm2_batch_dims(size(X), length(r))
     if alg isa Nrm2Sequential
         check_vectorized(:nrm2_batch!, X)
     else

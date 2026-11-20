@@ -487,12 +487,16 @@ compile every entry point again.
   algorithm and, where the kernel takes one, a workspace.
 - GC frame: the entry point of each form of the call on dense arrays, without
   an algorithm, with the default algorithm, and with a workspace, sets up no
-  GC frame, except the forms that the item lists: the factorizations and
-  inverses without a workspace, which take the workspace of the task in the
-  entry point; `potri!`, and `trtri!` of a complex type, with a workspace;
-  `trsv_batch!` and `nrm2_batch!`, which build the message of a dimension
-  error inline; and `pocong!`, `gemm3!`, `gemmw!` and `geqrf_pullback!` with
-  an algorithm.
+  GC frame, except the forms that the item lists, which pass views to
+  kernels compiled out of line: a view holds a reference to its array, and
+  the caller keeps that reference in a frame. `ger_batch!`, `gerc_batch!`,
+  `trsv_batch!` and `nrm2_batch!` pass the columns of the batch, and
+  `pocong!`, `gemm3!`, `gemmw!` and `geqrf_pullback!` the part of the
+  workspace after their intermediates. An entry point that returns a tuple
+  of its arrays takes from a call out of line only the integer `info`
+  (`task_workspace_info`, `trtri_checked!`, `potri_checked!`) and builds the
+  tuple itself, since a returned tuple with an array takes a slot in the
+  frame of the caller; messages of errors are built out of line.
 - Concurrent calls: tasks that share the arrays that the call reads and own
   the arrays that it writes and a workspace give the bits of the call alone.
 - Exceptional values: with Inf, -Inf or NaN in the first, middle or last

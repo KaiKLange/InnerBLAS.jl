@@ -57,7 +57,7 @@ function potrf!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     if alg isa Fast
         dims = (size(A, 1),)
         takes_task_workspace(potrf!, alg, dims, A) &&
-            return with_task_workspace(potrf!, alg, eltype(A), dims, uplo, A)
+            return (A, task_workspace_info(potrf!, alg, eltype(A), dims, uplo, A))
     end
     return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
 end

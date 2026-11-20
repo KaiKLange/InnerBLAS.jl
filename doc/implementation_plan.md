@@ -20,10 +20,6 @@ explicit algorithm or an explicit `Fast` choice.
   [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
-- Remove the GC frames of the entry points that the generated item of
-  `test/contract_tests.jl` lists: the factorizations and inverses without a
-  workspace, `potri!` and complex `trtri!` with a workspace, `trsv_batch!`,
-  `nrm2_batch!`, `pocong!`, `gemm3!`, `gemmw!` and `geqrf_pullback!`.
 - Run the sweep items of the contract table (second element types, every
   operand kind per array, AllocCheck on the operand kinds) and fit them to
   the shards of the weekly sweep.
