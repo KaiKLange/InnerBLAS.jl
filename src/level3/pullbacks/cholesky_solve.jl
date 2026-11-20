@@ -59,6 +59,7 @@ function potrs_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, X::Abstr
     kernel = :potrs_pullback!
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, F, X, X̄, F̄)
+    check_written(kernel, X̄, F̄)
     n, r = size(X)
     (size(X̄) == (n, r) && size(F) == (n, n) && size(F̄) == (n, n)) ||
         throw_triangular_pullback_dims(kernel, size(F), size(X), size(X̄), size(F̄), true)

@@ -18,6 +18,7 @@ non-temporal stores when both vectors have unit stride and hold at least
 function copy!(y::AbstractVector, x::AbstractVector,
                alg::Algorithm=plain_algorithm(copy!, y, x))
     check_arrays(:copy!, y, x)
+    check_written(:copy!, y)
     n = check_lengths(:copy!, x, y)
     check_algorithm(:copy!, loop_algorithm(alg), y, x)
     check_output_type(:copy!, compute_type(x, y), y)
@@ -39,6 +40,7 @@ element types that are not concrete, and for different element types. A call wit
 function swap!(x::AbstractVector, y::AbstractVector,
                alg::Algorithm=plain_algorithm(swap!, x, y))
     check_arrays(:swap!, x, y)
+    check_written(:swap!, x, y)
     n = check_lengths(:swap!, x, y)
     check_algorithm(:swap!, alg, x, y)
     eltype(x) === eltype(y) ||
@@ -72,6 +74,7 @@ end
 # The checks and the stores, apart from the public return, as `scal_checked!`.
 function fill_checked!(x::AbstractVector, a::Number, alg::Algorithm)
     check_arrays(:fill!, x)
+    check_written(:fill!, x)
     check_algorithm(:fill!, loop_algorithm(alg), x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))

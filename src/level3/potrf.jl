@@ -84,6 +84,7 @@ const DEFAULT_FACTORIZATION_NB = 64
 function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
     check_arrays(:potrf!, A)
+    check_written(:potrf!, A)
     n = check_potrf_dims(A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:potrf!, T)

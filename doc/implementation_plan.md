@@ -32,10 +32,8 @@ explicit algorithm or an explicit `Fast` choice.
   rented CPU with the committed files. On CPUs with AVX512-BF16 (Zen 4,
   Sapphire Rapids), the BFloat16 cases must equal the Xeon's. Keep explicit
   `Fast` results outside the cross-machine bitwise contract.
-- Define the result of a call whose output is a view with the step 0, whose
-  elements share memory: the kernels write its elements in turn, and no test
-  states the result. Add deterministic interior-tile checks and projection
-  checks for large products.
+- Add deterministic interior-tile checks and projection checks for large
+  products.
 - Use pinned profiles in remaining default test items that otherwise run
   setup-time tuning.
 

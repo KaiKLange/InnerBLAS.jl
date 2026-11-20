@@ -73,6 +73,7 @@ end
 function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
     check_arrays(:potri!, A)
+    check_written(:potri!, A)
     n = check_square(:potri!, A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:potri!, T)

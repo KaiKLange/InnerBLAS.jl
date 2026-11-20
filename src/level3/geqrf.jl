@@ -92,6 +92,7 @@ const QR_WIDE_BLOCK = (order=512, nb=48)
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
     check_arrays(:geqrf!, A, tau)
+    check_written(:geqrf!, A, tau)
     m, n = size(A)
     k = min(m, n)
     vector_length(tau) == k || throw_geqrf_dims(m, n, vector_length(tau))

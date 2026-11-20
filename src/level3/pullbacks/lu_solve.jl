@@ -63,6 +63,7 @@ function getrs_pullback_checked!(trans::AbstractChar, F::AbstractMatrix, ipiv::A
                                  F̄::AbstractMatrix, ws::Workspace, alg::Algorithm)
     kernel = :getrs_pullback!
     check_arrays(kernel, F, ipiv, X, X̄, F̄)
+    check_written(kernel, X̄, F̄)
     n, r = size(X)
     (size(F) == (n, n) && size(F̄) == (n, n) && size(X̄) == (n, r) &&
      vector_length(ipiv) == n) ||

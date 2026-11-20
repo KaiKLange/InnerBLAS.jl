@@ -157,7 +157,9 @@ do not commit when a check fails.
   and give the bits of separate copies (with `Fast`, of copies at the same
   addresses). An array that a kernel writes, its output, an operand updated
   in place or a workspace, must not alias another argument unless the
-  kernel's docstring states otherwise, as in BLAS.
+  kernel's docstring states otherwise, as in BLAS. A written array whose own
+  elements share memory, such as a view with a step of 0, raises an
+  `ArgumentError`.
 - Kernels are generic over element type. Real and complex element types are
   both supported; a kernel for real numbers only must say so and raise an
   explicit error otherwise.

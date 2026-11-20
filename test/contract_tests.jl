@@ -569,3 +569,18 @@ end
 ] begin
     check_operand_allocations(ComplexF64, _ -> (:zero_stride,))
 end
+
+# An array that a call writes must have elements of its own: the kernels
+# write the elements of an output in an order that the algorithm and the
+# layout decide, so a view with the step 0 has no result to define.
+@testitem "contracts: a written array whose elements share memory is rejected" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_shared_outputs(Float64)
+end
+
+@testitem "contracts: a written array whose elements share memory is rejected, ComplexF64" tags = [:sweep, :contracts] setup = [
+    KernelContracts,
+] begin
+    check_shared_outputs(ComplexF64)
+end

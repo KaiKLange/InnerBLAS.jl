@@ -338,6 +338,43 @@ function check_output_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
 end
 
 """
+    shares_elements(y::AbstractArray) -> Bool
+
+Whether elements of the strided array `y` share memory: `y` is not empty
+and is, or is a reshape or reinterpretation of, a view with a range of step
+0 and more than one element, or a view of such an array. The test reads the
+ranges of the view, and the type decides it for an `Array`, a `Memory` and
+a view by unit ranges or by ranges with an integer step, which is not 0.
+"""
+@inline shares_elements(y::AbstractArray) = false
+@inline shares_elements(y::SubArray) =
+    !isempty(y) && (repeats_index(y.indices...) || shares_elements(parent(y)))
+@inline shares_elements(y::Union{Base.ReshapedArray,Base.ReinterpretArray}) =
+    shares_elements(parent(y))
+@inline repeats_index() = false
+@inline repeats_index(i, rest...) = repeats_index(i) | repeats_index(rest...)
+@inline repeats_index(i) = false
+@inline repeats_index(r::Union{StepRangeLen,LinRange}) = length(r) > 1 && iszero(step(r))
+
+"""
+    check_written(kernel::Symbol, arrays...)
+
+Raise an `ArgumentError` if elements of an array that the kernel writes
+share memory ([`shares_elements`](@ref)), as in a view with the step 0. The
+kernels write the elements of an output in an order that depends on the
+algorithm and the layout, and read some of them back, so that such a call
+has no result to define; the BLAS rejects a zero increment likewise. An
+array that the kernel only reads may be such a view.
+"""
+@inline function check_written(kernel::Symbol, arrays::AbstractArray...)
+    foreach(y -> shares_elements(y) && throw_shared_elements(kernel), arrays)
+    return nothing
+end
+@noinline throw_shared_elements(kernel::Symbol) =
+    throw(ArgumentError("$kernel: elements of an array that the call writes share " *
+                        "memory, as in a view with the step 0"))
+
+"""
     check_result_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)
 
 Raise an `ArgumentError` unless the output `y` of an arithmetic kernel can
@@ -347,11 +384,13 @@ unless both have floating-point components, between which a store only
 rounds. Boolean compute types are rejected because sums and differences of
 Boolean values produce integers. An integer, `Bool` or `Rational` output for floating-point data, or
 an `Int8` output for `Int` data, would otherwise raise an `InexactError`
-after some elements have been written.
+after some elements have been written. An output whose elements share
+memory is rejected as well (`check_written`).
 """
 function check_result_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
                            name::Symbol=:y) where {T}
     check_output_type(kernel, T, y, name)
+    check_written(kernel, y)
     S = eltype(y)
     real(T) === Bool && throw_result_type(kernel, T <: Complex ? Complex{Int} : Int, S, name)
     (promote_type(storage_of(T), S) === S || rounding_store(T, S)) ||

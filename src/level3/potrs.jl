@@ -57,6 +57,7 @@ end
 function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(:potrs!, A, B)
+    check_written(:potrs!, B)
     n = check_square(:potrs!, A)
     size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
     T = check_solve_types(:potrs!, A, B)

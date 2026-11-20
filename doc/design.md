@@ -519,6 +519,9 @@ compile every entry point again.
   every third kernel with one kind; the sweeps take every kernel and kind,
   one array at a time as well, the complex types, and AllocCheck on the
   operands of every kind.
+- Written arrays: a view with the step 0 in a dimension of more than one
+  element as an array that the call writes raises an `ArgumentError`, and
+  the call writes nothing.
 - Read-only operands: in a subprocess, the arrays that a call only reads lie
   on read-only pages, so that a store to one of them, also one that the
   kernel would undo, fails the process.
@@ -534,7 +537,15 @@ at the same addresses, and those of copies elsewhere for every algorithm
 but `Fast`, whose selections can depend on the addresses. An array that a
 kernel writes (its output, an operand updated in place or a workspace) must
 not alias another argument unless the kernel documents it. Aliasing is not
-checked. Matrix wrappers are accepted where an overload is documented; they
+checked, with one exception: an array that a kernel writes whose own
+elements share memory, a view with a range of step 0 and more than one
+element or a reshape, reinterpretation or view of one, raises an
+`ArgumentError` (`check_written`, `shares_elements`). The kernels write the
+elements of an output in an order that the algorithm and the layout decide
+and read some of them back, so such a call has no result to define; the
+BLAS rejects a zero increment likewise. The test reads the ranges of the
+view and is decided by the type for arrays and for views by unit ranges or
+ranges with an integer step. Matrix wrappers are accepted where an overload is documented; they
 are not a universal replacement for every kernel's flag arguments. `gemv!`
 and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and
 `trsv!`, `trmv!`, `trsm!` and `trmm!` take the triangular wrappers of

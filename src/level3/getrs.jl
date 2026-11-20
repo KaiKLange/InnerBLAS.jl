@@ -62,6 +62,7 @@ end
 function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
                         B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(:getrs!, A, ipiv, B)
+    check_written(:getrs!, B)
     n = check_square(:getrs!, A)
     size(B, 1) == n || throw_solve_dims(:getrs!, size(A), size(B))
     eltype(ipiv) === Int || throw_pivot_type(:getrs!, eltype(ipiv))

@@ -115,7 +115,9 @@ other, wholly or in part, and give the bits of separate copies, except that
 the same array for `A` and `B` of [`gemm!`](@ref) with `transB = 'C'`
 gives `A*Aᴴ`. An array that a kernel writes, its output, an operand updated
 in place or a workspace, must not share memory with another argument unless
-a docstring says so. Aliasing is not checked.
+a docstring says so. Aliasing is not checked, except that a written array
+whose own elements share memory, such as a view with a range of step 0,
+raises an `ArgumentError`.
 
 **Layouts.** Kernels accept dense arrays, strided views, reversed views and
 other `AbstractArray`s. Contiguous columns take the fast paths; other

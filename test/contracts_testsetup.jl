@@ -13,6 +13,7 @@ export call_with, written_keys, same_bits, offset_axes_rejected
 export check_small_workspace, check_readonly_aliasing, check_allocations, gc_frames
 export check_concurrent_calls, check_exceptional_values, check_scalar_conversion
 export check_plain_calls, OPERAND_KINDS, operand, check_operands, check_operand_allocations
+export check_shared_outputs
 
 """
     Contract(name, arrays, arguments, scalars, output, family[, workspace, needs_workspace])
@@ -762,6 +763,38 @@ function check_operands(::Type{T}, kinds=_ -> OPERAND_KINDS; each::Bool=false) w
                     push!(failures, "$kind $(join(replaced, ' '))" *
                                     (got === nothing ? ": ArgumentError" : ""))
             end
+        end
+        @testset "$(c.name)" begin
+            @test failures == String[]
+        end
+    end
+    return nothing
+end
+
+# For every kernel that writes arrays and the element type `T`: a written
+# array whose elements share memory, a view with the step 0 in one dimension
+# of more than one element, raises an `ArgumentError`, and the call writes
+# nothing.
+function check_shared_outputs(::Type{T}) where {T}
+    for c in array_contracts()
+        a0 = c.arrays(T)
+        alg = default(c, a0)
+        failures = String[]
+        for k in written_keys(c, a0), d in 1:ndims(a0[k])
+            size(a0[k], d) > 1 || continue
+            indices = ntuple(i -> i == d ? StepRangeLen(1, 0, size(a0[k], i)) : Colon(),
+                             ndims(a0[k]))
+            x = merge(deepcopy(a0), NamedTuple{(k,)}((view(copy(a0[k]), indices...),)))
+            before = deepcopy(x)
+            raised = try
+                c.workspace === nothing ? call(c, x, alg) : call_ws(c, x, scratch(), alg)
+                false
+            catch e
+                e isa ArgumentError || rethrow()
+                true
+            end
+            raised && same_bits(x, before) && same_bits(parent(x[k]), parent(before[k])) ||
+                push!(failures, "$k dimension $d" * (raised ? ": written" : ": no error"))
         end
         @testset "$(c.name)" begin
             @test failures == String[]

@@ -68,6 +68,7 @@ end
 function getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
     check_arrays(:getrf!, A, ipiv)
+    check_written(:getrf!, A, ipiv)
     eltype(ipiv) === Int || throw_pivot_type(eltype(ipiv))
     m, n = size(A)
     k = min(m, n)

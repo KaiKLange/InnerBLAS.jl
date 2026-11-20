@@ -69,6 +69,7 @@ end
 function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(:trtri!, A)
+    check_written(:trtri!, A)
     n = check_square(:trtri!, A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:trtri!, T)
