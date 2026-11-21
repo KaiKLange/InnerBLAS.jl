@@ -4,6 +4,7 @@ from the repository root."""
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -153,6 +154,17 @@ class Loop(unittest.TestCase):
             self.assertEqual(Path(entry["log"]).read_text(), "four callers\n")
             self.assertEqual([Path(p).read_text() for p in entry["earlier_logs"]],
                              ["two callers\n"])
+
+    def test_the_environment_identity_holds_the_settings_of_every_backend(self):
+        # Every variable that backend_config of bench/backends.jl reads is part of the
+        # identity of a job.
+        source = (queue.ROOT / "bench" / "backends.jl").read_text()
+        start = source.index("function backend_config(")
+        names = set(re.findall(r'get\(ENV, "([A-Z0-9_]+)"', source[start:]))
+        self.assertTrue({"ARMPL_LIB", "AOCL_ENABLE_INSTRUCTIONS", "BLIS_ARCH_TYPE",
+                         "MKL_CBWR", "OPENBLAS_CORETYPE"} <= names)
+        kept = queue.effective_environment({name: "x" for name in names})
+        self.assertEqual(set(kept), names)
 
     def test_resume_reruns_a_job_whose_environment_changed(self):
         identity = queue.source_identity()

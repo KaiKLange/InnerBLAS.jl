@@ -292,9 +292,12 @@ def job_environment(job):
 
 
 # The variables of a job's environment that select threads, libraries, the Julia depot
-# and the test workers: a job that passed runs again when one of them differs.
-ENVIRONMENT_PREFIXES = ("JULIA_", "OPENBLAS_", "OMP_", "MKL_", "BLIS_", "RETESTITEMS_",
-                        "VECLIB_", "GOTO_", "LD_", "DYLD_", "INNERBLAS_")
+# and the test workers: a job that passed runs again when one of them differs. They
+# include the settings that the harness backends read (backend_config in
+# bench/backends.jl): ARMPL_LIB names the library of the ArmPL backend, and
+# AOCL_ENABLE_INSTRUCTIONS the code path of AOCL.
+ENVIRONMENT_PREFIXES = ("JULIA_", "OPENBLAS_", "OMP_", "MKL_", "BLIS_", "AOCL_", "ARMPL_",
+                        "RETESTITEMS_", "VECLIB_", "GOTO_", "LD_", "DYLD_", "INNERBLAS_")
 ENVIRONMENT_NAMES = ("PATH",)
 
 
