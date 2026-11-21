@@ -332,16 +332,24 @@ end
         d = IB.default_algorithm(IB.potri!, T)
         t = T <: Complex ? 'C' : 'T'
         # The product of a block row with the adjoint of a block: on the
-        # block, on a copy of its adjoint from the left, and on the adjoint
-        # of the row from the right, at the orders of `lauum_copies`.
-        for b in (1, 2, 3, 4, 7, 8, 9, 23, 24, 63, 64, 65, 200, 384), k in (1, 5, 130, 300)
-            D = cholesky_factor(rng, T, 'L', b)
-            B = test_randn(rng, T, b, k)
+        # block, on a copy of its adjoint from the left, and on the
+        # transpose of the row from the right by the conjugate of the block,
+        # at the orders of `lauum_copies`. Zero and negative zero parts keep
+        # their signs: `zeroed` clears the imaginary parts, or every third
+        # element, or negates the zeros that it sets.
+        index(M) = reshape(1:length(M), size(M))
+        zeroed = (identity, M -> T.(real.(M)), M -> M .* (mod.(index(M), 3) .!= 0),
+                  M -> M .* ifelse.(mod.(index(M), 2) .== 0, -zero(real(T)), one(real(T))))
+        for b in (1, 2, 3, 4, 7, 8, 9, 23, 24, 63, 64, 65, 200, 384), k in (1, 5, 130, 300),
+            z in (b in (4, 9, 24, 64) && k in (5, 130) ? zeroed : (identity,))
+            D = z(cholesky_factor(rng, T, 'L', b))
+            B = z(test_randn(rng, T, b, k))
             on_block = IB.trmm!('L', 'L', t, 'N', 1.0, D, copy(B), d.panel)
             on_copy = IB.trmm!('L', 'U', 'N', 'N', 1.0, Matrix(D'), copy(B), d.panel)
             @test bits_equal(on_block, on_copy)
-            on_adjoint = IB.trmm!('R', 'L', 'N', 'N', 1.0, D, Matrix(B'), d.panel)
-            @test bits_equal(on_block, Matrix(on_adjoint'))
+            on_transpose = IB.trmm!('R', 'L', 'N', 'N', 1.0, conj(D), Matrix(transpose(B)),
+                                    d.panel)
+            @test bits_equal(on_block, Matrix(transpose(on_transpose)))
             @test bits_equal(on_block, IB.trmm!('L', 'L', t, 'N', 1.0, D, copy(B),
                                                 IB.Reference()))
             # The product on the copies in the workspace, in a matrix whose
@@ -349,6 +357,7 @@ end
             A = test_randn(rng, T, b + 3, k + b + 2)
             block, before = 2:(b + 1), 1:k
             A[block, (k + 1):(k + b)] .= D
+            A[block, before] .= B
             expected = copy(A)
             expected[block, before] .= IB.trmm!('L', 'L', t, 'N', 1.0, D, A[block, before],
                                                 d.panel)
@@ -401,7 +410,8 @@ end
         # 64 columns of a block row. A diagonal block of Float32 or
         # ComplexF32 takes a transposed copy from the order of
         # `LAUUM_TRANSPOSED_BLOCK`, with any panel.
-        bytes(n, nb) = min(n - nb, 64) * nb * sizeof(T) + 63
+        bytes(n, nb) = min(n - nb, 64) * nb * sizeof(T) + 63 +
+                       (T <: Complex ? nb^2 * sizeof(T) + 63 : 0)
         least = IB.LAUUM_TRANSPOSED_BLOCK[Symbol(T)]
         copied = T in (Float32, ComplexF32)
         @test copied == (least !== nothing)
@@ -414,12 +424,13 @@ end
         end
         @test IB.lauum_copy_bytes(d, T, 64) == block_bytes(64)
         @test IB.lauum_copy_bytes(d, T, 65) == max(bytes(65, 64), block_bytes(64))
-        @test IB.lauum_copy_bytes(d, T, 1000) == bytes(1000, 64) == 64 * 64 * sizeof(T) + 63
+        @test IB.lauum_copy_bytes(d, T, 1000) == bytes(1000, 64) ==
+              (T <: Complex ? 2 : 1) * (64 * 64 * sizeof(T) + 63)
         wide = IB.Blocked(385, d.update, d.solve, d.panel)
         @test IB.lauum_copy_bytes(wide, T, 1000) ==
               max(T <: Real ? 0 : bytes(1000, 385), block_bytes(385))
         @test IB.lauum_copy_bytes(IB.Blocked(300, d.update, d.solve, d.panel), T, 1000) ==
-              max(64 * 300 * sizeof(T) + 63, block_bytes(300))
+              max(bytes(1000, 300), block_bytes(300))
         @test IB.lauum_copy_bytes(IB.Blocked(64, d.update, d.solve, IB.Reference()), T, 1000) ==
               block_bytes(64)
         @test IB.potri_workspace_size(T, d) >= bytes(1000, 64)
@@ -433,6 +444,12 @@ end
             with, info = IB.potri!('L', copy(F), ws, alg)
             @test info == 0
             @test bits_equal(with, first(IB.potri!('L', copy(F), alg)))
+            # Zero imaginary parts and zero elements keep their signs.
+            for G in (T.(real.(tril(F))), Matrix{T}(Diagonal(F)))
+                zeros_kept, info = IB.potri!('L', copy(G), ws, alg)
+                @test info == 0
+                @test bits_equal(zeros_kept, first(IB.potri!('L', copy(G), alg)))
+            end
             # At order 65 of a real type only the copy uses the workspace,
             # that of the adjoint of the last block, of one element.
             n == 65 && T <: Real && @test any(!iszero, ws)

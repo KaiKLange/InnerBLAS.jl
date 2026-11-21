@@ -2292,14 +2292,18 @@ takes them in the reference order at every order. That product takes one
 short sum per element of the block row, whose 64 rows hold few whole
 vectors. In the reference order, element `(i, j)` is the sum of
 `conj(D[p, i]) B[p, j]` for increasing `p >= i`, and the product of the
-adjoint of the row with the block from the right, `trmm!('R', 'L', 'N')`,
-has the conjugates of the same terms in the same order and so the same
-bits, by vectors down the columns of the adjoint. The lower product of a
+transpose of the row with the conjugate of the block from the right,
+`trmm!('R', 'L', 'N')`, has the same terms in the same order and so the
+same bits, by vectors down the columns of the transpose. The lower product of a
 BLAS type with a workspace, a vectorized panel, unit-stride columns and, for
 a real type, blocks of at most 384 columns (`lauum_copies`) therefore takes
-64 columns of the block row at a time as their adjoint in the workspace,
+64 columns of the block row at a time as their transpose in the workspace,
 transposed in registers, multiplies them from the right, and copies them
-back (`lauum_row_product!`, `LAUUM_ROW_PRODUCT`), from a block of 8
+back (`lauum_row_product!`, `LAUUM_ROW_PRODUCT`). For a complex type the
+row is not conjugated: the block is copied as its conjugate, so that the
+product has the terms themselves, since the conjugate of a sum of
+conjugated terms has the other sign of a zero imaginary part. The copies
+are taken from a block of 8
 (Float32), 24 (Float64), 2 (ComplexF32) and 4 (ComplexF64) columns; a
 smaller block of a real type takes the product from the left on a copy of
 its adjoint, which reads the adjoint by columns, and one of a complex type
@@ -2307,8 +2311,8 @@ the product on the block. Below 24 columns, with 64 and 128 columns before
 the block, the copies took 0.41 to 0.75 (ComplexF32) and 0.65 to 0.91
 (ComplexF64) of the time on the block and 0.83 to 0.99 (Float32, from 8
 columns) of the time on the copy of the adjoint. The workspace query
-includes `min(n - nb, 64) nb` elements and the transposed copy of a
-diagonal block. On the Xeon W-2145 at orders 100 to 1024 the product of the block
+includes `min(n - nb, 64) nb` elements, `nb^2` more for the conjugate of a
+complex block, and the transposed copy of a diagonal block. On the Xeon W-2145 at orders 100 to 1024 the product of the block
 rows takes 0.56 to 0.81 (Float32), 0.61 to 0.78 (Float64, 0.98 at order
 1024, whose columns are 8 KiB apart), 0.42 to 0.51 (ComplexF32) and 0.68 to
 0.85 (ComplexF64) of the time of the product on a copy of the adjoint of

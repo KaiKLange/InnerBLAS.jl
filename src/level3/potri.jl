@@ -168,9 +168,10 @@ function lauum_kernel! end
 
 The lower product of `potri!` with a workspace takes the block row before a
 diagonal block of at least `order` columns, by element type, through its
-adjoint: at most `columns` columns of the row at a time are copied as their
-adjoint into the workspace, multiplied from the right by the block, and
-copied back (`lauum_row_product!`). The copies stay in the cache, and their
+transpose: at most `columns` columns of the row at a time are copied as
+their transpose into the workspace, multiplied from the right by the block,
+for a complex type by a copy of its conjugate, and copied back
+(`lauum_row_product!`). The copies stay in the cache, and their
 number changes the speed and not the bits: on a Xeon W-2145, copies of 64
 columns took 0.65 to 0.97 of the time of the product on a copy of the
 adjoint of the block at orders 500 to 2000, and copies of 256 columns up to
@@ -210,11 +211,13 @@ end
 # for one block, and otherwise `nb` rows of the columns of one copy. A block
 # of `b <= nb` columns has at least `b` columns before it and at most
 # `n - b`, so that this holds the copy of every block row, and the copy of
-# the adjoint of a block below the order of `LAUUM_ROW_PRODUCT`.
+# the adjoint of a block below the order of `LAUUM_ROW_PRODUCT`. A complex
+# type adds the copy of the conjugate of a block.
 function lauum_row_bytes(::Type{T}, nb::Integer, n::Integer) where {T}
     n > nb || return 0
     columns = min(Int128(n) - nb, LAUUM_ROW_PRODUCT.columns)
     total = bytes_product(columns, nb, sizeof(T)) + 63
+    T <: Complex && (total += bytes_product(nb, nb, sizeof(T)) + 63)
     total <= typemax(Int) || throw_named_workspace_dims(:potri_workspace_size, :n => n)
     return Int(total)
 end
@@ -237,12 +240,15 @@ lauum_copy_bytes(alg::Blocked, ::Type{T}, n::Integer) where {T} =
 # workspace, with the bits of `trmm!('L', 'L', 'C', 'N', 1, D, ·, panel)` in
 # the reference order. Element `(i, j)` of that product is the sum of
 # `conj(D[p, i]) B[p, j]` for increasing `p >= i`. For a block of at least
-# the order of `LAUUM_ROW_PRODUCT` columns, the adjoint `W` of some columns of the
-# row is multiplied from the right, `trmm!('R', 'L', 'N')`: element `(j, i)`
-# is the sum of `W[j, p] D[p, i]`, the conjugates of the same terms in the
-# same order, by vectors down the columns of `W`, where the product from
-# the left takes one short sum per element; the copies are transposed in
-# registers. A smaller block of a real type is copied as its adjoint and
+# the order of `LAUUM_ROW_PRODUCT` columns, the transpose `W` of some columns
+# of the row is multiplied from the right by the conjugate `E` of the block,
+# `trmm!('R', 'L', 'N')`: element `(j, i)` is the sum of `W[j, p] E[p, i]`,
+# the same terms in the same order, by vectors down the columns of `W`,
+# where the product from the left takes one short sum per element; the
+# copies are transposed in registers. A complex block is copied as its
+# conjugate, and the row is not conjugated: the conjugate of a sum of
+# conjugated terms has the same value but the other sign of a zero imaginary
+# part. A smaller block of a real type is copied as its adjoint and
 # multiplied from the left, `trmm!('L', 'U', 'N')`, which reads the adjoint
 # by columns; one of a complex type is multiplied on the block.
 function lauum_row_product!(panel::Algorithm, A::AbstractMatrix{T}, D::AbstractMatrix{T},
@@ -251,15 +257,16 @@ function lauum_row_product!(panel::Algorithm, A::AbstractMatrix{T}, D::AbstractM
     b, N = length(block), length(before)
     o = one(real(T))
     if b >= lauum_row_order(T)
-        H = Val(T <: Complex)
+        H = Val(false)
         rows = min(N, LAUUM_ROW_PRODUCT.columns)
-        W, _ = workspace_buffer(T, ws, rows, b)
+        W, rest = workspace_buffer(T, ws, rows, b)
+        E = lauum_conjugate(D, rest, b)
         GC.@preserve A ws for q0 in 1:rows:N
             nq = min(rows, N - q0 + 1)
             B = view(A, block, (q0 + first(before) - 1):(q0 + first(before) + nq - 2))
             Wq = view(W, 1:nq, 1:b)
             copy_transposed!(H, ColumnAddress(Wq), ColumnAddress(B), nq, b)
-            trmm!('R', 'L', 'N', 'N', o, D, Wq, panel)
+            trmm!('R', 'L', 'N', 'N', o, E, Wq, panel)
             copy_transposed!(H, ColumnAddress(B), ColumnAddress(Wq), b, nq)
         end
     elseif T <: Real
@@ -274,6 +281,28 @@ function lauum_row_product!(panel::Algorithm, A::AbstractMatrix{T}, D::AbstractM
     return nothing
 end
 
+# The lower triangular block `D` of order `b` for the product from the
+# right: `D` for a real type, and for a complex type a copy of the conjugate
+# of its lower triangle in the workspace. The columns of `D` have unit
+# stride; the copy negates the imaginary components down each column.
+@inline lauum_conjugate(D::AbstractMatrix{<:Real}, ws::Workspace, b::Int) = D
+function lauum_conjugate(D::AbstractMatrix{T}, ws::Workspace, b::Int) where {T}
+    E, _ = workspace_buffer(T, ws, b, b)
+    R = real(T)
+    GC.@preserve D ws begin
+        s0, d0 = Ptr{R}(pointer(D)), Ptr{R}(pointer(E))
+        ls, ld = 2 * stride(D, 2), 2 * stride(E, 2)
+        for j in 0:(b - 1)
+            s = s0 + (j * ls + 2j) * sizeof(R)
+            d = d0 + (j * ld + 2j) * sizeof(R)
+            @simd ivdep for k in 0:(b - j - 1)
+                unsafe_store!(d, unsafe_load(s, 2k + 1), 2k + 1)
+                unsafe_store!(d, -unsafe_load(s, 2k + 2), 2k + 2)
+            end
+        end
+    end
+    return E
+end
 lauum_row_order(::Type{T}) where {T} =
     is_blas_type(T) ? type_entry(LAUUM_ROW_PRODUCT.order, T) : 24
 
