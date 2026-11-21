@@ -540,6 +540,51 @@ end
     check_shared_outputs(Float64)
 end
 
+# The test is of the elements that the written array selects: a view of one
+# element along the dimension with the step 0 has elements of its own.
+@testitem "contracts: a written view of a view with the step 0 is tested by its own elements" tags = [:contracts] begin
+    const IB = InnerBLAS
+    M = reshape(collect(1.0:12.0), 3, 4)
+    rows = view(M, StepRangeLen(2, 0, 3), :)       # three times row 2
+    columns = view(M, :, StepRangeLen(3, 0, 4))    # four times column 3
+    @test IB.shares_elements(rows) && IB.shares_elements(columns)
+    @test !IB.shares_elements(view(rows, 2:2, :))
+    @test !IB.shares_elements(view(rows, 2, :))
+    @test !IB.shares_elements(view(rows, 3:3, 2:3))
+    @test IB.shares_elements(view(rows, 2:3, :))
+    @test IB.shares_elements(view(rows, 1:2:3, 2))
+    @test !IB.shares_elements(view(rows, 1:0, :))
+    @test !IB.shares_elements(view(columns, :, 4))
+    @test IB.shares_elements(view(columns, 1, :))
+    @test IB.shares_elements(view(view(columns, 2:3, :), :, 1:2))
+    @test !IB.shares_elements(view(view(columns, 2:3, 2:2), :, 1))
+    @test IB.shares_elements(view(view(M, :, 2:3), StepRangeLen(1, 0, 2), :))
+    @test !IB.shares_elements(view(M, StepRangeLen(1, 0, 1), :))
+    @test !IB.shares_elements(view(M, 3:-1:1, 1:2:3))
+    # A linear index, a reshape and a reinterpretation.
+    repeated = view(collect(1.0:4.0), StepRangeLen(2, 0, 4))
+    @test IB.shares_elements(reshape(repeated, 2, 2))
+    @test IB.shares_elements(view(reshape(repeated, 2, 2), :, 1))
+    @test !IB.shares_elements(view(reshape(repeated, 2, 2), 1:1, 2))
+    @test IB.shares_elements(view(rows, 1:2))
+    @test !IB.shares_elements(view(rows, 5:5))
+    @test IB.shares_elements(reinterpret(Int64, repeated))
+    @test !IB.shares_elements(reshape(view(M, :, 2), 3, 1))
+
+    # The kernels write such a view and reject the one that repeats.
+    x = [1.0, 2.0, 3.0, 4.0]
+    y = view(rows, 2:2, :)
+    IB.axpy!(2.0, x, vec(y))
+    @test M[2, :] == [2, 5, 8, 11] .+ 2 .* x
+    @test M[[1, 3], :] == [1 4 7 10; 3 6 9 12]
+    C = view(rows, 3:3, 1:2)
+    IB.gemm!('N', 'N', 1.0, [1.0 2.0], [1.0 0.0; 0.0 1.0], 0.0, C)
+    @test M[2, 1:2] == [1.0, 2.0]
+    @test_throws ArgumentError IB.axpy!(2.0, [1.0, 2.0], view(rows, 1:2, 1))
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, ones(2, 1), ones(1, 4), 0.0,
+                                        view(rows, 1:2, :))
+end
+
 @testitem "contracts: a written array whose elements share memory is rejected, ComplexF64" tags = [:sweep, :contracts] setup = [
     KernelContracts,
 ] begin

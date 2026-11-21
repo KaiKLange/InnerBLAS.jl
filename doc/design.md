@@ -539,7 +539,8 @@ kernel writes (its output, an operand updated in place or a workspace) must
 not alias another argument unless the kernel documents it. Aliasing is not
 checked, with one exception: an array that a kernel writes whose own
 elements share memory, a view with a range of step 0 and more than one
-element or a reshape, reinterpretation or view of one, raises an
+element or a reshape, reinterpretation or view of one that selects more
+than one element along that dimension, raises an
 `ArgumentError` (`check_written`, `shares_elements`). The kernels write the
 elements of an output in an order that the algorithm and the layout decide
 and read some of them back, so such a call has no result to define; the

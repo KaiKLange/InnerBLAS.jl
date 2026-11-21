@@ -340,19 +340,39 @@ end
 """
     shares_elements(y::AbstractArray) -> Bool
 
-Whether elements of the strided array `y` share memory: `y` is not empty
-and is, or is a reshape or reinterpretation of, a view with a range of step
-0 and more than one element, or a view of such an array. The test reads the
-ranges of the view, and the type decides it for an `Array`, a `Memory` and
-a view by unit ranges or by ranges with an integer step, which is not 0.
+Whether elements of the strided array `y` share memory: `y` has more than
+one element along a dimension that a range of step 0 indexes, in `y` or in
+an array that `y` is a view of. A view that selects one element along such
+a dimension has elements of its own. A reshape or reinterpretation of an
+array whose elements share memory shares them if it has more than one
+element. The test reads the ranges of the views, and the type decides it
+for an `Array`, a `Memory` and a view of them by unit ranges or by ranges
+with an integer step, which is not 0.
 """
-@inline shares_elements(y::AbstractArray) = false
-@inline shares_elements(y::SubArray) =
-    !isempty(y) && (repeats_index(y.indices...) || shares_elements(parent(y)))
-@inline shares_elements(y::Union{Base.ReshapedArray,Base.ReinterpretArray}) =
-    shares_elements(parent(y))
-@inline repeats_index() = false
-@inline repeats_index(i, rest...) = repeats_index(i) | repeats_index(rest...)
+@inline shares_elements(y::AbstractArray) = !isempty(y) && any(repeated_dimensions(y))
+
+# For each dimension of `y`, whether `y` has more than one element along it
+# and they are the same elements of memory.
+@inline repeated_dimensions(y::AbstractArray) = ntuple(Returns(false), Val(ndims(y)))
+@inline function repeated_dimensions(y::Union{Base.ReshapedArray,Base.ReinterpretArray})
+    shared = any(repeated_dimensions(parent(y)))
+    return ntuple(d -> shared & (size(y, d) > 1), Val(ndims(y)))
+end
+@inline function repeated_dimensions(y::SubArray)
+    p = repeated_dimensions(parent(y))
+    # A linear index, or indices beyond the dimensions of the parent.
+    length(p) == length(y.indices) ||
+        return ntuple(d -> any(p) & (size(y, d) > 1), Val(ndims(y)))
+    return selected_repeats(p, y.indices)
+end
+@inline selected_repeats(::Tuple{}, ::Tuple{}) = ()
+@inline selected_repeats(p::Tuple, indices::Tuple) =
+    (index_repeats(first(p), first(indices))...,
+     selected_repeats(Base.tail(p), Base.tail(indices))...)
+# The dimensions that one index of a view keeps: none for a scalar.
+@inline index_repeats(repeated::Bool, i) = ()
+@inline index_repeats(repeated::Bool, i::AbstractArray{<:Any,N}) where {N} =
+    ntuple(d -> (repeated | repeats_index(i)) & (size(i, d) > 1), Val(N))
 @inline repeats_index(i) = false
 @inline repeats_index(r::Union{StepRangeLen,LinRange}) = length(r) > 1 && iszero(step(r))
 
