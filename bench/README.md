@@ -1033,7 +1033,8 @@ process for each element type, with scalars of the element type and with
 integer scalars (`first`, `first-int`, each in a new process); warm calls
 against `Fast()` and the default algorithm with a workspace (`warm`); the
 bytes that calls of growing and shrinking orders allocate in a new task
-(`growth`); the time of a call with 1 to 16 tasks calling at once
+(`growth`); the time of a call with 1 to 16 tasks calling at once, which
+start each round together and call until all have finished
 (`callers`, with `-t N`); the ratio of the tiles on the timed product with
 each tile measured first, and the choice (`order`, in several processes);
 and the wide against the default tile for 532 shapes, flags and layouts
@@ -1047,8 +1048,8 @@ order of the measurement moves by at most 0.04; a warm call takes 0.80 to
 1.01 of the time of `Fast()` with a workspace for output columns of at
 most 64 bytes, which keep the default tile, and 0.37 to 0.77 with the wide
 tile; a task allocates only when a product needs more than its
-workspace holds; eight callers on eight cores take 0.99 to 1.17 of the
-time of one at orders 32 and 128 and 1.15 to 1.38 at order 512. The wide
+workspace holds; eight callers on eight cores take 1.04 to 1.11 of the
+time of one at orders 32 and 128 and 1.22 to 1.42 at order 512. The wide
 tile is as fast or faster for every shape with `op(A) = A`, and slower by
 more than 3% in 9 of 222 cases with a transposed A, up to 1.5 times for an
 inner dimension or an output of 4 columns.

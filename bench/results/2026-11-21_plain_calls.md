@@ -17,7 +17,8 @@ does not change. Each part is one process of `bench/plain_calls.jl`,
 pinned with `taskset -c 7`, except `growth` (`taskset -c 6,7`, two
 threads) and `callers` (`taskset -c 0-7`, eight threads, one per core; the
 threads are not pinned to cores one by one). Times are the least of 7
-batches of about 10 ms per case. `first`, `first-int` and `order` ran in 5,
+batches of about 10 ms per case, and for `callers` of 9 rounds, which ran
+after `635a57d`, with the same `gemm!`. `first`, `first-int` and `order` ran in 5,
 5 and 10 processes; the other parts in one. The output of every process is
 in `2026-11-21_plain_calls_runs.tar.gz`.
 
@@ -112,27 +113,30 @@ afterwards, also for a smaller product.
 ## Concurrent callers
 
 The largest time per call among `c` tasks that call at once, each on
-operands of its own, over the time of one caller:
+operands of its own, over the time of one caller. The tasks of a round
+start their timed calls together, the same number for every task, and keep
+calling until all have finished, so that `c` tasks call during every timed
+call; the time is the least of 9 such rounds of about 10 ms:
 
 | Element type | Order | 2 callers | 4 callers | 8 callers |
 | --- | --- | --- | --- | --- |
-| Float32 | 32 | 1.09 | 1.08 | 1.17 |
-| Float32 | 128 | 1.00 | 1.08 | 1.04 |
-| Float32 | 512 | 1.02 | 1.09 | 1.24 |
-| Float64 | 32 | 1.00 | 1.01 | 1.02 |
-| Float64 | 128 | 1.01 | 1.02 | 1.11 |
-| Float64 | 512 | 1.10 | 1.17 | 1.38 |
-| ComplexF32 | 32 | 0.96 | 0.99 | 0.99 |
-| ComplexF32 | 128 | 1.01 | 1.03 | 1.05 |
-| ComplexF32 | 512 | 1.02 | 1.09 | 1.15 |
-| ComplexF64 | 32 | 1.01 | 1.01 | 1.04 |
-| ComplexF64 | 128 | 1.03 | 1.07 | 1.09 |
-| ComplexF64 | 512 | 1.07 | 1.13 | 1.23 |
+| Float32 | 32 | 1.01 | 1.04 | 1.11 |
+| Float32 | 128 | 1.00 | 1.04 | 1.10 |
+| Float32 | 512 | 1.06 | 1.11 | 1.33 |
+| Float64 | 32 | 1.01 | 1.03 | 1.04 |
+| Float64 | 128 | 0.95 | 0.97 | 1.04 |
+| Float64 | 512 | 1.02 | 1.22 | 1.39 |
+| ComplexF32 | 32 | 1.00 | 1.03 | 1.07 |
+| ComplexF32 | 128 | 1.01 | 1.03 | 1.04 |
+| ComplexF32 | 512 | 1.06 | 1.14 | 1.22 |
+| ComplexF64 | 32 | 1.00 | 1.03 | 1.05 |
+| ComplexF64 | 128 | 1.02 | 1.05 | 1.08 |
+| ComplexF64 | 512 | 1.03 | 1.09 | 1.42 |
 
-The callers share nothing but the choice, which they read. Order 512, whose
-operands of eight callers exceed the shared cache of 11 MB, loses 1.15 to
-1.38 with eight callers. A run without `taskset`, in which two threads can
-share a core, gave 1.98 for Float32 at order 32 with eight callers.
+The callers share nothing but the choice, which they read. Eight callers
+take 1.04 to 1.11 of the time of one at orders 32 and 128. Order 512, whose
+operands of eight callers exceed the shared cache of 11 MB, loses 1.22 to
+1.42 with eight callers.
 
 ## Shapes, flags and layouts other than the timed product
 

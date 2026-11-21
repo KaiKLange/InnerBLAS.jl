@@ -16,7 +16,9 @@
 #   growth   the bytes that calls of growing and shrinking orders allocate
 #            in a new task
 #   callers  the time of a call with 1, 2, 4, ... tasks calling at once, one
-#            per thread (start with `-t N`)
+#            per thread (start with `-t N`): the tasks start each round
+#            together and call until all have finished, and a round counts
+#            its slowest caller
 #   order    the timed product of the choice, each tile first in turn, and
 #            the choice of this process
 #   shapes   the wide against the default tile for shapes, flags and layouts
@@ -120,16 +122,44 @@ function growth(types)
     end
 end
 
-function callers(types)
+# One round of `c` callers, each with operands of its own: the tasks start
+# their `N` timed calls together and keep calling until every task has
+# finished its own, so that all `c` call during every timed call. The time
+# of the round is that of the slowest caller, in ns per call.
+function caller_round(ops, N, c)
+    ready, finished = Threads.Atomic{Int}(0), Threads.Atomic{Int}(0)
+    tasks = map(ops) do (A, B, C)
+        Threads.@spawn begin
+            Threads.atomic_add!(ready, 1)
+            while ready[] < c
+                yield()
+            end
+            t = plain_loop('N', 'N', A, B, C, N)
+            Threads.atomic_add!(finished, 1)
+            while finished[] < c
+                IB.gemm!('N', 'N', 1, A, B, 0, C)
+                yield()
+            end
+            t
+        end
+    end
+    return maximum(fetch.(tasks))
+end
+# The least round of `rounds`, each of about `seconds`: `N` is the same for
+# every number of callers of an order, from the time of one caller.
+function callers(types; seconds=0.01, rounds=9)
     println("eltype\tn\tcallers\tns_per_call\tratio_to_one")
     for T in types
         IB.gemm!('N', 'N', 1, ones(T, 2, 2), ones(T, 2, 2), 0, zeros(T, 2, 2))
         for n in (32, 128, 512)
+            counts = filter(<=(Threads.nthreads()), (1, 2, 4, 8, 16))
+            all_ops = [operands(T, n, n, n) for _ in 1:maximum(counts)]
+            N = max(1, round(Int, seconds * 1e9 / least(plain_loop, 'N', 'N', all_ops[1]...)))
             one = 0.0
-            for c in filter(<=(Threads.nthreads()), (1, 2, 4, 8, 16))
-                ops = [operands(T, n, n, n) for _ in 1:c]
-                times = fetch.([Threads.@spawn least(plain_loop, 'N', 'N', o...) for o in ops])
-                t = maximum(times)
+            for c in counts
+                ops = all_ops[1:c]
+                caller_round(ops, N, c)
+                t = minimum(caller_round(ops, N, c) for _ in 1:rounds)
                 c == 1 && (one = t)
                 println(T, '\t', n, '\t', c, '\t', round(t; digits=1), '\t',
                         round(t / one; digits=3))
