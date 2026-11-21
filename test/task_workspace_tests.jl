@@ -122,7 +122,8 @@ end
 
 # The rule of the workspace of the task is stated once (`takes_task_workspace`)
 # for the entry points, the wrappers and the derivative rules.
-@testitem "task workspace: one rule per kernel for the work and the query" tags = [:other] begin
+@testitem "task workspace: one rule per kernel for the work and the query" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     fast, T = IB.Fast(), Float64
     w = IB.TASK_WORKSPACE_WORK

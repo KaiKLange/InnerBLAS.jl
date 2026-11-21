@@ -35,8 +35,6 @@ explicit algorithm or an explicit `Fast` choice.
   `Fast` results outside the cross-machine bitwise contract.
 - Add deterministic interior-tile checks and projection checks for large
   products.
-- Use pinned profiles in remaining default test items that otherwise run
-  setup-time tuning.
 
 ## Shared policy resolution and derivatives
 
@@ -282,9 +280,11 @@ explicit algorithm or an explicit `Fast` choice.
   factorization suites, with meaningful budget limits. Add pullback rows
   (time relative to the primal), widened GEMM/TRSM rows, no-workspace
   composition rows and first-call compilation per type to the composition
-  and factorization suites. Split the slowest default test items (default
-  small `sycong!` bits, about 12 min; Fast factorization pullbacks, 20–25 min)
-  if their groups exceed the CI limit.
+  and factorization suites. The slowest default test items take 720 to
+  790 s on the Xeon W-2145 with six workers and bounds checks (the Enzyme
+  rules of strided views, of the factorizations and of the structured
+  triple chains, and the rules of several directions for ComplexF64);
+  split them if a CI runner comes near the limit of 1800 s per item.
 - Time the in-place Level 1 rows above 50 clock ticks per sample; they are
   now flagged and excluded from ratios, and raising their batch needs a
   protocol change.

@@ -3,6 +3,7 @@
 # the profile, and give the bits of `Fast()`, whose kc every profile shares.
 
 @testitem "Fast profile: construction and resolution" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     fast = IB.Fast()
@@ -75,6 +76,7 @@
 end
 
 @testitem "Fast profile: the bits and workspace of Fast()" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -214,6 +216,7 @@ end
 end
 
 @testitem "Fast profile: congruence routes" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -299,6 +302,7 @@ end
 end
 
 @testitem "Fast profile: no allocation through a function barrier" tags = [:other, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}
@@ -363,7 +367,8 @@ end
     foreach(check_allocations, (Float64, ComplexF32))
 end
 
-@testitem "Fast profile: derivative kernels select as Fast()" tags = [:enzyme, :ad] begin
+@testitem "Fast profile: derivative kernels select as Fast()" tags = [:enzyme, :ad] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using EnzymeCore
     const IB = InnerBLAS
     const Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)

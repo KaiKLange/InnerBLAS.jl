@@ -192,6 +192,7 @@ end
 end
 
 @testitem "workspace: the queries check the algorithm as the kernel does, and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     ref = IB.Reference()
     V = IB.Vectorized{4,2}()
@@ -334,6 +335,7 @@ end
 end
 
 @testitem "workspace: the queries without dimensions bound every call" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(907)

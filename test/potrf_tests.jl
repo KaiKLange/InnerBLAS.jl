@@ -233,6 +233,7 @@ end
 @testitem "potrf!: quick paths, workspace, errors and the tuned profile" tags = [:structured] setup = [
     TestUtils, PotrfCases,
 ] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2404)

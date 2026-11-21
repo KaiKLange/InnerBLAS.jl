@@ -97,6 +97,7 @@ end
 end
 
 @testitem "gemmt!: layouts, quick paths, element types and errors" tags = [:products] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

@@ -1,4 +1,5 @@
-@testitem "factorization roles: unused choices do not tune" tags = [:other] begin
+@testitem "factorization roles: unused choices do not tune" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     ref = IB.Reference()
     for unused in (IB.Tuned(), IB.Fast(IB.Tuned()), IB.Vectorized{2,1}())
@@ -18,7 +19,8 @@
     @test_throws ArgumentError IB.getrf_workspace_size(Float64, 0, 0, IB.Blocked(2, ref, ref, wide))
 end
 
-@testitem "factorization roles: defaults resolve to themselves, Fast roles resolve" tags = [:other] begin
+@testitem "factorization roles: defaults resolve to themselves, Fast roles resolve" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         trsm = IB.default_trsm(T)

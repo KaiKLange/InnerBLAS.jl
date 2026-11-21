@@ -109,6 +109,7 @@ end
 end
 
 @testitem "potrs!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, PotrsCases] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2703)

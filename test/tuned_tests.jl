@@ -10,6 +10,7 @@
 end
 
 @testitem "Tuned: the bits of the default call" tags = [:contracts] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -82,6 +83,7 @@ end
 end
 
 @testitem "Tuned: all BLAS types and level 3 flags" tags = [:contracts] setup = [TestUtils, TrsmCases, PackedCases] begin
+    pin_tuned_profiles!()
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -148,6 +150,7 @@ end
 end
 
 @testitem "Tuned: cached algorithms avoid repeated large boxes" tags = [:contracts, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}
@@ -256,6 +259,7 @@ end
 @testitem "Tuned: sycong! and hecong! give the bits of the default call, Float32" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
+    pin_tuned_profiles!()
     assert_fp_environment()
     check_tuned_congruence(Float32, test_randn, bits_equal)
 end
@@ -263,6 +267,7 @@ end
 @testitem "Tuned: sycong! and hecong! give the bits of the default call, Float64" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
+    pin_tuned_profiles!()
     assert_fp_environment()
     check_tuned_congruence(Float64, test_randn, bits_equal)
 end
@@ -270,6 +275,7 @@ end
 @testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF32" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
+    pin_tuned_profiles!()
     assert_fp_environment()
     check_tuned_congruence(ComplexF32, test_randn, bits_equal)
 end
@@ -277,6 +283,7 @@ end
 @testitem "Tuned: sycong! and hecong! give the bits of the default call, ComplexF64" tags = [:contracts] setup = [
     TestUtils, TunedCongruenceBits,
 ] begin
+    pin_tuned_profiles!()
     assert_fp_environment()
     check_tuned_congruence(ComplexF64, test_randn, bits_equal)
 end
@@ -284,6 +291,7 @@ end
 @testitem "Tuned: sycong! and hecong! with mixed element types and invalid arguments" tags = [:contracts] setup = [
     TestUtils,
 ] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -291,7 +299,10 @@ end
     # arguments raise before any resolution.
     rng = StableRNG(163)
     A, U = test_randn(rng, Float32, 4, 4), test_randn(rng, Float64, 4, 3)
-    ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', 4, 3, IB.Tuned()))
+    # The call without an algorithm sizes its own workspace, which a profile
+    # with a smaller tile does not cover.
+    ws = zeros(UInt8, max(IB.sycong_workspace_size(Float64, 'T', 4, 3, IB.Tuned()),
+                          IB.sycong_workspace_size(Float64, 'T', 4, 3)))
     @test bits_equal(IB.sycong!('U', 'T', 'U', 1.0, A, U, 0.5, ones(3, 3), ws, IB.Tuned()),
                      IB.sycong!('U', 'T', 'U', 1.0, A, U, 0.5, ones(3, 3), ws))
     @test_throws DimensionMismatch IB.sycong!('U', 'T', 'U', 1.0, A, U, 0.5, ones(4, 4), ws,
@@ -301,6 +312,7 @@ end
 end
 
 @testitem "Tuned: sycong! and hecong! allocate nothing after resolution" tags = [:contracts, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using LinearAlgebra
     const IB = InnerBLAS
     function check_allocations(::Type{T}) where {T}

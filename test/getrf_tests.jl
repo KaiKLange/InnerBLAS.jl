@@ -254,6 +254,7 @@ end
 @testitem "getrf!: quick paths, workspace, errors and the tuned profile" tags = [:structured] setup = [
     TestUtils, GetrfCases,
 ] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2504)

@@ -26,6 +26,27 @@ export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, components, allocations, concurrent_results_match
 export fma_dot_written, fma_axpy_written, scale_written, written_divide
 export op_matrix, blocked_reference, residual_ratio, lapack_copy
+export pin_tuned_profiles!
+
+"""
+    pin_tuned_profiles!(register_file = :avx2)
+
+Store the table profile of `register_file` as the profile of `Tuned()` and
+`tuned_profile` for the four BLAS types in this process, unless an earlier
+call has measured or stored one. An item that resolves the profile calls
+this first: it then compiles one known tile for each type in place of
+every candidate of the measurement, and covers the same tile on every
+machine, one that differs from the default tile. The measurement has its
+own items, "Tuned: the profile is measured once per process", in a process
+of its own, and "gemm profiles: measured".
+"""
+function pin_tuned_profiles!(register_file::Symbol=:avx2)
+    for (T, slot) in ((Float32, :f32), (Float64, :f64), (ComplexF32, :c32), (ComplexF64, :c64))
+        InnerBLAS.cached_profile!(() -> InnerBLAS.gemm_profile(T, register_file),
+                                  getfield(InnerBLAS.TUNED_PROFILES, slot)())
+    end
+    return nothing
+end
 
 op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
 

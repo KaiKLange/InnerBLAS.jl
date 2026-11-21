@@ -4,6 +4,7 @@
 # constant triangle.
 
 @testitem "Enzyme rules: Tuned in reverse and Packed in forward" tags = [:enzyme, :ad] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using Enzyme
     const IB = InnerBLAS
     A = [1.0 2.0 0.5; 3.0 4.0 -1.0; 5.0 -1.0 2.0]

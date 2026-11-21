@@ -234,6 +234,7 @@ end
 end
 
 @testitem "Fast level 1: masked tails and interleaved complex dot products" tags = [:other, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

@@ -120,6 +120,7 @@ end
 end
 
 @testitem "syr2k!, her2k!: layouts, quick paths and errors" tags = [:other] setup = [TestUtils, Rank2kCases] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

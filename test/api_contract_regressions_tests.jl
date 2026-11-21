@@ -47,7 +47,8 @@
     end
 end
 
-@testitem "API contracts: retryable profile setup and threshold family" tags = [:other] begin
+@testitem "API contracts: retryable profile setup and threshold family" tags = [:other] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     slot = IB.ProfileSlot()
     calls = Ref(0)
@@ -288,6 +289,7 @@ end
 end
 
 @testitem "API contracts: sided solve precision, queries and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
+    pin_tuned_profiles!()
     const IB = InnerBLAS
     R = IB.Reference()
     W = IB.Widened{Float64}(R)

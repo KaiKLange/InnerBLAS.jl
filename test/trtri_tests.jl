@@ -227,6 +227,7 @@ end
 end
 
 @testitem "trtri!: quick paths, workspace and errors" tags = [:structured] setup = [TestUtils, TrtriCases] begin
+    pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2504)
