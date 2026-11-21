@@ -26,8 +26,10 @@ each call ([`backend_algorithm`](@ref)):
 - `:plain` (`innerblas-plain`): calls without an algorithm and without a
   workspace, as a program that passes neither makes them: `Fast()` with the
   workspace of the task, and for `gemm!` on x86-64 the tile that the process
-  timed (`InnerBLAS.PLAIN_WIDE_TILE`). Its rows state `Fast()`, whose
-  bounds they use, and the configuration states the tile of each type;
+  timed (`InnerBLAS.PLAIN_WIDE_TILE`). A composition that has no method
+  without a workspace keeps its workspace (`WORKSPACE_OPS`). Its rows state
+  `Fast()`, whose bounds they use, and the configuration states the tile of
+  each type;
 - `:tuned` (`innerblas-tuned`): `Fast(tuned_profile(T))`, the Fast policy
   with the profile measured on the host for each BLAS type `T`, and `Fast()`
   for other types;
@@ -303,8 +305,12 @@ end
     return ws === nothing ? f(args..., alg) : f(args..., ws, alg)
 end
 # The plain mode passes neither: the kernel selects `Fast()` and takes the
-# workspace of the task.
-@inline ib_call(f, ::InnerBLASBackend{:plain}, op::Symbol, ::Type, ws, args...) = f(args...)
+# workspace of the task. The compositions of `WORKSPACE_OPS` have no method
+# without a workspace, and keep theirs.
+const WORKSPACE_OPS = (:gemm3!, :sycong!, :hecong!, :sygst!, :hegst!, :gemmw!, :syrkw!,
+                       :herkw!, :pocong!)
+@inline ib_call(f, ::InnerBLASBackend{:plain}, op::Symbol, ::Type, ws, args...) =
+    op in WORKSPACE_OPS ? f(args..., ws) : f(args...)
 function openblas_detail(name::Symbol)
     for lib in BLAS.get_config().loaded_libs
         occursin("openblas", lowercase(lib.libname)) || continue

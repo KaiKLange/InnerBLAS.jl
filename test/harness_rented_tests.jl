@@ -128,7 +128,10 @@ end
             push!(list, H.Case(H.PocongCaseKernel(), T, m, n; alpha=-1.0, beta=β))
         end
     end
-    for b in (H.InnerBLASBackend(), H.InnerBLASBackend{:fast}(), H.OpenBLASBackend()),
+    # The plain mode passes the workspace that these kernels require.
+    @test all(op -> !hasmethod(getfield(InnerBLAS, op), Tuple{}), H.WORKSPACE_OPS)
+    for b in (H.InnerBLASBackend(), H.InnerBLASBackend{:fast}(), H.InnerBLASBackend{:plain}(),
+              H.OpenBLASBackend()),
         (index, c) in enumerate(list)
 
         row = H.run_case(b, c, index, machine, opts, 1, 64)
