@@ -9,14 +9,22 @@ EnzymeRules.inactive(::typeof(IB.iamax), args...) = nothing
 # type, so that code that takes the pair as active reads a zero tangent and
 # writes no derivative into the primal. Under run-time activity the wrapper
 # replaces that array by the constant array itself (`runtime_pair_shadow`).
-# `nothing` when both are constant.
-zero_shadow(x) = (z = deepcopy(x); fill!(z, zero(eltype(z))); z)
+# `nothing` when both are constant. The new array has the structure of the
+# constant one, a view of a copy of its parent for a view, and all of its
+# storage is zero, the elements of the parent outside the view included:
+# they are part of the shadow that the caller holds. The shadow is built
+# only where the configuration asks for one.
+zero_shadow(x) = (z = deepcopy(x); zero_storage!(z); z)
+function zero_storage!(z::AbstractArray)
+    p = parent(z)
+    return p === z ? fill!(z, zero(eltype(z))) : zero_storage!(p)
+end
 pair_shadow(x, y) = x isa Dup || y isa Dup ?
                     (x isa Dup ? x.dval : zero_shadow(value(x)),
                      y isa Dup ? y.dval : zero_shadow(value(y))) : nothing
 function pair_return(config, x, y)
-    shadow = pair_shadow(x, y)
-    if needs_shadow(config) && shadow !== nothing
+    shadow = needs_shadow(config) ? pair_shadow(x, y) : nothing
+    if shadow !== nothing
         needs_primal(config) && return Duplicated((value(x), value(y)), shadow)
         return shadow
     end

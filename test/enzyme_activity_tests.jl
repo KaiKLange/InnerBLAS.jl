@@ -64,20 +64,33 @@
     @test r isa Duplicated && r.val === (xr, yr)
     @test r.dval[1] === xr && r.dval[2] === dyr && dyr ≈ c .* dy0
     # With static activity the shadow of the constant array is a new array
-    # of zeros of its type, not the primal: for an array and for a view.
+    # of zeros of its type, not the primal: for an array and for a view,
+    # whose shadow is a view of a parent of zeros, and of a view of a view.
     static = EnzymeRules.FwdConfig{true,true,1,false,false}()
     reverse_static = EnzymeRules.RevConfig{true,true,1,ntuple(_ -> false, 5),false,false}()
-    for xc in ([1.0, 2.0], view([1.0, 2.0, 9.0], 1:2))
+    storage(z) = parent(z) === z ? z : storage(parent(z))
+    for xc in ([1.0, 2.0], view([1.0, 2.0, 9.0], 1:2),
+               view(view([7.0, 1.0, 5.0, 2.0, 9.0], 2:5), 1:2:3))
         yc, dyc = [3.0, -1.0], [0.5, 4.0]
         r = EnzymeRules.forward(static, Const(IB.rot!), Duplicated, Const(xc),
                                 Duplicated(yc, dyc), Const(c), Const(s))
         @test r isa Duplicated && r.val === (xc, yc) && r.dval[2] === dyc
         @test r.dval[1] !== xc && typeof(r.dval[1]) === typeof(xc) && iszero(r.dval[1])
         @test !Base.mightalias(r.dval[1], xc)
+        @test iszero(storage(r.dval[1])) && size(storage(r.dval[1])) == size(storage(xc))
         aug = EnzymeRules.augmented_primal(reverse_static, Const(IB.rot!), Duplicated,
                                            Const(xc), Duplicated(yc, dyc), Const(c), Const(s))
         @test aug.shadow[1] !== xc && iszero(aug.shadow[1]) && aug.shadow[2] === dyc
         @test !Base.mightalias(aug.shadow[1], xc)
+        @test iszero(storage(aug.shadow[1]))
+        # A configuration that needs no shadow gets none.
+        for needs_primal in (true, false)
+            plain = EnzymeRules.FwdConfig{needs_primal,false,1,false,false}()
+            yp = copy(y0)
+            r = EnzymeRules.forward(plain, Const(IB.rot!), Duplicated, Const(xc),
+                                    Duplicated(yp, copy(dy0)), Const(c), Const(s))
+            @test needs_primal ? r === (xc, yp) : r === nothing
+        end
     end
     rotated(t) = (u = [1.0, 2.0]; w = [t, 3t]; IB.rot!(u, w, 0.6, 0.8)[2][2])
     @test only(autodiff(set_runtime_activity(Forward), rotated, Duplicated(1.0, 1.0))) ≈ 1.8
