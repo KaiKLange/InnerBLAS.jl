@@ -2267,6 +2267,20 @@ the upper triangle by groups of 8 columns (4 for a complex type), each by
 vectors of the rows that end at the group's last column, and the lower one
 by groups of rows, each by vectors of columns, which read the rows of `X`
 by transposed blocks and are transposed back into columns for the stores.
+The rows of `X` beyond the last block of 8 are read one element at a time
+when the order is at most 2 above a multiple of 8, with one group for each
+row after the last full group, and otherwise as one transposed block under
+a mask, with those rows as one group (`LAUUM_GATHERED_ROWS`); on the Xeon
+W-2145 the block takes 0.5 to 1.0 of the time of the elements from three
+rows on, at orders 11 to 63 (0.5 to 0.8 from five), and 1.1 to 1.7 times
+for one and two. With a
+workspace, a lower diagonal block of Float32 from order 59 and of
+ComplexF32 from order 27 is copied as its transpose, takes the upper
+product there by vectors of 64 bytes, each term with its factors
+exchanged, and is copied back (`lauum_lower_transposed!`,
+`LAUUM_TRANSPOSED_BLOCK`): 0.89 to 0.90 and 0.77 to 1.01 of the time on
+the block up to order 64, whose vectors have 8 lanes; for Float64 and
+ComplexF64 the copies cost more than they save (1.05 to 1.5).
 The vector whose lanes are the indices of the group is taken last, since
 the others read those elements, and no vector reads the other triangle
 ([measurements](../bench/results/design_measurements.md#potri)). Its bits are
@@ -2285,11 +2299,16 @@ BLAS type with a workspace, a vectorized panel, unit-stride columns and, for
 a real type, blocks of at most 384 columns (`lauum_copies`) therefore takes
 64 columns of the block row at a time as their adjoint in the workspace,
 transposed in registers, multiplies them from the right, and copies them
-back (`lauum_row_product!`, `LAUUM_ROW_PRODUCT`); a block of fewer than 24
-columns of a real type takes the product from the left on a copy of its
-adjoint, which reads the adjoint by columns, and one of a complex type the
-product on the block. The workspace query includes `min(n - nb, 64) nb`
-elements. On the Xeon W-2145 at orders 100 to 1024 the product of the block
+back (`lauum_row_product!`, `LAUUM_ROW_PRODUCT`), from a block of 8
+(Float32), 24 (Float64), 2 (ComplexF32) and 4 (ComplexF64) columns; a
+smaller block of a real type takes the product from the left on a copy of
+its adjoint, which reads the adjoint by columns, and one of a complex type
+the product on the block. Below 24 columns, with 64 and 128 columns before
+the block, the copies took 0.41 to 0.75 (ComplexF32) and 0.65 to 0.91
+(ComplexF64) of the time on the block and 0.83 to 0.99 (Float32, from 8
+columns) of the time on the copy of the adjoint. The workspace query
+includes `min(n - nb, 64) nb` elements and the transposed copy of a
+diagonal block. On the Xeon W-2145 at orders 100 to 1024 the product of the block
 rows takes 0.56 to 0.81 (Float32), 0.61 to 0.78 (Float64, 0.98 at order
 1024, whose columns are 8 KiB apart), 0.42 to 0.51 (ComplexF32) and 0.68 to
 0.85 (ComplexF64) of the time of the product on a copy of the adjoint of

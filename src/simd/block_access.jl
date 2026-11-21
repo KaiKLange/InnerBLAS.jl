@@ -76,3 +76,80 @@ function copy_transposed!(::Val{P}, ::Val{H}, d::ColumnAddress{T}, a::ColumnAddr
     end
     return nothing
 end
+
+# The P columns of the diagonal block of order `ni` from row and column i:
+# of the lower triangle, each column from its diagonal element, or of the
+# upper triangle, each down to its diagonal element, zeros elsewhere.
+@inline block_lower_columns(::Val{P}, a::ColumnAddress{T}, i::Int, ni::Int) where {P,T} =
+    ntuple(Val(P)) do c
+        @inline
+        lanes = block_lanes(Val(P), T)
+        block_load(Val(P), a, i, i + c - 1, block_mask(c <= ni, (lanes < ni) & (lanes >= c - 1)))
+    end
+@inline block_upper_columns(::Val{P}, a::ColumnAddress{T}, i::Int, ni::Int) where {P,T} =
+    ntuple(Val(P)) do c
+        @inline
+        block_load(Val(P), a, i, i + c - 1, block_mask(c <= ni, block_lanes(Val(P), T) < c))
+    end
+
+"""
+    copy_lower_transposed!(::Val{P}, d::ColumnAddress, a::ColumnAddress, n)
+
+Store into the upper triangle of `d` the transpose of the lower triangle of
+`a`, both of order `n`, by blocks transposed in registers. The other
+triangle of `a` is not read and that of `d` is not written.
+"""
+function copy_lower_transposed!(::Val{P}, d::ColumnAddress{T}, a::ColumnAddress{T},
+                                n::Int) where {P,T}
+    lanes = block_lanes(Val(P), T)
+    i = 1
+    while i <= n
+        ni = min(P, n - i + 1)
+        ts = block_transpose(Val(P), block_lower_columns(Val(P), a, i, ni))
+        for r in 1:ni
+            block_store!(Val(P), d, ts[r], i, i + r - 1, lanes < r)
+        end
+        p = i + P
+        while p <= n
+            np = min(P, n - p + 1)
+            ts = block_transpose(Val(P), block_columns(Val(P), a, p, i, np, ni))
+            for r in 1:np
+                block_store!(Val(P), d, ts[r], i, p + r - 1, lanes < ni)
+            end
+            p += P
+        end
+        i += P
+    end
+    return nothing
+end
+
+"""
+    copy_upper_transposed!(::Val{P}, a::ColumnAddress, d::ColumnAddress, n)
+
+Store into the lower triangle of `a` the transpose of the upper triangle of
+`d`, both of order `n`, by blocks transposed in registers. The other
+triangle of `d` is not read and that of `a` is not written.
+"""
+function copy_upper_transposed!(::Val{P}, a::ColumnAddress{T}, d::ColumnAddress{T},
+                                n::Int) where {P,T}
+    lanes = block_lanes(Val(P), T)
+    i = 1
+    while i <= n
+        ni = min(P, n - i + 1)
+        ts = block_transpose(Val(P), block_upper_columns(Val(P), d, i, ni))
+        for r in 1:ni
+            block_store!(Val(P), a, ts[r], i, i + r - 1, (lanes < ni) & (lanes >= r - 1))
+        end
+        p = i + P
+        while p <= n
+            np = min(P, n - p + 1)
+            ts = block_transpose(Val(P), block_columns(Val(P), d, i, p, ni, np))
+            for r in 1:ni
+                block_store!(Val(P), a, ts[r], p, i + r - 1, lanes < np)
+            end
+            p += P
+        end
+        i += P
+    end
+    return nothing
+end

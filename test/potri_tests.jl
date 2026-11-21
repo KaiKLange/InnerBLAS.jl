@@ -232,7 +232,12 @@ end
         d = IB.default_algorithm(IB.potri!, T)
         one_block = IB.Blocked(typemax(Int), d.update, d.solve, d.panel)
         @test IB.trtri_workspace_size(T, typemax(Int), one_block) == 0
-        @test IB.potri_workspace_size(T, typemax(Int), one_block) == 0
+        # The transposed copy of a diagonal block of that order has no size.
+        if IB.LAUUM_TRANSPOSED_BLOCK[Symbol(T)] === nothing
+            @test IB.potri_workspace_size(T, typemax(Int), one_block) == 0
+        else
+            @test_throws ArgumentError IB.potri_workspace_size(T, typemax(Int), one_block)
+        end
         two_blocks = IB.Blocked(typemax(Int) - 1, d.update, d.solve, d.panel)
         @test IB.trtri_workspace_size(T, typemax(Int), two_blocks) ==
               max(IB.trsm_workspace_size(T, 'R', 1, typemax(Int) - 1, d.solve),
@@ -329,7 +334,7 @@ end
         # The product of a block row with the adjoint of a block: on the
         # block, on a copy of its adjoint from the left, and on the adjoint
         # of the row from the right, at the orders of `lauum_copies`.
-        for b in (1, 7, 23, 24, 63, 64, 65, 200, 384), k in (1, 5, 130, 300)
+        for b in (1, 2, 3, 4, 7, 8, 9, 23, 24, 63, 64, 65, 200, 384), k in (1, 5, 130, 300)
             D = cholesky_factor(rng, T, 'L', b)
             B = test_randn(rng, T, b, k)
             on_block = IB.trmm!('L', 'L', t, 'N', 1.0, D, copy(B), d.panel)
@@ -352,17 +357,71 @@ end
                                   ws)
             @test bits_equal(A, expected)
         end
+        # The transposed copies of a triangle, in matrices whose other
+        # elements stay as they are, and the product of a diagonal block on
+        # them, at every order up to four blocks of the copies.
+        P = 64 ÷ sizeof(T)
+        for n in 0:(4P + 3)
+            X = test_randn(rng, T, n + 2, n + 3)
+            Y = test_randn(rng, T, n + 3, n + 2)
+            block = view(X, 2:(n + 1), 3:(n + 2))
+            copyto!(block, tril(block) + triu(fill(T(NaN), n, n), 1))
+            upper, lower = copy(Y), copy(X)
+            for j in 1:n, i in 1:j
+                upper[i + 1, j + 1] = X[j + 1, i + 2]
+            end
+            GC.@preserve X Y begin
+                x = IB.ColumnAddress(view(X, 2:(n + 1), 3:(n + 2)))
+                y = IB.ColumnAddress(view(Y, 2:(n + 1), 2:(n + 1)))
+                IB.copy_lower_transposed!(Val(P), y, x, n)
+                @test bits_equal(Y, upper)
+                fill!(view(X, 2:(n + 1), 3:(n + 2)), T(7))
+                for j in 1:n, i in j:n
+                    lower[i + 1, j + 2] = Y[j + 1, i + 1]
+                    i > j && (lower[j + 1, i + 2] = T(7))
+                    Y[i + 1, j + 1] = i > j ? T(NaN) : Y[i + 1, j + 1]
+                end
+                IB.copy_upper_transposed!(Val(P), x, y, n)
+                @test bits_equal(X, lower)
+            end
+            n == 0 && continue
+            F = cholesky_factor(rng, T, 'L', n)
+            IB.trtri!('L', 'N', F, IB.Reference())
+            expected = copy(F)
+            IB.lauum_kernel!(IB.Reference(), true, expected, n, nothing)
+            on_block = copy(F)
+            IB.lauum_block!(true, on_block, n)
+            @test bits_equal(on_block, expected)
+            ws = fill(0xff, n^2 * sizeof(T) + 63)
+            IB.lauum_lower_transposed!(F, n, ws)
+            @test bits_equal(F, expected)
+        end
         # The copies need the workspace from two blocks on, for a vectorized
         # panel and, for a real type, blocks of at most 384 columns: at most
-        # 64 columns of a block row.
+        # 64 columns of a block row. A diagonal block of Float32 or
+        # ComplexF32 takes a transposed copy from the order of
+        # `LAUUM_TRANSPOSED_BLOCK`, with any panel.
         bytes(n, nb) = min(n - nb, 64) * nb * sizeof(T) + 63
-        @test IB.lauum_copy_bytes(d, T, 64) == 0 && IB.lauum_copy_bytes(d, T, 65) == bytes(65, 64)
+        least = IB.LAUUM_TRANSPOSED_BLOCK[Symbol(T)]
+        copied = T in (Float32, ComplexF32)
+        @test copied == (least !== nothing)
+        block_bytes(b) = copied && b >= least ? b^2 * sizeof(T) + 63 : 0
+        @test IB.lauum_block_bytes(T, 64, 10^6) == block_bytes(64)
+        if copied
+            @test IB.lauum_block_bytes(T, 64, least - 1) == 0
+            @test IB.lauum_block_bytes(T, 64, least) == least^2 * sizeof(T) + 63
+            @test IB.lauum_block_bytes(T, least - 1, 1000) == 0
+        end
+        @test IB.lauum_copy_bytes(d, T, 64) == block_bytes(64)
+        @test IB.lauum_copy_bytes(d, T, 65) == max(bytes(65, 64), block_bytes(64))
         @test IB.lauum_copy_bytes(d, T, 1000) == bytes(1000, 64) == 64 * 64 * sizeof(T) + 63
         wide = IB.Blocked(385, d.update, d.solve, d.panel)
-        @test IB.lauum_copy_bytes(wide, T, 1000) == (T <: Real ? 0 : bytes(1000, 385))
+        @test IB.lauum_copy_bytes(wide, T, 1000) ==
+              max(T <: Real ? 0 : bytes(1000, 385), block_bytes(385))
         @test IB.lauum_copy_bytes(IB.Blocked(300, d.update, d.solve, d.panel), T, 1000) ==
-              64 * 300 * sizeof(T) + 63
-        @test IB.lauum_copy_bytes(IB.Blocked(64, d.update, d.solve, IB.Reference()), T, 1000) == 0
+              max(64 * 300 * sizeof(T) + 63, block_bytes(300))
+        @test IB.lauum_copy_bytes(IB.Blocked(64, d.update, d.solve, IB.Reference()), T, 1000) ==
+              block_bytes(64)
         @test IB.potri_workspace_size(T, d) >= bytes(1000, 64)
         for n in (64, 65, 87, 130, 200, 449), nb in (64, 16, 40)
             alg = nb == 64 ? d : IB.Blocked(nb, d.update, d.solve, d.panel)

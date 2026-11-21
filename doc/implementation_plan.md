@@ -187,12 +187,25 @@ explicit algorithm or an explicit `Fast` choice.
 - The default lower `potri!` with a workspace takes 1.01 to 1.16 (Float32),
   1.02 to 1.05 (Float64), 1.01 to 1.12 (ComplexF32) and 1.01 to 1.07
   (ComplexF64) times the time of the upper one at orders 128 to 1024 on the
-  Xeon W-2145, and 1.1 to 1.4 times at orders 80 to 100. There the
-  difference is in the product of the diagonal block
-  (`lauum_lower_vectors!`), which for Float32 takes 1.5 to 2 times the time
-  of the upper one; the products `gemm!` and `herk!` of the lower triangle
-  take 0.7 to 1.1 of the upper ones. Measure the lower against the upper
-  `trtri!` at these orders. The product of the block rows gains nothing for
+  Xeon W-2145. At orders 16 to 112 it takes 1.16 to 1.45 (Float32), 1.01 to
+  1.17 (Float64), 1.08 to 1.20 (ComplexF32) and 1.03 to 1.09 (ComplexF64)
+  times. Three costs remain there:
+  - The product of a Float32 diagonal block below order 59 runs on the
+    block with vectors of 8 lanes and takes 1.5 to 1.8 times the time of
+    the upper one. Vectors of 16 lanes with groups of 16 rows took 0.82 to
+    0.91 of its time at orders 32, 48 and 64 and 1.0 to 1.5 times at the
+    other orders. The transposed copies of the larger blocks cost 0.6 of
+    the time of the upper product.
+  - The lower `trtri!` takes 1.21 to 1.27 (Float32) and 1.13 to 1.16
+    (ComplexF32) times the time of the upper one at order 72 and 1.07 to
+    1.12 at order 100, where the last block has 8 and 36 rows; Float64 and
+    ComplexF64 take 0.89 to 1.03. Find the cost in the product and the
+    solve of that block row.
+  - With a last block of 8 to 36 rows, the product of the block row
+    through its adjoint takes 1.6 to 2.7 times the time of the product of
+    the block column of the upper triangle, and `herk!` with that inner
+    dimension on a transposed operand 1.0 to 1.5 times.
+  The product of the block rows gains nothing for
   Float64 at order 1024, whose columns are 8 KiB apart, and at order 2048.
   Compare the call with MKL again: it took 1.1 to 1.5 times as long from
   order 192 (Float64) and 512 (Float32), and `gemm!` takes 70% of the time
