@@ -45,7 +45,10 @@ explicit algorithm or an explicit `Fast` choice.
   The entry points with a workspace and the level 1, rank-one and
   composition entry points without an algorithm pass their scalars
   unconverted (`plain_scalar` serves the others), so their first call with
-  integer scalars compiles the checked entry point (5 to 17 ms).
+  integer scalars compiles the checked entry point (5 to 17 ms). The first
+  call of `gemm!` without an algorithm and without a workspace with integer
+  scalars also compiles its entry point (7 to 11 ms on the Xeon W-2145,
+  against 0.3 to 2.2 ms with scalars of the element type).
 - Evaluate one structured matrix–vector product with a diagonal correction
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.
@@ -270,11 +273,19 @@ explicit algorithm or an explicit `Fast` choice.
   `-x86-branches-within-32B-boundaries` and measure its cost on CPUs without the
   relevant erratum. With Julia 1.13.2 the option crashed LLVM
   (`MCAssembler::layout`) while building the package image.
-- Add a harness backend that calls without an algorithm: `innerblas-fast`
-  passes an explicit algorithm and does not run the timed tile of `gemm!`.
-  Cover first calls, warm calls, growth of the workspace of the task and
-  concurrent callers. Validate the tile selection on x86-64 with alternating
-  measurement order and with shapes and layouts outside the timed product.
+- Run the `innerblas-plain` backend, which calls without an algorithm and
+  without a workspace, in the comparisons with `innerblas-fast` and the
+  libraries for the suites other than `gemm!`. `gemm!` without an algorithm
+  runs the wide tile for every flag and shape with output columns of more
+  than 64 bytes: on the Xeon W-2145 it is slower than the default tile by
+  more than 3% in 9 of 222 cases with a transposed A, up to 1.5 times for
+  an inner dimension or an output of 4 columns (Float64 `200 × 200`,
+  `k = 4`, `TT`; Float32 `200 × 4`, `k = 200`, `TN`), and for outputs of 4
+  or 12 rows with both operands transposed the default tile that these
+  keep takes 1.4 to 2.5 times the time of the wide one
+  ([measurements](../bench/results/2026-11-21_plain_calls.md)). A rule for
+  these shapes needs the flags and dimensions in the entry point and the
+  measurements of the other CPUs.
 - Add small contract cases for ignored components, zero scalars, mixed
   activity and workspace thresholds. The remaining compilation of the
   contract items is one entry specialization per kernel and array type: the

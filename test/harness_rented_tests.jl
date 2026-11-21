@@ -26,12 +26,23 @@ end
     const H = RentedHarness
     const IB = InnerBLAS
     @test H.backend_name(H.InnerBLASBackend()) == "innerblas"
-    for name in ("innerblas", "innerblas-fast", "innerblas-tuned", "innerblas-profile",
+    for name in ("innerblas", "innerblas-fast", "innerblas-plain", "innerblas-tuned",
+                 "innerblas-profile",
                  "openblas", "mkl", "aocl", "armpl", "blis")
         @test H.backend_name(H.backend_from_name(name)) == name
     end
     fast = H.resolve_backend(H.backend_from_name("innerblas-fast"), [Float64])
     @test H.backend_config(fast) == "Fast() on every kernel"
+    # The plain mode calls without an algorithm or a workspace; it resolves
+    # the tile of gemm! of each BLAS type before the calibration.
+    plain = H.resolve_backend(H.backend_from_name("innerblas-plain"), [Float64, Float16])
+    tile = plain.profiles.Float64
+    @test keys(plain.profiles) == (:Float64,)
+    @test tile in (Sys.ARCH === :x86_64 ? (:wide, :default) : (:none,))
+    @test H.backend_config(plain) ==
+          "calls without an algorithm or a workspace; gemm! tile: Float64: $tile"
+    @test H.backend_config(H.InnerBLASBackend{:plain}()) ==
+          "calls without an algorithm or a workspace; gemm! tile: not timed"
     # A tuned backend with a pinned profile in place of a measured one.
     p = IB.gemm_profile(Float64, :avx2)
     tuned = H.InnerBLASBackend{:tuned}((Float64=p,))
@@ -42,6 +53,7 @@ end
     dot = H.Case(H.DotKernel(true), Float64, 0, 100)
     @test H.case_algorithm(gemm) == IB.default_algorithm(IB.gemm!, Float64)
     @test H.case_algorithm(gemm, fast) === IB.Fast()
+    @test H.case_algorithm(gemm, plain) === IB.Fast()
     @test H.case_algorithm(gemm, tuned) == IB.Fast(p)
     @test H.case_algorithm(gemm, profile) == p.bysize
     @test H.case_algorithm(trsm, profile) == p.trsm
@@ -62,7 +74,7 @@ end
              H.Case(H.PotrfKernel('L'), Float64, 40, 40),
              H.Case(H.GetrsKernel('N'), Float64, 12, 30),
              H.Case(H.TriangularVectorKernel(true, 'U', 'T', 'N'), Float64, 0, 23))
-    for b in (H.InnerBLASBackend(), fast, tuned, profile), (index, c) in enumerate(cases)
+    for b in (H.InnerBLASBackend(), fast, plain, tuned, profile), (index, c) in enumerate(cases)
         row = H.run_case(b, c, index, machine, opts, 1, 64)
         @test row["check_passed"] && !row["allocated"]
         @test row["algorithm"] == H.algorithm_label(H.case_algorithm(c, b))
@@ -246,4 +258,31 @@ end
     @test file === H.default_register_file() && rest == ["Float64"]
     @test file in keys(InnerBLAS.GEMM_TILES)
     @test_throws ErrorException H.profile_option(["--profile=neon", "--profile=avx2"])
+end
+
+@testitem "harness: calls without an algorithm" tags = [:other] begin
+    include(joinpath(@__DIR__, "..", "bench", "plain_calls.jl"))
+    # Each part prints a header and one row per case; the workspace of a
+    # task grows once per larger product and the choice names a tile.
+    function rows(part)
+        path, io = mktemp()
+        redirect_stdout(() -> main([part, "Float64"]), io)
+        close(io)
+        return [split(line, '\t') for line in readlines(path)]
+    end
+    for (part, cases) in (("first", 1), ("first-int", 1), ("order", 1), ("growth", 11))
+        table = rows(part)
+        @test length(table) == cases + 1
+        @test all(row -> length(row) == length(first(table)), table)
+        @test all(row -> row[1] == "Float64", table[2:end])
+    end
+    tiles = Sys.ARCH === :x86_64 ? ("wide", "default") : ("none",)
+    @test last(rows("first")[2]) in tiles
+    @test last(rows("order")[2]) in tiles
+    bytes = [parse(Int, row[3]) for row in rows("growth")[2:end]]
+    @test bytes[[1, 2, 4, 6, 7, 9, 10, 11]] == zeros(Int, 8)
+    @test all(>(0), bytes[[3, 5, 8]])
+    @test_throws ErrorException main(["unknown"])
+    @test_throws ErrorException main(String[])
+    @test selected_types(["warm", "Float32,ComplexF64"]) == (Float32, ComplexF64)
 end

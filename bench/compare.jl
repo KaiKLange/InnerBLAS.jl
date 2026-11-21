@@ -7,8 +7,9 @@
 #
 # Options:
 #   --backends=innerblas,openblas   backends, in the order of the first pass:
-#                                   innerblas, innerblas-fast, innerblas-tuned,
-#                                   innerblas-profile, openblas, mkl (x86
+#                                   innerblas, innerblas-fast, innerblas-plain,
+#                                   innerblas-tuned, innerblas-profile,
+#                                   openblas, mkl (x86
 #                                   only), aocl (x86 Linux), armpl (ARMPL_LIB),
 #                                   blis
 #   --callers=1                     caller counts, each a separate set of runs
@@ -22,6 +23,8 @@
 # and MKL_THREADING_LAYER=SEQUENTIAL, which makes MKL start no threads in the
 # process that loads it. The innerblas-tuned and innerblas-profile processes
 # measure the tuned profile of each element type before their calibration.
+# The innerblas-plain process times the tiles of gemm! of each element type
+# there, as its first call without an algorithm does.
 
 include("common.jl")
 

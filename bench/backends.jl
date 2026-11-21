@@ -23,6 +23,11 @@ each call ([`backend_algorithm`](@ref)):
 - `:fast` (`innerblas-fast`): `Fast()`, the selections of the explicit Fast
   policy with the portable tiles, including the Level 1 and Level 2
   selections;
+- `:plain` (`innerblas-plain`): calls without an algorithm and without a
+  workspace, as a program that passes neither makes them: `Fast()` with the
+  workspace of the task, and for `gemm!` on x86-64 the tile that the process
+  timed (`InnerBLAS.PLAIN_WIDE_TILE`). Its rows state `Fast()`, whose
+  bounds they use, and the configuration states the tile of each type;
 - `:tuned` (`innerblas-tuned`): `Fast(tuned_profile(T))`, the Fast policy
   with the profile measured on the host for each BLAS type `T`, and `Fast()`
   for other types;
@@ -33,7 +38,9 @@ each call ([`backend_algorithm`](@ref)):
 
 `profiles` is a named tuple of the measured profiles by element type
 (`type_key`), which [`resolve_backend`](@ref) measures once per process,
-before the calibration; it is empty for the other modes. The profiles are
+before the calibration; for the plain mode it holds the tile of `gemm!`
+that the process chose for each type (`:wide`, `:default`, or `:none` where
+no second tile exists), and it is empty for the other modes. The profiles are
 fields of the backend, so that every call takes a concrete algorithm without
 dynamic dispatch.
 """
@@ -121,6 +128,7 @@ struct BLISBackend <: LibraryBackend end
 
 const BACKENDS = Dict("innerblas" => InnerBLASBackend(),
                       "innerblas-fast" => InnerBLASBackend{:fast}(),
+                      "innerblas-plain" => InnerBLASBackend{:plain}(),
                       "innerblas-tuned" => InnerBLASBackend{:tuned}(),
                       "innerblas-profile" => InnerBLASBackend{:profile}(),
                       "openblas" => OpenBLASBackend(), "mkl" => MKLBackend(),
@@ -185,6 +193,11 @@ end
 # configuration names the mode and, for a measured profile, its parameters.
 backend_config(::InnerBLASBackend{:default}) = "default algorithms"
 backend_config(::InnerBLASBackend{:fast}) = "Fast() on every kernel"
+function backend_config(b::InnerBLASBackend{:plain})
+    tiles = isempty(b.profiles) ? "not timed" :
+            join(("$T: $tile" for (T, tile) in pairs(b.profiles)), ", ")
+    return "calls without an algorithm or a workspace; gemm! tile: " * tiles
+end
 function backend_config(b::InnerBLASBackend{M}) where {M}
     policy = M === :tuned ? "Fast(tuned_profile(T)) on every kernel" :
              "the algorithms of tuned_profile(T) for the kernels of Tuned(), defaults otherwise"
@@ -220,10 +233,29 @@ backend; every other backend unchanged.
 """
 resolve_backend(b::Backend, eltypes) = b
 function resolve_backend(::InnerBLASBackend{M}, eltypes) where {M}
-    M in (:tuned, :profile) || return InnerBLASBackend{M}()
     blas = filter(T -> T in (Float32, Float64, ComplexF32, ComplexF64), unique(eltypes))
+    M === :plain &&
+        return InnerBLASBackend{M}(NamedTuple{Tuple(type_key.(blas))}(Tuple(plain_tile.(blas))))
+    M in (:tuned, :profile) || return InnerBLASBackend{M}()
     profiles = NamedTuple{Tuple(type_key.(blas))}(Tuple(InnerBLAS.tuned_profile.(blas)))
     return InnerBLASBackend{M}(profiles)
+end
+
+"""
+    plain_tile(T) -> Symbol
+
+The tile of `gemm!` without an algorithm for the BLAS type `T` in this
+process: `:none` where the architecture has the default tile only, and
+otherwise `:wide` or `:default` after one call without an algorithm and
+without a workspace, which times the tiles when no earlier call has
+(`InnerBLAS.PLAIN_WIDE_TILE`).
+"""
+function plain_tile(::Type{T}) where {T}
+    choice = InnerBLAS.plain_tile_choice(T)
+    choice === nothing && return :none
+    A = ones(T, 2, 2)
+    InnerBLAS.gemm!('N', 'N', 1, A, A, 0, zeros(T, 2, 2))
+    return (@atomic choice.state) == InnerBLAS.PLAIN_TILE_WIDE ? :wide : :default
 end
 
 """
@@ -232,11 +264,13 @@ end
 The algorithm that the backend passes to the InnerBLAS function `op` for arrays
 of element type `T`, or `nothing` for the reproducible default of the kernel
 (`InnerBLAS.default_algorithm`), which the call then passes explicitly: a
-call without an algorithm runs `Fast()`, which the fast mode measures. See
-[`InnerBLASBackend`](@ref) for the other modes.
+call without an algorithm runs `Fast()`, which the fast mode passes and the
+plain mode leaves to the kernel (`ib_call`). See [`InnerBLASBackend`](@ref)
+for the other modes.
 """
 backend_algorithm(::InnerBLASBackend{:default}, op::Symbol, ::Type) = nothing
 backend_algorithm(::InnerBLASBackend{:fast}, op::Symbol, ::Type) = InnerBLAS.Fast()
+backend_algorithm(::InnerBLASBackend{:plain}, op::Symbol, ::Type) = InnerBLAS.Fast()
 @inline function backend_algorithm(b::InnerBLASBackend{:tuned}, op::Symbol,
                                    ::Type{T}) where {T}
     p = profile_entry(b.profiles, T)
@@ -268,6 +302,9 @@ end
     end
     return ws === nothing ? f(args..., alg) : f(args..., ws, alg)
 end
+# The plain mode passes neither: the kernel selects `Fast()` and takes the
+# workspace of the task.
+@inline ib_call(f, ::InnerBLASBackend{:plain}, op::Symbol, ::Type, ws, args...) = f(args...)
 function openblas_detail(name::Symbol)
     for lib in BLAS.get_config().loaded_libs
         occursin("openblas", lowercase(lib.libname)) || continue
@@ -433,6 +470,10 @@ bl_getrs!(b::InnerBLASBackend, trans, A, ipiv, B, ws) =
 harness_geqrf(::Type{T}) where {T} = InnerBLAS.blocked_geqrf(T)
 function bl_geqrf!(b::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work,
                    alg=harness_geqrf(T)) where {T}
+    if b isa InnerBLASBackend{:plain}
+        A, tau = InnerBLAS.geqrf!(A, tau)
+        return (A, tau)
+    end
     own = backend_algorithm(b, :geqrf!, T)
     a = own === nothing ? alg : own
     A, tau = ws === nothing ? InnerBLAS.geqrf!(A, tau, a) : InnerBLAS.geqrf!(A, tau, ws, a)
