@@ -138,15 +138,19 @@ explicit algorithm or an explicit `Fast` choice.
   factors, triangle-only congruences, layouts and concurrent callers. A public
   API needs explicit flags, compute type, packing parameters, buffer ownership,
   scratch lifetime, generic fallbacks, accuracy and derivative support.
-- Fit the default GEMM threshold families on the Xeon with
-  `bench/fit_thresholds.jl` over a full grid, validated on held-out shapes. A
-  quick grid suggests `both = t(48,48,0,0)` for Float64 at dense leading
-  dimensions. Fit stride thresholds for the `:avx512` family on the Xeon and
-  the `:neon` family on the M1, and sweep `a_block_bytes`: `mc = 96` was 3–5%
-  faster than 192 on two shapes. Refit the spans and stride thresholds on the
-  rented CPUs. On Zen 4, compare the measured profile with the `:avx512`
-  profile on packed and L2-sized products before changing the tile tie-break of
-  `measure_gemm_profile`.
+- The shape thresholds of the `default` and `:avx512` families are refitted
+  on the Xeon W-2145
+  ([measurements](../bench/results/2026-11-22_gemm_thresholds.md)). Open
+  there: the stride thresholds, whose candidates were not stable between
+  runs (fit them on more leading dimensions and repeats, for `:avx512`
+  too, which has none); `a_rows` of `:avx512`, whose packed choices take up
+  to 2.1 times the unpacked time in single shapes; and a rule with more
+  than one region for the products with both operands transposed (mean
+  loss 1.01 to 1.05). Fit the `:neon` family on the M1, and sweep
+  `a_block_bytes`: `mc = 96` was 3–5% faster than 192 on two shapes. Refit
+  the spans and stride thresholds on the rented CPUs. On Zen 4, compare the
+  measured profile with the `:avx512` profile on packed and L2-sized
+  products before changing the tile tie-break of `measure_gemm_profile`.
 - Measure the register-tile column blocks of the GETRF panel in the lower
   POTRF panel.
 - Validate `Fast(trmm_pack_columns=32)` with four Float64 callers and on other

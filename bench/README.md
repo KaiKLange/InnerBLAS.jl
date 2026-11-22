@@ -881,7 +881,9 @@ julia --project=bench bench/fit_thresholds.jl ComplexF64 --profile=measured --fa
 ```
 
 For each family (`a_columns`, `a_rows` and `both` of `gemm!`, `rank_k` and
-`rank_k_transposed` of `syrk!` or `herk!`, and `strides`, the
+`rank_k_transposed` of `syrk!` or `herk!`, whose shapes give the entries
+`rank_k_small` below the rows of a small triangle and `rank_k_transposed`
+from them, and `strides`, the
 `StrideThreshold`s on blocks of a parent with leading dimensions of 512
 bytes to 32 KiB, odd and dense), it times the profile's `BySize` forced to
 its packed driver and to its unpacked driver over a grid of shapes, in
@@ -894,8 +896,12 @@ candidate on the training and held-out shapes, and the candidate entry.
 Adopt an entry only when it lowers the held-out regret without a held-out
 loss. Thresholds change the speed only, so a refitted table keeps the bits
 of every profile. `--quick` takes a short grid for a smoke test; `--out`
-writes the times with the host, Julia version, profile and options. The
-working sets of the full grids reach a few MiB at the largest shapes.
+writes the times with the host, Julia version, profile and options, and
+`--from` fits from such files without timing, with the least time of each
+case over the files. The dense grids take dimensions of 8 to 512, reduced
+to about `--shapes` (400) shapes per family; their working sets reach a few
+MiB at the largest shapes. The tables of `default` and `:avx512` follow
+[two repeats and a check on the Xeon W-2145](results/2026-11-22_gemm_thresholds.md).
 
 ### Explicit Fast choices and triangular preparation
 
