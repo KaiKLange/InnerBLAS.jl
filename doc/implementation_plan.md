@@ -284,11 +284,10 @@ explicit algorithm or an explicit `Fast` choice.
   is fitted on the Xeon W-2145 only
   ([measurements](../bench/results/2026-11-22_plain_shapes.md)): measure
   `bench/plain_calls.jl grid` on the other x86 CPUs. Its largest losses
-  left are ComplexF32 products with both operands transposed (1.07 times
-  the faster tile in the mean and to 2.7 times at an inner dimension of 1,
-  where the faster tile changes with the inner dimension and the rows) and real products with both operands transposed and an inner
-  dimension of at most 4 (to 1.7 times); they follow the routes of the two
-  profiles, which a rule on the profile thresholds would reach.
+  left are products with a transposed `A` whose faster tile changes with
+  the inner dimension and the rows (Float64 with both operands transposed,
+  1.03 times the faster tile in the mean and to 1.5 times; ComplexF32, 1.03
+  and to 2.1 times); they follow the routes of the two profiles.
 - Add small contract cases for ignored components, zero scalars, mixed
   activity and workspace thresholds. The remaining compilation of the
   contract items is one entry specialization per kernel and array type: the

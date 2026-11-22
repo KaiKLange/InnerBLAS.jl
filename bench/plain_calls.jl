@@ -225,7 +225,7 @@ function shapes(types)
             w = least(explicit_loop, ta, tb, A, B, C, ws, wide)
             println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', layout, '\t',
                     round(d; digits=1), '\t', round(w; digits=1), '\t', round(w / d; digits=3),
-                    '\t', IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n))
+                    '\t', IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n, k))
         end
     end
 end
@@ -246,7 +246,7 @@ function grid(types)
             w = least(explicit_loop, ta, tb, A, B, C, ws, wide; seconds=0.001, rounds=5)
             println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', round(d; digits=1), '\t',
                     round(w; digits=1), '\t', round(w / d; digits=3), '\t',
-                    IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n))
+                    IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n, k))
         end
     end
 end

@@ -2542,7 +2542,8 @@ the following rules.
    profile when a timing of both tiles in the process found it faster
    (`PLAIN_WIDE_TILE`, `plain_gemm_wide`), for the shapes of a rule on the
    flags and the dimensions of the output (`plain_wide_shape`): its columns
-   exceed 64 bytes for `op(A) = A`, its rows for both operands transposed,
+   exceed 64 bytes for `op(A) = A`, its rows for both operands transposed
+   (ComplexF32 from an inner dimension of 8),
    and for a transposed `A` alone its columns have at least 128 bytes, and
    a Float32 output at least 12 columns. The state is one atomic integer per
    BLAS element type, which the package image holds unset; the entry point

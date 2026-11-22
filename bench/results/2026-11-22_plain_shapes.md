@@ -86,6 +86,44 @@ dimension of at most 6 and 12 to 16 columns), Float64 `TT` with the default
 tile (60), ComplexF32 `NN` with the default tile (54, outputs of at most 8
 rows and inner dimensions 1 and 2), and Float32 `TN` (82).
 
+## After the refit of the packing thresholds
+
+The packing thresholds of both profiles changed after this measurement
+([refit](2026-11-22_gemm_thresholds.md)). A third run of the grid on the
+new tables (`refit/grid_*.tsv`, at `e9f9cd7`) gives the same picture, with
+a mean loss of 1.014 over all cases, except for ComplexF32 with both
+operands transposed (1.088): there the wide tile takes 1.1 to 2.3 times as
+long in the median at inner dimensions below 8 for outputs of fewer than
+96 rows. The rule therefore runs the wide tile for ComplexF32 products
+with both operands transposed from an inner dimension of 8
+(`transposed_inner`). That condition lowers the loss of the family on this
+run from 1.088 to 1.030 and on the second measurement from 1.070 to 1.036;
+for the other types it raises the loss. With it, on the third run:
+
+| Element type | Flags | Mean loss | Largest | Cases over 1.15 |
+| --- | --- | --- | --- | --- |
+| Float32 | NN | 1.010 | 1.30 | 11 |
+| Float32 | NT | 1.004 | 1.41 | 6 |
+| Float32 | TN | 1.013 | 2.05 | 57 |
+| Float32 | TT | 1.017 | 2.36 | 59 |
+| Float64 | NN | 1.008 | 1.33 | 12 |
+| Float64 | NT | 1.003 | 1.39 | 1 |
+| Float64 | TN | 1.018 | 1.73 | 101 |
+| Float64 | TT | 1.028 | 1.52 | 105 |
+| ComplexF32 | NN | 1.006 | 1.19 | 5 |
+| ComplexF32 | NT | 1.004 | 1.14 | 0 |
+| ComplexF32 | TN | 1.007 | 1.88 | 33 |
+| ComplexF32 | TT | 1.030 | 2.07 | 154 |
+| ComplexF64 | NN | 1.004 | 1.18 | 5 |
+| ComplexF64 | NT | 1.003 | 1.26 | 5 |
+| ComplexF64 | TN | 1.004 | 1.48 | 19 |
+| ComplexF64 | TT | 1.005 | 1.27 | 14 |
+
+Over the 35,152 cases the mean loss is 1.010, and 587 cases take more than
+1.15 times the time of the faster tile. The rows of the ComplexF32 `TT`
+family apply the condition to the times of this run; the choice column of
+its files states the rule without it.
+
 ## Limits
 
 - One CPU, one package image and one process per element type. The rule is

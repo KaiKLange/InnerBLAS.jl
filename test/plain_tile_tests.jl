@@ -54,14 +54,21 @@
                 @atomic choice.state = IB.PLAIN_TILE_WIDE
                 rule = IB.PLAIN_WIDE_TILE
                 rows = rule.row_bytes ÷ sizeof(T)
-                wide(ta, tb, m, n) = IB.plain_gemm_wide(ta, tb, zeros(T, 1, 1), zeros(T, 1, 1),
-                                                        zeros(T, m, n), false)
+                wide(ta, tb, m, n, k=99) = IB.plain_gemm_wide(ta, tb, k, zeros(T, 1, 1),
+                                                              zeros(T, 1, 1), zeros(T, m, n),
+                                                              false)
                 for tb in (false, true)
                     @test !wide(false, tb, rows, 99)
                     @test wide(false, tb, rows + 1, 1)
                 end
                 @test !wide(true, true, 99, rows)
                 @test wide(true, true, 1, rows + 1)
+                inner = IB.type_entry(rule.transposed_inner, T)
+                @test wide(true, true, 1, rows + 1, inner)
+                inner > 1 && @test !wide(true, true, 1, rows + 1, inner - 1)
+                @test IB.plain_inner('N', zeros(T, 2, 3)) == 3
+                @test IB.plain_inner('c', zeros(T, 2, 3)) == 2
+                @test IB.plain_inner(transpose(zeros(T, 2, 3))) == 2
                 tall = rule.transposed_row_bytes ÷ sizeof(T)
                 columns = IB.type_entry(rule.transposed_columns, T)
                 @test !wide(true, false, tall - 1, 99)
@@ -80,15 +87,16 @@
                     @test isequal(IB.gemm!(ta, tb, 1, A, B, 0, similar(A)), want)
                 end
                 @atomic choice.state = IB.PLAIN_TILE_DEFAULT
-                @test !IB.plain_gemm_wide(false, false, long, long, zeros(T, 99, 99), true)
+                @test !IB.plain_gemm_wide(false, false, 99, long, long, zeros(T, 99, 99), true)
             end
         finally
             choice === nothing || @atomic choice.state = saved
         end
     end
     # Arrays of different element types and other element types have no choice.
-    @test !IB.plain_gemm_wide(false, false, zeros(Float32, 99, 2), zeros(99, 2), zeros(99, 2), true)
-    @test !IB.plain_gemm_wide(false, false, zeros(Int, 99, 2), zeros(Int, 99, 2), zeros(Int, 99, 2),
+    @test !IB.plain_gemm_wide(false, false, 2, zeros(Float32, 99, 2), zeros(99, 2), zeros(99, 2),
+                              true)
+    @test !IB.plain_gemm_wide(false, false, 2, zeros(Int, 99, 2), zeros(Int, 99, 2), zeros(Int, 99, 2),
                               true)
     @test IB.plain_wide(BigFloat) === nothing
 end
