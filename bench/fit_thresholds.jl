@@ -2,7 +2,8 @@
 #
 #   julia --project=bench bench/fit_thresholds.jl Float64 [--profile=default]
 #       [--families=a_columns,a_rows,both,rank_k,rank_k_transposed,strides]
-#       [--rounds=7] [--seconds=1e-3] [--max-loss=1.10] [--quick] [--out=file.tsv]
+#       [--rounds=7] [--seconds=1e-3] [--max-loss=1.10] [--shapes=400] [--quick]
+#       [--out=file.tsv] [--from=a.tsv,b.tsv]
 #
 # For each family, the script times the profile's `BySize` forced to its packed
 # driver and forced to its unpacked driver (with the copy of `op(A)` that BySize
@@ -16,11 +17,21 @@
 #
 # Families: `a_columns` ('N','N'), `a_rows` ('T','N') and `both` ('T','T') of
 # `gemm!` with dense operands, `rank_k` and `rank_k_transposed` of `syrk!` (or
-# `herk!` for a complex type), and `strides`: the `StrideThreshold`s of the
+# `herk!` for a complex type), and `strides`. The transposed rank-k products
+# give two entries: `rank_k_small` from the orders below
+# `InnerBLAS.rank_k_small_rows(T)`, whose unpacked driver takes one-vector
+# column groups, and `rank_k_transposed` from the others. The dimensions of
+# the dense grids are 8 to 512, with products of at most `512^3`, reduced
+# to about `--shapes` shapes per family. `strides`: the `StrideThreshold`s of the
 # forms `nn`, `nt` and `tt` on blocks of a parent matrix with leading
 # dimensions of 512 bytes to 32 KiB, odd and dense, against `BySize` without
 # its stride thresholds. Thresholds change the speed only, so a refitted table
 # keeps the bits of every profile.
+#
+# With `--from`, the script times nothing: it reads the cases of the families
+# from files that `--out` wrote, with the least time of each case over the
+# files, and fits and reports as above. `--max-loss=Inf` fits by the regret
+# alone.
 #
 # `--profile` names a register file of `GEMM_TILES`, `default`, or `measured`
 # (`measure_gemm_profile(T)`, once, before any timing; its tile and threshold
@@ -100,26 +111,28 @@ struct FitCase
     packed::Float64
 end
 
-const GRID = (8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+const GRID = (8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512)
 const QUICK_GRID = (12, 32, 64, 128)
 
-function shape_grid(quick, flat::Bool)
+function shape_grid(quick, flat::Bool, count::Int)
     dims = quick ? QUICK_GRID : GRID
     shapes = flat ? [(n, n, k) for n in dims for k in dims] :
-             [(m, n, k) for m in dims for n in dims for k in dims if m * n * k <= 256^3]
-    # Reduce the full grid to about 400 shapes, keeping its corners.
-    step = max(1, length(shapes) ÷ 400)
+             [(m, n, k) for m in dims for n in dims for k in dims if m * n * k <= 512^3]
+    # Reduce the full grid to about `count` shapes. The step is odd, so that
+    # the shapes kept take every value of the last dimension.
+    step = max(1, length(shapes) ÷ count)
+    iseven(step) && (step += 1)
     return shapes[1:step:end]
 end
 
 flags_of(family) = family == "a_columns" ? ('N', 'N') : family == "a_rows" ? ('T', 'N') :
                    ('T', 'T')
 
-function time_family(T, alg, family, quick, rounds, seconds)
+function time_family(T, alg, family, quick, rounds, seconds, count)
     packed, unpacked = with_all(alg, ALWAYS), with_all(alg, NEVER)
     cases = FitCase[]
     rank = family in ("rank_k", "rank_k_transposed")
-    for (m, n, k) in shape_grid(quick, rank)
+    for (m, n, k) in shape_grid(quick, rank, count)
         rng = Xoshiro(m + 1000n + 10^6 * k)
         if rank
             trans = family == "rank_k" ? 'N' : (T <: Complex ? 'C' : 'T')
@@ -183,9 +196,9 @@ function time_strides(T, alg, quick, rounds, seconds)
 end
 
 # Shape candidates of a `PackThreshold`.
-const ROWS = (0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+const ROWS = (0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384)
 const KS = (0, 2, 4, 8, 12, 16, 24, 32, 48)
-const WORKS = (0, [s^3 for s in 8:8:256]...)
+const WORKS = (0, [s^3 for s in 8:8:256]..., 320^3, 384^3, 448^3)
 const SPANS = [2^p * 1024 for p in 4:12]
 
 regret(chosen, c::FitCase) = log(chosen / min(c.unpacked, c.packed))
@@ -266,11 +279,30 @@ function write_cases(io, cases)
     end
 end
 
+# The cases of the files that `--out` wrote, by form, each with its least
+# times over the files.
+function read_cases(files)
+    least = Dict{Tuple{String,Int,Int,Int,Int,Int},Tuple{Float64,Float64}}()
+    order = Tuple{String,Int,Int,Int,Int,Int}[]
+    for file in files, line in eachline(file)
+        (startswith(line, '#') || startswith(line, "form")) && continue
+        f = split(line, '\t')
+        key = (String(f[1]), parse(Int, f[2]), parse(Int, f[3]), parse(Int, f[4]),
+               parse(Int, f[5]), parse(Int, f[6]))
+        t = (parse(Float64, f[7]), parse(Float64, f[8]))
+        haskey(least, key) || push!(order, key)
+        least[key] = min.(get(least, key, (Inf, Inf)), t)
+    end
+    return [FitCase(k[1], k[2], k[3], k[4], k[6], k[6] % 64 == 0, k[5], least[k]...)
+            for k in order]
+end
+
 function fit_thresholds_main(args)
     opts = parse_args(args, ["type"], Dict{String,Any}(
         "profile"=>"default",
         "families"=>["a_columns", "a_rows", "both", "rank_k", "rank_k_transposed", "strides"],
-        "rounds"=>7, "seconds"=>1e-3, "max-loss"=>1.10, "quick"=>false, "out"=>""))
+        "rounds"=>7, "seconds"=>1e-3, "max-loss"=>1.10, "shapes"=>400, "quick"=>false,
+        "out"=>"", "from"=>String[]))
     T = Dict("Float32"=>Float32, "Float64"=>Float64, "ComplexF32"=>ComplexF32,
              "ComplexF64"=>ComplexF64)[opts["type"]]
     BLAS.set_num_threads(1)
@@ -280,7 +312,7 @@ function fit_thresholds_main(args)
                                     Symbol(opts["profile"]))
     opts["profile"] == "measured" && (current = (a_columns=alg.a_columns, a_rows=alg.a_rows,
         both=alg.both, rank_k=alg.rank_k, rank_k_transposed=alg.rank_k_transposed,
-        strides=alg.strides))
+        rank_k_small=alg.rank_k_small, strides=alg.strides))
     out = isempty(opts["out"]) ? devnull : open(opts["out"], "w")
     header = ["host" => machine_identity(), "julia" => string(VERSION),
               "type" => string(T), "options" => opts, "unpacked" => alg.unpacked,
@@ -291,9 +323,13 @@ function fit_thresholds_main(args)
         println("# ", k, " = ", v)
     end
     entries = String[]
+    read = read_cases(opts["from"])
+    timed = isempty(opts["from"])
     for family in opts["families"]
         if family == "strides"
-            cases = time_strides(T, alg, opts["quick"], opts["rounds"], opts["seconds"])
+            cases = timed ? time_strides(T, alg, opts["quick"], opts["rounds"],
+                                         opts["seconds"]) :
+                    filter(c -> c.form in ("nn", "nt", "tt"), read)
             write_cases(out, cases)
             fitted = String[]
             for form in ("nn", "nt", "tt")
@@ -308,13 +344,23 @@ function fit_thresholds_main(args)
         else
             family in ("a_columns", "a_rows", "both", "rank_k", "rank_k_transposed") ||
                 throw(ArgumentError("unknown family $family"))
-            cases = time_family(T, alg, family, opts["quick"], opts["rounds"],
-                                opts["seconds"])
+            cases = timed ? time_family(T, alg, family, opts["quick"], opts["rounds"],
+                                        opts["seconds"], opts["shapes"]) :
+                    filter(c -> c.form == family, read)
             write_cases(out, cases)
-            candidate = fit_shape(split_cases(cases)[1], opts["max-loss"])
-            report(stdout, family, getfield(current, Symbol(family)), candidate,
-                   (t, c) -> shape_packs(t, c), cases)
-            push!(entries, "$family=$(show_threshold(candidate))")
+            # The transposed rank-k products decide by `rank_k_small` below
+            # the rows of a small triangle and by `rank_k_transposed` from them.
+            small = family == "rank_k_transposed" ? IB.rank_k_small_rows(T) : 0
+            parts = small == 0 ? [(family, cases)] :
+                    [("rank_k_small", filter(c -> c.rows < small, cases)),
+                     (family, filter(c -> c.rows >= small, cases))]
+            for (name, subset) in parts
+                length(subset) < 3 && continue
+                candidate = fit_shape(split_cases(subset)[1], opts["max-loss"])
+                report(stdout, name, getfield(current, Symbol(name)), candidate,
+                       (t, c) -> shape_packs(t, c), subset)
+                push!(entries, "$name=$(show_threshold(candidate))")
+            end
         end
         flush(stdout)
     end
