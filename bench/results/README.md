@@ -7,6 +7,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [Shapes of the wide tile, November 22](2026-11-22_plain_shapes.md) | Both tiles of `gemm!` without an algorithm on a Xeon W-2145 for 35,152 combinations of dimensions and flags, the rule of the shapes that run the wide tile, and the losses that remain |
 | [Calls without an algorithm, November 21](2026-11-21_plain_calls.md) | `gemm!` without an algorithm on a Xeon W-2145: first call, warm calls, the workspace of the task, concurrent callers, the choice of the timed tile and its limits for transposed thin products |
 | [M1 simplification audit, November 7](2026-11-07_m1_simplification/README.md) | Persistent triangle reuse, weighted row-shape tuning, paired Fast probes, library comparisons and compilation budgets; accepted and disturbed records retained |
 | [M1 performance changes, November 4](2026-11-04_m1_performance_fixes.md) | Explicit Fast shape controls, exact-bit SYMV/HEMV row-driver changes, cache-block screening and bounded real triangular image coverage; failed caller calibrations retained |

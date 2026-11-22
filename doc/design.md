@@ -2540,7 +2540,11 @@ the following rules.
    `gemm!` without an algorithm is the one call that reads state of the
    process: on x86-64 it runs `Fast()` with the tile of the `:avx512`
    profile when a timing of both tiles in the process found it faster
-   (`PLAIN_WIDE_TILE`, `plain_gemm_wide`). The state is one atomic integer per
+   (`PLAIN_WIDE_TILE`, `plain_gemm_wide`), for the shapes of a rule on the
+   flags and the dimensions of the output (`plain_wide_shape`): its columns
+   exceed 64 bytes for `op(A) = A`, its rows for both operands transposed,
+   and for a transposed `A` alone its columns have at least 128 bytes, and
+   a Float32 output at least 12 columns. The state is one atomic integer per
    BLAS element type, which the package image holds unset; the entry point
    reads it and passes an ordinary algorithm, so the kernels keep no state.
    The call with the wide tile is a separate function (`gemm_wide!`), so

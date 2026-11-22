@@ -76,14 +76,14 @@ end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
-    plain_gemm_wide(A, B, C, true) &&
+    plain_gemm_wide(plain_transposed(transA), plain_transposed(transB), A, B, C, true) &&
         return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C)
     return gemm!(transA, transB, a, A, B, b, C, PLAIN_FAST)
 end
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
     a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
-    plain_gemm_wide(A, B, C, false) &&
+    plain_gemm_wide(plain_transposed(transA), plain_transposed(transB), A, B, C, false) &&
         return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C, ws)
     return gemm!(transA, transB, a, A, B, b, C, ws, PLAIN_FAST)
 end
@@ -111,14 +111,15 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix)
     a = plain_scalar(:gemm!, :α, α, opA, opB, C)
     b = plain_scalar(:gemm!, :β, β, opA, opB, C)
-    plain_gemm_wide(opA, opB, C, true) && return gemm_wide!(eltype(C), a, opA, opB, b, C)
+    plain_gemm_wide(plain_transposed(opA), plain_transposed(opB), opA, opB, C, true) &&
+        return gemm_wide!(eltype(C), a, opA, opB, b, C)
     return gemm!(a, opA, opB, b, C, PLAIN_FAST)
 end
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace)
     a = plain_scalar(:gemm!, :α, α, opA, opB, C)
     b = plain_scalar(:gemm!, :β, β, opA, opB, C)
-    plain_gemm_wide(opA, opB, C, false) &&
+    plain_gemm_wide(plain_transposed(opA), plain_transposed(opB), opA, opB, C, false) &&
         return gemm_wide!(eltype(C), a, opA, opB, b, C, ws)
     return gemm!(a, opA, opB, b, C, ws, PLAIN_FAST)
 end

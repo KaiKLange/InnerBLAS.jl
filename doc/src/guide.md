@@ -578,7 +578,9 @@ tile and a tile for 32 registers of 64 bytes (`PLAIN_WIDE_TILE`). The first
 call without an algorithm and without a workspace of a process, for each BLAS
 element type, times both on a small product, about a millisecond, and
 allocates the operands of that timing. Later calls of `gemm!` without an
-algorithm run the faster tile. The timing runs the code that the process
+algorithm run the wide tile when it was faster, for the shapes and flags
+of the rule in the docstring of `PLAIN_WIDE_TILE`, and the default tile
+otherwise. The timing runs the code that the process
 loaded, so a process whose code has no such registers keeps the default
 tile. Both tiles give the same bits, so the choice changes the speed only.
 A call with a workspace never times: it uses the choice of an earlier call,

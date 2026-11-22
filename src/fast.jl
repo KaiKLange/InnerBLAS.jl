@@ -363,7 +363,9 @@ function underflow_weight(::typeof(trmm!), ::Fast, ::Type{T}, alpha::Number,
 end
 
 """
-    PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, order=96, calls=5, gain=0.9)
+    PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, transposed_row_bytes=128,
+                       transposed_columns=(Float32=12, Float64=1, ComplexF32=1, ComplexF64=1),
+                       order=96, calls=5, gain=0.9)
 
 The second tile of `gemm!` without an algorithm, on x86-64, for arrays of one
 BLAS element type: the profile of [`gemm_profile`](@ref)`(T, :avx512)`,
@@ -373,9 +375,21 @@ algorithm and without a workspace in a process, for each element type, times
 both tiles on a product of order `order`, each as the least time of `calls`
 calls, on the calling thread, and the process then runs the wide tile in the
 calls of `gemm!` without an algorithm when its time is below `gain` times
-that of the default tile, for outputs whose columns exceed `row_bytes` bytes;
-shorter columns keep the default tile, which is as fast or faster there (to
-1.17 times on a Xeon W-2145). The timing runs the code that the process loaded,
+that of the default tile, for the shapes of this rule; the others keep the
+default tile:
+
+- `op(A) = A`: the columns of the `m × n` output exceed `row_bytes` bytes.
+- Both operands transposed: its rows exceed `row_bytes` bytes, `n` elements.
+- `op(A)` transposed and `op(B) = B`: its columns have at least
+  `transposed_row_bytes` bytes and it has at least `transposed_columns`
+  columns, by element type.
+
+The rule follows the times of both tiles on a Xeon W-2145 for the
+dimensions 1 to 200 and the four combinations of the flags: its choice
+takes 1.00 to 1.03 times the time of the faster tile in the geometric mean
+for each element type and combination, and 1.07 times for ComplexF32 with
+both operands transposed; it takes more than 1.15 times in 2% of the cases.
+The timing runs the code that the process loaded,
 so a code variant without these registers keeps the default tile. It takes
 about a millisecond and allocates its operands. Calls before or during the
 timing, from any thread, run the default tile and do not wait. A call with a
@@ -384,7 +398,10 @@ same core during the timing can change the choice. The choice is not saved
 in the package image, and other architectures have the default tile only.
 A call with an algorithm, `Fast()` included, reads no state of the process.
 """
-const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, order=96, calls=5, gain=0.9)
+const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, transposed_row_bytes=128,
+                         transposed_columns=(Float32=12, Float64=1, ComplexF32=1,
+                                             ComplexF64=1),
+                         order=96, calls=5, gain=0.9)
 
 # The state of the choice for one element type: not timed, timing, the
 # default tile, the wide tile. The image holds `PLAIN_TILE_OPEN`: no process
@@ -450,17 +467,32 @@ end
 end
 
 # Whether `gemm!` without an algorithm runs the wide tile: arrays of one
-# element type, a process that chose the tile, and output columns longer than
-# `row_bytes`. `time` permits the timing, in a call without a workspace.
-@inline function plain_gemm_wide(::AbstractMatrix{T}, ::AbstractMatrix{T},
+# element type, a process that chose the tile, and a shape of the rule of
+# `PLAIN_WIDE_TILE`. `ta` and `tb` state whether `op(A)` and `op(B)` are
+# transposed. `time` permits the timing, in a call without a workspace.
+@inline function plain_gemm_wide(ta::Bool, tb::Bool, ::AbstractMatrix{T}, ::AbstractMatrix{T},
                                  C::AbstractMatrix{T}, time::Bool) where {T}
     choice = plain_tile_choice(T)
     choice === nothing && return false
     state = @atomic choice.state
     state == PLAIN_TILE_OPEN && time && (state = resolve_plain_tile!(choice, T))
-    return state == PLAIN_TILE_WIDE && size(C, 1) * sizeof(T) > PLAIN_WIDE_TILE.row_bytes
+    return state == PLAIN_TILE_WIDE && plain_wide_shape(T, ta, tb, size(C, 1), size(C, 2))
 end
-@inline plain_gemm_wide(::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix, ::Bool) = false
+@inline plain_gemm_wide(::Bool, ::Bool, ::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix,
+                        ::Bool) = false
+@inline function plain_wide_shape(::Type{T}, ta::Bool, tb::Bool, m::Int, n::Int) where {T}
+    rule = PLAIN_WIDE_TILE
+    ta || return m * sizeof(T) > rule.row_bytes
+    tb && return n * sizeof(T) > rule.row_bytes
+    return m * sizeof(T) >= rule.transposed_row_bytes &&
+           n >= type_entry(rule.transposed_columns, T)
+end
+# Whether a flag or a wrapped operand selects a transposed operand. Another
+# character than `'N'` counts as one; the checked entry point rejects an
+# invalid flag.
+@inline plain_transposed(trans::AbstractChar) = !(trans == 'N' || trans == 'n')
+@inline plain_transposed(::Union{Adjoint,Transpose}) = true
+@inline plain_transposed(::AbstractMatrix) = false
 
 # `gemm!` with the wide tile for element type `T`. The algorithm is a large
 # value with references: the call boundary keeps its copy and its GC frame

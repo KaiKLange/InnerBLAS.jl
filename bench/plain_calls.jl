@@ -23,6 +23,11 @@
 #            the choice of this process
 #   shapes   the wide against the default tile for shapes, flags and layouts
 #            other than the timed product
+#   grid     the wide against the default tile for every combination of 13
+#            values of each dimension from 1 to 200 and of the flags, with
+#            dense operands: the measurement behind the shapes of the rule
+#            of `PLAIN_WIDE_TILE` (`takes_wide`); about 20 minutes per type,
+#            in batches of about 1 ms
 #
 # `eltypes` is a comma-separated list, by default the four BLAS types. Pin
 # the process to one CPU (`taskset -c`) for every part but `callers`, and
@@ -220,14 +225,35 @@ function shapes(types)
             w = least(explicit_loop, ta, tb, A, B, C, ws, wide)
             println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', layout, '\t',
                     round(d; digits=1), '\t', round(w; digits=1), '\t', round(w / d; digits=3),
-                    '\t', m * sizeof(T) > IB.PLAIN_WIDE_TILE.row_bytes)
+                    '\t', IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n))
+        end
+    end
+end
+
+function grid(types)
+    println("eltype\tm\tn\tk\tflags\tdefault_ns\twide_ns\twide/default\ttakes_wide")
+    S = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 96, 200)
+    for T in types
+        wide = IB.plain_wide(T)
+        wide === nothing && continue
+        for (ta, tb) in (('N', 'N'), ('T', 'N'), ('N', 'T'), ('T', 'T')), m in S, n in S, k in S
+            A = first(operands(T, ta == 'N' ? m : k, 1, ta == 'N' ? k : m))
+            B = first(operands(T, tb == 'N' ? k : n, 1, tb == 'N' ? n : k))
+            C = zeros(T, m, n)
+            ws = Vector{UInt8}(undef, max(IB.gemm_workspace_size(T, m, n, k, IB.PLAIN_FAST),
+                                          IB.gemm_workspace_size(T, m, n, k, wide)))
+            d = least(explicit_loop, ta, tb, A, B, C, ws, IB.PLAIN_FAST; seconds=0.001, rounds=5)
+            w = least(explicit_loop, ta, tb, A, B, C, ws, wide; seconds=0.001, rounds=5)
+            println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', round(d; digits=1), '\t',
+                    round(w; digits=1), '\t', round(w / d; digits=3), '\t',
+                    IB.plain_wide_shape(T, ta != 'N', tb != 'N', m, n))
         end
     end
 end
 
 function main(args)
     isempty(args) &&
-        error("usage: plain_calls.jl first|first-int|warm|growth|callers|order|shapes [eltypes]")
+        error("usage: plain_calls.jl first|first-int|warm|growth|callers|order|shapes|grid [eltypes]")
     BLAS.set_num_threads(1)
     types = selected_types(args)
     part = args[1]
@@ -238,6 +264,7 @@ function main(args)
     part == "callers" && return callers(types)
     part == "order" && return order(types)
     part == "shapes" && return shapes(types)
+    part == "grid" && return grid(types)
     error("unknown part $part")
 end
 

@@ -275,17 +275,16 @@ explicit algorithm or an explicit `Fast` choice.
   (`MCAssembler::layout`) while building the package image.
 - Run the `innerblas-plain` backend, which calls without an algorithm and
   without a workspace, in the comparisons with `innerblas-fast` and the
-  libraries for the suites other than `gemm!`. `gemm!` without an algorithm
-  runs the wide tile for every flag and shape with output columns of more
-  than 64 bytes: on the Xeon W-2145 it is slower than the default tile by
-  more than 3% in 9 of 222 cases with a transposed A, up to 1.5 times for
-  an inner dimension or an output of 4 columns (Float64 `200 × 200`,
-  `k = 4`, `TT`; Float32 `200 × 4`, `k = 200`, `TN`), and for outputs of 4
-  or 12 rows with both operands transposed the default tile that these
-  keep takes 1.4 to 2.5 times the time of the wide one
-  ([measurements](../bench/results/2026-11-21_plain_calls.md)). A rule for
-  these shapes needs the flags and dimensions in the entry point and the
-  measurements of the other CPUs.
+  libraries for the suites other than `gemm!`. The rule of the shapes for
+  which `gemm!` without an algorithm runs the wide tile (`PLAIN_WIDE_TILE`)
+  is fitted on the Xeon W-2145 only
+  ([measurements](../bench/results/2026-11-22_plain_shapes.md)): measure
+  `bench/plain_calls.jl grid` on the other x86 CPUs. Its largest losses
+  left are ComplexF32 products with both operands transposed (1.07 times
+  the faster tile in the mean and to 2.7 times at an inner dimension of 1,
+  where the faster tile changes with the inner dimension and the rows) and real products with both operands transposed and an inner
+  dimension of at most 4 (to 1.7 times); they follow the routes of the two
+  profiles, which a rule on the profile thresholds would reach.
 - Add small contract cases for ignored components, zero scalars, mixed
   activity and workspace thresholds. The remaining compilation of the
   contract items is one entry specialization per kernel and array type: the
