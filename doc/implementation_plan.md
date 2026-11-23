@@ -217,8 +217,7 @@ explicit algorithm or an explicit `Fast` choice.
   Compare the call with MKL again: it took 1.1 to 1.5 times as long from
   order 192 (Float64) and 512 (Float32), and `gemm!` takes 70% of the time
   of the product at order 1024. Without a workspace, the product of the block row still
-  gathers the rows of the diagonal block. Remove the remaining scalar loops
-  of `potrf_pullback!`.
+  gathers the rows of the diagonal block.
 - Extend blocked Fast TRSM, fused SYMV/HEMV, blocked TRSV, shared-A batched GEMV,
   transposed lower-POTRI copies, interleaved complex dots and
   masked tails to concurrent callers and x86 library comparisons. Measure

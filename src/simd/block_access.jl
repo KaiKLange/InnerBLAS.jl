@@ -153,3 +153,60 @@ function copy_upper_transposed!(::Val{P}, a::ColumnAddress{T}, d::ColumnAddress{
     end
     return nothing
 end
+
+"""
+    mirror_lower_conj!(::Val{P}, w::ColumnAddress, n)
+    mirror_upper_conj!(::Val{P}, w::ColumnAddress, n)
+
+Store into the strictly upper triangle of the matrix `w` of order `n` the
+conjugate transpose of its strictly lower triangle, or the reverse, by
+blocks transposed in registers. A block is loaded before its transpose is
+stored, and the diagonal is read and not written.
+"""
+function mirror_lower_conj!(::Val{P}, w::ColumnAddress{T}, n::Int) where {P,T}
+    lanes = block_lanes(Val(P), T)
+    H = Val(T <: Complex)
+    i = 1
+    while i <= n
+        ni = min(P, n - i + 1)
+        ts = block_transpose(Val(P), block_lower_columns(Val(P), w, i, ni))
+        for r in 2:ni
+            block_store!(Val(P), w, block_conj(H, ts[r]), i, i + r - 1, lanes < r - 1)
+        end
+        p = i + P
+        while p <= n
+            np = min(P, n - p + 1)
+            ts = block_transpose(Val(P), block_columns(Val(P), w, p, i, np, ni))
+            for r in 1:np
+                block_store!(Val(P), w, block_conj(H, ts[r]), i, p + r - 1, lanes < ni)
+            end
+            p += P
+        end
+        i += P
+    end
+    return nothing
+end
+function mirror_upper_conj!(::Val{P}, w::ColumnAddress{T}, n::Int) where {P,T}
+    lanes = block_lanes(Val(P), T)
+    H = Val(T <: Complex)
+    i = 1
+    while i <= n
+        ni = min(P, n - i + 1)
+        ts = block_transpose(Val(P), block_upper_columns(Val(P), w, i, ni))
+        for r in 1:(ni - 1)
+            block_store!(Val(P), w, block_conj(H, ts[r]), i, i + r - 1,
+                         (lanes < ni) & (lanes >= r))
+        end
+        p = i + P
+        while p <= n
+            np = min(P, n - p + 1)
+            ts = block_transpose(Val(P), block_columns(Val(P), w, i, p, ni, np))
+            for r in 1:ni
+                block_store!(Val(P), w, block_conj(H, ts[r]), p, i + r - 1, lanes < np)
+            end
+            p += P
+        end
+        i += P
+    end
+    return nothing
+end

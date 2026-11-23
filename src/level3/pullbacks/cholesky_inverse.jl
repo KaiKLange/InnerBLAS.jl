@@ -68,15 +68,16 @@ function potri_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, C̄::Abs
     GC.@preserve F ws let F = canonical_matrix(F)
         W, rest = pullback_buffer(T, ws, n, n)
         # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
-        @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
-            if i == j
-                # Converted before the doubling, which can leave the range
-                # of a narrower storage type.
-                c = convert(real(T), real(C̄[i, i]))
-                W[i, i] = T(c + c)
-            else
+        # The diagonal is stored after its column, so that the loop over a
+        # column has no branch.
+        @inbounds for j in 1:n
+            for i in (lower ? (j:n) : (1:j))
                 W[i, j] = convert(T, C̄[i, j])
             end
+            # Converted before the doubling, which can leave the range of a
+            # narrower storage type.
+            c = convert(real(T), real(C̄[j, j]))
+            W[j, j] = T(c + c)
         end
         mirror_conj!(W, n, lower)
         if lower

@@ -81,8 +81,17 @@ end
 # the strictly lower one (`lower`), or the reverse. The writes run along the
 # columns and the reads along the rows, which is faster than the reverse
 # once the matrix leaves the L1 cache. Each element is a copy, so the order
-# does not change the result.
-function mirror_conj!(W::AbstractMatrix, n::Int, lower::Bool)
+# does not change the result. A matrix of a BLAS type with columns of unit
+# stride is copied by blocks transposed in registers (`mirror_lower_conj!`).
+function mirror_conj!(W::AbstractMatrix{T}, n::Int, lower::Bool) where {T}
+    if T <: BlasFloat && layout(W) isa UnitStride
+        P = Val(DEFAULT_VECTOR_BYTES ÷ sizeof(T))
+        GC.@preserve W begin
+            w = ColumnAddress(W)
+            lower ? mirror_lower_conj!(P, w, n) : mirror_upper_conj!(P, w, n)
+        end
+        return W
+    end
     @inbounds if lower
         for i in 2:n, j in 1:(i - 1)
             W[j, i] = conj(W[i, j])

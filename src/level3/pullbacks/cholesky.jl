@@ -84,12 +84,18 @@ function potrf_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, F̄::Abs
     GC.@preserve F ws let F = canonical_matrix(F)
         W, rest = pullback_buffer(T, ws, n, n)
         # 1. The triangle of F̄, the real part of its diagonal, zeros elsewhere.
-        # The diagonal is stored after its column, so that the loop over a
-        # column reads no element out of it.
+        # The diagonal is stored after its column, and the zeros are stored
+        # by loops of their own, so that each loop has no branch.
         @inbounds for j in 1:n
-            for i in 1:n
-                stored = lower ? i >= j : i <= j
-                W[i, j] = stored ? convert(T, F̄[i, j]) : zero(T)
+            rows = lower ? (j:n) : (1:j)
+            for i in 1:(first(rows) - 1)
+                W[i, j] = zero(T)
+            end
+            for i in rows
+                W[i, j] = convert(T, F̄[i, j])
+            end
+            for i in (last(rows) + 1):n
+                W[i, j] = zero(T)
             end
             W[j, j] = T(real(F̄[j, j]))
         end

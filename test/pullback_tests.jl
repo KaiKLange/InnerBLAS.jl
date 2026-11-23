@@ -1532,3 +1532,32 @@ end
         end
     end
 end
+
+@testitem "pullbacks: the mirrored triangle of a BLAS type has the conjugates of the other one" tags = [:compositions] setup = [
+    TestUtils,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5113)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in 0:40, lower in (true, false)
+        W0 = test_randn(rng, T, n + 2, n + 1)
+        e = copy(W0)
+        for j in 1:n, i in (j + 1):n
+            lower ? (e[j, i] = conj(e[i, j])) : (e[i, j] = conj(e[j, i]))
+        end
+        # A contiguous matrix, a view with a leading dimension beyond the
+        # order, and a view with a row step, which takes the scalar loop.
+        W = copy(W0)
+        IB.mirror_conj!(view(W, 1:n, 1:n), n, lower)
+        @test bits_equal(W, e)
+        M = W0[1:n, 1:n]
+        IB.mirror_conj!(M, n, lower)
+        @test bits_equal(M, e[1:n, 1:n])
+        if n >= 1
+            S = repeat(W0[1:n, 1:n]; inner=(2, 1))
+            IB.mirror_conj!(view(S, 1:2:(2n), 1:n), n, lower)
+            @test bits_equal(S[1:2:(2n), :], e[1:n, 1:n])
+            @test bits_equal(S[2:2:(2n), :], W0[1:n, 1:n])
+        end
+    end
+end
