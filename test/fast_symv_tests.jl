@@ -59,11 +59,9 @@
                                               library_bound(S, D, n, T))) <= 1
                 end
             end
-            # Without a place for the sums the call takes the default.
-            if !iszero(β)
-                @test bits_equal(f(uplo, α, A, x, β, copy(y), IB.Fast()),
-                                 f(uplo, α, A, x, β, copy(y), d))
-            end
+            # Without a workspace the sums are in a buffer on the stack.
+            @test bits_equal(f(uplo, α, A, x, β, copy(y), IB.Fast()),
+                             f(uplo, α, A, x, β, copy(y), ws, IB.Fast()))
             # Strided operands take the default; the layouts of y keep the
             # fused sums with a workspace.
             n in (1, W - 1, W, W + 1, 2W + 3) || continue
@@ -129,6 +127,18 @@ end
         @test IB.rounding_depth(f, IB.Fast(), T, n) == reference + trailing_zeros(W) + 2
         @test IB.rounding_depth(f, IB.Fast(), T, 0) == 0
         @test IB.symv_workspace_size(T, n, IB.Fast()) == IB.symv_workspace_size(T, n)
+    end
+    # The larger buffers on the stack, for more accumulators than the one
+    # before holds, and a strided y; without a workspace as with one.
+    for T in (Float64, ComplexF64), uplo in ('U', 'L'), tier in (1, 2)
+        n = IB.SYMV_STACK_BYTES[tier] ÷ sizeof(T) + 3
+        A = test_randn(rng, T, n, n)
+        x, y0 = test_randn(rng, T, n), test_randn(rng, T, 2n)
+        ws = zeros(UInt8, IB.symv_workspace_size(T, n, IB.Fast()))
+        for y in (() -> y0[1:n], () -> view(copy(y0), 1:2:(2n)))
+            @test bits_equal(collect(IB.hemv!(uplo, T(0.7), A, x, T(0.5), y(), IB.Fast())),
+                             collect(IB.hemv!(uplo, T(0.7), A, x, T(0.5), y(), ws, IB.Fast())))
+        end
     end
     # Element types without a vectorized default keep its depth.
     @test IB.rounding_depth(IB.symv!, IB.Fast(), Float16, 9) ==
