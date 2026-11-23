@@ -186,9 +186,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Reduce the remaining cost of n mod 8 ≠ 0 in the default SYMV column form:
   misaligned upper columns (14–17%), the scalar rows after each lower group
   (5–27%) and about 40 cycles per column of fixed cost. Same-bits masked
-  tails measured 0.91–1.10 and moved ±7% between builds. Fast transposed TRSV
-  with blocks of 8 would gain about 5% for Float64 and ComplexF64 at orders
-  40–64.
+  tails measured 0.91–1.10 and moved ±7% between builds.
 - Evaluate a whole-order half-width ComplexF32 left TRSM tile at 8–20 rows
   (0.67–0.85) against its image size.
 - The default lower `potri!` with a workspace takes 1.01 to 1.16 (Float32),

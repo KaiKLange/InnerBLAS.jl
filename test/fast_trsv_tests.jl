@@ -11,13 +11,13 @@
     assert_fp_environment()
     rng = StableRNG(2321)
     worst = WorstRatios()
-    order = IB.TRSV_FAST_ORDER
     random = random_sizes(rng, 2, 100, 300)
     # The block size of each type, with the lanes below and from the order
     # of the narrow vectors, the one-block remainders after the order and
     # after the narrow order and a size with a partial last block.
     narrow_order = IB.FAST_NARROW_ORDERS.trsv
     function blocks(T)
+        order = IB.trsv_fast_order(T)
         lanes(n) = IB.vector_width(IB.fast_transposed(IB.trsv!, T, n))
         nb = IB.trsv_fast_block(T, lanes(order + 1))
         wb = IB.trsv_fast_block(T, lanes(narrow_order))
@@ -29,7 +29,7 @@
         trans in ('N', 'T', 'C'), diag in ('U', 'N'), n in blocks(T)[2]
 
         nb = blocks(T)[1]
-
+        order = IB.trsv_fast_order(T)
         R = real(reference_type(T))
         K = T <: Complex ? R(2) : one(R)
         A, x = triangular_operands(rng, T, uplo, diag, n)
@@ -76,16 +76,17 @@ end
 @testitem "Fast: trsv! blocks, allocation and depth" tags = [:other, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     P = typeof(IB.Fast())
-    n = IB.TRSV_FAST_ORDER + 1
     for T in (Float32, Float64, ComplexF32, ComplexF64)
+        order = IB.trsv_fast_order(T)
+        n = order + 1
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, P))
         @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, Vector{UInt8}, P))
         @test IB.trsv_workspace_size(T, n, IB.Fast()) == n * sizeof(T) + 63
         reference = IB.rounding_depth(IB.trsv!, IB.Reference(), T, n)
         @test IB.rounding_depth(IB.trsv!, IB.Fast(), T, n) >= reference
-        @test IB.rounding_depth(IB.trsv!, IB.Fast(), T, IB.TRSV_FAST_ORDER) ==
-              IB.rounding_depth(IB.trsv!, IB.Reference(), T, IB.TRSV_FAST_ORDER)
+        @test IB.rounding_depth(IB.trsv!, IB.Fast(), T, order) ==
+              IB.rounding_depth(IB.trsv!, IB.Reference(), T, order)
         @test IB.underflow_weight(IB.trsv!, IB.Fast(), T, n) >=
               IB.underflow_weight(IB.trsv!, IB.Reference(), T, n)
     end

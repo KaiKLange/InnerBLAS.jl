@@ -154,7 +154,7 @@ function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{
     return max(w, blocked)
 end
 @inline trsv_blocked(::Type{T}, n::Integer) where {T} =
-    is_blas_type(T) && n > TRSV_FAST_ORDER
+    is_blas_type(T) && n > trsv_fast_order(T)
 # Each element passes the terms of its column's lane sum, at most one per
 # vector of W rows, the tree of `hsum` and the addition of the rows left and,
 # for the lower triangle, of the sum before them: at most
