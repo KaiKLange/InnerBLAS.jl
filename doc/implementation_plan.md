@@ -236,11 +236,13 @@ explicit algorithm or an explicit `Fast` choice.
   `Float64` the same form took 0.8 to 1.9 times the time of the left tile,
   because the right tile reaches 24 GF/s only. Measure a tile with a
   right-hand side per lane that holds the solved rows in registers.
-- `getrf!` of orders 1 to 8 takes 2.0 to 2.6 times the time of MKL on the
-  Xeon (69 ns at order 1, 216 ns at order 4, against 19 and 44 ns), and
-  `potrf!` 1.2 times. A real `getrs!` of orders 1 and 2 with one
-  right-hand side takes 55 to 65 ns against 28 to 31 ns. Measure the cost
-  per column of the unblocked forms and the fixed cost of the solve.
+- `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
+  Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
+  122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2
+  times, and a real `getrs!` of orders 1 and 2 with one right-hand side 55
+  to 65 ns against 28 to 31 ns. Measure a panel in registers for these
+  orders and the fixed cost of the solve. Measure `GETRF_SCALAR_ORDER` on
+  the M1 and on an AVX2 machine.
 - A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
   the Xeon, for the tests of its twelve thresholds. `potrs!` and `getrs!`
   with a workspace run three (150 ns at order 1 against 50 ns without a

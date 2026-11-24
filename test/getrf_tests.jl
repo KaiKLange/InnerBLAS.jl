@@ -393,6 +393,24 @@ end
             r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k), IB.default_algorithm(IB.getrf!, T))
             @test info == 0 && bits_equal(r, expected) && ipiv == pivots
         end
+        # The vector panel alone on the matrices of at most
+        # GETRF_SCALAR_ORDER rows and columns, which `getrf!` gives to the
+        # scalar panel, and on taller ones: one panel of all columns is the
+        # factorization with one block.
+        for n in 1:(IB.GETRF_SCALAR_ORDER + 1), m in (n, n + 1, n + W - 1, n + W)
+            A = test_randn(rng, T, m, n)
+            expected, pivots = copy(A), zeros(Int, n)
+            @test lu_oracle!(expected, pivots, n) == 0
+            B, ipiv = copy(A), zeros(Int, n)
+            @test IB.getrf_panel_vectors!(Val(W), B, ipiv, m, n, 1, n, 0) == 0
+            @test bits_equal(B, expected) && ipiv == pivots
+            small = max(m, n) <= IB.GETRF_SCALAR_ORDER
+            @test IB.vector_panel(A, m, n) == !small
+            r, ipiv, info = IB.getrf!(copy(A), zeros(Int, n), IB.default_algorithm(IB.getrf!, T))
+            @test info == 0 && bits_equal(r, expected) && ipiv == pivots
+            r, ipiv, info = IB.getrf!(copy(A), zeros(Int, n))
+            @test info == 0 && ipiv == pivots
+        end
     end
 end
 

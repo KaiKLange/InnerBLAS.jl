@@ -13,11 +13,11 @@ function getrf_kernel!(alg::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m:
     info = 0
     # The vector panel leaves the interchanges of the columns to its left,
     # which no later step reads, to one pass over those columns at the end.
-    deferred = vector_panel(A)
+    deferred = vector_panel(A, m, n)
     j0 = 1
     while j0 <= k
         j1 = min(j0 + nb - 1, k)
-        info = getrf_block_panel!(A, ipiv, m, n, j0, j1, info, !deferred)
+        info = getrf_block_panel!(A, ipiv, m, n, j0, j1, info, deferred)
         if j1 < n
             block, right = j0:j1, (j1 + 1):n
             U12 = view(A, block, right)
@@ -68,20 +68,34 @@ default_algorithm(::typeof(getrf!), A::AbstractMatrix{T},
 default_getrf(::Type{T}) where {T} =
     is_blas_type(T) ? type_entry(DEFAULT_FACTORIZATIONS, T) : Reference()
 
-# The panel of the blocked form. For a matrix of a BLAS type with unit-stride
-# columns, the elements on and below the diagonal of each column and the
-# division by the pivot run by vectors of rows (`getrf_panel_vectors!`);
-# otherwise the scalar panel of the reference.
-# With `left = false` the vector panel leaves the rows of the columns to its
-# left in place for `swap_left_rows!`.
+"""
+    GETRF_SCALAR_ORDER
+
+The largest number of rows and of columns for which the blocked `getrf!`
+runs the scalar panel of the reference on a matrix that the vector panel
+accepts, 8. The bits are equal. On a Xeon W-2145 the scalar panel takes 0.45
+to 0.85 of the time of the vector panel at orders 1 to 8 (28 against 64 ns
+at order 1, 122 against 203 ns at order 4 for `Float32`), the time of it at
+order 12, and more from order 16.
+"""
+const GETRF_SCALAR_ORDER = 8
+
+# The panel of the blocked form. With `vectors`, the elements on and below
+# the diagonal of each column and the division by the pivot run by vectors
+# of rows (`getrf_panel_vectors!`), and the rows of the columns to the left
+# of the panel stay in place for `swap_left_rows!`; otherwise the scalar
+# panel of the reference runs.
 @inline function getrf_block_panel!(A::AbstractMatrix{T}, ipiv::AbstractVector, m::Int,
                                     n::Int, j0::Int, j1::Int, info::Int,
-                                    left::Bool=true) where {T}
-    vector_panel(A) &&
-        return getrf_panel_vectors!(Val(panel_width(T)), A, ipiv, m, n, j0, j1, info, left)
+                                    vectors::Bool) where {T}
+    vectors &&
+        return getrf_panel_vectors!(Val(panel_width(T)), A, ipiv, m, n, j0, j1, info)
     return getrf_panel!(A, ipiv, m, n, j0, j1, info)
 end
-vector_panel(A::AbstractMatrix{T}) where {T} = T <: BlasFloat && layout(A) isa UnitStride
+# The vector panel takes a matrix of a BLAS type with unit-stride columns
+# that has more than `GETRF_SCALAR_ORDER` rows or columns.
+vector_panel(A::AbstractMatrix{T}, m::Int, n::Int) where {T} =
+    T <: BlasFloat && layout(A) isa UnitStride && max(m, n) > GETRF_SCALAR_ORDER
 
 # Update W rows of the panel together, preserving the scalar panel's
 # increasing-q subtraction order and its division by the pivot.
@@ -98,8 +112,8 @@ vector_panel(A::AbstractMatrix{T}) where {T} = T <: BlasFloat && layout(A) isa U
 # later pivots move whole rows, of the earlier columns and of the partial
 # sums alike, so the bits are those of a column at a time.
 @noinline function getrf_panel_vectors!(::Val{W}, A::AbstractMatrix{T}, ipiv::AbstractVector,
-                                        m::Int, n::Int, j0::Int, j1::Int, info::Int,
-                                        left::Bool) where {W,T}
+                                        m::Int, n::Int, j0::Int, j1::Int,
+                                        info::Int) where {W,T}
     a = ColumnAddress(A)
     GC.@preserve A begin
         # The first pivot of the panel that interchanges rows.
@@ -146,7 +160,6 @@ vector_panel(A::AbstractMatrix{T}) where {T} = T <: BlasFloat && layout(A) isa U
                 end
             end
         end
-        left && swap_panel_rows!(A, ipiv, j0, j1, 1, j0 - 1)
         swap_panel_rows!(A, ipiv, j0, j1, j1 + 1, n)
     end
     return info

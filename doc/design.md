@@ -2130,7 +2130,9 @@ subtracts the terms of the earlier columns of the panel from its rows below,
 by register tiles of several columns and vectors of rows that load each
 element of an earlier column once for the tile. Each element keeps its terms
 in increasing order, since a later pivot interchanges whole rows of the
-partial sums, so the bits are those of one column at a time. With this
+partial sums, so the bits are those of one column at a time. A matrix of at
+most 8 rows and columns (`GETRF_SCALAR_ORDER`) keeps the scalar panel, which
+takes 0.45 to 0.85 of the time of the vector panel there. With the vector
 panel the `Blocked` algorithm interchanges the rows of the columns to the
 left of a panel, which no later step reads, in one pass over those columns
 after the last panel: each column takes the pivots of the later blocks in
