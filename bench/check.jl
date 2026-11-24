@@ -641,13 +641,23 @@ end
 # composes, and the error of the result against the exact product of that
 # inverse with its adjoint, each with the bound of its depth. The other
 # triangle must be unchanged and the diagonal real.
+# A workspace for the backend's `trtri!` of order `n`: `wst`, which covers the
+# call without an algorithm and the default, or a larger one for the bytes
+# of the backend's algorithm.
+function trtri_workspace(b::InnerBLASBackend, ::Type{T}, n::Integer, wst) where {T}
+    alg = backend_algorithm(b, :trtri!, T)
+    alg === nothing && return wst
+    bytes = InnerBLAS.trtri_workspace_size(T, n, alg)
+    return bytes <= length(wst) ? wst : Vector{UInt8}(undef, bytes)
+end
+trtri_workspace(::Backend, ::Type, n::Integer, wst) = wst
 function check_results(b::Backend, c::Case{PotriKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)
     R = reference_type(T)
     n = c.n
     upper = c.kernel.uplo == 'U'
-    X = bl_trtri!(b, c.kernel.uplo, 'N', copy(ops.A0), ops.wst)
+    X = bl_trtri!(b, c.kernel.uplo, 'N', copy(ops.A0), trtri_workspace(b, T, n, ops.wst))
     K = complex_factor(T, 1, 0)
     D1, μ1, justified1 = depth_weight(b, :trtri!, T, one(real(T)), n)
     d = maximum(i -> Float64(abs(ops.A0[i, i])), 1:n; init=0.0)

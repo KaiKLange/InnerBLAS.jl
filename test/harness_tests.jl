@@ -308,6 +308,16 @@ end
         bad[1, 1] *= 2
         @test !Harness.check(backend, c, ops, bad).passed
     end
+    # A profile whose trtri! takes a workspace that the default does not:
+    # the check of the inverse sizes the workspace of that step for it.
+    let T = ComplexF64, n = 256
+        profile = InnerBLAS.gemm_profile(T, :avx512)
+        backend = Harness.InnerBLASBackend{:tuned}((; ComplexF64=profile))
+        c = Harness.Case(Harness.PotriKernel('U'), T, n, n)
+        ops = Harness.backend_operands(backend, c, Harness.make_operands(c, rng))
+        @test InnerBLAS.trtri_workspace_size(T, n, InnerBLAS.Fast(profile)) > length(ops.wst)
+        @test Harness.check(backend, c, ops, Harness.call!(backend, c, ops)).passed
+    end
     # The solves with a factorization: the residual against the factors for
     # every flag, and a wrong element of the solution fails.
     for backend in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()),
