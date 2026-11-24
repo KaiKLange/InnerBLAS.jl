@@ -24,7 +24,8 @@ cells are empty. The other ratios carry the same qualification; a ratio
 within 10% of one is not a finding. `level3_focus` reached the time limit
 of the queue after the records of one caller, and `compositions` during
 the records of two callers. The `factorization` suite of 6,894 cases takes
-more than four hours for one backend and is not part of this report.
+three hours for one backend; it ran separately, with three backends
+(section "Factorization suite").
 
 Each cell is the range over the element types of the group of the
 geometric mean, over the cases that the model places at a holding level,
@@ -32,7 +33,7 @@ of the time of InnerBLAS over that of the library; below 1, InnerBLAS is
 faster. "plain" is a call without an algorithm and without a workspace
 (`innerblas-plain`); "tuned" is `Fast(tuned_profile(T))`, the profile
 measured on the host (`innerblas-tuned`). The reports of `bench/report.jl`
-for the five suites, with every case and backend, are in
+for the six suites, with every case and backend, are in
 `2026-11-24_xeon_comparison_reports.tar.gz`.
 
 ## Results
@@ -162,6 +163,49 @@ for the five suites, with every case and backend, are in
 | `syrkw!` | complex |  |  |  |  |  | 0.56–0.65 | 0.56–0.60 | 0.50–0.57 |  |
 | `syrkw!` | real |  |  |  |  |  |  | 0.37–0.44 | 0.28 | 0.50–0.63 |
 
+### Factorization suite
+
+The `factorization` suite (6,894 cases, every order from 1 to 32 and steps
+to 1024; the solves with 1, a few and many right-hand sides) ran afterwards
+for `innerblas-plain`, `mkl` and `openblas` with one caller and one pass at
+the same source, which is before `c1d5471`. Tests of the package ran
+beside it; the harness marked the `innerblas-plain` record as disturbed
+(drift 5.0%) and gives no ratios. The cells below are the geometric mean
+of the time of the plain call over that of the library by order, from the
+case times of the report, and carry that qualification. The first five
+columns compare with MKL, the last five with OpenBLAS.
+
+| kernel | type | 1–8 | 9–32 | 33–128 | 129–512 | 513–1024 | OpenBLAS 1–8 | 9–32 | 33–128 | 129–512 | 513–1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `geqrf!` | ComplexF32 | 0.79 | 0.77 | 0.82 | 1.65 | 1.85 | 0.30 | 0.47 | 0.56 | 0.92 | 1.27 |
+| `geqrf!` | ComplexF64 | 0.67 | 0.52 | 0.80 | 1.61 | 1.85 | 0.33 | 0.47 | 0.57 | 1.05 | 1.42 |
+| `geqrf!` | Float32 | 0.79 | 0.51 | 0.45 | 0.89 | 1.08 | 0.32 | 0.36 | 0.43 | 0.70 | 0.81 |
+| `geqrf!` | Float64 | 0.99 | 0.87 | 1.09 | 1.22 | 1.19 | 0.40 | 0.47 | 0.57 | 0.83 | 0.95 |
+| `getrf!` | ComplexF32 | 2.18 | 0.65 | 0.71 | 1.46 | 1.74 | 1.04 | 0.63 | 0.56 | 1.01 | 1.46 |
+| `getrf!` | ComplexF64 | 2.02 | 0.67 | 0.81 | 1.56 | 1.81 | 1.00 | 0.63 | 0.62 | 1.18 | 1.65 |
+| `getrf!` | Float32 | 3.01 | 0.68 | 0.62 | 1.15 | 1.32 | 1.18 | 0.78 | 0.63 | 0.67 | 0.85 |
+| `getrf!` | Float64 | 2.87 | 0.87 | 0.79 | 1.02 | 1.14 | 1.14 | 0.71 | 0.60 | 0.62 | 0.85 |
+| `getrs!` | ComplexF32 | 0.31 | 1.00 | 1.40 | 2.83 | 2.65 | 0.55 | 0.55 | 0.57 | 1.28 | 1.73 |
+| `getrs!` | ComplexF64 | 0.80 | 1.12 | 1.67 | 2.93 | 2.60 | 0.56 | 0.55 | 0.61 | 1.60 | 1.93 |
+| `getrs!` | Float32 | 1.64 | 0.83 | 1.06 | 1.53 | 1.57 | 0.85 | 0.53 | 0.49 | 0.50 | 0.75 |
+| `getrs!` | Float64 | 1.26 | 0.72 | 1.06 | 1.71 | 1.64 | 0.68 | 0.47 | 0.36 | 0.42 | 0.66 |
+| `potrf!` | ComplexF32 | 0.89 | 0.42 | 0.49 | 1.71 | 1.97 | 0.64 | 0.57 | 0.51 | 1.04 | 1.47 |
+| `potrf!` | ComplexF64 | 0.71 | 0.35 | 0.39 | 1.83 | 1.98 | 0.78 | 0.60 | 0.52 | 1.23 | 1.60 |
+| `potrf!` | Float32 | 1.15 | 0.37 | 0.22 | 0.95 | 1.25 | 0.69 | 0.57 | 0.35 | 0.53 | 0.76 |
+| `potrf!` | Float64 | 1.13 | 0.56 | 0.56 | 1.28 | 1.41 | 0.77 | 0.61 | 0.39 | 0.60 | 0.75 |
+| `potri!` | ComplexF32 | 0.33 | 0.34 | 0.44 | 1.33 | 1.65 | 0.56 | 0.35 | 0.26 | 0.54 | 1.01 |
+| `potri!` | ComplexF64 | 0.30 | 0.29 | 0.39 | 1.44 | 1.74 | 0.53 | 0.33 | 0.29 | 0.75 | 1.25 |
+| `potri!` | Float32 | 0.29 | 0.21 | 0.23 | 0.88 | 1.29 | 0.52 | 0.26 | 0.16 | 0.27 | 0.64 |
+| `potri!` | Float64 | 0.29 | 0.28 | 0.34 | 1.17 | 1.44 | 0.50 | 0.29 | 0.23 | 0.45 | 0.87 |
+| `potrs!` | ComplexF32 | 0.42 | 0.94 | 1.29 | 2.05 | 2.69 | 0.51 | 0.58 | 0.59 | 0.77 | 1.79 |
+| `potrs!` | ComplexF64 | 0.48 | 1.03 | 1.48 | 2.34 | 2.54 | 0.50 | 0.59 | 0.63 | 1.18 | 1.90 |
+| `potrs!` | Float32 | 0.43 | 0.83 | 1.24 | 1.96 | 1.70 | 0.45 | 0.42 | 0.45 | 0.54 | 0.74 |
+| `potrs!` | Float64 | 0.41 | 0.81 | 1.17 | 1.92 | 1.72 | 0.40 | 0.37 | 0.37 | 0.42 | 0.66 |
+| `trtri!` | ComplexF32 | 0.34 | 0.56 | 0.64 | 1.20 | 1.35 | 0.58 | 0.38 | 0.23 | 0.32 | 0.66 |
+| `trtri!` | ComplexF64 | 0.29 | 0.47 | 0.53 | 1.29 | 1.42 | 0.51 | 0.34 | 0.26 | 0.51 | 0.90 |
+| `trtri!` | Float32 | 0.23 | 0.27 | 0.28 | 0.93 | 1.35 | 0.48 | 0.23 | 0.12 | 0.16 | 0.42 |
+| `trtri!` | Float64 | 0.21 | 0.28 | 0.36 | 1.19 | 1.55 | 0.45 | 0.26 | 0.19 | 0.29 | 0.62 |
+
 ## Findings
 
 - Level 1 is at or below the time of OpenBLAS except the Float64 `dot`
@@ -183,8 +227,22 @@ for the five suites, with every case and backend, are in
 - Solves of a small order with many right-hand sides (`potrs!`, `getrs!`
   of 8 × 256 to 64 × 2048) take 1.3 to 3.8 times the time of MKL, with the
   profile 1.3 to 2.0 times.
-- `getrf!` of orders 1 to 8 takes 2.0 to 2.6 times the time of MKL and
-  about that of OpenBLAS.
+- `getrf!` of orders 1 to 8 takes 2.0 to 3.0 times the time of MKL (5
+  times for Float32 of orders 2 to 4: 124 to 203 ns against 24 to 39 ns)
+  and about that of OpenBLAS. From order 9 to 128 it takes 0.6 to 0.9
+  times the time of MKL.
+- Below order 129 the plain `potrf!`, `potri!`, `trtri!` and `geqrf!`
+  take 0.2 to 0.9 times the time of MKL, except the Float64 `geqrf!` (1.0
+  to 1.1) and the real `potrf!` of orders 1 to 8 (1.15). From order 129
+  the default tile sets the ratio: 0.9 to 1.6 times for the real types and
+  1.2 to 2.0 times for the complex types.
+- `potrs!` and `getrs!` with at least 32 right-hand sides take 1.2 to 2.1
+  times the time of MKL at orders 9 to 64 and 1.5 to 2.9 times above. With
+  one right-hand side they take 0.7 to 1.1 times from order 9. The real
+  `getrs!` of orders 1 to 8 with one right-hand side takes 55 to 150 ns
+  against 28 to 120 ns for MKL, 2 times at orders 1 and 2. The record
+  gives 110 to 168 ns for Float32 without transposition; a separate
+  timing of those cases gives 55 to 104 ns, the times of Float64.
 - `potrs!` and `getrs!` with a workspace take 150 to 170 ns at order 1
   against 50 to 60 ns without one: three workspace queries of 24 ns.
 - InnerBLAS is faster than OpenBLAS in most groups; slower are the complex

@@ -238,7 +238,9 @@ explicit algorithm or an explicit `Fast` choice.
   right-hand side per lane that holds the solved rows in registers.
 - `getrf!` of orders 1 to 8 takes 2.0 to 2.6 times the time of MKL on the
   Xeon (69 ns at order 1, 216 ns at order 4, against 19 and 44 ns), and
-  `potrf!` 1.2 times. Measure the cost per column of the unblocked forms.
+  `potrf!` 1.2 times. A real `getrs!` of orders 1 and 2 with one
+  right-hand side takes 55 to 65 ns against 28 to 31 ns. Measure the cost
+  per column of the unblocked forms and the fixed cost of the solve.
 - A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
   the Xeon, for the tests of its twelve thresholds. `potrs!` and `getrs!`
   with a workspace run three (150 ns at order 1 against 50 ns without a
