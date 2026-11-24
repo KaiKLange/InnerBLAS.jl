@@ -246,7 +246,7 @@ explicit algorithm or an explicit `Fast` choice.
   the workspace once in the solves, or order the tests so that a small call
   leaves early.
 - Further gaps to MKL of calls without an algorithm in the Xeon comparison
-  of 985449a: complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
+  of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `symv!` with β = 0 at order 127 (1.2 to 1.4), `ger!`, `her!` and `syr!`
   held in L2 (1.2 to 1.5), and Float64 `dot` held in L1 (1.2 times
   OpenBLAS). A call with `Fast` and strided vectors of length 0 takes 32 ns
