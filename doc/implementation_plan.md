@@ -228,6 +228,30 @@ explicit algorithm or an explicit `Fast` choice.
   Separate setup/packing from reuse. Qualify the disturbed small Float64 and
   large ComplexF64 cases before changing profile composition thresholds.
 
+- Left solves of a small order with many right-hand sides (`potrs!`,
+  `getrs!`, `trsm!`; 8 × 256 to 64 × 2048) take 1.8 to 3.8 times the time of
+  MKL for `Float64` and the complex types on the Xeon W-2145 (10.7 against
+  33 GF/s for a `Float64` `potrs!` of 16 × 1024), also with the `:avx512`
+  profile. `Float32` runs on the rows of `B` (`TRSM_LEFT_ROWS`); for
+  `Float64` the same form took 0.8 to 1.9 times the time of the left tile,
+  because the right tile reaches 24 GF/s only. Measure a tile with a
+  right-hand side per lane that holds the solved rows in registers.
+- `getrf!` of orders 1 to 8 takes 2.0 to 2.6 times the time of MKL on the
+  Xeon (69 ns at order 1, 216 ns at order 4, against 19 and 44 ns), and
+  `potrf!` 1.2 times. Measure the cost per column of the unblocked forms.
+- A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
+  the Xeon, for the tests of its twelve thresholds. `potrs!` and `getrs!`
+  with a workspace run three (150 ns at order 1 against 50 ns without a
+  workspace). One saturating product for all thresholds saved 4 ns. Check
+  the workspace once in the solves, or order the tests so that a small call
+  leaves early.
+- Further gaps to MKL of calls without an algorithm in the Xeon comparison
+  of 985449a: complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
+  `symv!` with β = 0 at order 127 (1.2 to 1.4), `ger!`, `her!` and `syr!`
+  held in L2 (1.2 to 1.5), and Float64 `dot` held in L1 (1.2 times
+  OpenBLAS). A call with `Fast` and strided vectors of length 0 takes 32 ns
+  against 18 ns with the default algorithm.
+
 ## Kernel and compilation experiments
 
 - Compare meaningful update, solve and panel choices in POTRF, GETRF, TRTRI
@@ -346,6 +370,12 @@ explicit algorithm or an explicit `Fast` choice.
   `trmm!` packs when columns of `B` or of a transposed `A` are a multiple of
   4 KiB apart (`trmm_page_packs`, `trmm_a_page_packs`) or columns of `B` do
   not start at multiples of 64 bytes (`trmm_unaligned_packs`).
+- Measure on the M1 and an AVX2 CPU the defaults fitted on the Xeon in
+  November 2026: the orders of the row form of `Float32` left solves
+  (`TRSM_LEFT_ROWS`), the orders of the blocked transposed `trsv!` of `Fast`
+  (`TRSV_FAST_ORDER`), and the fused `symv!` and `hemv!` of `Fast` with a
+  buffer on the stack (`SYMV_STACK_BYTES`), whose lower `Float64` product
+  takes 1.17 times the earlier time at order 32 on the Xeon.
 - The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
   measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
   AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an
