@@ -131,6 +131,17 @@ end
         C = copy(B)
         @test_throws ArgumentError IB.potrs!(uplo, F, C, zeros(UInt8, bytes - 1), packed)
         @test_throws ArgumentError IB.potrs!(uplo, F, C, packed)
+        # One check of the workspace covers both solves: a workspace of the
+        # query suffices, and a short or strided one raises the error.
+        for alg in (d, IB.Fast(), packed)
+            bytes = IB.potrs_workspace_size(T, n, m, alg)
+            @test bits_equal(IB.potrs!(uplo, F, copy(B), fill(0xff, bytes), alg),
+                             IB.potrs!(uplo, F, copy(B), IB.Reference()))
+            bytes > 0 &&
+                @test_throws ArgumentError IB.potrs!(uplo, F, C, zeros(UInt8, bytes - 1), alg)
+            strided = view(zeros(UInt8, 2 * bytes + 2), 1:2:(2 * bytes + 1))
+            @test_throws ArgumentError IB.potrs!(uplo, F, C, strided, alg)
+        end
         # The solves run the left side: a packed right side needs no
         # workspace, and its query is zero.
         sided = IB.Sided(IB.Reference(), packed)

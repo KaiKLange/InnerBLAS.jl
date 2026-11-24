@@ -161,10 +161,17 @@ end
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
+    return trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg, false)
+end
+# With `sized`, the caller has checked `ws` against the query of this call
+# with `alg`, as `potrs!` and `getrs!` do once for their two solves.
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm, sized::Bool)
     left = side isa Bool ? side : side === Val(true)
     m, n, T, αT = trsm_entry(left, α, A, B, alg)
     trsm_requires_workspace(alg) && ws === nothing && throw_trsm_workspace(alg)
-    ws === nothing ||
+    (ws === nothing || sized) ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
     # Views and matrices in a workspace run on canonical matrices

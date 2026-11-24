@@ -413,7 +413,10 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     n = check_square(:potrs!, A)
     size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
     T = check_solve_types(:potrs!, A, B)
-    ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
+    # For a BLAS type the query of `Fast` is that of the resolved algorithm,
+    # which the call below checks: one check per call.
+    ws === nothing || T <: BlasFloat ||
+        check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
     return potrs_checked!(uplo, A, B, ws, fast_tiles(alg, default_algorithm(potrs!, A, B), T))
 end
 
@@ -423,7 +426,9 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     n = check_square(:getrs!, A)
     size(B, 1) == n || throw_solve_dims(:getrs!, size(A), size(B))
     T = check_solve_types(:getrs!, A, B)
-    ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
+    # As for `potrs!`.
+    ws === nothing || T <: BlasFloat ||
+        check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
     return getrs_checked!(trans, A, ipiv, B, ws,
                           fast_tiles(alg, default_algorithm(getrs!, A, ipiv, B), T))
 end

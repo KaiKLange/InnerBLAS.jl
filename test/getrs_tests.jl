@@ -199,6 +199,17 @@ end
         C = copy(B)
         @test_throws ArgumentError IB.getrs!('N', F, ipiv, C, zeros(UInt8, bytes - 1), packed)
         @test_throws ArgumentError IB.getrs!('N', F, ipiv, C, packed)
+        # One check of the workspace covers both solves: a workspace of the
+        # query suffices, and a short or strided one raises the error.
+        for alg in (d, IB.Fast(), packed), trans in ('N', 'T')
+            bytes = IB.getrs_workspace_size(T, n, m, alg)
+            @test bits_equal(IB.getrs!(trans, F, ipiv, copy(B), fill(0xff, bytes), alg),
+                             IB.getrs!(trans, F, ipiv, copy(B), IB.Reference()))
+            bytes > 0 && @test_throws ArgumentError IB.getrs!(trans, F, ipiv, C,
+                                                              zeros(UInt8, bytes - 1), alg)
+            strided = view(zeros(UInt8, 2 * bytes + 2), 1:2:(2 * bytes + 1))
+            @test_throws ArgumentError IB.getrs!(trans, F, ipiv, C, strided, alg)
+        end
         # The solves run the left side: a packed right side needs no
         # workspace, and its query is zero.
         sided = IB.Sided(IB.Reference(), packed)

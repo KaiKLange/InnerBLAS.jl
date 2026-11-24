@@ -98,11 +98,18 @@ end
                             "$(sb[1]) × $(sb[2]); A must be square with the rows of B"))
 
 # A solve from the left with α, with the workspace when the caller passed
-# one.
+# one. The caller has checked the workspace against the query of `trsm!` on
+# the left for `B` with `alg`, which is the query of each solve, so a solve
+# with the algorithm of the left side does not repeat the check.
 @inline function compose_solve!(uplo::Char, trans::Char, diag::Char, α::Real, A::AbstractMatrix,
                                 B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
     ws === nothing && return trsm!('L', uplo, trans, diag, α, A, B, alg)
-    return trsm!('L', uplo, trans, diag, α, A, B, ws, alg)
+    left = trsm_side_algorithm(alg, Val(true))
+    left isa Union{Reference,Unpacked,Packed,BySize} ||
+        return trsm!('L', uplo, trans, diag, α, A, B, ws, alg)
+    upper = uplo_flag(uplo) isa Upper
+    return trsm_checked!(Val(true), upper, op_flag(trans, eltype(A)), diag_flag(diag), α, A, B,
+                         ws, left, true)
 end
 
 """

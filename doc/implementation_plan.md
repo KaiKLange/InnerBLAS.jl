@@ -244,11 +244,11 @@ explicit algorithm or an explicit `Fast` choice.
   orders and the fixed cost of the solve. Measure `GETRF_SCALAR_ORDER` on
   the M1 and on an AVX2 machine.
 - A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
-  the Xeon, for the tests of its twelve thresholds. `potrs!` and `getrs!`
-  with a workspace run three (150 ns at order 1 against 50 ns without a
-  workspace). One saturating product for all thresholds saved 4 ns. Check
-  the workspace once in the solves, or order the tests so that a small call
-  leaves early.
+  the Xeon, for the tests of its twelve thresholds, and the kernel tests
+  the thresholds of the call again. `potrs!` and `getrs!` with a workspace
+  run one query and take 99 ns at order 1 against 53 ns without a
+  workspace. One saturating product for all thresholds saved 4 ns. Order
+  the tests so that a small call leaves early.
 - Further gaps to MKL of calls without an algorithm in the Xeon comparison
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `symv!` with β = 0 at order 127 (1.2 to 1.4), `ger!`, `her!` and `syr!`
