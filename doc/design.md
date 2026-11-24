@@ -1810,6 +1810,11 @@ A stored right solve with `op(A)` transposed and few rows of `B`, from the
 orders of `TRSM_ROW_ORDERS` per element type and number of rows, runs the
 left tiles on the rows of `B`, which read `A` by its columns; the right tile
 loads each element of `op(A)` from a row of `A`. The bits are the same.
+A left solve of `Float32` arrays with an order of `TRSM_LEFT_ROWS`, 9 to
+448, and at least 32 right-hand sides runs the right tile on the rows of
+`B`: a buffer on the stack takes the transpose of a chunk of its columns,
+so that each lane holds a right-hand side, where the left tile solves the
+rows of a block one after the other. The bits are the same.
 A stored solve without a workspace, from the orders and counts of
 right-hand sides of `TRSM_BLOCK_ORDERS`, runs by blocks in place: the tiles
 solve `TRSM_BLOCK_KC` (64) unknowns, and the update tiles of the packed

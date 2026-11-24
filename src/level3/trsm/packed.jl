@@ -141,7 +141,9 @@ end
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
-    if ws !== nothing &&
+    # The row form of a Float32 left solve (`TRSM_LEFT_ROWS`) is faster
+    # than the packed solve for every shape that takes it.
+    if ws !== nothing && !(lay isa UnitStride && left_row_form(flags, T, B, m, n)) &&
        (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
                    column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||
         trsm_packs_strided(alg, T, flags, lay, A, B, m, n, ws))

@@ -35,6 +35,11 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
+        if left_row_form(flags, T, B, m, n)
+            GC.@preserve A B trsm_left_rows!(flags, fa, α, first_address(A), stride(A, 2),
+                                             first_address(B), stride(B, 2), m, n)
+            return nothing
+        end
         blocks = in_place_blocks(flags, fa, T, m, n)
         blocks || trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
         if right_row_form(flags, fa, T, m, n)
@@ -105,6 +110,87 @@ end
                       tile_product(T, fa isa ConjTrans ? fa : NoTrans(), NoTrans(), Val(true)),
                       flags.unit, fa isa NoTrans ? Trans() : NoTrans(), tile_scalar(T, α),
                       pa, lda, pb, rs, n, m, Nothing, cs)
+end
+
+"""
+    TRSM_LEFT_ROWS = (least=9, most=448, columns=32)
+    TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
+
+Orders of `A` and least count of right-hand sides with which a left solve of
+`Float32` arrays with unit stride by the unpacked tiles, or by `BySize` with
+any workspace, runs on the rows of `B`. The transpose of a chunk of columns
+of `B` is copied into a buffer on the stack by blocks transposed in
+registers, the right tile of the default algorithm solves
+`X^T op(A)^T = α B^T` there with a right-hand side per lane, and the
+solution is copied back. The buffer has the first size of
+`TRSM_LEFT_ROW_BYTES` when all of `B` fits it, otherwise the second when it
+holds 32 right-hand sides, the rows of the right tile, and the third above
+that order. The left tile solves the rows of a block one after the other in
+each column. Each element receives its terms in the order of the reference,
+so the bits are the same. On a Xeon W-2145 the row form ran at 1.5 to 2.5
+times the rate of the left tile and of the packed solve for these shapes
+(24 against 10 GF/s for 16 × 1024, 64 against 33 for 64 × 2048, 100
+against 60 for an order of 256) and slower for fewer right-hand sides; from
+an order of 512 the rates are equal or lower. For `Float64` it took 0.8 to
+1.9 times the time of the left tile, and the complex types keep the factor
+order of the left tile.
+"""
+const TRSM_LEFT_ROWS = (least=9, most=448, columns=32)
+const TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
+@inline left_row_form(flags::TrsmFlags, ::Type{T}, B::AbstractMatrix, m::Int,
+                      n::Int) where {T} =
+    T === Float32 && eltype(B) === T && is_left(flags) &&
+    TRSM_LEFT_ROWS.least <= m <= TRSM_LEFT_ROWS.most && n >= TRSM_LEFT_ROWS.columns
+
+@inline function trsm_left_rows!(flags::TrsmFlags, fa::OpFlag, α::Number, pa::Ptr{T},
+                                 lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
+                                 n::Int) where {T}
+    tile = trsm_side_algorithm(default_trsm(T), Val(false)).unpacked
+    if m * n * sizeof(T) <= TRSM_LEFT_ROW_BYTES[1]
+        trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[1] >> 3), tile, flags, fa, α, pa, lda, pb,
+                        ldb, m, n, n)
+    else
+        # Whole vectors of right-hand sides in each chunk but the last, and
+        # at least two of them, the rows of the right tile.
+        lanes = DEFAULT_VECTOR_BYTES ÷ sizeof(T)
+        chunk = (TRSM_LEFT_ROW_BYTES[2] ÷ (m * sizeof(T))) & -lanes
+        if chunk >= 2lanes
+            trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[2] >> 3), tile, flags, fa, α, pa, lda,
+                            pb, ldb, m, n, chunk)
+        else
+            chunk = (TRSM_LEFT_ROW_BYTES[3] ÷ (m * sizeof(T))) & -lanes
+            trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[3] >> 3), tile, flags, fa, α, pa, lda,
+                            pb, ldb, m, n, chunk)
+        end
+    end
+    return nothing
+end
+# The solve with a buffer of N words on the stack, `chunk` columns of `B` at
+# a time.
+@noinline function trsm_left_rows!(::Val{N}, ::Unpacked{W,R,NR,KU}, flags::TrsmFlags,
+                                   fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int, pb::Ptr{T},
+                                   ldb::Int, m::Int, n::Int,
+                                   chunk::Int) where {N,W,R,NR,KU,T}
+    buffer = Ref{NTuple{N + 8,UInt64}}()
+    GC.@preserve buffer begin
+        p = Ptr{UInt8}(pointer_from_objref(buffer))
+        pt = Ptr{T}(p + aligned_offset(UInt(p), 64))
+        ft = fa isa NoTrans ? Trans() : NoTrans()
+        form = tile_product(T, NoTrans(), ft, Val(false))
+        αt = tile_scalar(T, α)
+        rows = ColumnAddress{T}(pt, 1, chunk)
+        j = 0
+        while j < n
+            nc = min(chunk, n - j)
+            columns = ColumnAddress{T}(pb + j * ldb * sizeof(T), 1, ldb)
+            copy_transposed!(Val(false), rows, columns, nc, m)
+            trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward, form, flags.unit,
+                        ft, αt, pa, lda, pt, chunk, nc, m)
+            copy_transposed!(Val(false), columns, rows, m, nc)
+            j += nc
+        end
+    end
+    return nothing
 end
 
 """

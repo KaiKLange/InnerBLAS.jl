@@ -11,6 +11,7 @@ docstrings. They are not part of the public API and can change in any release.
 factorization_supported
 TRSM_COLUMN_ORDERS
 TRSM_ROW_ORDERS
+TRSM_LEFT_ROWS
 TRSM_BLOCK_ORDERS
 PACK_A_COLUMN_BYTES
 TRSM_RIGHT_ORDER_ELEMENTS
