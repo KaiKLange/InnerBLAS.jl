@@ -97,7 +97,9 @@ end
         Zh = Matrix(LowerTriangular(to_reference(r)))
         stored = [i >= j for i in 1:n, j in 1:n]
         @test residual_ratio((Zh - P)[stored], EB[stored]) <= 1
-        @test isempty(allocations(IB.potri!, Char, Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
+        # The order is a value of one compiled method.
+        n == 1 &&
+            @test isempty(allocations(IB.potri!, Char, Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
     end
 end
 

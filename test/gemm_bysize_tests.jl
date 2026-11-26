@@ -204,7 +204,6 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, Ws = Matrix{T}, Vector{UInt8}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Ws))
         @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, Ws))
         @test isempty(allocations(IB.gemm!, Char, Char, real(T), M, M, real(T), Ms, Ws))
     end

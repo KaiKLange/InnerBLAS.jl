@@ -233,8 +233,10 @@ end
         M = Matrix{T}
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M,
                                   typeof(IB.default_algorithm(IB.trmm!, T))))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M,
-                                  typeof(IB.default_algorithm(IB.trmm!, T))))
+        # A real scalar of a complex type is a signature of its own.
+        T <: Complex &&
+            @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M,
+                                      typeof(IB.default_algorithm(IB.trmm!, T))))
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Reference))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, Ms,

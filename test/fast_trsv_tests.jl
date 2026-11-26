@@ -80,7 +80,7 @@ end
         order = IB.trsv_fast_order(T)
         n = order + 1
         M, V = Matrix{T}, Vector{T}
-        @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, P))
+        # test/trsv_tests.jl checks the call without a workspace, which is this one.
         @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, Vector{UInt8}, P))
         @test IB.trsv_workspace_size(T, n, IB.Fast()) == n * sizeof(T) + 63
         reference = IB.rounding_depth(IB.trsv!, IB.Reference(), T, n)

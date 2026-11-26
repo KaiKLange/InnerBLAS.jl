@@ -102,19 +102,15 @@ end
     end
 end
 
-@testitem "Fast: symv! and hemv! allocation, concurrent calls and depth" tags = [:other, :allocation] setup = [
+# A call without an algorithm is the call with Fast: test/symv_tests.jl checks
+# its allocation.
+@testitem "Fast: symv! and hemv! concurrent calls and depth" tags = [:other] setup = [
     TestUtils,
 ] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2312)
-    P = typeof(IB.Fast())
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.symv!, IB.hemv!)
-        V, M, Ws = Vector{T}, Matrix{T}, Vector{UInt8}
-        @test isempty(allocations(f, Char, T, M, V, T, V, P))
-        @test isempty(allocations(f, Char, T, M, V, T, V, Ws, P))
-        @test isempty(allocations(f, Char, T, M, typeof(view(zeros(T, 4), 1:2:3)), T,
-                                  typeof(view(zeros(T, 4), 4:-1:1)), Ws, P))
         n = 37
         A = test_randn(rng, T, n, n)
         x, y0 = test_randn(rng, T, n), test_randn(rng, T, n)

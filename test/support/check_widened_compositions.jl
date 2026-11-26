@@ -36,12 +36,14 @@ function check_widened_compositions(::Type{T}) where {T}
                 @test_throws ArgumentError f(args..., zeros(UInt8, bytes-1), alg)
                 @test isequal(args, untouched)
             end
-            n == 3 && @test isempty(allocations(f, map(typeof,args)..., Vector{UInt8}, typeof(alg)))
+            n == 3 && u == 'U' &&
+                @test isempty(allocations(f, map(typeof,args)..., Vector{UInt8}, typeof(alg)))
         end
         for f in (IB.sygst!, IB.hegst!), itype in 1:3
             bytes = IB.hegst_workspace_size(T, itype, n, alg)
             compare(f, itype, u, A, F, zeros(UInt8, bytes))
-            n == 3 && @test isempty(allocations(f, Int, Char, Matrix{T}, Matrix{T}, Vector{UInt8}, typeof(alg)))
+            n == 3 && u == 'U' && itype == 1 &&
+                @test isempty(allocations(f, Int, Char, Matrix{T}, Matrix{T}, Vector{UInt8}, typeof(alg)))
         end
         for inner in (alg, ref)
             split = IB.Split(inner)
@@ -69,7 +71,8 @@ function check_widened_compositions(::Type{T}) where {T}
             bytes=q(T,dims...,alg)
             @test bytes==q(S,dims...,inner)>=q(S,dims...,ref)
             compare(f,args...,zeros(UInt8,bytes); expected=inner)
-            n==3 && @test isempty(allocations(f,map(typeof,args)...,Vector{UInt8},typeof(alg)))
+            n == 3 && u == 'U' &&
+                @test isempty(allocations(f,map(typeof,args)...,Vector{UInt8},typeof(alg)))
         end
     end
     return nothing

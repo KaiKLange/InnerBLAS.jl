@@ -134,9 +134,11 @@ end
             f(side, 'U', 'N', 'N', 0.7, F, B, copy(B), 0, G, zeros(UInt8, bytes), alg)
             f(side, 'U', 'N', 'N', 0.7, F, B, copy(B), 0, H, zeros(UInt8, bytes), tiled)
             @test bits_equal(G, H)
-            @test isempty(allocations(f, Char, Char, Char, Char, Float64,
-                                      Matrix{T}, Matrix{T}, Matrix{T}, Int,
-                                      Matrix{T}, Vector{UInt8}, typeof(alg)))
+            # The side is a value of one compiled method.
+            side == 'L' &&
+                @test isempty(allocations(f, Char, Char, Char, Char, Float64,
+                                          Matrix{T}, Matrix{T}, Matrix{T}, Int,
+                                          Matrix{T}, Vector{UInt8}, typeof(alg)))
         end
     end
 end

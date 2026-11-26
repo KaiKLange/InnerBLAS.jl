@@ -413,7 +413,9 @@ end
         end
         A = spd_matrix(rng, T, u, 65)
         ws = zeros(UInt8, IB.potrf_workspace_size(T, 65, alg))
-        @test isempty(allocations(IB.potrf!, typeof(u), typeof(A), typeof(ws), typeof(alg)))
+        # The triangle is a value of one compiled method.
+        u == 'L' &&
+            @test isempty(allocations(IB.potrf!, typeof(u), typeof(A), typeof(ws), typeof(alg)))
     end
     for panel in (IB.Vectorized{16,1}(), IB.Vectorized{4,2}())
         alg = IB.Blocked(32, IB.default_gemm(Float64), IB.default_trsm(Float64), panel)

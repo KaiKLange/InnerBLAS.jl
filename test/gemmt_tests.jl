@@ -184,8 +184,10 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M,
-                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
+        # Real scalars of a complex type are a signature of their own.
+        T <: Complex &&
+            @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M,
+                                      typeof(IB.default_algorithm(IB.gemmt!, T))))
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M,
                                   typeof(IB.default_algorithm(IB.gemmt!, T))))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))

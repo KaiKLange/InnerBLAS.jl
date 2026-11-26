@@ -21,7 +21,7 @@ end
 
 # A left solve of Float32 arrays with an order of TRSM_LEFT_ROWS and enough
 # right-hand sides runs the right tile on a transposed copy of chunks of B.
-@testitem "trsm!: Float32 left solves on the rows of B give the reference bits" tags = [:structured, :allocation] setup = [TestUtils] begin
+@testitem "trsm!: Float32 left solves on the rows of B give the reference bits" tags = [:structured] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(12)
@@ -63,7 +63,4 @@ end
     expected[3:(m + 2), 2:(n + 1)] .= ref
     IB.trsm!('L', 'L', 'N', 'N', T(2), A, B, IB.default_algorithm(IB.trsm!, A, B))
     @test bits_equal(Bp, expected)
-    alg = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
-    @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, Matrix{T}, Matrix{T},
-                              typeof(alg)))
 end

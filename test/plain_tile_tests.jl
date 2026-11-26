@@ -107,8 +107,8 @@ end
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, W = Matrix{T}, Vector{UInt8}
+        # The form with flags is checked in test/gemm_tests.jl.
         @test isempty(allocations(IB.gemm!, T, M, M, T, M, W))
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, W))
         choice = IB.plain_tile_choice(T)
         choice === nothing && continue
         saved = @atomic choice.state

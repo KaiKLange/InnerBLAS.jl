@@ -44,6 +44,8 @@ end
                                                   random_sizes(rng, 3, 20, 80))])
         for (m, n) in shapes, side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!),
             (α, β) in symm_scalars(T)
+            # hemm! of a real type is symm! after the first line of its entry.
+            f === IB.hemm! && T <: Real && continue
             herm = f === IB.hemm! && T <: Complex
             k = side == 'L' ? m : n
             A = symmetric_matrix(rng, T, uplo, k)
@@ -307,6 +309,9 @@ end
     const IB = InnerBLAS
     rng = StableRNG(2805)
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.symm!, IB.hemm!)
+        # hemm! of a real type is symm! after the first line of its entry,
+        # which the contract items check (test/contract_tests.jl).
+        f === IB.hemm! && T <: Real && continue
         M, Ws = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(f, Char, Char, T, M, M, T, M,
                                   typeof(IB.default_algorithm(f, T))))
