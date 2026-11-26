@@ -62,10 +62,18 @@ function potrf!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
 end
 function potrf!(uplo::AbstractChar, A::AbstractMatrix)
-    return potrf!(uplo, A, plain_algorithm(potrf!, A))
+    plain_kernel_wide(potrf!, nothing, (size(A, 1),), A) &&
+        return (A, plain_wide_info(potrf!, eltype(A), uplo, A))
+    return potrf!(uplo, A, PLAIN_FAST)
+end
+function potrf!(uplo::AbstractChar, A::AbstractMatrix,
+                ws::Workspace)
+    plain_kernel_wide(potrf!, ws, (size(A, 1),), A) &&
+        return (A, plain_wide_info(potrf!, eltype(A), uplo, A, ws))
+    return potrf!(uplo, A, ws, PLAIN_FAST)
 end
 function potrf!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(potrf!, A))
+                alg::Algorithm)
     return potrf_checked!(uplo_flag(uplo), A, ws, alg)
 end
 
@@ -196,8 +204,10 @@ kernels, [`trsm_workspace_size`](@ref) for either side and
 reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply, with
 the checks of `potrf!`.
 """
+potrf_workspace_size(::Type{T}, n::Integer) where {T} =
+    plain_products_bytes(alg -> potrf_workspace_size(T, n, alg), T)
 function potrf_workspace_size(::Type{T}, n::Integer,
-                              alg::Algorithm=plain_algorithm()) where {T}
+                              alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:potrf_workspace_size, :n => n)
     alg = resolve_tuned(alg, T)
     alg = resolve_factorization(potrf!, alg, T)

@@ -74,11 +74,21 @@ end
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
     a = plain_scalar(:trsm!, :α, α, A, B)
-    return trsm!(side, uplo, transA, diag, a, A, B, plain_algorithm(trsm!, A, B))
+    plain_kernel_wide(trsm!, nothing, (side, plain_transposed(transA), size(B)...), A, B) &&
+        return plain_wide!(trsm!, eltype(B), side, uplo, transA, diag, a, A, B)
+    return trsm!(side, uplo, transA, diag, a, A, B, PLAIN_FAST)
 end
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=plain_algorithm(trsm!, A, B))
+               ws::Workspace)
+    a = plain_scalar(:trsm!, :α, α, A, B)
+    plain_kernel_wide(trsm!, ws, (side, plain_transposed(transA), size(B)...), A, B) &&
+        return plain_wide!(trsm!, eltype(B), side, uplo, transA, diag, a, A, B, ws)
+    return trsm!(side, uplo, transA, diag, a, A, B, ws, PLAIN_FAST)
+end
+function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm)
     upper = uplo_flag(uplo) isa Upper
     return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, ws, alg)
@@ -110,8 +120,10 @@ not fit `Int` raise an `ArgumentError`, and an algorithm that `trsm!`
 rejects for arrays of element type `T` raises the `ArgumentError` of
 `trsm!`.
 """
+trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer) where {T} =
+    plain_products_bytes(alg -> trsm_workspace_size(T, side, m, n, alg), T)
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm=plain_algorithm()) where {T}
+                             alg::Algorithm) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
     alg isa Sided &&

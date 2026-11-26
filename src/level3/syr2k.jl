@@ -60,11 +60,24 @@ function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::Abstract
                 B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a = plain_scalar(:syr2k!, :α, α, A, B, C)
     b = plain_scalar(:syr2k!, :β, β, A, B, C)
-    return syr2k!(uplo, trans, a, A, B, b, C, plain_algorithm(syr2k!, A, B, C))
+    plain_kernel_wide(syr2k!, nothing,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, B, C) &&
+        return plain_wide!(syr2k!, eltype(C), uplo, trans, a, A, B, b, C)
+    return syr2k!(uplo, trans, a, A, B, b, C, PLAIN_FAST)
+end
+function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace)
+    a = plain_scalar(:syr2k!, :α, α, A, B, C)
+    b = plain_scalar(:syr2k!, :β, β, A, B, C)
+    plain_kernel_wide(syr2k!, ws,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, B, C) &&
+        return plain_wide!(syr2k!, eltype(C), uplo, trans, a, A, B, b, C, ws)
+    return syr2k!(uplo, trans, a, A, B, b, C, ws, PLAIN_FAST)
 end
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(syr2k!, A, B, C))
+                alg::Algorithm)
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
                     rank_k_flag(:syr2k!, Val(false), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)
@@ -88,11 +101,24 @@ function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::Abstract
                 B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a = plain_scalar(:her2k!, :α, α, A, B, C)
     b = plain_scalar(:her2k!, :β, β, A, B, C)
-    return her2k!(uplo, trans, a, A, B, b, C, plain_algorithm(her2k!, A, B, C))
+    plain_kernel_wide(her2k!, nothing,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, B, C) &&
+        return plain_wide!(her2k!, eltype(C), uplo, trans, a, A, B, b, C)
+    return her2k!(uplo, trans, a, A, B, b, C, PLAIN_FAST)
+end
+function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace)
+    a = plain_scalar(:her2k!, :α, α, A, B, C)
+    b = plain_scalar(:her2k!, :β, β, A, B, C)
+    plain_kernel_wide(her2k!, ws,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, B, C) &&
+        return plain_wide!(her2k!, eltype(C), uplo, trans, a, A, B, b, C, ws)
+    return her2k!(uplo, trans, a, A, B, b, C, ws, PLAIN_FAST)
 end
 function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(her2k!, A, B, C))
+                alg::Algorithm)
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),
                     rank_k_flag(:her2k!, Val(true), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)

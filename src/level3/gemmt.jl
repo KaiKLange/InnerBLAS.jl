@@ -57,11 +57,26 @@ function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, 
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a = plain_scalar(:gemmt!, :α, α, A, B, C)
     b = plain_scalar(:gemmt!, :β, β, A, B, C)
-    return gemmt!(uplo, transA, transB, a, A, B, b, C, plain_algorithm(gemmt!, A, B, C))
+    plain_kernel_wide(gemmt!, nothing,
+                      (plain_transposed(transA) | plain_transposed(transB), size(C, 1),
+                              plain_inner(transA, A)), A, B, C) &&
+        return plain_wide!(gemmt!, eltype(C), uplo, transA, transB, a, A, B, b, C)
+    return gemmt!(uplo, transA, transB, a, A, B, b, C, PLAIN_FAST)
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=plain_algorithm(gemmt!, A, B, C))
+                ws::Workspace)
+    a = plain_scalar(:gemmt!, :α, α, A, B, C)
+    b = plain_scalar(:gemmt!, :β, β, A, B, C)
+    plain_kernel_wide(gemmt!, ws,
+                      (plain_transposed(transA) | plain_transposed(transB), size(C, 1),
+                              plain_inner(transA, A)), A, B, C) &&
+        return plain_wide!(gemmt!, eltype(C), uplo, transA, transB, a, A, B, b, C, ws)
+    return gemmt!(uplo, transA, transB, a, A, B, b, C, ws, PLAIN_FAST)
+end
+function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
+                A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace, alg::Algorithm)
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, ws, alg)
 end
 
@@ -156,8 +171,10 @@ for `op(A)` of size `n × k` and `op(B)` of size `k × n` in the compute type
 element type `T`. A call with a smaller workspace raises an `ArgumentError`.
 The rules of `gemm_workspace_size` apply, with the checks of `gemmt!`.
 """
+gemmt_workspace_size(::Type{T}, n::Integer, k::Integer) where {T} =
+    plain_products_bytes(alg -> gemmt_workspace_size(T, n, k, alg), T)
 function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer,
-                              alg::Algorithm=plain_algorithm()) where {T}
+                              alg::Algorithm) where {T}
     (n >= 0 && k >= 0) || throw_gemmt_workspace_dims(n, k)
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     bytes = product_workspace_size(:gemmt_workspace_size, T, n, n, k,

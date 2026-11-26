@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_compositions_v7"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_compositions_v8"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -41,6 +41,7 @@ function core_setup(; reuse=false)
     wsy = zeros(UInt8,InnerBLAS.symv_workspace_size(T,m,InnerBLAS.Fast()))
     wsgf = zeros(UInt8,InnerBLAS.getrf_workspace_size(T,96,96,InnerBLAS.Fast()))
     wsof = zeros(UInt8,InnerBLAS.potri_workspace_size(T,96,InnerBLAS.Fast()))
+    wsw = zeros(UInt8,1 << 24)
     if T <: Real
         neon_trsm = InnerBLAS.gemm_profile(T,:neon).trsm
         H = ones(T,40,520)
@@ -259,6 +260,36 @@ function core_calls(T; fast=true)
             wide("a,$opA,$opB,$b,C")
         end
         add("measure_wide_tile","T")
+        # The wide tile of the other Level 3 kernels without an algorithm
+        # (`PLAIN_WIDE_ORDERS`), without and with a workspace.
+        widek(f,args) = push!(calls,"InnerBLAS.plain_wide(T)===nothing||InnerBLAS.plain_wide!(InnerBLAS.$f,T,$args)")
+        widei(f,args) = push!(calls,"InnerBLAS.plain_wide(T)===nothing||InnerBLAS.plain_wide_info(InnerBLAS.$f,T,$args)")
+        tc = T <: Complex ? 'C' : 'T'
+        for tail in ("",",wsw")
+            for u in ('U','L')
+                for t in ('N',tc)
+                    s = t == 'N' ? 'N' : 'T'
+                    widek("syrk!","'$u','$s',a,P,a,Q$tail")
+                    widek("syr2k!","'$u','$s',a,P,R,a,Q$tail")
+                    if T <: Complex
+                        widek("herk!","'$u','$t',a,P,a,Q$tail")
+                        widek("her2k!","'$u','$t',a,P,R,a,Q$tail")
+                    end
+                    widek("gemmt!","'$u','$t','N',a,P,R,a,Q$tail")
+                    for side in ('L','R'), d in ('N','U')
+                        widek("trmm!","'$side','$u','$t','$d',a,P,Q$tail")
+                        widek("trsm!","'$side','$u','$t','$d',a,P,Q$tail")
+                    end
+                end
+                for side in ('L','R')
+                    widek("symm!","'$side','$u',a,P,R,a,Q$tail")
+                    T <: Complex && widek("hemm!","'$side','$u',a,P,R,a,Q$tail")
+                end
+                widei("potrf!","'$u',copy(S)$tail"); widei("potri!","'$u',copy(S)$tail")
+                widei("trtri!","'$u','N',copy(S)$tail")
+            end
+            widei("getrf!","copy(S),ipiv$tail"); widei("geqrf!","copy(S),tauv$tail")
+        end
         # Fast Level 1 calls beyond those above, and Fast symv! and hemv!
         # without a workspace: first calls of 0.06 to 0.5 s.
         add("asum","x,InnerBLAS.Fast()"); add("dotc","xv,yv,InnerBLAS.Fast()")

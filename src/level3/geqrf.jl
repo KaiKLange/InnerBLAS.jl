@@ -71,10 +71,18 @@ function geqrf!(A::AbstractMatrix, tau::AbstractVector, alg::Algorithm)
     return geqrf_checked!(A, tau, nothing, alg)
 end
 function geqrf!(A::AbstractMatrix, tau::AbstractVector)
-    return geqrf!(A, tau, plain_algorithm(geqrf!, A, tau))
+    plain_kernel_wide(geqrf!, nothing, size(A), A, tau) &&
+        return (plain_wide_info(geqrf!, eltype(A), A, tau); (A, tau))
+    return geqrf!(A, tau, PLAIN_FAST)
+end
+function geqrf!(A::AbstractMatrix, tau::AbstractVector,
+                ws::Workspace)
+    plain_kernel_wide(geqrf!, ws, size(A), A, tau) &&
+        return (plain_wide_info(geqrf!, eltype(A), A, tau, ws); (A, tau))
+    return geqrf!(A, tau, ws, PLAIN_FAST)
 end
 function geqrf!(A::AbstractMatrix, tau::AbstractVector, ws::Workspace,
-                alg::Algorithm=plain_algorithm(geqrf!, A, tau))
+                alg::Algorithm)
     return geqrf_checked!(A, tau, ws, alg)
 end
 
@@ -151,8 +159,10 @@ the policy for a call with workspace.
 The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
 `geqrf!`.
 """
+geqrf_workspace_size(::Type{T}, m::Integer, n::Integer) where {T} =
+    plain_products_bytes(alg -> geqrf_workspace_size(T, m, n, alg), T)
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
-                              alg::Algorithm=plain_algorithm()) where {T}
+                              alg::Algorithm) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, NoElements{T}())

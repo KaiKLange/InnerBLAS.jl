@@ -851,8 +851,10 @@ function check_plain_calls(::Type{T}) where {T}
                 @test same_bits(snapshot(call(c, x, alg)), plain)
                 @test same_bits(x, arrays)
             else
+                # The query without an algorithm covers the tiles of such a
+                # call.
                 bytes = c.workspace(T)
-                @test bytes == c.workspace(T, alg)
+                @test bytes >= c.workspace(T, alg)
                 ws = zeros(UInt8, bytes)
                 plain = snapshot(call_ws(c, x, ws))
                 arrays = deepcopy(x)

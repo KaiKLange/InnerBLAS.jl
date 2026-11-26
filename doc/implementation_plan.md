@@ -380,14 +380,27 @@ explicit algorithm or an explicit `Fast` choice.
   (`TRSV_FAST_ORDER`), and the fused `symv!` and `hemv!` of `Fast` with a
   buffer on the stack (`SYMV_STACK_BYTES`), whose lower `Float64` product
   takes 1.17 times the earlier time at order 32 on the Xeon.
-- The timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`) is
-  measured on one Xeon W-2145 only. Measure it on Zen 4 or Zen 5, on an
-  AVX-512 CPU with one FMA unit and on an AVX2 CPU, and measure whether an
-  Apple M-series CPU needs a tile of its own. The other level 3 kernels
-  without an algorithm keep the default tile (1.3 to 2.2 times the time of
-  the `:avx512` profile on the Xeon): giving them the tile needs their
-  kernels in the image (554 MB for `syrk!`, `trsm!`, `trmm!`, `potrf!` and
-  `getrf!` with two tiles). The unblocked `geqrf!` below the work of the
+- The timed tile of the Level 3 kernels without an algorithm
+  (`PLAIN_WIDE_TILE`) and the shapes for which the kernels other than
+  `gemm!` run it (`PLAIN_WIDE_ORDERS`) are measured on one Xeon W-2145
+  only. Measure them on Zen 4 or Zen 5, on an AVX-512 CPU with one FMA unit
+  and on an AVX2 CPU (`bench/plain_calls.jl grid`,
+  `bench/plain_kernels.jl`), and measure whether an Apple M-series CPU
+  needs a tile of its own.
+- `trsm!` below order 512, `potrs!` and `getrs!` without an algorithm keep
+  the default tile and take 1.2 to 2.9 times the time of MKL on the Xeon;
+  with the tile of `trsm!` of the `:avx512` profile they take 0.5 to 0.85
+  of their time. That tile adds 310 MB to the package image (1271 MB
+  against 962 MB). Decide whether to include it, or find the part of its
+  specializations that the gain needs.
+- The wide tile of the other kernels adds 303 MB to the package image (962
+  MB against 659 MB), of which the unpacked tile of `symm!` and `hemm!`
+  takes about 90 MB by the size of its native code; with the packed wide
+  tile only, a real `symm!` of orders 64 to 256 keeps the time of the
+  default tile. The compositions (`gemm3!`, `gemmw!`, `syrkw!`, the
+  congruences, `sygst!`) and the triangular wrappers of `trsm!` and `trmm!`
+  without an algorithm keep the default tile.
+- The unblocked `geqrf!` below the work of the
   task workspace is slower than the blocked form.
 - Decide whether a target without hardware fused multiply-add gets a
   vectorized error-free emulation of the fused product for Float64, with the

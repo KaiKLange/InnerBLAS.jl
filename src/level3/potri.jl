@@ -66,10 +66,18 @@ function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm)
     return (A, potri_checked!(uplo_flag(uplo), A, nothing, alg))
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix)
-    return potri!(uplo, A, plain_algorithm(potri!, A))
+    plain_kernel_wide(potri!, nothing, (size(A, 1),), A) &&
+        return (A, plain_wide_info(potri!, eltype(A), uplo, A))
+    return potri!(uplo, A, PLAIN_FAST)
+end
+function potri!(uplo::AbstractChar, A::AbstractMatrix,
+                ws::Workspace)
+    plain_kernel_wide(potri!, ws, (size(A, 1),), A) &&
+        return (A, plain_wide_info(potri!, eltype(A), uplo, A, ws))
+    return potri!(uplo, A, ws, PLAIN_FAST)
 end
 function potri!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(potri!, A))
+                alg::Algorithm)
     return (A, potri_checked!(uplo_flag(uplo), A, ws, alg))
 end
 
@@ -120,7 +128,9 @@ Float32 and ComplexF32 the transposed copy of a diagonal block of
 `min(n, nb)` columns from the order of `LAUUM_TRANSPOSED_BLOCK`. The
 rules of `gemm_workspace_size` apply, with the checks of `potri!`.
 """
-function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
+potri_workspace_size(::Type{T}, n::Integer) where {T} =
+    plain_products_bytes(alg -> potri_workspace_size(T, n, alg), T)
+function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:potri_workspace_size, :n => n)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)

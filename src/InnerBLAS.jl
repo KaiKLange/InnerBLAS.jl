@@ -31,8 +31,8 @@ allocate. A call without a workspace and without an algorithm, or with
 `Fast`, can take the workspace of its task ([`task_workspace`](@ref)): the
 first such call of a task allocates the vector, and a later call that needs
 more bytes grows it. The kernels keep no mutable global state; on x86-64,
-`gemm!` without an algorithm reads one choice of register tile that the
-process makes once ([`PLAIN_WIDE_TILE`](@ref)). For a type whose arithmetic allocates, such as `BigFloat`, a kernel
+the Level 3 kernels without an algorithm read one choice of register tile
+that the process makes once ([`PLAIN_WIDE_TILE`](@ref)). For a type whose arithmetic allocates, such as `BigFloat`, a kernel
 allocates what that arithmetic allocates and, in a composition, the arrays of
 its intermediates, and its results depend on the type's own global settings,
 such as the `BigFloat` precision.

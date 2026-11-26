@@ -53,7 +53,9 @@ gemm_workspace_size(::Type{T}, alg::Widened) where {T} =
 gemm_workspace_size(::Type{T}, ::Tuned) where {T} = gemm_workspace_size(T, tuned_algorithm(T))
 
 # The products of small orders also hold the dense matrix of the view.
-function symm_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+symm_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> symm_workspace_size(T, alg), T)
+function symm_workspace_size(::Type{T}, alg::Algorithm) where {T}
     check_symm_algorithm(:symm!, alg, NoElements{T}())
     a = alg isa Tuned ? tuned_algorithm(T) : alg
     bytes = gemm_workspace_size(T, a)
@@ -68,19 +70,25 @@ function symm_workspace_size(::Type{T}, alg::Widened) where {T}
     return gemm_workspace_size(C, symm_packed(alg.inner, C))
 end
 
-function syrk_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+syrk_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> syrk_workspace_size(T, alg), T)
+function syrk_workspace_size(::Type{T}, alg::Algorithm) where {T}
     check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
     return gemm_workspace_size(T, alg)
 end
 syrk_workspace_size(::Type{T}, ::Tuned) where {T} = syrk_workspace_size(T, tuned_algorithm(T))
 
-function gemmt_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+gemmt_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> gemmt_workspace_size(T, alg), T)
+function gemmt_workspace_size(::Type{T}, alg::Algorithm) where {T}
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     return gemm_workspace_size(T, alg)
 end
 gemmt_workspace_size(::Type{T}, ::Tuned) where {T} = gemmt_workspace_size(T, tuned_algorithm(T))
 
-trsm_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T} =
+trsm_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> trsm_workspace_size(T, alg), T)
+trsm_workspace_size(::Type{T}, alg::Algorithm) where {T} =
     max(trsm_side_bound(T, 'L', alg), trsm_side_bound(T, 'R', alg))
 
 # The bound of the query of one side.
@@ -123,21 +131,27 @@ function getrs_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where
     return trsm_side_bound(T, 'L', alg)
 end
 
-function potrf_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+potrf_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> potrf_workspace_size(T, alg), T)
+function potrf_workspace_size(::Type{T}, alg::Algorithm) where {T}
     alg = resolve_tuned(alg, T)
     alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trsm_workspace_size(T, alg.solve), syrk_workspace_size(T, alg.update))
 end
-function getrf_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+getrf_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> getrf_workspace_size(T, alg), T)
+function getrf_workspace_size(::Type{T}, alg::Algorithm) where {T}
     alg = resolve_tuned(factorization_roles(getrf!, alg), T)
     alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trsm_side_bound(T, 'L', alg.solve), gemm_workspace_size(T, alg.update))
 end
-function trtri_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+trtri_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> trtri_workspace_size(T, alg), T)
+function trtri_workspace_size(::Type{T}, alg::Algorithm) where {T}
     alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
@@ -154,7 +168,9 @@ function trmm_left_bound(::Type{T}, alg::Algorithm) where {T}
             alg isa Packed || T <: Real ? 0 : TRMM_LEFT_PACK_ORDER)
     return trmm_workspace_size(T, 'L', d, d, alg)
 end
-function potri_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
+potri_workspace_size(::Type{T}) where {T} =
+    plain_products_bytes(alg -> potri_workspace_size(T, alg), T)
+function potri_workspace_size(::Type{T}, alg::Algorithm) where {T}
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, NoElements{T}())

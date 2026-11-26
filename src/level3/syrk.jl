@@ -68,11 +68,24 @@ function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
                β::Number, C::AbstractMatrix)
     a = plain_scalar(:syrk!, :α, α, A, C)
     b = plain_scalar(:syrk!, :β, β, A, C)
-    return syrk!(uplo, trans, a, A, b, C, plain_algorithm(syrk!, A, C))
+    plain_kernel_wide(syrk!, nothing,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, C) &&
+        return plain_wide!(syrk!, eltype(C), uplo, trans, a, A, b, C)
+    return syrk!(uplo, trans, a, A, b, C, PLAIN_FAST)
+end
+function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix,
+               ws::Workspace)
+    a = plain_scalar(:syrk!, :α, α, A, C)
+    b = plain_scalar(:syrk!, :β, β, A, C)
+    plain_kernel_wide(syrk!, ws,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, C) &&
+        return plain_wide!(syrk!, eltype(C), uplo, trans, a, A, b, C, ws)
+    return syrk!(uplo, trans, a, A, b, C, ws, PLAIN_FAST)
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(syrk!, A, C))
+               alg::Algorithm)
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, ws, alg)
 end
@@ -93,11 +106,24 @@ function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
                β::Number, C::AbstractMatrix)
     a = plain_scalar(:herk!, :α, α, A, C)
     b = plain_scalar(:herk!, :β, β, A, C)
-    return herk!(uplo, trans, a, A, b, C, plain_algorithm(herk!, A, C))
+    plain_kernel_wide(herk!, nothing,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, C) &&
+        return plain_wide!(herk!, eltype(C), uplo, trans, a, A, b, C)
+    return herk!(uplo, trans, a, A, b, C, PLAIN_FAST)
+end
+function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix,
+               ws::Workspace)
+    a = plain_scalar(:herk!, :α, α, A, C)
+    b = plain_scalar(:herk!, :β, β, A, C)
+    plain_kernel_wide(herk!, ws,
+                      (plain_transposed(trans), size(C, 1), plain_inner(trans, A)), A, C) &&
+        return plain_wide!(herk!, eltype(C), uplo, trans, a, A, b, C, ws)
+    return herk!(uplo, trans, a, A, b, C, ws, PLAIN_FAST)
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(herk!, A, C))
+               alg::Algorithm)
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, ws, alg)
 end
@@ -115,8 +141,10 @@ and none for others.
 Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. The
 rules of `gemm_workspace_size` apply, with the checks of `syrk!`.
 """
+syrk_workspace_size(::Type{T}, n::Integer, k::Integer) where {T} =
+    plain_products_bytes(alg -> syrk_workspace_size(T, n, k, alg), T)
 function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
-                             alg::Algorithm=plain_algorithm()) where {T}
+                             alg::Algorithm) where {T}
     (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
     check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
     bytes = product_workspace_size(:syrk_workspace_size, T, n, n, k,

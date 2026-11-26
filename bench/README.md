@@ -1027,8 +1027,8 @@ tree shows is placement. The limits belong to this CPU and grid.
 ### Calls without an algorithm
 
 A call without an algorithm and without a workspace runs `Fast()` with the
-workspace of the task, and `gemm!` on x86-64 with the tile that the
-process timed (`PLAIN_WIDE_TILE`). The backend `innerblas-plain` makes
+workspace of the task, and the Level 3 kernels on x86-64 with the tile that
+the process timed (`PLAIN_WIDE_TILE`, `PLAIN_WIDE_ORDERS`). The backend `innerblas-plain` makes
 these calls for every kernel of a suite, so that `bench/compare.jl` sets
 them beside `innerblas-fast`, which passes `Fast()` and a workspace and
 reads no state of the process; its record names the tile of each element
@@ -1047,6 +1047,10 @@ the wide against the default tile for 532 shapes, flags and layouts
 other than the timed product (`shapes`); and both tiles for every
 combination of 13 values of each dimension from 1 to 200 and of the flags,
 with the choice of the rule (`grid`, about 20 minutes per element type).
+`bench/plain_kernels.jl` times the other Level 3 kernels with `Fast()` and
+with the algorithm of the wide tile, with and without a workspace, for
+given element types and orders, and states for each shape whether the
+rule of `PLAIN_WIDE_ORDERS` selects the wide tile.
 
 On the Xeon W-2145 ([measurements](results/2026-11-21_plain_calls.md)) the
 first call takes 0.3 to 2.2 ms, and 7 to 11 ms with integer scalars, whose
