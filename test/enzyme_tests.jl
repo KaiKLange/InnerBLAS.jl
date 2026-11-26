@@ -59,59 +59,15 @@ end
     end
 end
 
-@testitem "Enzyme rules: potrf!, potrs!, getrf!, getrs!, trtri! and potri! agree with finite differences" tags = [:enzyme_factorizations, :ad] setup = [
+# One item per element type bounds the compilation of an item.
+@testitem "Enzyme rules: potrf!, potrs!, getrf!, getrs!, trtri! and potri! agree with finite differences, Float64" tags = [:enzyme_factorizations, :ad] setup = [
     TestUtils,
 ] begin
-    using Enzyme, EnzymeTestUtils
-    using LinearAlgebra, Random, StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(5203)
-    # Wrappers that discard the status, so that the checks see the arrays.
-    potrf_w!(u, A) = (IB.potrf!(u, A); nothing)
-    potri_w!(u, A) = (IB.potri!(u, A); nothing)
-    trtri_w!(u, d, A) = (IB.trtri!(u, d, A); nothing)
-    getrf_w!(A, p) = (IB.getrf!(A, p); nothing)
-    # Real and complex types and both triangles in two cases, to bound the
-    # compilation of the rules.
-    for (T, u) in ((Float64, 'L'), (ComplexF64, 'U'))
-        X = test_randn(rng, T, 3, 3)
-        A = X * X' + T(3) * I
-        test_reverse(potrf_w!, Const, (u, Const), (copy(A), Duplicated); rng)
-        test_forward(potrf_w!, Const, (u, Const), (copy(A), Duplicated); rng)
-        F = copy(A)
-        IB.potrf!(u, F)
-        B = test_randn(rng, T, 3, 2)
-        test_reverse(IB.potrs!, Duplicated, (u, Const), (F, Duplicated), (B, Duplicated); rng)
-        test_forward(IB.potrs!, Duplicated, (u, Const), (F, Duplicated), (B, Duplicated); rng)
-        test_reverse(potri_w!, Const, (u, Const), (copy(F), Duplicated); rng)
-        test_forward(potri_w!, Const, (u, Const), (copy(F), Duplicated); rng)
-        d = u == 'L' ? 'N' : 'U'
-        R = test_randn(rng, T, 3, 3) / 2 + T(2) * I
-        test_reverse(trtri_w!, Const, (u, Const), (d, Const), (R, Duplicated); rng)
-        test_forward(trtri_w!, Const, (u, Const), (d, Const), (R, Duplicated); rng)
-    end
-    # Rectangular factorizations: the rows of L below the leading block and
-    # the columns of U to its right.
-    for (T, m, n) in ((Float64, 4, 2), (ComplexF64, 2, 4))
-        M = test_randn(rng, T, m, n)
-        test_reverse(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 2), Const); rng)
-        test_forward(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 2), Const); rng)
-    end
-    for T in (Float64, ComplexF64)
-        M = test_randn(rng, T, 3, 3) + T(2) * I
-        test_reverse(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 3), Const); rng)
-        test_forward(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 3), Const); rng)
-        F, p = copy(M), zeros(Int, 3)
-        IB.getrf!(F, p)
-        B = test_randn(rng, T, 3, 2)
-        for t in (T <: Real ? ('T',) : ('N', 'C'))
-            test_reverse(IB.getrs!, Duplicated, (t, Const), (F, Duplicated), (p, Const),
-                         (B, Duplicated); rng)
-            test_forward(IB.getrs!, Duplicated, (t, Const), (F, Duplicated), (p, Const),
-                         (B, Duplicated); rng)
-        end
-    end
+    using Enzyme
+    include("support/check_enzyme_factorizations.jl")
+    check_enzyme_factorizations(Float64)
     # A reverse pass that reads the returned factor: ‖L‖² = tr(A).
+    rng = StableRNG(5204)
     A0 = let X = test_randn(rng, Float64, 3, 3)
         X * X' + 3I
     end
@@ -122,6 +78,14 @@ end
     dA = zeros(3, 3)
     autodiff(Reverse, g, Active, Duplicated(copy(A0), dA))
     @test dA ≈ Matrix(1.0I, 3, 3)
+end
+
+@testitem "Enzyme rules: potrf!, potrs!, getrf!, getrs!, trtri! and potri! agree with finite differences, ComplexF64" tags = [:enzyme_factorizations, :ad] setup = [
+    TestUtils,
+] begin
+    using Enzyme
+    include("support/check_enzyme_factorizations.jl")
+    check_enzyme_factorizations(ComplexF64)
 end
 
 @testitem "Enzyme rules: the vector and matrix–vector kernels agree with finite differences" tags = [:enzyme, :ad] setup = [
@@ -362,10 +326,14 @@ end
     both(IB.sy2cong!, Duplicated, ('L', Const), ('T', Const), ('U', Const), (α, Active),
          (As, Duplicated), (copy(Us'), Duplicated), (Vs, Duplicated), (β, Active),
          (copy(C), Duplicated), (ws(), Const); rng)
+    # Every problem type and both triangles, as values of one compiled rule.
     X = test_randn(rng, T, 3, 3)
-    F = IB.potrf!('U', X * X' + 3I)[1]
-    reduce!(A, B, w) = (IB.sygst!(2, 'U', A, B, w); nothing)
-    both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
+    reduce!(itype, uplo, A, B, w) = (IB.sygst!(itype, uplo, A, B, w); nothing)
+    for itype in 1:3, uplo in ('U', 'L')
+        F = IB.potrf!(uplo, X * X' + 3I)[1]
+        both(reduce!, Const, (itype, Const), (uplo, Const), (copy(As), Duplicated),
+             (F, Duplicated), (ws(), Const); rng)
+    end
 end
 
 # Separate kernels so each compiler integration check has its own timeout
@@ -493,10 +461,14 @@ end
     α = T(0.6 - 0.3im)
     C = test_randn(rng, T, 2, 2)
     As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
+    # Every problem type and both triangles, as values of one compiled rule.
     X = test_randn(rng, T, 3, 3)
-    F = IB.potrf!('L', X * X' + T(3) * I)[1]
-    reduce!(A, B, w) = (IB.hegst!(1, 'L', A, B, w); nothing)
-    both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
+    reduce!(itype, uplo, A, B, w) = (IB.hegst!(itype, uplo, A, B, w); nothing)
+    for itype in 1:3, uplo in ('U', 'L')
+        F = IB.potrf!(uplo, X * X' + T(3) * I)[1]
+        both(reduce!, Const, (itype, Const), (uplo, Const), (copy(As), Duplicated),
+             (F, Duplicated), (ws(), Const); rng)
+    end
 end
 
 @testitem "Enzyme rules: the wrapper forms agree with finite differences" tags = [:enzyme, :ad] setup = [
@@ -540,12 +512,9 @@ end
     check_enzyme_batch_products()
 end
 
-@testitem "Enzyme rules: several directions in one call agree with finite differences, Float64 rules" tags = [:enzyme, :ad] setup = [TestUtils] begin
-    using Enzyme
-    include("support/check_enzyme_batches.jl")
-    check_enzyme_batch_rules(Float64)
-end
-
+# The layer of several directions (ext/enzyme/batch_directions.jl) calls the
+# rule of one direction for each and has no element type of its own: the
+# complex rules, which also conjugate, check it.
 @testitem "Enzyme rules: several directions in one call agree with finite differences, ComplexF64 rules" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme
     include("support/check_enzyme_batches.jl")

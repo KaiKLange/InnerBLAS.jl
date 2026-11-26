@@ -1,5 +1,11 @@
-# Split by element type, and by kernel for ComplexF64, to bound each item's
-# compilation of Fast congruence routes and their derivative rules.
+# The rule of the congruences reads the algorithm for its compute type only
+# (`precision_algorithm`, ext/enzyme/common.jl), and a call without an
+# algorithm runs Fast, so test/enzyme_tests.jl checks the derivative code of
+# `sycong!` and `sy2cong!` on real arrays and of `hecong!`, `he2cong!` and
+# `pocong!` on complex ones. The items here keep the pairs it leaves out: the
+# symmetric congruences of complex arrays, whose chains transpose without
+# conjugating, and `pocong!` of real arrays. A Hermitian kernel on real
+# arrays is the symmetric one. One item per case bounds its compilation.
 @testsetup module FastCongruenceRules
 using Enzyme, EnzymeTestUtils, LinearAlgebra
 using InnerBLAS
@@ -28,12 +34,10 @@ function check_fast_congruence_rules(rng, ::Type{T}, kernels) where {T}
 end
 end
 
-@testitem "Enzyme rules: Fast congruence differentiation of Float64" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
+@testitem "Enzyme rules: Fast congruence differentiation of Float64, pocong!" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
     using StableRNGs
     const IB = InnerBLAS
-    check_fast_congruence_rules(StableRNG(20261108), Float64,
-                                (IB.sycong!, IB.hecong!, IB.sy2cong!, IB.he2cong!,
-                                 IB.pocong!))
+    check_fast_congruence_rules(StableRNG(20261108), Float64, (IB.pocong!,))
 end
 
 @testitem "Enzyme rules: Fast congruence differentiation of ComplexF64, sycong!" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
@@ -42,17 +46,10 @@ end
     check_fast_congruence_rules(StableRNG(20261109), ComplexF64, (IB.sycong!,))
 end
 
-@testitem "Enzyme rules: Fast congruence differentiation of ComplexF64, hecong!" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
+@testitem "Enzyme rules: Fast congruence differentiation of ComplexF64, sy2cong!" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
     using StableRNGs
     const IB = InnerBLAS
-    check_fast_congruence_rules(StableRNG(20261111), ComplexF64, (IB.hecong!,))
-end
-
-@testitem "Enzyme rules: Fast congruence differentiation of ComplexF64, sy2cong!, he2cong! and pocong!" tags = [:enzyme, :ad] setup = [FastCongruenceRules] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    check_fast_congruence_rules(StableRNG(20261110), ComplexF64,
-                                (IB.sy2cong!, IB.he2cong!, IB.pocong!))
+    check_fast_congruence_rules(StableRNG(20261110), ComplexF64, (IB.sy2cong!,))
 end
 
 @testitem "Enzyme rules: Split Fast congruence differentiation" tags = [:enzyme, :ad] begin

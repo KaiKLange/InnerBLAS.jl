@@ -41,7 +41,9 @@
         rhs = sum(real(dot(direction, shadow)) for (shadow, direction) in directions)
         @test lhs ≈ rhs rtol=tol atol=tol
     end
-    for T in (Float32, Float64, ComplexF32, ComplexF64), t in ('N', 'T', 'C')
+    # The chain code is generic in the element type and branches only on
+    # real against complex: one type of each.
+    for T in (Float64, ComplexF64), t in ('N', 'T', 'C')
         for active_diagonal in (false, true), k in (0, 1, 5)
             A, B, d = randn(rng, T, 3, k), randn(rng, T, k, 2), randn(rng, T, k)
             a = Duplicated(A, randn(rng, T, size(A)))

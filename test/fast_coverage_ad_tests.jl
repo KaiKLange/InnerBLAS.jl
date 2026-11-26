@@ -88,7 +88,8 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261113)
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
+    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
+    for T in (ComplexF64,)
         A = T[3 0.1; 0.1 4]
         U = T[1 2; 3 4]
         C = T[0.2 0.1; 0.3 0.4]
@@ -133,7 +134,8 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261113)
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
+    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
+    for T in (ComplexF64,)
         A = T[3 0.1; 0.1 4]
         U = T[1 2; 3 4]
         C = T[0.2 0.1; 0.3 0.4]
@@ -163,7 +165,8 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261113)
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
+    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
+    for T in (ComplexF64,)
         A = T[3 0.1; 0.1 4]
         U = T[1 2; 3 4]
         C = T[0.2 0.1; 0.3 0.4]
@@ -221,7 +224,8 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261113)
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64), itype in 1:3
+    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
+    for T in (ComplexF64,), itype in 1:3
         A = T[3 0.1; 0.1 4]
         reduction = (X,F) -> IB.hegst!(itype,'L',X,F,
             zeros(UInt8,IB.hegst_workspace_size(T,itype,2,alg)),alg)

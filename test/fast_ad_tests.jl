@@ -294,25 +294,25 @@ end
     end
 end
 
+# The rule of the triple products reads the algorithm for its compute type
+# only (`precision_algorithm`, ext/enzyme/common.jl), and a call without an
+# algorithm runs Fast, so test/enzyme_tests.jl checks the derivative code of
+# these calls: `gemm3!`, `gemmw!` and `syrkw!` on real arrays, `gemm3!`,
+# `gemmw!` and `herkw!` on complex ones. The items here keep the form with an
+# algorithm after the workspace, and the symmetric product of complex arrays,
+# whose chain transposes without conjugating.
 @testitem "Enzyme rules: Fast weighted product differentiation" tags = [:enzyme, :ad] begin
     using Enzyme, EnzymeTestUtils, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261106)
     # Scratch contents are unspecified and depend on the buffer alignment.
     weighted_fast(f, args...) = f(args..., zeros(UInt8, 1 << 14), IB.Fast())
-    for T in (Float64, ComplexF64)
-        A, B, d = T[1 2; 3 4], T[2 3; 4 5], [0.7, -0.2]
-        for (f, args) in (
-            (IB.gemmw!, (('C', Const), ('N', Const), (0.7, Const), (A, Duplicated),
-                         (d, Duplicated), (B, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))),
-            (IB.syrkw!, (('U', Const), ('T', Const), (0.7, Const), (A, Duplicated),
-                         (d, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))),
-            (IB.herkw!, (('L', Const), ('C', Const), (0.7, Const), (A, Duplicated),
-                         (d, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))))
-            test_forward(weighted_fast, Duplicated, (f, Const), args...; rng)
-            test_reverse(weighted_fast, Duplicated, (f, Const), args...; rng)
-        end
-    end
+    T = ComplexF64
+    A, d = T[1 2; 3 4], [0.7, -0.2]
+    args = ((IB.syrkw!, Const), ('U', Const), ('T', Const), (0.7, Const), (A, Duplicated),
+            (d, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))
+    test_forward(weighted_fast, Duplicated, args...; rng)
+    test_reverse(weighted_fast, Duplicated, args...; rng)
 end
 
 @testitem "Enzyme rules: Fast triple product differentiation" tags = [:enzyme, :ad] begin
@@ -321,7 +321,7 @@ end
     rng = StableRNG(20261107)
     # Scratch bytes are not part of the differentiated result.
     triple_fast(args...) = IB.gemm3!(args..., zeros(UInt8, 1 << 14), IB.Fast())
-    for T in (Float64, ComplexF64), order in ('L', 'R')
+    for T in (Float64,), order in ('L', 'R')
         args = ((order, Const), ('C', Const), ('N', Const), (0.7, Const),
                 (randn(rng, T, 2, 2), Duplicated), (randn(rng, T, 2, 2), Duplicated),
                 (randn(rng, T, 2, 2), Duplicated), (0.2, Const),
