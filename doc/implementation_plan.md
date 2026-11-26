@@ -356,6 +356,19 @@ explicit algorithm or an explicit `Fast` choice.
   recording Julia, LLVM and CPU target.
 - Add a persistent check of local documentation links outside Documenter.
   Configure GitHub Pages deployment when requested.
+- CI builds the package image on runners of 16 GB. One partition takes 12.7
+  GB at its peak on the Xeon W-2145 with automatic bounds checks: measure the
+  bounds-checked build on a runner, and its time against the 90-minute limit
+  of a job.
+- Decide on the candidates that the
+  [test review](history/2026-11-26_test_review.md) left: the Enzyme item of
+  strided views through direct rule calls (980 s), the widened derivative
+  items on arrays that are not widened (900 s), three storage types of one
+  forwarding rule in the widened compositions (600 to 800 s), two of the
+  four element types of the Level 3 allocation items under `:sweep` (up to
+  2000 s), the Hermitian kernels on real element types in the grids outside
+  `symm_tests.jl`, and the tests of the scripts of finished studies under
+  `bench/` (9 minutes).
 - Prepare package registration metadata: version, release notes and citation.
 
 ## Defaults before publication
