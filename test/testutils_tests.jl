@@ -227,6 +227,25 @@ end
     @test bits_equal([a, n], [a, n])
 end
 
+@testitem "agreement up to rounding" tags = [:other] setup = [TestUtils] begin
+    x = [1.0, -2.0, 4.0]
+    @test rounding_close(x, x .* (1 + 8eps()), 1)
+    @test !rounding_close(x, x .* (1 + 200eps()), 1)
+    @test rounding_close(x, x .* (1 + 200eps()), 100)
+    # Equal NaN and equal untouched elements agree; a NaN in one result does not.
+    @test rounding_close([NaN, 17.0], [NaN, 17.0], 1)
+    @test !rounding_close([NaN, 17.0], [0.0, 17.0], 1) && !rounding_close([0.0], [NaN], 1)
+    @test !rounding_close([1.0, 2.0], [1.0], 1)
+    # The bound is absolute for a reference below one, and takes the epsilon
+    # of the real type of the elements.
+    @test rounding_close([1.0f-3 + 2im], [1.0f-3 + 2.0000002f0im], 1)
+    @test rounding_close(1.0e-15, 0.0, 1) && !rounding_close(1.0e-9 + 0im, 1.0e-3, 1)
+    @test rounding_close(Int[3, 4], Int[3, 4], 0) && !rounding_close(Int[3, 4], Int[3, 5], 0)
+    # The largest dimension of the arrays of a tuple of operands.
+    @test rounding_close(x, x .* (1 + 200eps()), ('N', 0.5, zeros(3, 90), zeros(0)))
+    @test !rounding_close(x, x .* (1 + 200eps()), ('N', 0.5, zeros(3, 2)))
+end
+
 @testitem "poison values and integer reference types" tags = [:other] setup = [TestUtils] begin
     @test isnan(poison_value(Float16)) && poison_value(Float16) isa Float16
     @test poison_value(ComplexF32) === ComplexF32(NaN, NaN)

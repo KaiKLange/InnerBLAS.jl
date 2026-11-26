@@ -1,12 +1,18 @@
-@testitem "Fast SYRK HERK: selection and structural contracts" tags = [:other] begin
+@testitem "Fast SYRK HERK: selection and structural contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261031)
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(f, args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = f(deepcopy(operands)..., IB.Reference())
+        out = f(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         f in (IB.syrk!, IB.herk!), uplo in ('U', 'L'),
@@ -135,10 +141,12 @@ end
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
     A, C = randn(rng, 300, 4), randn(rng, 4, 4)
     @test isequal(IB.syrk!('L', 'T', 1, strided(A), 0.5, copy(C), IB.Fast()),
-                  IB.syrk!('L', 'T', 1, strided(A), 0.5, copy(C)))
+                  IB.syrk!('L', 'T', 1, strided(A), 0.5, copy(C),
+                           IB.default_algorithm(IB.syrk!, strided(A), C)))
     @test isequal(IB.syrk!('L', 'T', 1, Float32.(A), 0.5, copy(C), IB.Fast()),
-                  IB.syrk!('L', 'T', 1, Float32.(A), 0.5, copy(C)))
+                  IB.syrk!('L', 'T', 1, Float32.(A), 0.5, copy(C),
+                           IB.default_algorithm(IB.syrk!, Float32.(A), C)))
     # α == 0 scales the triangle without reading A.
     @test isequal(IB.syrk!('U', 'T', 0, fill(NaN, 300, 4), 2, copy(C), IB.Fast()),
-                  IB.syrk!('U', 'T', 0, fill(NaN, 300, 4), 2, copy(C)))
+                  IB.syrk!('U', 'T', 0, fill(NaN, 300, 4), 2, copy(C), IB.Reference()))
 end

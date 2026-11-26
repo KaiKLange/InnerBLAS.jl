@@ -1,12 +1,18 @@
-@testitem "Fast batches: selection, layouts and validation" tags = [:other] begin
+@testitem "Fast batches: selection, layouts and validation" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261028)
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(f, args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = f(deepcopy(operands)..., IB.Reference())
+        out = f(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     strided(A) = view(repeat(A; inner=ntuple(_ -> 2, ndims(A))),
                       ntuple(d -> 1:2:2size(A, d), ndims(A))...)

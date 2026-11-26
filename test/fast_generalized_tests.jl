@@ -2,6 +2,9 @@
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261111)
+    # The workspace of the reference, with which Fast agrees up to the order
+    # of the sums.
+    wsr = zeros(UInt8, 1 << 22)
     for T in (Float16, Float32, Float64, ComplexF32, ComplexF64),
         n in ((0:49)..., 65), itype in 1:3, uplo in ('U', 'L'), f in (IB.sygst!, IB.hegst!)
         A = randn(rng, T, n, n)
@@ -14,9 +17,9 @@
             end
         end
         ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, IB.Fast()))
-        expected = f(itype, uplo, copy(A), B, ws)
+        expected = f(itype, uplo, copy(A), B, wsr, IB.Reference())
         out = f(itype, uplo, copy(A), B, ws, IB.Fast())
-        @test isequal(out, expected)
+        @test rounding_close(out, expected, n)
         @test all((uplo == 'U' ? i <= j : i >= j) ? isfinite(out[i, j]) :
                   isnan(out[i, j]) for j in 1:n for i in 1:n)
         f === IB.hegst! && @test all(iszero, imag.(diag(out)))
@@ -40,7 +43,8 @@
         ws = zeros(UInt8, IB.hegst_workspace_size(Float64, itype, 3, IB.Fast()))
         @test_throws ArgumentError f(itype, 'U', A, B, view(ws, 1:(length(ws) - 1)), IB.Fast())
         @test A == ones(3, 3)
-        @test isequal(f(itype, 'U', copy(A), B, ws, IB.Fast()), f(itype, 'U', copy(A), B, ws))
+        @test rounding_close(f(itype, 'U', copy(A), B, ws, IB.Fast()),
+                             f(itype, 'U', copy(A), B, wsr, IB.Reference()), 3)
     end
     @test_throws ArgumentError IB.hegst!(0, 'U', ones(2, 2), ones(2, 2), zeros(UInt8, 4096), IB.Fast())
 end
@@ -88,5 +92,5 @@ end
     A, B = randn(rng, n, n), Matrix{Float32}(2I, n, n)
     ws = zeros(UInt8, IB.hegst_workspace_size(Float64, 1, n, IB.Fast()))
     @test isequal(IB.sygst!(1, 'L', copy(A), B, ws, IB.Fast()),
-                  IB.sygst!(1, 'L', copy(A), B, ws))
+                  IB.sygst!(1, 'L', copy(A), B, ws, IB.Reference()))
 end

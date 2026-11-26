@@ -1,12 +1,17 @@
-@testitem "Fast level 2: selection, flags and workspace" tags = [:other] begin
+@testitem "Fast level 2: selection, flags and workspace" tags = [:other] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(f, args)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        # Scratch offsets depend on each buffer's address, not on arithmetic.
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = f(deepcopy(operands)..., IB.Reference())
+        out = f(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16), n in (0:49..., 65)
         A = T[i == j ? 4 : (i + j) / 128 for i in 1:n, j in 1:n]
@@ -72,14 +77,14 @@ end
         for trans in ('N', 'T', 'C')
             a, b = view(zeros(14), 1:2:14), view(zeros(14), 1:2:14)
             IB.gemv!(trans, 1, M, x, 0, a, IB.Fast())
-            IB.gemv!(trans, 1, M, x, 0, b)
-            @test a == b
+            IB.gemv!(trans, 1, M, x, 0, b, IB.Reference())
+            @test rounding_close(a, b, 7)
             for f in (IB.trsv!, IB.trmv!)
                 a .= x; b .= x
                 f('L', trans, 'N', M, a, zeros(UInt8, IB.trsv_workspace_size(Float64, 7)),
                   IB.Fast())
-                f('L', trans, 'N', M, b)
-                @test a == b
+                f('L', trans, 'N', M, b, IB.Reference())
+                @test rounding_close(a, b, 7)
             end
         end
         for f in (IB.symv!, IB.hemv!)
@@ -90,13 +95,13 @@ end
         end
         for f in (IB.ger!, IB.geru!, IB.gerc!)
             a, b = deepcopy(M), deepcopy(M)
-            @test f(1, x, x, a, IB.Fast()) == f(1, x, x, b)
+            @test rounding_close(f(1, x, x, a, IB.Fast()), f(1, x, x, b, IB.Reference()), 7)
         end
     end
-    @test IB.gemv!(1, transpose(A), x, 0, zeros(7), IB.Fast()) ==
-          IB.gemv!(1, transpose(A), x, 0, zeros(7))
+    @test rounding_close(IB.gemv!(1, transpose(A), x, 0, zeros(7), IB.Fast()),
+                         IB.gemv!(1, transpose(A), x, 0, zeros(7), IB.Reference()), 7)
     for f in (IB.trsv!, IB.trmv!), M in (LowerTriangular(A), adjoint(UnitUpperTriangular(A)))
-        @test f(M, copy(x), IB.Fast()) == f(M, copy(x))
+        @test rounding_close(f(M, copy(x), IB.Fast()), f(M, copy(x), IB.Reference()), 7)
     end
     # Query bounds are enforced even when mixed types select a no-scratch fallback.
     B = Float32.(A)
@@ -108,10 +113,11 @@ end
         @test bytes > 0
         @test_throws ArgumentError f(args..., zeros(UInt8, bytes - 1), IB.Fast())
         @test args[end] == zeros(7)
-        @test f(args..., zeros(UInt8, bytes), IB.Fast()) == f(deepcopy(args)...)
+        @test rounding_close(f(args..., zeros(UInt8, bytes), IB.Fast()),
+                             f(deepcopy(args)..., IB.Reference()), 7)
     end
     @test IB.gemv!('N', 1, Int.(round.(A)), Int.(x), 0, zeros(Int, 7), IB.Fast()) ==
-          IB.gemv!('N', 1, Int.(round.(A)), Int.(x), 0, zeros(Int, 7))
+          IB.gemv!('N', 1, Int.(round.(A)), Int.(x), 0, zeros(Int, 7), IB.Reference())
     @test_throws ArgumentError IB.gemv!('X', 1, A, x, 0, zeros(7), IB.Fast())
     @test_throws DimensionMismatch IB.gemv!('N', 1, A, ones(6), 0, zeros(7), IB.Fast())
     @test_throws ArgumentError IB.her!('L', 1im, x, copy(A), IB.Fast())

@@ -190,7 +190,8 @@ end
         A, B = test_randn(rng, T, n, n), test_randn(rng, T, n, 7)
         ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, 7, IB.Fast()))
         @test bits_equal(IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws, IB.Fast()),
-                         IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws))
+                         IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B),
+                                  IB.default_algorithm(IB.trmm!, A, B)))
     end
 end
 

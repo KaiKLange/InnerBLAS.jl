@@ -1,11 +1,16 @@
-@testitem "Fast weighted products: selection and contracts" tags = [:other] begin
+@testitem "Fast weighted products: selection and contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261106)
+    # Fast against the reference, which takes a workspace of its own: C agrees
+    # up to the order of the sums, and the operands before C are unchanged.
+    wsr = zeros(UInt8, 1 << 22)
     function compare_call(f, args...)
         a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        @test isequal(a[1:(end - 1)], b[1:(end - 1)])
+        out = f(a..., IB.Fast())
+        expected = f(b[1:(end - 1)]..., wsr, IB.Reference())
+        @test rounding_close(out, expected, args[1:(end - 1)])
+        @test isequal(a[1:(end - 2)], args[1:(end - 2)])
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         n in ((0:49)..., 65)

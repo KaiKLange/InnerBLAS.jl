@@ -1,7 +1,8 @@
 # The blocks of Fast `trsm!` for one element type: the left side from the
 # order `TRSM_FAST_ORDER` and the right side with op(A) transposed against
-# the documented composition, the bits with a profile, the solve without
-# blocks outside the shapes, the residual, and for two of the types the
+# the documented composition, the bits with a profile and with the workspace
+# of the task, the solve without blocks outside the shapes, the residual, and
+# for two of the types the
 # queries, the depth and allocation. One item per element type bounds the
 # compilation of an item.
 using LinearAlgebra, StableRNGs
@@ -43,12 +44,13 @@ function check_fast_trsm_blocks(::Type{T}) where {T}
             wp = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast(p)))
             @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)), X)
         end
-        # Without a workspace and outside the shapes: the solve without blocks.
-        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), IB.Fast()),
-                         IB.trsm!('L', uplo, trans, diag, α, A, copy(B)))
+        # Without a workspace the call takes that of the task and the same
+        # blocks. Outside the shapes, the solve without blocks gives the bits
+        # of the reference.
+        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), IB.Fast()), X)
         Bs = B[:, 1:16]
         @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws, IB.Fast()),
-                         IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws))
+                         IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), IB.Reference()))
         # The residual within the Fast depth.
         R = real(reference_type(T))
         K = T <: Complex ? R(2) : one(R)
@@ -85,7 +87,7 @@ function check_fast_trsm_blocks(::Type{T}) where {T}
         ws = zeros(UInt8, IB.trsm_workspace_size(T, 'R', m, n, IB.Fast()))
         X = IB.trsm!('R', uplo, trans, diag, α, A, copy(B), ws, IB.Fast())
         if trans == 'N'
-            @test bits_equal(X, IB.trsm!('R', uplo, trans, diag, α, A, copy(B), ws))
+            @test bits_equal(X, IB.trsm!('R', uplo, trans, diag, α, A, copy(B), IB.Reference()))
             continue
         end
         @test bits_equal(X, right_blocked(uplo, trans, diag, α, A, copy(B), ws))
@@ -93,7 +95,7 @@ function check_fast_trsm_blocks(::Type{T}) where {T}
         wp = zeros(UInt8, IB.trsm_workspace_size(T, 'R', m, n, IB.Fast(p)))
         @test bits_equal(IB.trsm!('R', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)), X)
         @test bits_equal(IB.trsm!('R', uplo, trans, diag, α, A, copy(B[1:16, :]), ws, IB.Fast()),
-                         IB.trsm!('R', uplo, trans, diag, α, A, copy(B[1:16, :]), ws))
+                         IB.trsm!('R', uplo, trans, diag, α, A, copy(B[1:16, :]), IB.Reference()))
         # The residual X op(A) - α B within the Fast depth.
         R = real(reference_type(T))
         K = T <: Complex ? R(2) : one(R)

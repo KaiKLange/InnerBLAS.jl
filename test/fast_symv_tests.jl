@@ -96,7 +96,8 @@ end
         for β in (0, 1)
             y0 = fill(T <: Complex ? T(-0.0, -0.0) : T(-0.0), n)
             @test bits_equal(f(uplo, 1, A, x, β, copy(y0), ws, IB.Fast()),
-                             f(uplo, 1, A, x, β, copy(y0), ws))
+                             f(uplo, 1, A, x, β, copy(y0),
+                               IB.default_algorithm(IB.symv!, A, x, y0)))
         end
     end
 end

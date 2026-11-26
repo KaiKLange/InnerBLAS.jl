@@ -23,7 +23,7 @@ export GenericVector, GenericMatrix, vector_variants, matrix_variants
 export nan_value, nan_filled, poison_value, poison_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
-export bits_equal, components, allocations, concurrent_results_match
+export bits_equal, components, rounding_close, allocations, concurrent_results_match
 export fma_dot_written, fma_axpy_written, scale_written, written_divide
 export op_matrix, blocked_reference, residual_ratio, lapack_copy
 export pin_tuned_profiles!
@@ -680,6 +680,44 @@ function bits_equal(a::AbstractArray, b::AbstractArray; nan_bits::Bool=true)
 end
 _part_equal(p, q, nan_bits) =
     (!nan_bits && p isa AbstractFloat && isnan(p) && isnan(q)) || isequal(_bits(p), _bits(q))
+
+"""
+    rounding_close(computed, reference, terms) -> Bool
+    rounding_close(computed, reference, operands::Tuple) -> Bool
+
+Whether `computed` agrees with `reference`, a result of the same call by
+another schedule, up to the rounding of sums of `terms` terms in another
+order: numbers, or arrays of the same size compared element by element. Two
+elements agree when they are equal (`isequal`, so an element that neither
+call wrote and a NaN in both agree) or differ by at most `4 (terms + 2) ε`
+times the largest finite magnitude of `reference`, or times one when that is
+smaller, where `ε` is the epsilon of the real type of the elements. With a
+tuple of operands, `terms` is the largest dimension of its arrays.
+
+The bound is that of `Fast`, which permits another association than the
+reference, for operands whose products do not cancel to less than the
+largest element. It is a check of the selected route, not an error analysis:
+a wrong flag, a wrong tail or a read of unreferenced storage gives an error
+of the size of the result or a NaN in one result only.
+"""
+function rounding_close(computed, reference, terms::Integer)
+    size(computed) == size(reference) || return false
+    R = real(float(promote_type(eltype(computed), eltype(reference))))
+    scale = one(R)
+    for r in reference
+        a = abs(r)
+        isfinite(a) && (scale = max(scale, a))
+    end
+    tol = 4 * (terms + 2) * eps(R) * scale
+    return all(isequal(c, r) || abs(c - r) <= tol for (c, r) in zip(computed, reference))
+end
+function rounding_close(computed, reference, operands::Tuple)
+    terms = 0
+    for a in operands
+        a isa AbstractArray && (terms = max(terms, maximum(size(a); init=0)))
+    end
+    return rounding_close(computed, reference, terms)
+end
 
 # Allocations.
 

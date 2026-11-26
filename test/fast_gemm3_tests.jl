@@ -1,7 +1,10 @@
-@testitem "Fast triple products: selection and contracts" tags = [:other] begin
+@testitem "Fast triple products: selection and contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261107)
+    # The workspace of the reference, with which Fast agrees up to the order
+    # of the sums.
+    wsr = zeros(UInt8, 1 << 22)
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         order in ('L', 'R'), n in ((0:17)..., 49, 65),
         tv in ('N', 'T', 'C'), tu in ('N', 'T', 'C')
@@ -11,8 +14,9 @@
         U = randn(rng, T, tu == 'N' ? (q, n) : (n, q))
         C = fill(T(NaN), m, n)
         ws = zeros(UInt8, IB.gemm3_workspace_size(T, order, m, p, q, n, IB.Fast()))
-        expected = IB.gemm3!(order, tv, tu, 0.7, V, A, U, 0, copy(C), ws)
-        @test isequal(IB.gemm3!(order, tv, tu, 0.7, V, A, U, 0, C, ws, IB.Fast()), expected)
+        expected = IB.gemm3!(order, tv, tu, 0.7, V, A, U, 0, copy(C), wsr, IB.Reference())
+        @test rounding_close(IB.gemm3!(order, tv, tu, 0.7, V, A, U, 0, C, ws, IB.Fast()),
+                             expected, q)
         @test all(isfinite, C)
     end
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
@@ -30,7 +34,7 @@
         @test iszero(C)
         ws = zeros(UInt8, bytes)
         @test isequal(IB.gemm3!(order, 'N', 'N', 1, V, A, U, 0, copy(C), ws, IB.Fast()),
-                      IB.gemm3!(order, 'N', 'N', 1, V, A, U, 0, C, ws))
+                      IB.gemm3!(order, 'N', 'N', 1, V, A, U, 0, C, wsr, IB.Reference()))
         fill!(V, NaN); fill!(A, NaN); fill!(U, NaN); fill!(C, NaN)
         @test iszero(IB.gemm3!(order, 'N', 'N', 0, V, A, U, 0, C, ws, IB.Fast()))
     end

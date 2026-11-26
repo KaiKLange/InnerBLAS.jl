@@ -1,12 +1,18 @@
-@testitem "Fast TRSM: selection and triangular contracts" tags = [:other] begin
+@testitem "Fast TRSM: selection and triangular contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261103)
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(IB.trsm!(a..., IB.Fast()), IB.trsm!(b...))
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = IB.trsm!(deepcopy(operands)..., IB.Reference())
+        out = IB.trsm!(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),

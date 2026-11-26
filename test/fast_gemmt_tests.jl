@@ -1,12 +1,18 @@
-@testitem "Fast GEMMT: selection and triangle contracts" tags = [:other] begin
+@testitem "Fast GEMMT: selection and triangle contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261102)
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(IB.gemmt!(a..., IB.Fast()), IB.gemmt!(b...))
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = IB.gemmt!(deepcopy(operands)..., IB.Reference())
+        out = IB.gemmt!(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         uplo in ('U', 'L'), ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'),

@@ -1,12 +1,18 @@
-@testitem "Fast SYR2K HER2K: selection and structural contracts" tags = [:other] begin
+@testitem "Fast SYR2K HER2K: selection and structural contracts" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261101)
+    # Fast against the reference, which takes no workspace: the output agrees
+    # up to the order of the sums, and the other operands are unchanged.
     function compare_call(f, args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
-        @test isequal(a[1:last_operand], b[1:last_operand])
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = f(deepcopy(operands)..., IB.Reference())
+        out = f(a..., IB.Fast())
+        @test rounding_close(out, expected, operands)
+        for (x, original) in zip(a, operands)
+            x === out || @test isequal(x, original)
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         f in (IB.syr2k!, IB.her2k!), uplo in ('U', 'L'),

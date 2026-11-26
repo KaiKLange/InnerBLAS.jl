@@ -2,9 +2,13 @@
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261109)
+    # Fast against the reference, which takes no workspace: the solution
+    # agrees up to the order of the sums.
     function compare_call(f, args...)
-        a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
+        a = deepcopy(args)
+        operands = args[end] isa Vector{UInt8} ? args[1:(end - 1)] : args
+        expected = f(deepcopy(operands)..., IB.Reference())
+        @test rounding_close(f(a..., IB.Fast()), expected, operands)
     end
     for T in (Float16, Float32, Float64, ComplexF32, ComplexF64), n in ((0:49)..., 65),
         workspace in (false, true)

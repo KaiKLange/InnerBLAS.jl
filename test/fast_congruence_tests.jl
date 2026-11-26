@@ -1,27 +1,19 @@
-@testitem "Fast congruences: selection and structure" tags = [:other] begin
+@testitem "Fast congruences: selection and structure" tags = [:other] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261108)
-    # The workspace of each call serves both, so it holds the larger of the
-    # Fast and the default queries; a Fast congruence of small orders can need
-    # fewer bytes than the default.
+    # Fast against the reference, which takes a workspace of its own: C agrees
+    # up to the order of the sums, with the same NaNs, and the operands before
+    # C are unchanged.
+    wsr = zeros(UInt8, 1 << 22)
+    stored(x) = x isa Union{Symmetric,Hermitian} ? parent(x) : x
     function compare_call(f, args...)
         a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., IB.Fast()), f(b...))
-        @test isequal(a[1:(end - 1)], b[1:(end - 1)])
+        x = f(a..., IB.Fast())
+        y = f(b[1:(end - 1)]..., wsr, IB.Reference())
+        @test rounding_close(stored(x), stored(y), args[1:(end - 1)])
+        @test isequal(a[1:(end - 2)], args[1:(end - 2)])
     end
-    # The small routes of `sycong!` and `hecong!` round otherwise: the same
-    # NaNs, the rest close to the default, and the inputs before C unchanged.
-    stored(x) = x isa Union{Symmetric,Hermitian} ? parent(x) : x
-    zeroed(x) = map(z -> isnan(z) ? zero(z) : z, stored(x))
-    function compare_close(f, args...)
-        a, b = deepcopy(args), deepcopy(args)
-        x, y = f(a..., IB.Fast()), f(b...)
-        @test isequal(isnan.(stored(x)), isnan.(stored(y)))
-        @test isapprox(zeroed(x), zeroed(y); rtol=sqrt(eps(real(eltype(x)))))
-        @test isequal(a[1:(end - 2)], b[1:(end - 2)])
-    end
-    small(T, m, n) = T <: IB.BlasFloat && max(m, n) <= IB.CONGRUENCE_FAST_ORDER
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         n in ((0:49)..., 65, 257), herm in (false, true), transposed in (false, true),
         ua in ('U', 'L'), uc in ('U', 'L')
@@ -38,7 +30,7 @@
                              IB.sycong_workspace_size(T, trans, m, n),
                              IB.sy2cong_workspace_size(T, trans, m, n, IB.Fast())))
         f, g = herm ? (IB.hecong!, IB.he2cong!) : (IB.sycong!, IB.sy2cong!)
-        (small(T, m, n) ? compare_close : compare_call)(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
+        compare_call(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
         compare_call(g, uc, trans, ua, 0.7, A, U, V, 0, C, ws)
         out = f(uc, trans, ua, 0.7, A, U, 0, copy(C), ws, IB.Fast())
         @test all((uc == 'U' ? i <= j : i >= j) ? isfinite(out[i, j]) :
@@ -50,9 +42,8 @@
         A, U, C = ones(T, 3, 3), ones(T, 3, 2), zeros(T, 2, 2)
         ws = zeros(UInt8, max(IB.sycong_workspace_size(T, 'C', 3, 2, IB.Fast()),
                              IB.sycong_workspace_size(T, 'C', 3, 2)))
-        (small(T, 3, 2) ? compare_close : compare_call)(f, 'l', f === IB.sycong! ? 't' : 'c',
-                                                        'u', 1, strided(A), strided(U), 0,
-                                                        strided(C), ws)
+        compare_call(f, 'l', f === IB.sycong! ? 't' : 'c', 'u', 1, strided(A), strided(U), 0,
+                     strided(C), ws)
     end
     for T in (Float16, Float64, ComplexF64, BigFloat), uf in ('U', 'L'), uc in ('U', 'L')
         F = Matrix{T}(2I, 7, 7)
@@ -66,11 +57,11 @@
         C = wrap(fill(T(NaN), 3, 3), :U)
         ws = zeros(UInt8, max(IB.sycong_workspace_size(T, 'C', 7, 3, IB.Fast()),
                              IB.sycong_workspace_size(T, 'C', 7, 3)))
-        compare_close(IB.congruence!, 0.7, A, U, 0, C, ws)
+        compare_call(IB.congruence!, 0.7, A, U, 0, C, ws)
         basis = wrap === Hermitian ? adjoint(copy(U')) : transpose(copy(transpose(U)))
         ws_basis = zeros(UInt8, max(IB.sycong_workspace_size(T, 'N', 7, 3, IB.Fast()),
                                    IB.sycong_workspace_size(T, 'N', 7, 3)))
-        compare_close(IB.congruence!, 0.7, A, basis, 0, C, ws_basis)
+        compare_call(IB.congruence!, 0.7, A, basis, 0, C, ws_basis)
         # The wrapper call is the flag form.
         flag = (wrap === Hermitian ? IB.hecong! : IB.sycong!)('U', wrap === Hermitian ? 'C' : 'T',
                                                              'L', 0.7, parent(A), U, 0,

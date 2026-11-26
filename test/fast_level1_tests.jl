@@ -7,14 +7,16 @@
         T <: Complex && (x .+= T(0, 1); y .-= T(0, 2))
         x = view(x, 1:stride:length(x))
         y = view(y, 1:stride:length(y))
+        # The elements are small integers, so every order of the sums is
+        # exact and the selections of Fast give the values of the reference.
         for f in (IB.dot, IB.dotc, IB.dotu)
-            @test isequal(f(x, y, IB.Fast()), f(x, y))
+            @test isequal(f(x, y, IB.Fast()), f(x, y, IB.Reference()))
         end
         for f in (IB.asum, IB.iamax)
-            @test isequal(f(x, IB.Fast()), f(x))
+            @test isequal(f(x, IB.Fast()), f(x, IB.Reference()))
         end
         if T !== Int
-            @test isequal(IB.nrm2(x, IB.Fast()), IB.nrm2(x))
+            @test rounding_close(IB.nrm2(x, IB.Fast()), IB.nrm2(x, IB.Reference()), n)
             @test isequal(IB.nrm2(IB.sumsq(x, IB.Fast())), IB.nrm2(x, IB.Fast()))
         end
         for (f, makeargs) in (
@@ -27,17 +29,17 @@
             (IB.rot!, () -> (copy(x), copy(y), 1, 2)),
             (IB.axpy_dot!, () -> (2, x, copy(y), x)))
             args, expected = makeargs(), makeargs()
-            @test isequal(f(args..., IB.Fast()), f(expected...))
+            @test isequal(f(args..., IB.Fast()), f(expected..., IB.Reference()))
             @test isequal(args, expected)
         end
     end
     for (a, b) in ((3.0, 4.0), (3 + 2im, 4 - 1im), (0.0, Inf))
-        @test isequal(IB.rotg(a, b, IB.Fast()), IB.rotg(a, b))
+        @test isequal(IB.rotg(a, b, IB.Fast()), IB.rotg(a, b, IB.Reference()))
     end
     # Mixed types must use the generic path rather than the promoted SIMD path.
     x, y = Float32[1, 2, 3], Float64[4, 5, 6]
     @test IB.dot(x, y, IB.Fast()) === IB.dot(x, y, IB.Reference())
-    @test IB.axpy!(2, x, copy(y), IB.Fast()) == IB.axpy!(2, x, copy(y))
+    @test IB.axpy!(2, x, copy(y), IB.Fast()) == IB.axpy!(2, x, copy(y), IB.Reference())
     @test IB.copy!(zeros(Int, 3), x, IB.Fast()) == [1, 2, 3]
     @test IB.dot(BigFloat.(x), BigFloat.(y), IB.Fast()) == 32
 end
@@ -62,7 +64,7 @@ end
     @test y == ones(2)
     @test_throws ArgumentError IB.axpy!(1im, x, x, IB.Fast())
     @test_throws ArgumentError IB.dot(Number[1], Number[1], IB.Fast())
-    @test IB.nrm2([1, 2], IB.Fast()) === IB.nrm2([1, 2])
+    @test IB.nrm2([1, 2], IB.Fast()) === IB.nrm2([1, 2], IB.Reference())
     # The internal algorithms raise the error of an unsupported algorithm on
     # a kernel without their loop.
     z = ones(16)
@@ -214,7 +216,7 @@ end
         @test isequal(IB.dotc(xs, y, IB.Fast()), IB.dotc(xs, y, d))
         y, z = placed(T, n, 1), placed(T, n, 2)
         y1, y2 = copy(y), copy(y)
-        @test isequal(IB.axpy_dot!(2, x, y1, z, IB.Fast()), IB.axpy_dot!(2, x, y2, z))
+        @test isequal(IB.axpy_dot!(2, x, y1, z, IB.Fast()), IB.axpy_dot!(2, x, y2, z, d))
     end
 end
 

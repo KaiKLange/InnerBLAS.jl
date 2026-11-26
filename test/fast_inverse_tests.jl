@@ -32,7 +32,9 @@
         ((IB.trtri!, ('l', 'n'), IB.trtri_workspace_size), (IB.potri!, ('l',), IB.potri_workspace_size))
         A = T[2 0; 1 3]
         S = view(repeat(A; inner=(2,2)), 1:2:4, 1:2:4)
-        @test isequal(f(prefix..., S, IB.Fast()), f(prefix..., copy(A)))
+        computed, expected = f(prefix..., S, IB.Fast()), f(prefix..., copy(A), IB.Reference())
+        @test rounding_close(first(computed), first(expected), 2)
+        @test isequal(Base.tail(computed), Base.tail(expected))
         singular = T[2 0; 1 0]
         before = copy(singular)
         @test f(prefix..., singular, IB.Fast())[2] == 2
