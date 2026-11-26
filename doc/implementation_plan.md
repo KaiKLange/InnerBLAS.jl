@@ -393,9 +393,10 @@ explicit algorithm or an explicit `Fast` choice.
   of their time. That tile adds 310 MB to the package image (1271 MB
   against 962 MB). Decide whether to include it, or find the part of its
   specializations that the gain needs.
-- The wide tile of the other kernels adds 303 MB to the package image (962
-  MB against 659 MB), of which the unpacked tile of `symm!` and `hemm!`
-  takes about 90 MB by the size of its native code; with the packed wide
+- The wide tile of the other kernels adds 220 MB to the package image (966
+  MB against 746 MB in clones of one path, in images of eight partitions),
+  of which the unpacked tile of `symm!` and `hemm!` takes about 90 MB by
+  the size of its native code; with the packed wide
   tile only, a real `symm!` of orders 64 to 256 keeps the time of the
   default tile. The compositions (`gemm3!`, `gemmw!`, `syrkw!`, the
   congruences, `sygst!`) and the triangular wrappers of `trsm!` and `trmm!`

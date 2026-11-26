@@ -2574,7 +2574,10 @@ the following rules.
    default tile. The entry point reaches that call statically, so the image
    holds its kernels: with the wide tile of `trsm!` as well the native
    image of the Xeon W-2145 takes 1271 MB, with this choice 962 MB, and
-   without the other kernels 659 MB. The factorizations and inverses take
+   without the other kernels 746 MB, in images of eight partitions (the
+   default of a machine of 16 threads; one partition,
+   `JULIA_IMAGE_THREADS=1`, gives about 857 MB for this choice). The
+   factorizations and inverses take
    within 1.1 times the time of the full profile; `trsm!` gains from order
    512 only, where `Fast` subtracts solved blocks with `gemm!`, and
    `potrs!` and `getrs!` not at all, so they keep `Fast()`. The products
