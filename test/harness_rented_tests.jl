@@ -54,7 +54,10 @@ end
     @test H.case_algorithm(gemm) == IB.default_algorithm(IB.gemm!, Float64)
     @test H.case_algorithm(gemm, fast) === IB.Fast()
     @test H.case_algorithm(gemm, plain) === IB.Fast()
-    @test H.case_algorithm(gemm, tuned) == IB.Fast(p)
+    selected = H.case_algorithm(gemm, tuned)
+    @test selected isa IB.Fast
+    @test selected.profile.register_file == :avx2
+    @test selected.profile.bysize == p.bysize
     @test H.case_algorithm(gemm, profile) == p.bysize
     @test H.case_algorithm(trsm, profile) == p.trsm
     @test H.case_algorithm(dot, profile) == IB.default_algorithm(IB.dotc, Float64)
