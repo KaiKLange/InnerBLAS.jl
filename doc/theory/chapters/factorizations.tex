@@ -539,7 +539,17 @@ this range limitation, and the certificate rejects nonfinite factors.
 At the other end of the range, a binary16 column
 $(3,4)^T 2^{13}$ has representable norm $5\cdot 2^{13}$, but
 $\beta-\alpha=-2^{16}$ overflows when computing $\tau$.
-Removing it requires a different, explicitly selected reflector algorithm
+The stored tail is then zero and $\tau$ is infinite. The exact tail is
+$1/2$ and the exact coefficient is $8/5$. A complex example is the column
+$(4+3i,12i)^T s$, of norm $13s$. With $s=2^{e_{\max}-3}$, where
+$e_{\max}$ is the largest unbiased normal exponent, the real part of
+$\beta-\alpha$ is $-17s$ and overflows. Halving either example before QR
+and doubling only the resulting $R$ gives a factorization of the original
+column in exact arithmetic, since positive scaling preserves the reflector.
+The tests check the reconstruction and orthogonality of the rounded factors
+using rational arithmetic. These single-column checks do not bound
+rounding errors across a panel or block.
+Removing the subtraction overflow inside QR requires a different, explicitly selected reflector algorithm
 if the bits of existing reproducible algorithms are to be preserved.
 
 \section{Underflow}

@@ -384,6 +384,44 @@ end
     end
 end
 
+@testitem "geqrf!: finite norm with overflowing reflector subtraction" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    ref = IB.Reference()
+    panel = IB.Unblocked(ref, ref, ref)
+    for T in (Float16, Float32, Float64, ComplexF16, ComplexF32, ComplexF64)
+        R = real(T)
+        # The columns (3,4) and (4+3i,12i) have exact norms 5 and 13.
+        complex_case = T <: Complex
+        scale = ldexp(one(R), exponent(floatmax(R)) - (complex_case ? 3 : 2))
+        magnitude = (complex_case ? 13 : 5) * scale
+        for sign in (-1, 1)
+            alpha = complex_case ? T(4sign, 3) : T(3sign)
+            tail = complex_case ? T(0, 12) : T(4)
+            A = reshape(T[alpha * scale, tail * scale], 2, 1)
+            beta = -sign * magnitude
+            @test isfinite(magnitude) && all(isfinite, A)
+            @test abs(big(real(A[1])) - big(beta)) > big(floatmax(R))
+            for alg in (ref, panel, IB.Blocked(2, ref, ref, panel))
+                ws = geqrf_ws(T, 2, 1, alg)
+                F, tau = IB.geqrf!(copy(A), zeros(T, 1), ws, alg)
+                @test F[1] == beta
+                @test isinf(real(only(tau))) && iszero(F[2])
+                @test_throws ArgumentError qr_certificate(A, F, tau)
+
+                # Positive scaling leaves H unchanged. Restore only R, then
+                # reconstruct the original large column in exact rational arithmetic.
+                F, tau = IB.geqrf!(A ./ R(2), zeros(T, 1), ws, alg)
+                F[1] *= R(2)
+                @test F[1] == beta
+                c = qr_certificate(A, F, tau)
+                tol = 8 * Rational{BigInt}(eps(R))
+                @test only(c.residual2) <= tol^2 * only(c.column2)
+                @test c.orthogonality2 <= tol^2
+            end
+        end
+    end
+end
+
 @testitem "geqrf!: accuracy" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

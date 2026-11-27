@@ -26,7 +26,9 @@ a separate term, then apply the reference [`gerc!`](@ref) update. Empty
 tails take only the leading term. Reflectors are not rescaled against
 underflow: a tiny nonzero tail can overflow `divide(1, alpha-beta)` even
 with finite input and norm. A large finite column can also overflow
-`beta-alpha` while both the norm and the exact reflector are representable.
+`beta-alpha` even when the norm fits and the exact reflector entries are small. For
+example, the Float16 column `[24576, 32768]` gives `beta = -40960`, but
+`beta-alpha = -65536` rounds to `-Inf`.
 Accuracy bounds require finite factors. QR's
 `rounding_depth` and `underflow_weight` are empirical test budgets, not
 proved bounds for every panel and block schedule.

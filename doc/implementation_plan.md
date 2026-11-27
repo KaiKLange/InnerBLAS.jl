@@ -10,8 +10,7 @@ explicit algorithm or an explicit `Fast` choice.
 ## Correctness and validation
 
 - Derive a priori QR residual bounds for the supported panel and block
-  schedules over a stated range of reflector inputs. Test large finite columns
-  where subtracting the diagonal and its reflected value overflows. Prove or
+  schedules over a stated range of reflector inputs. Prove or
   replace the empirical dimension-only budgets. A posteriori certificates do
   not establish those constants. Any scaled reflector construction must be an explicit
   algorithm if it changes reproducible results.
