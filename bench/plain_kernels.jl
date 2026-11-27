@@ -1,8 +1,4 @@
-# The Level 3 kernels other than `gemm!` with the default tile and with the
-# wide tile of a call without an algorithm on x86-64
-# (`InnerBLAS.PLAIN_WIDE_ORDERS`; bench/README.md, "Calls without an
-# algorithm"): the measurement behind the shapes of the rule.
-#
+# Compare explicit wide-product and default profiles.
 # Usage: julia --project=. bench/plain_kernels.jl <eltypes> <orders>
 #
 # `eltypes` and `orders` are comma-separated lists, for example
@@ -10,10 +6,9 @@
 # dimension `k`, the columns of the other operand or of `B`, takes `n`,
 # `n ÷ 4`, `4n` (up to 2048), 12 and 20. Each case runs with a workspace
 # (`ws`) and without one (`task`), with `Fast()` and with the algorithm of
-# the wide tile (`plain_wide_products`). The rows are tab-separated: element
+# the explicit wide tile. The rows are tab-separated: element
 # type, case, mode, `n`, `k`, the time of `Fast()` in ns, the time of the
-# wide tile in ns, their ratio, and whether the rule selects the wide tile
-# for the shape. Each time is the least of 5 batches of about 2 ms. Pin the
+# wide tile in ns, and their ratio. Each time is the least of 5 batches of about 2 ms. Pin the
 # process to one CPU (`taskset -c`).
 
 using InnerBLAS
@@ -45,7 +40,7 @@ function cases(::Type{T}, n, k) where {T}
     C = rand(T, n, n)
     F = copy(S)
     IB.potrf!('U', F, IB.Fast())
-    W, tau, pivots = copy(A), zeros(T, n), zeros(Int, n)
+    W = copy(A)
     tc = T <: Complex ? 'C' : 'T'
     a = one(real(T))
     c = Any[]
@@ -68,13 +63,19 @@ function cases(::Type{T}, n, k) where {T}
         add("trsm " * name, IB.trsm!, dims,
             (w, g) -> (copyto!(P, P0); IB.trsm!(side, 'U', t, 'N', a, A, P, w..., g)))
     end
+    rectangular = copy(B0)
+    rpivots, rtau = zeros(Int, min(n, k)), zeros(T, min(n, k))
+    add("getrf", IB.getrf!, (n, k), (w, g) -> (copyto!(rectangular, B0); IB.getrf!(rectangular, rpivots, w..., g)))
+    add("geqrf", IB.geqrf!, (n, k), (w, g) -> (copyto!(rectangular, B0); IB.geqrf!(rectangular, rtau, w..., g)))
     k == n || return c
     add("potrf U", IB.potrf!, (n,), (w, g) -> (copyto!(C, S); IB.potrf!('U', C, w..., g)))
     add("potrf L", IB.potrf!, (n,), (w, g) -> (copyto!(C, S); IB.potrf!('L', C, w..., g)))
-    add("getrf", IB.getrf!, (n, n), (w, g) -> (copyto!(W, A); IB.getrf!(W, pivots, w..., g)))
-    add("geqrf", IB.geqrf!, (n, n), (w, g) -> (copyto!(W, A); IB.geqrf!(W, tau, w..., g)))
     add("trtri U", IB.trtri!, (n,), (w, g) -> (copyto!(W, A); IB.trtri!('U', 'N', W, w..., g)))
     add("potri U", IB.potri!, (n,), (w, g) -> (copyto!(C, F); IB.potri!('U', C, w..., g)))
+    FL = copy(S)
+    IB.potrf!('L', FL, IB.Fast())
+    add("trtri L", IB.trtri!, (n,), (w, g) -> (copyto!(W, A); IB.trtri!('L', 'N', W, w..., g)))
+    add("potri L", IB.potri!, (n,), (w, g) -> (copyto!(C, FL); IB.potri!('L', C, w..., g)))
     return c
 end
 
@@ -82,20 +83,18 @@ function main(args)
     types = eval.(Meta.parse.(split(args[1], ",")))
     orders = parse.(Int, split(args[2], ","))
     ws = zeros(UInt8, 1 << 28)
-    println(join(("eltype", "case", "mode", "n", "k", "fast_ns", "wide_ns", "ratio", "rule"),
+    println(join(("eltype", "case", "mode", "n", "k", "fast_ns", "wide_ns", "ratio"),
                  '\t'))
     for T in types
-        wide = IB.plain_wide_products(T)
-        wide === nothing && error("no wide tile for $T on this architecture")
+        p = IB.gemm_profile(T, :avx512)
+        wide = IB.Fast(IB.GemmProfile(p.register_file, p.unpacked, p.packed, p.bysize, IB.default_trsm(T)))
         for n in orders, k in unique((n, max(1, n ÷ 4), 4n, 12, 20))
             (k == 4n && k > 2048) && continue
             for (name, f, dims, call) in cases(T, n, k), (mode, w) in (("ws", (ws,)), ("task", ()))
                 fast = least(() -> call(w, IB.Fast()))
                 other = least(() -> call(w, wide))
-                rule = IB.plain_wide_shape(f, T, dims...)
                 println(join((T, name, mode, n, k, round(fast * 1e9; digits=1),
-                              round(other * 1e9; digits=1), round(other / fast; digits=3),
-                              Int(rule)), '\t'))
+                              round(other * 1e9; digits=1), round(other / fast; digits=3)), '\t'))
                 flush(stdout)
             end
         end

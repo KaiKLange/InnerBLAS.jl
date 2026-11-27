@@ -133,21 +133,29 @@ end
 # of the round is that of the slowest caller, in ns per call.
 function caller_round(ops, N, c)
     ready, finished = Threads.Atomic{Int}(0), Threads.Atomic{Int}(0)
+    failed = Threads.Atomic{Bool}(false)
     tasks = map(ops) do (A, B, C)
         Threads.@spawn begin
-            Threads.atomic_add!(ready, 1)
-            while ready[] < c
-                yield()
-            end
-            t = plain_loop('N', 'N', A, B, C, N)
-            Threads.atomic_add!(finished, 1)
-            while finished[] < c
+            try
                 IB.gemm!('N', 'N', 1, A, B, 0, C)
-                yield()
+                Threads.atomic_add!(ready, 1)
+                while ready[] < c && !failed[]
+                    yield()
+                end
+                t = plain_loop('N', 'N', A, B, C, N)
+                Threads.atomic_add!(finished, 1)
+                while finished[] < c && !failed[]
+                    IB.gemm!('N', 'N', 1, A, B, 0, C)
+                    yield()
+                end
+                t
+            catch
+                failed[] = true
+                rethrow()
             end
-            t
         end
     end
+    Base.waitall(tasks)
     return maximum(fetch.(tasks))
 end
 # The least round of `rounds`, each of about `seconds`: `N` is the same for
