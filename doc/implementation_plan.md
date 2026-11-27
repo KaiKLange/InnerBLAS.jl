@@ -295,6 +295,26 @@ explicit algorithm or an explicit `Fast` choice.
   canonical operands than on the views; real views are equal or faster.
   Find the cost in the complex addressing of the canonical driver at small
   orders.
+- The package image takes 857 MB, and its build 24 minutes and 12.7 GB, on
+  the Xeon W-2145 with Julia 1.13.4
+  ([report](../bench/results/2026-11-26_image_size.md)). Decide what the
+  image holds: the element types of the workload behind a preference
+  (Float64 alone gives 194 MB in 3 minutes, and a type left out costs 25 to
+  46 s at the first `gemm!`), the unpacked wide tile of `symm!` and `hemm!`
+  (1,248 native specializations), and the tiles of 1 to 5 columns (120 MB of
+  stored IR and debug information against 59 MB for 6 columns). Decide
+  whether the package stores the heap of its image compressed, which it can
+  set for its own precompilation: 660 MB less on disk, and 520 MB more
+  memory in every process.
+- Report to Julia that an image of several partitions keeps a copy of every
+  inlined `llvmcall` body, 882,307 functions in this image, with the
+  measurements of the report.
+- On Julia 1.14.0-beta1 the workload of Float64 takes 47 minutes to build
+  in place of 3, and that of `gemm!` alone 5 minutes in place of 49 s, in
+  native code generation and not in inference. Find the pass and report it.
+  Build the full image and run the suite on a release candidate of 1.14: its
+  results agree with the reference in a check of sixteen kernels, and SIMD.jl
+  and Enzyme have open work for 1.14.
 
 ## Harness, CI and documentation
 
