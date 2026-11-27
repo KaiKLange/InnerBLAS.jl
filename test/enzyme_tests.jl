@@ -521,6 +521,30 @@ end
     check_enzyme_batch_rules(ComplexF64)
 end
 
+@testitem "Enzyme rules: batched norms before output rounding" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    const IB = InnerBLAS
+    X = reshape([3.0, 1e-45, 1e-60, -1e60, 0.0], 1, :)
+    expected = sign.(vec(X))
+    for policy in ((), (Const(IB.Vectorized{2,1}()),), (Const(IB.Widened{Float64}(IB.Reference())),))
+        r, dr = zeros(Float32, size(X, 2)), zeros(Float32, size(X, 2))
+        fwd = EnzymeRules.FwdConfig{true,true,1,false,false}()
+        EnzymeRules.forward(fwd, Const(IB.nrm2_batch!), Duplicated, Duplicated(r, dr),
+                            Duplicated(X, ones(size(X))), policy...)
+        @test r == Float32.(abs.(vec(X)))
+        @test dr == expected
+
+        fill!(dr, 1)
+        dX = zeros(size(X))
+        args = (Duplicated(r, dr), Duplicated(X, dX), policy...)
+        rev = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 1 + length(args)),false,false}()
+        aug = EnzymeRules.augmented_primal(rev, Const(IB.nrm2_batch!), Const, args...)
+        EnzymeRules.reverse(rev, Const(IB.nrm2_batch!), Const, aug.tape, args...)
+        @test vec(dX) == expected
+        @test all(iszero, dr)
+    end
+end
+
 @testitem "Enzyme rules: real inputs of complex calls, extreme norms and widened solves" tags = [:enzyme, :ad] setup = [
     TestUtils,
 ] begin

@@ -433,17 +433,14 @@ kernels or the explicit precision policy. QR reverse reconstructs the selected
 Fast crossover: a `Blocked` call without a workspace runs, and is
 differentiated as, the reference.
 
-Two limits matter when differentiating inputs with a large dynamic range.
-
 - The Enzyme forward rule for QR forms products of a column and its tangent
   before dividing by the reflector norm. These products and the squared
   norm can overflow or underflow even with finite factors and a representable
   tangent. For example, scaling the column `[3., 4.]` and its radial tangent
   by `1e160` can produce nonfinite tangents.
-- Without `Widened`, forward and reverse rules for `nrm2_batch!` use the
-  norm stored in the output vector as their denominator. A narrower output
-  type can round a nonzero column norm to zero or infinity and lose its
-  derivative. Use an output element type that can represent the norm.
+- Forward and reverse rules for `nrm2_batch!` divide by the column norm
+  in its compute type, before conversion to the output element type.
+  A true zero column contributes zero in both modes.
 
 ```@example guide
 A = rand(4, 3)

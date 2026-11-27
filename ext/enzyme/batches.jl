@@ -198,16 +198,29 @@ end
 
 # nrm2_batch!: the rule of nrm2 for each column; r is written without being
 # read, so its cotangent before the call is zero.
+function batch_norm_algorithm(r, X, rest)
+    alg = isempty(rest) ? IB.plain_algorithm(IB.nrm2_batch!, r, X) : only(rest).val
+    return alg isa IB.Fast ? IB.default_algorithm(IB.nrm2_batch!, r, X) : alg
+end
+
+# The derivative divides by the norm before its final conversion to eltype(r).
+function batch_norm_denominator(r, X, j, alg)
+    eltype(r) === IB.nrm2_result_type(alg, X) && return r[j]
+    return IB.nrm2(view(X, :, j), alg)
+end
+
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.nrm2_batch!)}, ::Type,
                              r::Annotation{<:AbstractVector}, X, rest::Annotation...)
     primal_call(() -> IB.nrm2_batch!(r.val, value(X), map(value, rest)...))
-    if r isa Dup
+    if r isa Dup && X isa Dup
+        alg = batch_norm_algorithm(r.val, X.val, rest)
         for j in eachindex(r.val)
-            rj = precision_algorithm(rest) isa IB.Widened ?
-                 IB.nrm2(view(value(X), :, j), precision_algorithm(rest)) : r.val[j]
-            r.dval[j] = X isa Dup && !iszero(rj) ?
-                        norm_tangent(view(value(X), :, j), view(X.dval, :, j), rj) : zero(rj)
+            rj = batch_norm_denominator(r.val, X.val, j, alg)
+            r.dval[j] = iszero(rj) ? zero(rj) :
+                        norm_tangent(view(X.val, :, j), view(X.dval, :, j), rj)
         end
+    elseif r isa Dup
+        fill!(r.dval, zero(eltype(r.dval)))
     end
     return forward_return(config, r)
 end
@@ -217,9 +230,10 @@ function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.nrm2_batch
     IB.nrm2_batch!(r.val, value(X), map(value, rest)...)
     active = r isa Dup && X isa Dup
     keepX = overwritten(config)[3] && active ? copy(value(X)) : nothing
-    keepr = active ? (precision_algorithm(rest) isa IB.Widened ?
-            [IB.nrm2(view(value(X), :, j), precision_algorithm(rest)) for j in eachindex(r.val)] :
-            copy(r.val)) : nothing
+    keepr = if active
+        alg = batch_norm_algorithm(r.val, X.val, rest)
+        [batch_norm_denominator(r.val, X.val, j, alg) for j in eachindex(r.val)]
+    end
     primal = needs_primal(config) ? r.val : nothing
     shadow = needs_shadow(config) && r isa Dup ? r.dval : nothing
     return AugmentedReturn(primal, shadow, (keepX, keepr))

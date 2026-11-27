@@ -49,9 +49,6 @@ explicit algorithm or an explicit `Fast` choice.
 - Scale the directional reflector formulas in the QR forward rule to avoid
   overflow in products and in the square of the diagonal. Check a finite
   Float64 direction at magnitude `1e160` against higher precision.
-- Use the compute-precision norm as the denominator in both Enzyme rules
-  for `nrm2_batch!` when the result vector has narrower storage. Test
-  columns whose norm rounds to zero or infinity on storage.
 - Extend shared policy resolution beyond the existing GEMM/SYMM and TRSM role
   helpers. Resolve compute type, scalar kinds, algorithm support and operand
   access consistently in execution, workspace queries, accuracy queries and
