@@ -6,8 +6,9 @@ CurrentModule = InnerBLAS
 
 InnerBLAS provides dense linear-algebra kernels for code that runs its own
 threads. Kernels run on the calling thread and use caller-owned scratch memory.
-They allocate nothing when element arithmetic does not allocate. A call
-without an algorithm runs `Fast`, which selects the fastest schedule and
+With concrete algorithms, sufficient workspace and non-allocating element
+arithmetic, their numerical work allocates nothing. Ordinary primal calls
+without an algorithm use `Fast`, which selects a schedule and
 permits reassociation within the precision and structural contracts.
 Explicit algorithms without `Fast` reproduce the same bits for fixed inputs,
 parameters and floating-point environment, except arithmetic NaN signs and
@@ -43,27 +44,28 @@ w = zeros(2)
 IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
 ```
 
-A plain call is all that most code needs. A call without an algorithm runs
-`Fast()`, and a large level 3 call takes its
-scratch memory from a byte vector of its task (see [Workspace](@ref)). For
-the fastest calls, measure the machine once at setup and pass the resulting
-policy, with a workspace of your own where a call must not allocate:
+For repeated GEMM calls, the application can measure a register profile
+once and allocate scratch space for the dimensions it will use:
 
 ```julia
-const policy = IB.Fast(IB.tuned_profile(Float64))   # once, about a second
+B = [2.0 0.0; 1.0 2.0]
+C = similar(A)
+policy = IB.Fast(IB.tuned_profile(Float64))
+m, k = size(A)
+n = size(B, 2)
 ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, policy))
 IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
 ```
 
 `Fast` permits differences in the last bits between machines, layouts and
-releases. Pass `IB.default_algorithm(kernel, T)` as the last argument for the
-same bits everywhere (see [Reproducibility](@ref)); the tuned policy gives
-the fastest calls on one machine (see [Profiles tuned to a machine](@ref)).
+releases. For reproducible arithmetic, pass `IB.default_algorithm(kernel, T)`.
+See [Reproducibility](@ref) and [Profiles tuned to a machine](@ref).
 
 Kernels whose names end in `!` overwrite their output in place, as in the
 BLAS, and return it: one array for most of them, both vectors for `swap!`
-and `rot!`, the matrix with a status for `potrf!`, `getrf!`, `trtri!` and
-`potri!`, and the factor with `tau` for `geqrf!` (the table of the
+and `rot!`, the matrix with a status for `potrf!`, `trtri!` and `potri!`,
+the factors, pivots and status for `getrf!`, and the factor with `tau`
+for `geqrf!` (the table of the
 factorizations below). The other kernels return a value.
 
 ## Conventions
@@ -148,8 +150,9 @@ stated arithmetic across layouts; `Fast` may select a different schedule.
 without reading it, so NaN entries do not survive; `scal!(1, x)` neither
 reads nor writes `x`. `axpy!(0, x, y)` leaves `y` unchanged. `iamax` returns
 0 for an empty vector and the index of the first NaN key if there is one.
-`axpy_dot!` gives `y` the bits of `axpy!` and returns the bits of `dotc(z,
-y)` on the updated `y`, reading each vector once; `z` may be `y` itself.
+With `Reference` or `Vectorized`, `axpy_dot!` gives the bits of `axpy!`
+followed by `dotc(z, y)` with the same algorithm. `Fast` may change the
+reduction order. The call can use `y` itself for `z`.
 
 ```@example guide
 x = [3.0, -4.0]
@@ -224,8 +227,10 @@ Batches of small problems run in one call, which checks the arguments once:
 columns `X[:, i]` and `Y[:, i]`, `trsv_batch!(uplo, trans, diag, A, X)`
 solves with `A[:, :, i]` for `X[:, i]`, and `gemv_batch!(trans, α, A, X, β,
 Y[, ws])` multiplies one `A` by every column of `X`, and `nrm2_batch!(r, X)`
-sets `r[j]` to the norm of `X[:, j]`. Each problem gives the bits of the
-single call, in the order of the batch index, on the calling thread.
+sets `r[j]` to the norm of `X[:, j]`. With reproducible algorithms each
+problem gives the bits of its corresponding single call. `Fast` may select
+a different schedule, such as GEMM for a block of GEMV right-hand sides.
+Both forms run on the calling thread.
 
 ```@example guide
 As3 = zeros(3, 2, 4)                  # four 3 × 2 matrices
@@ -394,8 +399,9 @@ differentiate low-level SIMD code.
 `nrm2`, and products through their ordinary matrix forms. A differentiated
 packed-operand call raises `ArgumentError`. Scalar `rotg` is differentiated by
 Enzyme without a custom rule. The derivative of `asum` is the component sign,
-with zero at zero. Factorization rules return both the factored array and its
-status, and callers may use either.
+with zero at zero. The Cholesky and LU rules preserve the integer status
+returned with the factors. The QR rule returns the factor array and the
+reflector coefficients.
 
 Forward rules compute tangents with kernels; reverse rules compute cotangents
 with the pullbacks above, including active scalar contributions. When the
@@ -426,6 +432,18 @@ kernels or the explicit precision policy. QR reverse reconstructs the selected
 `Unblocked` or `Blocked` schedule, including workspace availability and the
 Fast crossover: a `Blocked` call without a workspace runs, and is
 differentiated as, the reference.
+
+Two limits matter when differentiating inputs with a large dynamic range.
+
+- The Enzyme forward rule for QR forms products of a column and its tangent
+  before dividing by the reflector norm. These products and the squared
+  norm can overflow or underflow even with finite factors and a representable
+  tangent. For example, scaling the column `[3., 4.]` and its radial tangent
+  by `1e160` can produce nonfinite tangents.
+- Without `Widened`, forward and reverse rules for `nrm2_batch!` use the
+  norm stored in the output vector as their denominator. A narrower output
+  type can round a nonzero column norm to zero or infinity and lose its
+  derivative. Use an output element type that can represent the norm.
 
 ```@example guide
 A = rand(4, 3)
@@ -511,9 +529,9 @@ residual of the inverse, `X*A - I`, has the bound of the theory; the
 difference from the exact inverse grows with the condition of `A`.
 `potri!` takes the same `Blocked` and forms the product of the inverse
 with its adjoint with `trmm!` and the algorithm `panel` and with `gemm!`
-and `herk!` and the algorithm `update`. The solves `potrs!` and `getrs!` take the algorithm of `trsm!`,
-whose bits do not depend on it, and overwrite `B`, a matrix of right-hand
-sides. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
+and `herk!` and the algorithm `update`. The solves `potrs!` and `getrs!`
+overwrite the right-hand sides in `B`. Their substitutions follow the
+reference order. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
 `trmm!` to the full matrix of `A` in their required workspace, which also
 holds the workspace of those calls, and store its triangle; this costs
 twice the multiplications of LAPACK's reduction.
@@ -541,8 +559,8 @@ profile, with the additional schedule choices allowed by Fast.
 
 For `geqrf!`, `vectorized_geqrf(T)` composes the vectorized `nrm2`, `gemv!`
 and `gerc!` column by column without a workspace; `blocked_geqrf(T)` groups
-reflector applications into matrix products, needs a workspace and produces
-different bits. `Fast`, and so a call without an algorithm, takes the blocked
+reflector applications into matrix products when given a workspace. It falls
+back to `Reference()` without one. The two schedules can produce different bits. `Fast`, and so a call without an algorithm, takes the blocked
 schedule when it has a workspace, its own or that of its task, and the
 vectorized one otherwise. Both can be named explicitly:
 
@@ -561,31 +579,27 @@ Kernels take scratch memory from the caller. A workspace is a `Vector{UInt8}`,
 a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
 the required byte count for the dimensions and algorithm.
 
-A plain call needs none of this. A level 3 kernel with an optional workspace,
-called without a workspace and without an algorithm or with `Fast`, takes the
-workspace of its task (`task_workspace`) once its work reaches
-`TASK_WORKSPACE_WORK` elementary products: a byte vector in the task's local
-storage that is created on first use, grows on demand and is never shared
-between tasks. The first such call of a task allocates it; later calls
-allocate nothing. Pass a workspace, or an explicit algorithm other than
-`Fast`, where a call must never allocate, as in a loop that preallocates
-everything. Compositions with a
-non-bits compute type, such as `BigFloat`, allocate typed intermediates because
-a byte workspace cannot hold those values; see [Element types](@ref).
+Level 3 kernels with an optional workspace can borrow a byte vector from
+the calling task when the arrays share one BLAS element type and the call
+uses `Fast` or omits the algorithm. The usual threshold is
+`TASK_WORKSPACE_WORK` elementary products. For `syrk!`, `herk!`, `syr2k!`,
+`her2k!` and `gemmt!` the threshold is eight times as large, counting
+`n*n*k` products. A task allocates the vector on first use and grows it
+when it needs more bytes. Give each caller a workspace of sufficient size
+to avoid those allocations. Compositions with a non-bits compute type such
+as `BigFloat` still allocate typed intermediates. See [Element types](@ref).
 
 On x86-64, `gemm!` without an algorithm has two register tiles: the default
 tile and a tile for 32 registers of 64 bytes (`PLAIN_WIDE_TILE`). The first
 call without an algorithm and without a workspace of a process, for each BLAS
 element type, times both on a small product, about a millisecond, and
 allocates the operands of that timing. Later calls of `gemm!` without an
-algorithm run the wide tile when it was faster, for the shapes and flags
-of the rule in the docstring of `PLAIN_WIDE_TILE`, and the default tile
-otherwise. The timing runs the code that the process
-loaded, so a process whose code has no such registers keeps the default
-tile. Both tiles give the same bits, so the choice changes the speed only.
+algorithm use the wide tile on eligible shapes when its measured time is
+below 90% of the default tile's time. The rule in the docstring of
+`PLAIN_WIDE_TILE` gives the shape and flag criteria. Both tiles give the same bits, so the choice changes the speed only.
 A call with a workspace never times: it uses the choice of an earlier call,
-or the default tile. A call with an algorithm, `Fast()` included, reads no
-state of the process.
+or the default tile. An explicit algorithm bypasses this tile choice.
+`Tuned()` has its own process-local profile cache.
 
 
 | Kernels | Query |
@@ -632,21 +646,20 @@ minimum raises an
 workspace is written during the call and must not be shared with another
 active call or alias an operand.
 
-A query without an algorithm sizes the workspace of a call without one. With
-`Fast` the query covers every schedule that it can select, a shorter buffer
-selects among the schedules that fit it, and the bits can depend on the
-workspace. With the reproducible algorithms a workspace below the query
-raises, and the docstring of a kernel states where a call with the queried
-workspace gives the bits of the call without one. Some
-explicit algorithms need a workspace, such as `Packed` and the blocked
-`geqrf!`; the docstring of each states what happens without one.
+A query without an algorithm sizes the corresponding call. Use the same
+algorithm for both when selecting one explicitly. Most kernels require the
+full queried size when a workspace is supplied. A kernel that supports
+optional buffers or a smaller-workspace schedule states its minimum in its
+docstring. `Packed` GEMM requires a workspace. Explicit `Blocked` QR uses
+its blocked schedule with workspace and `Reference()` without one.
 
-A buffer sized for the largest problem serves every smaller one:
+For a known set of problem sizes, take the largest of their byte counts:
 
 ```@example guide
-nmax = 512
-ws = zeros(UInt8, IB.gemm_workspace_size(Float64, nmax, nmax, nmax))
-for n in (64, 128, 512)
+orders = (64, 128, 512)
+bytes = maximum(n -> IB.gemm_workspace_size(Float64, n, n, n), orders)
+ws = zeros(UInt8, bytes)
+for n in orders
     P, Q, R = rand(n, n), rand(n, n), zeros(n, n)
     IB.gemm!('N', 'N', 1.0, P, Q, 0.0, R, ws)
 end
@@ -681,9 +694,8 @@ Cs ≈ As * Bs                         # true
 A triangle that many solves share is packed the same way:
 `pack_triangle(side, uplo, transA, diag, A, buffer[, alg])` copies `op(A)`
 into `packed_triangle_size(T, side, k[, alg])` bytes, and `trsm!(α, PA, B,
-ws)` solves with it, with the bits of `trsm!(side, uplo, transA, diag, α, A,
-B)` and a workspace of `trsm_workspace_size(PA, n)` bytes for the other
-dimension `n` of `B`.
+ws)` follows the substitution order of `Reference()`. The workspace size is
+`trsm_workspace_size(PA, n)` bytes for the other dimension `n` of `B`.
 
 ```@example guide
 Ls = Matrix(LowerTriangular(rand(300, 300)))
@@ -699,8 +711,7 @@ nothing # hide
 
 ## Algorithms
 
-Every kernel takes an optional algorithm as its last argument. Without one
-it runs `Fast()`, which selects among the algorithms below by dimensions,
+Most primal kernels take an optional final algorithm. Omitting it selects `Fast()`, which selects among the algorithms below by dimensions,
 element types, layout and workspace. `default_algorithm(kernel, args...)` is
 the reproducible default of a kernel, called "the default" in this guide; it
 depends only on the kernel and the element types, never on the machine:
@@ -904,7 +915,10 @@ bits are those of the other targets. Julia compiles a package image for
 the host by default, so the software routine runs only with an explicit
 target without the instruction or on a CPU without it.
 
-A call without an algorithm runs `Fast()`, which is outside this guarantee.
+Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
+without an algorithm use their reproducible default. For example,
+`geqrf_pullback!` accepts an explicit `Fast` policy when the caller supplies
+`primal_workspace` to identify the primal QR schedule.
 `default_algorithm(kernel, T)` returns the reproducible algorithm of a kernel
 for arrays of element type `T`; its parameters are the same on every machine,
 so a call with it gives the same bits everywhere:
@@ -1029,10 +1043,10 @@ end
 nothing # hide
 ```
 
-Each result is bitwise identical to the same call made alone. Blocking a
-larger problem across tasks is up to the caller; for example, the rows of
-a product can be split into blocks, each computed by `gemm!` on views, and
-the bits of each element do not depend on the split.
+Splitting a matrix product across tasks changes its call dimensions and
+can change the schedule chosen by `Fast`. Where bitwise agreement with a
+single GEMM matters, use an explicit reproducible algorithm that keeps the
+same inner-product order for the full matrix and for each row block.
 
 The package image covers a bounded set of default and Fast signatures,
 including selected views and explicit triangular algorithms. Other argument
@@ -1071,8 +1085,9 @@ application choices.
 
 ## Accuracy queries
 
-Each kernel states a bound on its rounding error. Two functions give its
-parameters for a given algorithm, element type and dimensions:
+The arithmetic kernels expose error parameters for a given algorithm,
+element type and dimensions. Consult the kernel's docstring for the scope
+of the bound. For example, QR reports empirical test budgets.
 
 - `rounding_depth(kernel, alg, T, dims...)`: the depth `D`, the largest
   number of roundings on a path from an exact term to an output element;
@@ -1098,7 +1113,7 @@ anything:
 
 - a `DimensionMismatch` for operands whose sizes do not fit;
 - an `ArgumentError` for an invalid flag, an abstract or union element type,
-  offset axes, a complex scalar for real data, an output that cannot hold
+  offset axes, a scalar with a nonzero imaginary part for real data, an output that cannot hold
   the result type, an algorithm the kernel does not accept, an element type
   the kernel does not support, or a workspace that is too short.
 

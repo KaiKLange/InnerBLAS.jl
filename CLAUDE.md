@@ -5,9 +5,10 @@ This file defines repository-wide rules for InnerBLAS.jl.
 ## Package scope
 
 InnerBLAS.jl is a pure-Julia package of dense linear-algebra kernels for use
-inside threaded code. Each kernel is single-threaded, non-allocating, and free
-of global state. The package does not wrap or call an external BLAS or LAPACK
-library, except as a test reference.
+inside threaded code. Kernels run on the calling thread and use Julia
+arithmetic. External BLAS and LAPACK libraries serve as test references
+and benchmark backends. The workspace and algorithm rules below specify
+when an entry point can allocate or consult process state.
 
 ## Commands
 
@@ -43,9 +44,8 @@ library, except as a test reference.
   tests as CI does.
 - The package image is built with one image thread, which
   `src/precompile.jl` sets for the precompilation of the package whatever
-  `JULIA_IMAGE_THREADS` holds. After a change of `src/`, the build takes about
-  24 minutes and 13 GB on the Xeon W-2145 with Julia 1.13, once for each set
-  of flags (`--check-bounds`); an image of several partitions takes 37 GB.
+  `JULIA_IMAGE_THREADS` holds. For timings and memory use by source revision,
+  build flags and partition count, see [the Xeon image measurements](bench/results/2026-11-26_image_size.md).
 - Tests use ReTestItems. Test files must end in `_tests.jl` and contain
   `@testitem` definitions.
 - The repository uses BlueStyle, but CI has no separate formatting check.
@@ -69,26 +69,21 @@ do not commit when a check fails.
 ## Design requirements
 
 - A kernel runs on the calling thread. It never starts tasks or threads.
-- A kernel called with a workspace, or with an explicit algorithm other than
-  `Fast`, allocates nothing. Every public kernel has an AllocCheck test
-  (`check_allocs`) of such a form. A call without a workspace and without an
-  algorithm or with `Fast` can take the workspace of
-  its task (`task_workspace`) from `TASK_WORKSPACE_WORK` elementary products:
-  the first such call of a task allocates the vector, later calls do not. The contract covers element types whose arithmetic
-  does not allocate. For a type whose arithmetic allocates, such as
-  `BigFloat`, a kernel allocates what that arithmetic allocates and, in a
-  composition, the arrays of its intermediates of that type, which the byte
-  workspace cannot hold; such types are supported for correctness, for example as higher-precision test
-  references, and the AllocCheck tests use the non-allocating types. A kernel
-  that needs scratch memory takes a workspace
-  argument, and a companion function returns the required workspace size for
-  given dimensions and parameters. The kernel checks that the workspace is
-  large enough and raises an explicit error when it is not.
-- No global mutable state. Blocking parameters, register-tile sizes and similar
-  choices are arguments or fields of an argument, never module-level mutable
-  values and never read from the environment. An element type that carries
-  global settings of its own, such as the precision and rounding mode of
-  `BigFloat`, makes results depend on those settings.
+- With a concrete resolved algorithm and sufficient caller-owned workspace,
+  the numerical kernel allocates nothing for non-allocating element arithmetic.
+  Every public kernel has an AllocCheck test (`check_allocs`) of an
+  allocation-free form. Level 3 calls with an optional workspace can borrow
+  task-local scratch under the conditions in `task_workspace`. First use and
+  growth can allocate. Products on a triangle use eight times the usual
+  work threshold. For types such as `BigFloat`, element arithmetic allocates
+  and compositions can require typed intermediates outside the byte workspace.
+  Workspace queries return sufficient sizes. Document mandatory minima and
+  any optional buffers or fallback schedules, and reject insufficient storage
+  for the selected method.
+- Pass blocking parameters and register tiles to the arithmetic kernels as
+  arguments or fields. The convenience layer can cache explicit `Tuned()`
+  selection and the plain GEMM tile described below. Element types such as
+  `BigFloat` can depend on their own precision and rounding settings.
 - A choice that changes floating-point association, such as a block edge, an
   unroll width or an accumulator count, is a stated input. For fixed inputs and
   parameters and floating-point environment, a kernel returns bitwise identical
@@ -105,15 +100,13 @@ do not commit when a check fails.
   with and without a workspace, or between a profile and the default are a
   contract only where a docstring states them; a faster schedule replaces
   them otherwise, and tests then compare with error bounds.
-- A call without an algorithm runs `Fast()` (`plain_algorithm`), and its
-  workspace query sizes that call. `default_algorithm(kernel, ...)` is the
-  reproducible algorithm of a kernel, which `Fast` starts from. On x86-64,
-  `gemm!` without an algorithm also times a second tile once per process and
-  runs the faster one (`PLAIN_WIDE_TILE`): the entry point reads that
-  choice, both tiles give the same bits, and no other call reads process
-  state. Its
-  parameters are the same on every machine, so a call with it gives
-  the same bits everywhere, and no kernel detects the machine. The vector
+- Ordinary primal entry points use `Fast()` when the caller omits the
+  algorithm. Direct pullbacks have their own documented defaults. Use
+  `default_algorithm(kernel, ...)` for the portable reproducible schedule.
+  On x86-64, plain GEMM can time two bitwise-equivalent tiles once per BLAS
+  element type per process. Only a call without a workspace initiates timing.
+  The wide tile applies to eligible shapes if its time is below 90% of the
+  default tile's time. Explicit algorithms bypass this choice. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
   for a kernel whose operands and scalar broadcasts of one vector exceed the
   nominal register budget of 384 bytes at 64. This is a design heuristic,
@@ -129,8 +122,8 @@ do not commit when a check fails.
   names or a setup-time detector outside the kernels selects, or from a
   measurement on the host (doc/design.md, section 10), and passes them as the
   algorithm argument, as it passes a workspace. Records store the parameters
-  of every call, and passing the same parameters on another machine gives the
-  same bits, because LLVM splits wide vectors into the hardware's without
+  of every call, and a reproducible algorithm with the same parameters on another machine
+  gives the same bits, because LLVM splits wide vectors into the hardware's without
   changing any lane's arithmetic. Tuning measures the host rather than
   detecting it: a value read from the host at compile time is captured once in
   the package image, which a multi-target image carries to other CPUs, and a

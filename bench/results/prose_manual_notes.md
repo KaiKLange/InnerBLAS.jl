@@ -1,8 +1,8 @@
 # Manual prose context
 
-Extracted on 2026-11-07 from revision `d47da93492511af08ebc5c29e70324b5174364c6` while separating
+The original sections were extracted on 2026-11-07 from revision `d47da93492511af08ebc5c29e70324b5174364c6` while separating
 current documentation from measurement history. These excerpts retain the
-original observations and their limitations. They are not current performance
+original observations and their limitations. Later additions name their sources. They are not current performance
 guarantees or the source of truth for selection rules. No measurements were
 run for this edit. Where an excerpt provides no raw record or tested revision,
 that provenance remains unavailable. Current policy is in the
@@ -1030,3 +1030,31 @@ Source: `doc/theory/chapters/gemm.tex` at the revision above. The manual
 stated that the AVX-512 profile tiles were selected from complete-product
 measurements on a Xeon W-2145 with a 32 KiB, eight-way L1. This historical
 selection does not establish a universal cache-capacity requirement.
+
+## Xeon precompile workload costs in November 2026
+
+The workload comparison was documented in `2eab92d` and the canonical-operand
+measurements in `eb97fac`. The commits identify the published account. The
+original account does not identify a raw record for each build.
+
+Each group of the workload was measured against the package image without
+it, on a Xeon W-2145 with Julia 1.13.2 and one image thread
+(`JULIA_IMAGE_THREADS=1`). First calls are the time of one call in a fresh
+process at order 64, Float64 and ComplexF64. Image sizes of the excluded
+groups come from probe packages that precompile only those calls.
+
+| Group | Image | Build | First calls without → with |
+|:--|--:|--:|:--|
+| Level 1 on columns and rows, `sumsq`, `axpy_dot!`, `Fast()` ASUM and column `dotc`; GEMV on column ranges; `Fast()` SYMV and HEMV without a workspace | +23.9 MB (6.0%) | +55 s | 0.05–0.81 s → 0 |
+| Real compositions: `sycong!`, `gemm3!`, `sygst!` 1 and 2, `potrf_pullback!` | +46.1 MB (11.6%) | +125 s | 30–32 s → 0 (`sycong!`), 4.3–12 s → 0 (the others) |
+| Real compositions outside the group, with it | | | `sy2cong!` 0.23 s, `pocong!` 0.14 s, `syrkw!` 1.4 s, `gemmw!` 0.66 s, `Fast()` `sycong!` 0.46 s (Float64, order 48, canonical operands) |
+| Not covered: Level 1 on views by step ranges | 7.5 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
+| Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
+| Not covered: complex compositions | | | `hecong!` 9.0 s, `gemm3!` 2.6 s, `hegst!` 5.2 s, `potrf_pullback!` 4.1 s, `pocong!` 4.7 s (ComplexF64, order 48, canonical operands) |
+
+With both groups the image was 468.0 MB instead of 398.0 MB (+17.6%), its
+build took 875 s instead of 695 s, and loading the package took 0.83 s
+instead of 0.73 s (0.78 s with the first group alone). With the canonical
+operands of the compositions and of views at the Level 3 entries, the image
+with both groups is 449.4 MB and its build takes about 660 s, since the
+compositions and views share the drivers of one operand type.

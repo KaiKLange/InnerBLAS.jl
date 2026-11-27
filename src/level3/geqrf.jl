@@ -25,7 +25,9 @@ reference [`gemv!`](@ref) `'C'` order, with the implicit leading one as
 a separate term, then apply the reference [`gerc!`](@ref) update. Empty
 tails take only the leading term. Reflectors are not rescaled against
 underflow: a tiny nonzero tail can overflow `divide(1, alpha-beta)` even
-with finite input and norm. Accuracy bounds require finite factors. QR's
+with finite input and norm. A large finite column can also overflow
+`beta-alpha` while both the norm and the exact reflector are representable.
+Accuracy bounds require finite factors. QR's
 `rounding_depth` and `underflow_weight` are empirical test budgets, not
 proved bounds for every panel and block schedule.
 

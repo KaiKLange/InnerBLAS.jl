@@ -1,17 +1,17 @@
 """
     InnerBLAS
 
-Single-threaded dense linear-algebra kernels for threaded code or constrained
-environments, which allocate nothing in a call with a workspace or with an
-explicit algorithm other than [`Fast`](@ref).
+Dense linear-algebra kernels that run on the calling thread. Callers can
+supply scratch space and choose a numerical algorithm for repeated calls.
 
 The kernels use BLAS names and are not exported; call them qualified, as in
 `InnerBLAS.gemv!('N', α, A, x, β, y)`, so that they do not clash with the
 exported names of `LinearAlgebra`. The `gemv!` and `gemm!` entry points accept
 a matrix operand either with a BLAS character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
 `adjoint` wrapper, and the triangular kernels `trsv!`, `trmv!`, `trsm!` and
-`trmm!` also accept the triangular wrappers of `LinearAlgebra`. Every kernel takes an optional last argument, an
-[`Algorithm`](@ref), that selects the implementation and carries its parameters.
+`trmm!` also accept the triangular wrappers of `LinearAlgebra`. Most kernels
+accept an optional final [`Algorithm`](@ref) that selects the implementation
+and carries its parameters.
 
 An arithmetic kernel computes in `T`, the promotion of the element types of
 its array arguments, unless an explicit [`Widened`](@ref) policy selects
@@ -25,17 +25,16 @@ types must be concrete, and arithmetic kernels require subtypes of `Number`: an 
 `Number`, or a union such as `Union{Float32,Float64}`, raises an
 `ArgumentError`.
 
-A call with a workspace, or with an explicit algorithm other than
-[`Fast`](@ref), allocates nothing for element types whose arithmetic does not
-allocate. A call without a workspace and without an algorithm, or with
-`Fast`, can take the workspace of its task ([`task_workspace`](@ref)): the
-first such call of a task allocates the vector, and a later call that needs
-more bytes grows it. The kernels keep no mutable global state; on x86-64,
-`gemm!` without an algorithm reads one choice of register tile that the
-process makes once ([`PLAIN_WIDE_TILE`](@ref)). For a type whose arithmetic allocates, such as `BigFloat`, a kernel
-allocates what that arithmetic allocates and, in a composition, the arrays of
-its intermediates, and its results depend on the type's own global settings,
-such as the `BigFloat` precision.
+For element types with non-allocating arithmetic, the numerical work
+allocates nothing with a resolved algorithm and sufficient workspace.
+Eligible Level 3 calls with [`Fast`](@ref) can acquire [`task_workspace`](@ref)
+when the caller omits the workspace. Creating or growing that vector can
+allocate. The [`Tuned`](@ref) convenience layer can also allocate when it
+resolves a profile. On x86-64, plain `gemm!` selects a register tile once
+per process and BLAS element type ([`PLAIN_WIDE_TILE`](@ref)). Types such
+as `BigFloat` incur the allocation costs of their arithmetic and any arrays
+used for intermediate results. Their own settings, such as precision, affect
+the result.
 """
 module InnerBLAS
 

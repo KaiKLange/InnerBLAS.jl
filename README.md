@@ -5,15 +5,14 @@
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
 
 InnerBLAS is a pure-Julia package of dense linear-algebra kernels for use
-inside threaded code. Kernels run on the calling thread and keep no mutable
-global state. A call with a workspace, or with an explicit algorithm other
-than `Fast`, allocates nothing for element types whose arithmetic does not
-allocate. A call without a workspace and without an algorithm, or with
-`Fast`, can take the workspace of its task: the first such call of a task
-allocates that vector, and a later call that needs more bytes grows it. On
-x86-64, `gemm!` without an algorithm also keeps one choice of register tile
-per process. Types such as `BigFloat` remain supported for correctness, with
-the allocation costs of their arithmetic.
+inside threaded code. Kernels run on the calling thread. With a resolved
+algorithm, sufficient caller-owned scratch space and non-allocating element
+arithmetic, their numerical work allocates nothing. Eligible `Fast` calls
+can obtain scratch space from the calling task when no workspace is supplied.
+Creating or growing that vector can allocate. Resolving a `Tuned()` profile
+can also allocate. On x86-64, plain GEMM keeps one choice of register tile
+per process and BLAS element type. Types such as `BigFloat` retain the
+allocation costs of their arithmetic.
 
 ## Operations
 
@@ -74,19 +73,20 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C)
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
 
-A plain call is all that most code needs. A call without an algorithm runs
-`Fast()`, which selects the fastest schedule for the dimensions, element types
-and layout. Large level 3 calls take scratch memory from a byte vector that
-each task keeps for itself, created at the first such call. On x86-64, the
-first plain `gemm!` of a process times a second register tile for AVX-512
-code, about a millisecond, and plain `gemm!` calls then use the faster one;
-the results are the same bits with either. Two additions give
-the fastest calls:
+A plain GEMM call runs `Fast()`, which selects a schedule using the dimensions,
+element types and layout. Large Level 3 calls with an optional workspace can
+reuse a task-local byte vector. On x86-64 the first plain GEMM without a
+workspace for each BLAS element type times two register tiles. The wide tile
+is used on eligible shapes if it meets the timing threshold. Both tiles give
+the same bits.
+
+To choose a profile during setup and give GEMM a reusable workspace for the
+matrices above:
 
 ```julia
-# Once, at setup: measure this machine's register tiles (about a second per type).
-const policy = InnerBLAS.Fast(InnerBLAS.tuned_profile(Float64))
-# A workspace of your own makes every call allocation-free.
+policy = InnerBLAS.Fast(InnerBLAS.tuned_profile(Float64))
+m, k = size(A)
+n = size(B, 2)
 ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k, policy))
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
 ```
@@ -99,8 +99,7 @@ the kernel as the last argument:
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64))
 ```
 
-Workspace
-queries return byte counts including alignment slack; reuse one buffer across
+Workspace queries return byte counts including alignment slack; reuse one buffer across
 sequential calls, and give each concurrent call its own. The
 [user guide](doc/src/guide.md#workspace) lists the queries and explains
 reusable packed operands.
@@ -135,7 +134,9 @@ and [Fast policy](doc/src/fast_policy.md) describes explicit schedule selection.
 Workspace is written during a call and must be exclusive to that call. It must
 not alias an operand or storage used by another active call.
 
-A call without an algorithm runs `Fast()`. `default_algorithm(kernel, T)` is
+Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
+use their reproducible defaults when the caller omits the algorithm.
+`default_algorithm(kernel, T)` is
 the reproducible algorithm of a kernel; it depends on element types, never on
 the host CPU. For fixed inputs,
 algorithm parameters, and floating-point environment, algorithms without Fast repeat
@@ -152,7 +153,7 @@ The required environment is round-to-nearest, ties-to-even with gradual
 underflow on each calling thread. `check_environment()` checks it without
 changing it; see the theory for the assumptions.
 
-The default GEMM and rank-k algorithm is `BySize`, using inner blocks of 256
+The reproducible default for GEMM and rank-k products is `BySize`, using inner blocks of 256
 steps. It uses the same blocks with or without workspace, so packing selection
 does not change results. Explicit `Unpacked` accumulates the entire inner
 dimension; `Packed` results depend on `kc`. Reproducible TRSM drivers preserve

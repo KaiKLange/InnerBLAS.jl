@@ -10,9 +10,10 @@ their models to batches, weighted products, congruences and derivatives. The
 user guide defines how to call these operations; this text explains their
 arithmetic and the bounds used to check them.
 
-Each kernel runs on the calling thread and keeps no global mutable state.
-The caller supplies parallelism and scratch workspace. For element types
-whose arithmetic does not allocate, kernels allocate nothing. Types such as
+Each kernel runs on the calling thread. Callers can supply scratch storage
+to avoid allocating it during a call. Eligible \code{Fast} calls can also
+create or grow a byte vector in task-local storage. On x86-64, a GEMM call
+without an algorithm or workspace can allocate during first-use tile timing. Types such as
 \code{BigFloat} allocate through their arithmetic and through typed
 intermediates that a byte workspace cannot hold. Their own precision and
 rounding settings also affect results. These types provide higher-precision
@@ -63,8 +64,7 @@ through details that the text states without calculation.
 Examples use parameters for the performance cores of the Apple M1 processor.
 Instruction parameters come from published microbenchmarks; the bandwidths
 and transfer granularity are illustrative model assumptions. They do not
-establish a measured performance ceiling for this package. Default parameters
-are machine-independent. A caller may
+establish a measured performance ceiling for this package. The parameters returned by \code{default\_algorithm} are portable. A caller may
 supply parameters chosen from measurements on the target machine; the example
 values do not select parameters in the kernels.
 
@@ -91,7 +91,7 @@ below lists the main rules and where each is justified.
   The packed matrix multiplication kernel keeps an
     $\mr\times\nr$ tile of the result in registers and packs its operands. &
     \Cref{ch:gemm} \\
-  A kernel that needs scratch memory takes it from the caller. &
+  Explicit workspaces support allocation-free calls on native types. &
     \Cref{sec:workspace} \\
   Triangular-solve tests check the residual. &
     \Cref{sec:trsv-error} \\

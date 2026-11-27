@@ -19,10 +19,9 @@ const Workspace = Union{Vector{UInt8},Memory{UInt8},
 """
     TASK_WORKSPACE_WORK = 262144
 
-Smallest number of elementary products (`m n k` for a matrix product) at
-which a call without a workspace and without an algorithm, or with
-[`Fast`](@ref), takes the workspace of its task ([`task_workspace`](@ref)). Smaller calls run without
-scratch memory and allocate nothing.
+Work threshold for borrowing task-local scratch in Level 3 kernels on arrays
+of one BLAS element type. GEMM counts `m*n*k` products. Triangle products
+use eight times this threshold. See [`task_workspace`](@ref).
 """
 const TASK_WORKSPACE_WORK = 262144
 
@@ -40,10 +39,9 @@ The level 3 kernels with an optional workspace (`gemm!`, `symm!`, `hemm!`,
 without a workspace and without an algorithm or with [`Fast`](@ref) on arrays
 of one BLAS type, take this vector when their work reaches
 `TASK_WORKSPACE_WORK`, eight times that for the products on a triangle, and
-then run as the call with a workspace does. The first such
-call in a task allocates, later ones do not. A call
-that passes a workspace or an explicit algorithm other than [`Fast`](@ref)
-never uses it and allocates nothing. Code that holds the vector must not call
+then run with the acquired workspace. First use creates the vector, and
+a call that exceeds its current capacity can allocate again. A supplied
+workspace bypasses task-local storage. Code that holds the vector must not call
 such a kernel while it uses the vector.
 """
 @noinline function task_workspace(bytes::Integer)

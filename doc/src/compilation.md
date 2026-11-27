@@ -12,7 +12,7 @@ explicit measurement chooses those parameters.
 | Package precompilation | Compile the declared core calls for the four BLAS element types. No tuning runs. |
 | Package loading | Load a compatible image. No workload or profile measurement runs. |
 | Application setup | Choose an algorithm, allocate workspace, optionally prepack operands, and warm the actual signatures. |
-| Kernel entry | Check arguments and select from existing drivers using explicit parameters, dimensions, layout and workspace. |
+| Kernel entry | Check arguments and select from existing drivers using explicit parameters, dimensions, layout and workspace. On x86-64 a plain GEMM without a workspace can time two tiles once per BLAS type. |
 | Inner loops | Execute a concrete implementation without tuning or profile lookup. |
 | First use outside the core set | Compile the missing argument or algorithm specialization. |
 
@@ -51,12 +51,11 @@ all compositions and all such array types share one set of compiled
 drivers. The Level 3 entries convert in the same way when an operand is a
 view by unit ranges or a matrix in a workspace, so that views, wrappers and
 the pullbacks share these drivers; calls on plain matrices keep the drivers
-of `Matrix`, which convert nothing. The complex compositions compile at their
-first call, in 2 to 11 s at order 48 for ComplexF64. SYR, HER, SYR2, HER2,
+of `Matrix`, which convert nothing. Complex compositions can compile on first use. SYR, HER, SYR2, HER2,
 TRSV and TRMV with a workspace are covered on vectors and on rows of a matrix,
 the strided vectors that they copy into the workspace. Other strided vector
 types, such as views by step ranges, compile at their first call; they share
-the inner kernels of rows, so their Level 1 first calls take about 0.1 s. The
+the inner kernels used for rows. The
 tests use non-unit scalars and short dimensions to check reuse beyond the
 build inputs. This is a signature coverage promise, not a promise that every
 method of every public function is precompiled.
@@ -134,7 +133,7 @@ branches suffice. Do not multiply these dimensions through every wrapper.
 Julia's `JULIA_CPU_TARGET` controls image generation; `-C` controls session JIT
 targeting. A host feature query does not identify every code variant in use.
 Julia handles compatible native-code selection. InnerBLAS leaves algorithm
-selection explicit or measured at setup. Tuning parameters and native-code
+selection to the supplied algorithm, with first-use selection for lazy policies and plain x86-64 GEMM. Tuning parameters and native-code
 caches have different validity requirements.
 
 Runtime character flags can cause an explicit GEMM algorithm to compile all
@@ -143,49 +142,15 @@ A function boundary alone does not guarantee that inference stops at that
 boundary. Keep any deliberate dynamic dispatch outside the hot loop, and
 check compilation as well as warmed execution before changing the boundary.
 
-## Coverage costs
-
-Each group of the workload was measured against the package image without
-it, on a Xeon W-2145 with Julia 1.13.2 and one image thread
-(`JULIA_IMAGE_THREADS=1`). First calls are the time of one call in a fresh
-process at order 64, Float64 and ComplexF64. Image sizes of the excluded
-groups come from probe packages that precompile only those calls.
-
-| Group | Image | Build | First calls without → with |
-|:--|--:|--:|:--|
-| Level 1 on columns and rows, `sumsq`, `axpy_dot!`, `Fast()` ASUM and column `dotc`; GEMV on column ranges; `Fast()` SYMV and HEMV without a workspace | +23.9 MB (6.0%) | +55 s | 0.05–0.81 s → 0 |
-| Real compositions: `sycong!`, `gemm3!`, `sygst!` 1 and 2, `potrf_pullback!` | +46.1 MB (11.6%) | +125 s | 30–32 s → 0 (`sycong!`), 4.3–12 s → 0 (the others) |
-| Real compositions outside the group, with it | | | `sy2cong!` 0.23 s, `pocong!` 0.14 s, `syrkw!` 1.4 s, `gemmw!` 0.66 s, `Fast()` `sycong!` 0.46 s (Float64, order 48, canonical operands) |
-| Not covered: Level 1 on views by step ranges | 7.5 MB | 13 s | 0.1–0.6 s; 0.1 s with the rows covered |
-| Not covered: `Fast()` TRTRI with a workspace | | | 0.03–0.05 s |
-| Not covered: complex compositions | | | `hecong!` 9.0 s, `gemm3!` 2.6 s, `hegst!` 5.2 s, `potrf_pullback!` 4.1 s, `pocong!` 4.7 s (ComplexF64, order 48, canonical operands) |
-
-With both groups the image was 468.0 MB instead of 398.0 MB (+17.6%), its
-build took 875 s instead of 695 s, and loading the package took 0.83 s
-instead of 0.73 s (0.78 s with the first group alone). With the canonical
-operands of the compositions and of views at the Level 3 entries, the image
-with both groups is 449.4 MB and its build takes about 660 s, since the
-compositions and views share the drivers of one operand type.
-
 ## The package image
 
-At `e2157bf` the image of the four element types takes 857 MB on a Xeon
-W-2145 with Julia 1.13.4. Its build takes 24 minutes and 12.7 GB of memory
-at its peak, and `using InnerBLAS` takes 1.3 s with the file in the page
-cache and adds 220 MB to the resident memory of the process. The package
-builds its image with one
-image thread, which it sets for its own precompilation whatever
-`JULIA_IMAGE_THREADS` holds: on Julia 1.13 a build of several partitions
-takes 37 GB at its peak and gives 966 MB.
-
-Two options of the session that precompiles make the file smaller:
-
-- `julia --compress-sysimage=yes` stores the heap of the image compressed,
-  40 MB in place of 702 MB. Every process then decompresses it when it loads
-  the package: 0.13 s and 520 MB of memory of its own. A session without the
-  option loads such an image.
-- `julia -g0` omits the debug sections, 111 MB. Only a session started with
-  `-g0` loads such an image; another builds its own.
+InnerBLAS sets one image thread for its own precompilation. The workload,
+Julia version, target, debug information and bounds-check setting affect
+image size and build cost. Heap compression can trade file size for work and
+resident memory at load time. A debug-level change can require a separate
+cache for applications using another setting. For measured costs, see the
+[workload comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/prose_manual_notes.md#xeon-precompile-workload-costs-in-november-2026) and the
+[Xeon image study](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-11-26_image_size.md).
 
 Julia keeps up to ten images of a package, for different flags and
 environments (`JULIA_MAX_NUM_PRECOMPILE_FILES`).

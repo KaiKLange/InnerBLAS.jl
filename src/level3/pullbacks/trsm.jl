@@ -48,8 +48,8 @@ is required, must be exclusive to the call and must not alias the arrays.
 for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`,
 `Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to
 [`default_algorithm(trsm_pullback!, A, X, X̄, Ā)`](@ref default_algorithm),
-that of `gemm!`. Every algorithm of `trsm!` gives the bits of its
-reference, so only the association of `gemmt!` depends on `alg`. `X̄` and
+that of `gemm!`. The pullback uses a reproducible substitution order for
+the solve. The association of `gemmt!` depends on the selected algorithm. `X̄` and
 `Ā` must not alias each other or the other arrays.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an

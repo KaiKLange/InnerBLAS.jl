@@ -21,8 +21,8 @@ or for `trsm!`, `potrs!` and `getrs!` by its [`Sided`](@ref) algorithm
 `trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
 that algorithm; as the algorithm of a side of a `Sided` algorithm of
-`trsm!`, it stands for that algorithm on that side. The results are the bits
-of the default call: every profile changes the speed only.
+`trsm!`, it stands for that algorithm on that side. The profile preserves the
+bits of the corresponding reproducible default algorithm.
 
 The first call in a process measures the profile; each kernel can also compile
 on its first call with the selected algorithm. Later calls reuse the profile.

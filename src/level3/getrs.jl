@@ -18,9 +18,8 @@ calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`:
 `trsm!('L', 'U', 'N', 'N', 1, A, B)`. For `'T'` and `'C'`,
 `trsm!('L', 'U', trans, 'N', 1, A, B)`, then
 `trsm!('L', 'L', trans, 'U', 1, A, B)`, and then the interchanges in the
-reverse order, `j = n, ..., 1`. The interchanges are exact, and every
-algorithm of `trsm!` gives the bits of its reference, so the bits do not
-depend on `alg` or on the workspace. A zero on the diagonal of `U` gives
+reverse order, `j = n, ..., 1`. The interchanges are exact. Both substitutions use reproducible TRSM
+drivers, including when `Fast` resolves the factor solve to a tiled algorithm. A zero on the diagonal of `U` gives
 infinite or NaN elements, as in `trsm!`; it is not checked.
 
 The bound of the residual is that of the theory, chapter "Factorizations,

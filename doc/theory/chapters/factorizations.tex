@@ -536,6 +536,9 @@ $\beta=-\etamin$ and $\tau=1$, but the reciprocal
 $1/(\alpha-\beta)=1/\etamin$ overflows in the supported binary formats.
 The tail scaling then produces an infinite reflector entry. A test records
 this range limitation, and the certificate rejects nonfinite factors.
+At the other end of the range, a binary16 column
+$(3,4)^T 2^{13}$ has representable norm $5\cdot 2^{13}$, but
+$\beta-\alpha=-2^{16}$ overflows when computing $\tau$.
 Removing it requires a different, explicitly selected reflector algorithm
 if the bits of existing reproducible algorithms are to be preserved.
 

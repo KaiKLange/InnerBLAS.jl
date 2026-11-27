@@ -15,8 +15,8 @@ two calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`: for
 `trsm!('L', 'U', 'N', 'N', 1, A, B)`; for `'L'`,
 `trsm!('L', 'L', 'N', 'N', 1, A, B)` and then
 `trsm!('L', 'L', 'C', 'N', 1, A, B)`, with `'T'` in place of `'C'` for a
-real type. Every algorithm of `trsm!` gives the bits of its reference, so
-the bits do not depend on `alg` or on the workspace. A zero on the
+real type. The factor solve uses reproducible TRSM drivers for both substitutions,
+including when `Fast` resolves it to a tiled algorithm. A zero on the
 diagonal of the factor gives infinite or NaN elements, as in `trsm!`; it is
 not checked.
 

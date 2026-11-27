@@ -536,17 +536,14 @@ in part: no kernel writes them, so a call gives the bits of separate copies
 at the same addresses, and those of copies elsewhere for every algorithm
 but `Fast`, whose selections can depend on the addresses. An array that a
 kernel writes (its output, an operand updated in place or a workspace) must
-not alias another argument unless the kernel documents it. Aliasing is not
-checked, with one exception: an array that a kernel writes whose own
-elements share memory, a view with a range of step 0 and more than one
-element or a reshape, reinterpretation or view of one that selects more
-than one element along that dimension, raises an
-`ArgumentError` (`check_written`, `shares_elements`). The kernels write the
-elements of an output in an order that the algorithm and the layout decide
-and read some of them back, so such a call has no result to define; the
-BLAS rejects a zero increment likewise. The test reads the ranges of the
-view and is decided by the type for arrays and for views by unit ranges or
-ranges with an integer step. Matrix wrappers are accepted where an overload is documented; they
+not alias another argument unless the kernel documents it. The caller enforces
+this condition between arguments. Within a writable array, `check_written`
+uses `shares_elements` to reject repeated storage before computation.
+Examples include a zero-step range, duplicate integer indices, and a
+transpose or permutation of a view with repeated rows. A nested view may
+select distinct elements from a parent that repeats them. When ranges and
+axis mappings leave that case ambiguous, the check compares the storage
+locations of the selected elements. Matrix wrappers are accepted where an overload is documented; they
 are not a universal replacement for every kernel's flag arguments. `gemv!`
 and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and
 `trsv!`, `trmv!`, `trsm!` and `trmm!` take the triangular wrappers of
@@ -1367,8 +1364,7 @@ each block of `kc` unknowns in the order of the substitution, the triangle of
 the rest of its columns of `op(A)` packed as `pack_a!` packs them (side `'L'`)
 or the rest of its rows packed as `pack_b!` does (side `'R'`). Both sides
 hold `op(A)`, so `trsm!(α, PA, B, ws)` runs the loops of the driver with the
-plain form of the tiles and gives the bits of the reference, as every
-`trsm!` algorithm does. The workspace holds the blocks of `X` and `B` of the
+plain form of the tiles and gives the bits of the reference solve. The workspace holds the blocks of `X` and `B` of the
 solve (`trsm_workspace_size(PA, n)`). A non-unit-stride `B` runs the
 reference kernel on an element view of the packed triangle.
 
@@ -2554,8 +2550,8 @@ the following rules.
    except the sign and payload of NaN results. This is the reproducibility
    contract, and tests check it against a reference implementation where one
    computes the same schedule.
-   A call without an algorithm runs `Fast()` (`plain_algorithm`), which is
-   outside this contract, and a workspace query without an algorithm sizes
+   Ordinary primal calls without an algorithm run `Fast()` (`plain_algorithm`),
+   which is outside this contract, and a workspace query without an algorithm sizes
    that call. `default_algorithm` returns the reproducible algorithm of a
    kernel, which a caller passes for portable bits and which `Fast` starts
    from.

@@ -28,12 +28,10 @@ pass it to a worker specialized on its concrete type. Fast itself does not
 detect the host, enable compiler fast math, or guarantee a speedup for every
 call.
 
-A call without an algorithm runs `Fast()`. Without a workspace, a level 3 call
-of arrays of one BLAS type whose work reaches [`TASK_WORKSPACE_WORK`](@ref)
-elementary products takes the workspace of its task
-([`task_workspace`](@ref)), which the first such call of a task allocates;
-other calls without a workspace select among the schedules that need none.
-Pass a workspace for a call that must not allocate.
+Ordinary primal calls without an algorithm run `Fast()`. Eligible Level 3
+calls on arrays of one BLAS type can borrow the calling task's workspace.
+[`task_workspace`](@ref) describes the work thresholds and allocation on
+first use or growth.
 
 The nonnegative `Int` thresholds control these choices:
 
@@ -391,14 +389,13 @@ dimensions 1 to 200 and the four combinations of the flags: its choice
 takes 1.00 to 1.03 times the time of the faster tile in the geometric mean
 for each element type and combination, and more than 1.15 times in 2% of
 the cases.
-The timing runs the code that the process loaded,
-so a code variant without these registers keeps the default tile. It takes
-about a millisecond and allocates its operands. Calls before or during the
+The timing measures the code variant that the process loaded. It takes about
+a millisecond and allocates its operands. Calls before or during the
 timing, from any thread, run the default tile and do not wait. A call with a
 workspace reads the choice and never times. Work on other threads of the
 same core during the timing can change the choice. The choice is not saved
 in the package image, and other architectures have the default tile only.
-A call with an algorithm, `Fast()` included, reads no state of the process.
+A call with an algorithm, including `Fast()`, bypasses this tile decision.
 """
 const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, transposed_row_bytes=128,
                          transposed_columns=(Float32=12, Float64=1, ComplexF32=1,

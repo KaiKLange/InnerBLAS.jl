@@ -47,16 +47,15 @@ alternative associations described by that policy.
 A call without an algorithm and without a workspace takes the workspace of
 its task ([`task_workspace`](@ref)) from `TASK_WORKSPACE_WORK` elementary
 products for arrays of one BLAS type, and then runs as the call with a
-workspace does; the first such call of a task allocates that vector. Pass a
-workspace, or an algorithm, for a call that never allocates.
+workspace does. Creating or growing the vector can allocate. To avoid this
+cost, pass a sufficient workspace and a concrete algorithm at the call site.
 
-On x86-64, a call without an algorithm runs `Fast()` with a second tile for
-32 registers of 64 bytes when a timing in the process found it faster
-([`PLAIN_WIDE_TILE`](@ref)). Both tiles give the same bits. The first call
+On x86-64, a call without an algorithm can run `Fast()` with a second tile
+for 32 registers of 64 bytes. Its use depends on the measured gain and the
+shape rules of [`PLAIN_WIDE_TILE`](@ref). Both tiles give the same bits. The first call
 without an algorithm and without a workspace of a process, for each BLAS
 element type, runs the timing and allocates its operands; a call with a
-workspace never times. A call with an algorithm reads no state of the
-process.
+workspace never times. Supplying an algorithm bypasses this tile decision.
 
 Size the optional workspace with [`gemm_workspace_size`](@ref), using the
 promoted array element type, dimensions and algorithm. It must be exclusive to the

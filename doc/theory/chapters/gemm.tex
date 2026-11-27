@@ -331,7 +331,9 @@ parameter determined by measurement.
 \subsection{Workspace}
 \label{sec:workspace}
 
-The packed buffers are scratch memory supplied by the caller as a byte buffer.
+Packed GEMM uses aligned regions of a byte vector. The caller can supply
+this vector. An eligible \code{Fast} call without an explicit workspace can
+obtain the vector from its task and grow it when necessary.
 A companion function returns the required workspace size. For \code{gemm!}
 with an explicit \code{Packed} algorithm, the buffers are a packed block of
 $\op(A)$ with

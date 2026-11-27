@@ -265,9 +265,8 @@ end
 
 Overwrite `B` with the solution `X` of `op(A)*X = α*B` or `X*op(A) = α*B`
 for the triangle, the side and the flags that [`pack_triangle`](@ref)
-packed into `PA`. The result is that of `trsm!(side, uplo, transA, diag,
-α, A, B)` with the `A` and the flags of the packing, bit for bit: every
-algorithm of `trsm!` gives the bits of its reference. `α == 0` sets `B` to
+packed into `PA`. The result has the bits of the flag form with
+`Reference()` for the original triangle and flags. `α == 0` sets `B` to
 zero without reading it or `PA`. `B` must have the element type `T` of `PA`;
 `α` is converted as in `trsm!`. The workspace holds the blocks of `X` and
 `B` of the solve, [`trsm_workspace_size`](@ref)`(PA, n)` bytes, and must be

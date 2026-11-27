@@ -5,8 +5,8 @@ A kernel is \emph{reproducible} if it returns bitwise identical results
 whenever it is called with the same input values and types and the same
 arithmetic schedule under the same floating-point environment. Explicit
 parameters select this schedule; a documented fallback, such as blocked QR
-without workspace, is also part of the selection. The explicit \code{Fast}
-policy permits other schedules and has the narrower guarantees stated below.
+without workspace, is also part of the selection. Ordinary primal calls use \code{Fast} when the algorithm is omitted. This policy
+permits other schedules and has the narrower guarantees stated below.
 The sign and payload of arithmetic NaNs are unspecified; their classification is preserved. The
 contract requires round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. For an element
@@ -76,13 +76,9 @@ environment. The following rules describe that reproducible contract.
     field of a parameter argument. Both are recorded with every measurement.
   \item The hardware's vector width changes only how the compiler splits the
     vectors, not the arithmetic of any lane, so the same parameters give the
-    same operation sequence on every machine. The default parameters are the
-    same on every machine, with the vector width fixed in bytes, so a default
-    call has the same operation sequence everywhere. Parameters tuned to a
-    machine are an input of the kernels, never a default: a caller obtains
-    them from a table keyed by a register file or from a measurement on the
-    host and passes them, and passing the same parameters on another machine
-    repeats the result.
+    same arithmetic in each lane on every machine. A caller obtains portable
+    parameters from \code{default\_algorithm}, or selects a profile by
+    register file or by measurement and passes it explicitly.
   \item Reductions do not peel for alignment. Elementwise kernels may process
     a head to align stores because each element has the same arithmetic
     independently of its grouping. Streamed \code{copy!} and \code{fill!}
@@ -108,7 +104,12 @@ runs the block composition with workspace and the scalar reference without
 one (\cref{sec:qr-conventions}). Both schedules are reproducible, but their
 bits need not agree. The default unblocked QR does not have this dependency.
 
-The explicit \code{Fast} policy selects existing drivers using its fields,
+An ordinary primal kernel call without an algorithm uses \code{Fast}. On x86-64 the plain GEMM
+entry point can time two tiles once per process and element type. Both
+tiles give the same bits. A call with an explicit algorithm bypasses this
+selection.
+
+The \code{Fast} policy selects existing drivers using its fields,
 shape, type, layout and workspace availability. It permits reassociation and
 trailing-bit differences across targets, layouts,
 workspace choices and package versions. This exception also applies inside

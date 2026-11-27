@@ -12,10 +12,12 @@ arithmetic, exceptional values, zero-scalar access rules, structure, pivot rules
 and partial output on failure. Integer overflow and dual-number branch rules
 remain unchanged. A performance choice is not a speed guarantee.
 
-A call without an algorithm runs `Fast()`, and a workspace query without an
-algorithm sizes that call. Without a workspace, a level 3 call whose work
-reaches `TASK_WORKSPACE_WORK` elementary products takes the workspace of its
-task ([`task_workspace`](@ref)). Pass
+Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
+use their reproducible defaults when the algorithm is omitted. Each workspace
+query sizes its corresponding call. Level 3 kernels with optional scratch space can
+borrow the calling task's workspace for arrays of one BLAS element type.
+[Workspace](@ref) gives the thresholds for general and
+triangular products. Pass
 [`default_algorithm`](@ref)`(kernel, T)` for the reproducible algorithm of a
 kernel.
 

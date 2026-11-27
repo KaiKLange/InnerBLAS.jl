@@ -5,9 +5,10 @@ CurrentModule = InnerBLAS
 ```
 
 InnerBLAS is a pure-Julia package of dense linear-algebra kernels for code
-that runs its own threads. Each kernel runs on the calling thread, allocates
-nothing for element types whose arithmetic does not allocate, and keeps no
-global mutable state. For fixed inputs, algorithm selection and floating-point
+that runs its own threads. Each kernel runs on the calling thread. A concrete
+algorithm with sufficient caller-owned workspace allocates nothing for
+non-allocating element arithmetic. Large plain Level 3 calls can allocate
+when their task first borrows scratch or needs a larger buffer. For fixed inputs, algorithm selection and floating-point
 environment, algorithms without `Fast` return the same bits across supported
 targets, except for arithmetic NaN signs and payloads. `Fast` permits
 reassociation and trailing-bit differences while preserving precision,
