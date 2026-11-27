@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import tomllib
 import unittest
 
 spec = importlib.util.spec_from_file_location("run_queue", Path(__file__).with_name("run_queue.py"))
@@ -127,6 +128,30 @@ class Digests(unittest.TestCase):
 
 
 class Checks(unittest.TestCase):
+    def test_qualification(self):
+        fixture = queue.ROOT / "test/fixtures/comparison_checks.toml"
+        header = {"complete": True, "disturbed": False}
+        for case in tomllib.loads(fixture.read_text())["case"]:
+            data = dict(header, rows=[case["row"]])
+            self.assertEqual(queue.record_qualification(data),
+                             ("calibrated_performance", case["valid"]), case)
+        good = dict(header, rows=[{"check_passed": True, "allocated": False}])
+        for changes in ({"rows": []}, {"rows": [{}]}, {"rows": "invalid"}, {"rows": [42]},
+                        {"failures": 1}, {"disturbed": True}, {"source_changed": True}):
+            self.assertFalse(queue.record_qualification(good | changes)[1], changes)
+        study = dict(header, suite="level1-dot-Float64", backend_config="explicit study variants",
+                     rows=[{"check_passed": True, "allocated_bytes": 0}])
+        self.assertTrue(queue.record_qualification(study)[1])
+        study["rows"][0]["allocated_bytes"] = 16
+        self.assertFalse(queue.record_qualification(study)[1])
+        budget = dict(suite="budget", budget_pass=True, rows=[{"quantity": "image_size"}])
+        self.assertEqual(queue.record_qualification(budget), ("compilation", True))
+        self.assertFalse(queue.record_qualification(budget | {"disturbed": True})[1])
+        cal = dict(suite="calibration", calibration_before={"calibration_complete": True}, rows=[])
+        self.assertEqual(queue.record_qualification(cal), ("calibration", True))
+        self.assertFalse(queue.record_qualification(cal | {"calibration_before": {}})[1])
+        self.assertFalse(queue.record_qualification(cal | {"suite": "calibration-stability"})[1])
+
     def test_image_threads(self):
         records = [{"path": "a", "kind": "calibrated_performance", "image_threads": 1},
                    {"path": "b", "kind": "calibrated_performance", "image_threads": 8},
@@ -232,6 +257,31 @@ class Loop(unittest.TestCase):
             path.write_text(digest_text([("a", "1" * 64)], commit))
             self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
             self.assertEqual(state()["jobs"]["digests"]["attempt"], 3)
+
+    def test_resume_verifies_record_bytes(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            record = out / "timing record.toml"
+            contents = ("complete=true\ndisturbed=false\n[[rows]]\n"
+                        "check_passed=true\nallocated=false\n")
+            job = self.job("measure", f"from pathlib import Path; "
+                           f"Path({str(record)!r}).write_text({contents!r}); "
+                           f"print('Record: {record} drift=0.01')")
+            def run(resume):
+                self.assertEqual(queue.run_jobs([job], out, resume, identity), 0)
+                entry = json.loads((out / "status.json").read_text())["jobs"]["measure"]
+                saved, = entry["records"]
+                self.assertTrue(saved["qualified"])
+                self.assertEqual(saved["sha256"], hashlib.sha256(contents.encode()).hexdigest())
+                return entry["attempt"]
+
+            self.assertEqual(run(False), 1)
+            self.assertEqual(run(True), 1)
+            record.write_text(contents + "# changed")
+            self.assertEqual(run(True), 2)
+            record.unlink()
+            self.assertEqual(run(True), 3)
 
     def test_resume_reruns_a_changed_job(self):
         identity = queue.source_identity()

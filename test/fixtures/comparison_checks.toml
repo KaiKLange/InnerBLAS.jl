@@ -1,0 +1,28 @@
+# The runner, report and queue read the same comparison row fields.
+[[case]]
+row = {check_passed = true, allocated = false}
+valid = true
+
+[[case]]
+row = {check_passed = true, allocated = true}
+valid = false
+
+[[case]]
+row = {check_passed = false, allocated = false}
+valid = false
+
+[[case]]
+row = {allocated = false}
+valid = false
+
+[[case]]
+row = {check_passed = true}
+valid = false
+
+[[case]]
+row = {check_passed = true, allocated = false, error = "call failed"}
+valid = false
+
+[[case]]
+row = {check_passed = 1, allocated = 0}
+valid = false

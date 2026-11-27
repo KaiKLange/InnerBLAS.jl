@@ -23,7 +23,7 @@ const DEFAULTS = Dict{String,Any}("quick" => false, "out" => MEASUREMENT_DIR,
                                   "callers" => String[])
 
 function main(args)
-    measurement_source_state()
+    source = measurement_source_state()
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
     callers = isempty(opts["callers"]) ? collect(1:Threads.nthreads()) :
@@ -34,7 +34,9 @@ function main(args)
     header = record_header(; suite="calibration", backend="none", backend_version="",
                            backend_config="", callers=maximum(callers), t_min=cal["t_min"],
                            input_seed=0, order_seed=0, calibration_before=cal,
-                           extra=Dict{String,Any}("quick" => opts["quick"]))
+                           source_state=source,
+                           extra=Dict{String,Any}("quick" => opts["quick"],
+                                                  "source_changed" => git_state() != source))
     path = write_record(record_path("calibration", "none", maximum(callers),
                                     header["run_id"]; dir=opts["out"]),
                         header, Dict{String,Any}[])

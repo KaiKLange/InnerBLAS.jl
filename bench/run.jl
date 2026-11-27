@@ -185,6 +185,7 @@ function main(args)
     eltypes = parse_eltype.(opts["eltypes"])
     suite_cases = Base.invokelatest(getglobal, @__MODULE__, :cases)
     list = Base.invokelatest(suite_cases; quick=opts["quick"], eltypes)
+    isempty(list) && error("suite $suite selected no measurement cases")
     # Rows without a workspace state it, so they never pair with rows that
     # have one.
     opts["no-workspace"] && (list = without_workspace.(list))
@@ -241,7 +242,7 @@ function main(args)
                 err isa InterruptException && rethrow()
                 error_row(c, index, err)
             end
-            failed = !row["check_passed"] || row["allocated"]
+            failed = !valid_result(row)
             failures += failed
             push!(rows, row)
             status = haskey(row, "error") ? "  ERROR: $(row["error"])" :

@@ -208,3 +208,7 @@ function write_record(path::AbstractString, header::AbstractDict,
     open(io -> TOML.print(io, record; sorted=true), path, "w")
     return path
 end
+
+# Both the runner and the report require explicit evidence for each comparison row.
+valid_result(row) = get(row, "check_passed", nothing) === true &&
+                    get(row, "allocated", nothing) === false && !haskey(row, "error")

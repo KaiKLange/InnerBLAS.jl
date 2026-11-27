@@ -58,35 +58,84 @@ def timestamp():
     return dt.datetime.now(dt.timezone.utc).isoformat()
 
 
+def record_qualification(data):
+    suite = data.get("suite", "")
+    rows = data.get("rows")
+    stable = (data.get("source_changed", False) is False
+              and data.get("disturbed", False) is False)
+    if suite in ("calibration", "calibration-stability"):
+        snapshots = ["calibration_before"]
+        if suite == "calibration-stability":
+            snapshots.append("calibration_after")
+        valid = all(isinstance(data.get(key), dict)
+                    and data[key].get("calibration_complete") is True for key in snapshots)
+        return "calibration", (stable and rows == [] and valid
+                               and data.get("complete", True) is True)
+    has_rows = isinstance(rows, list) and bool(rows) and all(isinstance(r, dict) for r in rows)
+    if suite == "budget":
+        return "compilation", (stable and has_rows and data.get("budget_pass") is True
+                               and all("error" not in row for row in rows))
+    if suite == "defaults":
+        # Candidate timings have no numerical or allocation checks.
+        return "tuning", False
+    valid = (stable and data.get("disturbed") is False and data.get("complete") is True
+             and data.get("failures", 0) == 0 and has_rows)
+    if not valid:
+        return "calibrated_performance", False
+    byte_counts = (data.get("backend_config") == "explicit study variants"
+                   and isinstance(suite, str) and suite.startswith("level1-"))
+    for row in rows:
+        if byte_counts and "allocated" not in row:
+            # The Level 1 study records the measured byte count directly.
+            count = row.get("allocated_bytes")
+            allocation_free = type(count) is int and count == 0
+        else:
+            allocation_free = row.get("allocated") is False
+        if row.get("check_passed") is not True or not allocation_free or "error" in row:
+            return "calibrated_performance", False
+    return "calibrated_performance", True
+
+
 def retained_records(log):
     """The measurement records that a job's log names, with their qualification."""
     records = []
-    for name in sorted(set(re.findall(r"[Rr]ecord: (\S+\.toml)", Path(log).read_text()))):
-        path = Path(name)
-        if not path.is_absolute():
-            path = ROOT / path
+    names = re.findall(r"[Rr]ecord: ([^\r\n]+?\.toml)(?=[;\s]|$)", Path(log).read_text())
+    for name in sorted(set(names)):
+        path = ROOT / name
         try:
-            data = tomllib.loads(path.read_text())
-        except (OSError, tomllib.TOMLDecodeError) as error:
+            contents = path.read_bytes()
+            data = tomllib.loads(contents.decode("utf-8"))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
             records.append({"path": str(path), "qualified": False, "error": str(error)})
             continue
-        valid = all(row.get("check_passed", True) and not row.get("error") for row in data["rows"])
-        compilation = data.get("suite") == "budget"
-        qualified = (data.get("budget_pass", False) if compilation else
-                     data.get("complete") and not data.get("disturbed", True))
-        records.append({"path": str(path), "rows": len(data["rows"]),
-            "kind": "compilation" if compilation else "calibrated_performance",
-            "qualified": bool(qualified and not data.get("source_changed", False) and valid),
-            "calibration_drift": data.get("calibration_drift"),
+        kind, qualified = record_qualification(data)
+        rows = data.get("rows")
+        records.append({"path": str(path), "rows": len(rows) if isinstance(rows, list) else 0,
+            "kind": kind, "qualified": qualified, "calibration_drift": data.get("calibration_drift"),
             "image_threads": data.get("image_threads"),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+            "sha256": hashlib.sha256(contents).hexdigest()})
     return records
+
+
+def records_intact(entry):
+    """A job can reuse each retained file only while its bytes match the manifest."""
+    if "records" not in entry:
+        return False
+    for record in entry["records"]:
+        try:
+            with open(record["path"], "rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != record.get("sha256"):
+                    return False
+        except OSError:
+            return False
+    return True
 
 
 def image_threads_failures(records):
     """The records of a timed job that were measured with another image partitioning."""
     return [r["path"] for r in records
-            if r.get("kind") == "calibrated_performance" and r.get("image_threads") != 1]
+            if r.get("kind") in ("calibrated_performance", "calibration", "tuning")
+            and r.get("image_threads") != 1]
 
 
 # Preflight -----------------------------------------------------------------
@@ -436,7 +485,7 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                     if earlier["status"] != "passed":
                         return 1
                     continue
-        elif same_job and earlier["status"] in ("passed", "failed_allowed"):
+        elif same_job and earlier["status"] in ("passed", "failed_allowed") and records_intact(earlier):
             continue
         # The first attempt writes <name>.log, attempt k writes <name>.attempt<k>.log.
         attempt = earlier.get("attempt", 1 if earlier else 0) + 1

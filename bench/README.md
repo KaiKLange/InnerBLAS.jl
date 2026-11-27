@@ -1162,7 +1162,8 @@ optional setup studies, paired Fast probes and Level 1–3 library comparisons
 with one and two callers, then validates the extended sweeps. It saves command
 lines, exit status, durations, logs and record qualification in
 `doc/measurements/m1-simplification/status.json`. `--list` prints the commands;
-`--resume` skips successful commands only when the source identity is unchanged.
+`--resume` skips successful commands when the source, command and recorded
+environment match and every retained TOML file matches its saved SHA-256 digest.
 A failed check, timeout or source change stops the queue. A completed process
 is distinct from qualified performance evidence: disturbed records remain
 listed with `qualified = false`. The runner neither commits nor pushes. It
@@ -1222,11 +1223,11 @@ python3 dev/run_queue.py --julia "$(which julia)" --machine-label zen4-c7a \
 
 On Arm, `--backends innerblas,innerblas-fast,innerblas-tuned,openblas,armpl`.
 `--list` prints the jobs; `--phases` selects some of the phases; `--resume`
-continues an interrupted queue of the same tree: it skips a job that passed
-with the same command, settings and environment (the variables that select
-threads, libraries, the Julia depot and the test workers) and runs a job
-whose definition or environment changed again. The digest phase checks its
-retained file and compares it with the current baselines on each resume.
+continues an interrupted queue on the same source tree. A passed job is
+skipped when its command, settings and recorded environment match and every
+retained record matches its saved SHA-256 digest. The environment includes
+thread counts, library selection, the Julia depot and test workers. The
+digest phase also compares its retained file with the current baselines.
 A changed or missing local digest runs again. `status.json` holds
 `complete = false` from the start of a resumed run until its last job has
 finished. Each attempt of a job writes its own log (`<name>.log`, then
@@ -1283,8 +1284,13 @@ scp <host>:InnerBLAS.jl/queue_<label>_<date>.tgz .
 
 Do not commit or push from the rented host. At home, read `status.json` for
 job exits and retained record paths. Check numerical failures, allocations,
-calibration and case coverage in the records themselves. The queue can mark
-a row with an allocation qualified. Use `julia --project=bench bench/report.jl
+calibration and case coverage in the records themselves. A timing record must
+be complete and undisturbed, with at least one row. Every row must pass its
+numerical and allocation checks, and the header must report no failures or
+source change. The report checks each
+comparison pair separately, so a passing case can still contribute a ratio
+when another case fails. Compilation uses the budget result. Standalone
+calibration uses the snapshot’s completeness flag. Use `julia --project=bench bench/report.jl
 <records>` for the tables and ratios, `bench/sweep_defaults.jl summarize` for
 the default choice across machines, and copy the digests of the host into
 `dev/digests/` when they agree.

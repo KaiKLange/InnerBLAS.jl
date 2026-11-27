@@ -43,7 +43,7 @@ function load_records(paths)
     records = [TOML.parsefile(f) for f in sort!(files)]
     # A TOML file without a suite, such as a manifest, is not a record.
     # Calibration and budget records hold no measured cases.
-    return filter(r -> haskey(r, "suite") && !(r["suite"] in ("calibration", "budget", "defaults")),
+    return filter(r -> haskey(r, "suite") && !(r["suite"] in ("calibration", "calibration-stability", "budget", "defaults")),
                   records)
 end
 
@@ -189,10 +189,11 @@ function headline(row)
     haskey(row, "per_caller_relative") &&
         (text *= " rel $(round(row["per_caller_relative"]; digits=2))")
     haskey(row, "speedup") && (text *= " ×$(round(row["speedup"]; digits=2))")
-    (!row["check_passed"] || row["allocated"]) && (text *= " ✗")
+    !valid_result(row) && (text *= " ✗")
     get(row, "placement_sensitive", false) && (text *= " ≈")
     get(row, "clock_resolution_limited", false) && (text *= " ticks")
-    row["check_flag"] == "ok" || (text *= " " * row["check_flag"])
+    flag = get(row, "check_flag", "unchecked")
+    flag == "ok" || (text *= " " * flag)
     return text
 end
 
@@ -305,9 +306,6 @@ const EXCLUSION_REASONS = Dict("disturbed" => "a disturbed record",
                                "placement" => "a working set near a cache capacity",
                                "clock" => "a timed sample of few clock ticks",
                                "unresolved" => "a time below the timer resolution")
-
-# A result whose accuracy check passed and whose timed call allocated nothing.
-valid_result(row) = row["check_passed"] && !row["allocated"]
 
 # A result whose check has a justified, defined bound (flag `ok` or `loose`):
 # only such a result may enter a performance summary. An `inconclusive` or

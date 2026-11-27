@@ -615,6 +615,17 @@ end
 @testitem "harness: report groups records by comparison" tags = [:other] setup = [Report] begin
     using .Report
     rec = Report.record
+    fixtures = Report.TOML.parsefile(joinpath(@__DIR__, "fixtures", "comparison_checks.toml"))
+    for case in fixtures["case"]
+        inner = rec(; seconds=[2e-6])
+        row = only(inner["rows"])
+        delete!(row, "check_passed")
+        delete!(row, "allocated")
+        merge!(row, case["row"])
+        @test Report.valid_result(row) == case["valid"]
+        result = Report.ratios([inner, rec(; backend="openblas", seconds=[1e-6])])
+        @test isempty(result.excluded) == case["valid"]
+    end
     # Two comparisons with time ratios 2 and 0.5 stay separate.
     records = [rec(; compare_id="A", backend="innerblas", seconds=2e-6),
                rec(; compare_id="A", backend="openblas", seconds=1e-6),
