@@ -61,7 +61,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, the bounded `level1_focus`, `level2_focus`, `symv_focus` and `level3_focus` grids, `compositions` (congruences, `gemm3!`, `pocong!`, the weighted products `gemmw!`, `syrkw!` and `herkw!`, and `sygst!`/`hegst!` against the libraries' compositions and LAPACK) and `factorization_extended` (tall and wide factorizations, orders 1 to 8, solves with many right-hand sides) |
 | `dev/asm.jl` | LLVM and native-code inspection |
-| `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid; `dev/digests/` holds the files of committed machines |
+| `dev/hash_outputs.jl` | Output hashes for the Level 1, Level 2 and Level 3 cases in the digest catalogue. Reference files belong in `dev/digests/` |
 | `dev/run_queue.py` | The resumable queue of one machine: setup, correctness, digests, calibration, comparisons and studies (section "Rented machines") |
 | `doc/measurements/` | Default output directory of records; ignored by git |
 
@@ -329,13 +329,11 @@ the collected rows with `complete = false` and the error. Such a record cannot
 support a performance comparison. Records include the input-generation scheme
 so comparisons do not silently mix complex random-data constructions.
 
-Generated measurements are excluded from the source fingerprint. A dirty-tree
-record is useful for exploration but needs its exact source preserved before
-it supports a reproducible claim. Raw records are evidence tied to their
-recorded source, so they are not kept with the source: a change to a kernel
-makes its records stale, and a statement about the current code needs a
-current record. Reports must not present their observations as guarantees
-about another revision or machine.
+The source fingerprint excludes the generated files under
+`doc/measurements/`. A dirty-tree record needs the corresponding source diff
+and untracked inputs for reproduction. Published studies can archive their
+measurement files under `bench/results/` alongside a report identifying the
+source revision and host.
 
 Package-image partitioning can affect generated code and instruction placement.
 The package builds its own image with one image thread (`src/precompile.jl`),
@@ -352,14 +350,14 @@ and summarizes vector arithmetic, loads, stores, stack accesses, and scalar
 instructions in inner loops. The summary is heuristic; inspect the complete
 listing to distinguish spills from deliberate memory access. Check the actual
 compiled target, which may be narrower than the host's instruction set.
-`all` for the kernel or the element type lists every public kernel, the
-internal functions of `INTERNAL_KERNELS` (drivers, packers, tile forms) or
-every BLAS element type. `--outdir=DIR` selects the directory, and
+For the kernel, `all` emits listings for the entries of `KERNELS` and
+`INTERNAL_KERNELS` (including drivers, packers and tile forms). For the
+element type, `all` selects every BLAS element type. `--outdir=DIR` selects the directory, and
 `--normalize` removes the serial numbers and addresses that differ between
 sessions, so that `diff -r` of two directories compares the code of two
 checkouts. The script inspects the running session, not the package image.
-`julia --project=bench dev/hash_outputs.jl out.tsv` hashes the output bits of
-every public kernel over a fixed grid of element types, algorithms, flags,
+`julia --project=bench dev/hash_outputs.jl out.tsv` hashes the outputs of the
+Level 1, Level 2 and Level 3 digest cases over selected types, algorithms, flags,
 layouts, scalar kinds, sizes and exceptional inputs, with every NaN mapped to
 one value; `diff` of the outputs of two checkouts names each case whose bits
 differ. `doc/design.md`, section 14, states how a change uses both tools.
@@ -413,8 +411,8 @@ Every run also starts a one-thread job on a generic x86 target with
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
 reuse and the package checks without forced bounds checks. A weekly and
 manual job runs the items tagged `:allocation` with
-`--check-bounds=auto` and four threads, against the package image that users
-load. Eight further weekly and manual jobs run the parameter sweeps
+`--check-bounds=auto`. Its Julia driver has four threads and its single
+ReTestItems worker uses the default of two. Eight further weekly and manual jobs run the parameter sweeps
 (`test_args=["--sweep"]`) with four threads in one worker process each, one
 shard of the items per job (`--shard=k/8`): the runner assigns an item to a
 shard by a hash of its name, and `dev/shard_loads.jl` computes the minutes
@@ -505,8 +503,8 @@ The `innerblas-tuned` and `innerblas-profile` processes measure
 `tuned_profile(T)` once for each element type before their calibration, store
 the profiles in the backend so that every call takes a concrete algorithm,
 and name the profile parameters (register file, tiles, solve algorithms) in
-`backend_config`; each row names its algorithm. A mode other than the default
-passes each kernel a workspace of the size that its algorithm queries. The
+`backend_config`; each row names its algorithm. Explicit-algorithm backends prepare the workspace their selected algorithm
+requires. Plain mode passes a workspace to compositions that require one. The
 library packages load only in the process of their backend. ArmPL has no
 Julia package: download it from Arm, and set `ARMPL_LIB` to its ILP64 library,
 for example `/opt/arm/armpl_24.10_gcc/lib/libarmpl_ilp64.so`;
@@ -620,13 +618,13 @@ The suite source files are the executable definitions of the grids:
 Each suite has a smaller `--quick` grid; product scalar variants keep orders
 7 and 96. Test grids additionally cover all remainders and degenerate sizes.
 
-InnerBLAS receives the workspace of its default algorithm wherever a kernel
-takes one, as a caller in threaded code would pass it. `bench/run.jl` and
-`bench/compare.jl` with `--no-workspace` call every InnerBLAS kernel of the
-suite without workspace instead; the rows state `workspace = "none"` and do
-not pair with rows that have workspace. Without workspace, the products
-compute unpacked and `symm!` reads the other triangle one element at a time,
-so this form can be several times slower at large orders.
+The explicit-algorithm backends normally pass workspace sized for the selected
+algorithm. `--no-workspace` requests omission where a kernel has that entry
+point. Plain calls and explicit `Fast` can borrow task-local scratch. Some
+compositions require a supplied workspace. For example, the GEMM3 adapter
+always passes its intermediate buffer even when the row reports
+`workspace = "none"`. The row label records the CLI request in that case.
+Exclude such rows when comparing the cost of supplying a workspace.
 
 ### 2.5 Report
 
@@ -897,12 +895,18 @@ script prints the regret and worst loss of the table entry and of the
 candidate on the training and held-out shapes, and the candidate entry.
 Adopt an entry only when it lowers the held-out regret without a held-out
 loss. Thresholds change the speed only, so a refitted table keeps the bits
-of every profile. `--quick` takes a short grid for a smoke test; `--out`
-writes the times with the host, Julia version, profile and options, and
-`--from` fits from such files without timing, with the least time of each
-case over the files. The dense grids take dimensions of 8 to 512, reduced
-to about `--shapes` (400) shapes per family; their working sets reach a few
-MiB at the largest shapes. The tables of `default` and `:avx512` follow
+of every profile. The dense grids use dimensions from 8 to 512 and target
+`--shapes` cases per family (400 by default). Use `--quick` for a short grid.
+
+`--out` saves the times and the measurement headers. `--from` reads saved
+times and takes the minimum for each driver on each repeated case. The input
+files must agree on their recorded host, Julia version, element type, profile
+and tiles. New files also record a source fingerprint, timing parameters and
+the threshold family. Older named-profile files can be replayed with their
+original headers. A measured-profile replay requires a recorded threshold
+family. Replays retain the measurement identity and name the refit host
+separately. Use a distinct output path. The fitter replaces its destination
+after fitting succeeds. The tables of `default` and `:avx512` follow
 [two repeats and a check on the Xeon W-2145](results/2026-11-22_gemm_thresholds.md).
 
 ### Explicit Fast choices and triangular preparation
@@ -943,8 +947,11 @@ Export clean-source records with Python 3.11 or later:
 PYTHONDONTWRITEBYTECODE=1 python3 bench/export_studies.py COMMIT OUTPUT_DIR PREFIX
 ```
 
-The exporter retains all completed runs, including calibration flags, and
-writes compressed timing and ratio CSVs plus source/calibration JSON. For
+The exporter scans the top level of `doc/measurements/` for the supported
+study filenames and the requested commit prefix. It writes JSON for the
+matching completed runs, including calibration flags. Timing rows and paired
+comparisons each produce a compressed CSV when present. Use a fresh output
+prefix so an empty selection cannot leave a CSV from a previous export. For
 each case it pairs observations by pass or block and computes
 `exp(mean(log(Fast_time / baseline_time)))`. Its two-sided 95% interval is
 the exponentiated Student-t interval for that mean log ratio, using 2 or 29
@@ -1028,13 +1035,14 @@ tree shows is placement. The limits belong to this CPU and grid.
 
 ### Calls without an algorithm
 
-A call without an algorithm and without a workspace runs `Fast()` with the
-workspace of the task, and `gemm!` on x86-64 with the tile that the
-process timed (`PLAIN_WIDE_TILE`). The backend `innerblas-plain` makes
-these calls for every kernel of a suite, so that `bench/compare.jl` sets
-them beside `innerblas-fast`, which passes `Fast()` and a workspace and
-reads no state of the process; its record names the tile of each element
-type, which it resolves before the calibration.
+The `innerblas-plain` backend omits the algorithm argument. It also omits
+the workspace for kernels that support that form. Compositions with a
+required workspace receive the buffer prepared for the case. An eligible
+plain GEMM on x86-64 can use the tile selected by the process
+(`PLAIN_WIDE_TILE`). The backend resolves that choice for each measured
+BLAS element type before calibration and records it. The `innerblas-fast`
+backend passes `Fast()` explicitly and supplies the case workspace where
+the kernel accepts it.
 
 `bench/plain_calls.jl` measures what the suites do not: the first call of a
 process for each element type, with scalars of the element type and with
@@ -1042,7 +1050,8 @@ integer scalars (`first`, `first-int`, each in a new process); warm calls
 against `Fast()` and the default algorithm with a workspace (`warm`); the
 bytes that calls of growing and shrinking orders allocate in a new task
 (`growth`); the time of a call with 1 to 16 tasks calling at once, which
-start each round together and call until all have finished
+warm their own task workspace before starting each round together, then call
+until all have finished
 (`callers`, with `-t N`); the ratio of the tiles on the timed product with
 each tile measured first, and the choice (`order`, in several processes);
 the wide against the default tile for 532 shapes, flags and layouts
@@ -1058,12 +1067,20 @@ order of the measurement moves by at most 0.04; a warm call takes 0.80 to
 1.01 of the time of `Fast()` with a workspace for output columns of at
 most 64 bytes, which keep the default tile, and 0.37 to 0.77 with the wide
 tile; a task allocates only when a product needs more than its
-workspace holds; eight callers on eight cores take 1.04 to 1.11 of the
-time of one at orders 32 and 128 and 1.22 to 1.42 at order 512. The rule
-of the shapes that run the wide tile follows the `grid` part
-([measurements](results/2026-11-22_plain_shapes.md)): with it a call takes
-1.013 times the time of the faster tile in the geometric mean of 35,152
-cases, and more than 1.15 times in 787 of them.
+workspace holds. The eight-caller results in that report used the earlier
+caller setup. The current runner warms each newly created caller before
+the barrier. The post-refit tile rule had a geometric-mean time ratio of
+1.010 against the faster tile across 35,152 Xeon cases, with 587 ratios
+above 1.15. The ComplexF32 case with both operands transposed applies the
+inner-dimension cutoff of eight to the recorded tile times.
+[Shape measurements](results/2026-11-22_plain_shapes.md)
+
+The separate profile experiment can be run with
+`julia --project=. bench/plain_kernels.jl Float64 32,128,512`. It compares
+explicit wide-product and default Fast profiles, including rectangular LU
+and QR and both triangles of the inverses. Factorization, inverse and
+triangular-operation timings include restoring the overwritten input. The
+accumulating product cases reuse their output buffers across calls.
 
 ### Audit follow-up measurements
 
@@ -1165,12 +1182,15 @@ Zen 5. `doc/implementation_plan.md` lists the measurements each one serves.
 
 ### 3.1 Before renting
 
-1. Commit the tree to measure. `dev/run_queue.py` measures a clean checkout
-   of one commit and stops when the tree changes.
-2. Write and commit the digests of that commit on the Xeon and the M1
-   (`dev/digests/README.md`), so that the rented machine compares with both.
-3. Ask for a push, or prepare `git bundle create innerblas.bundle main` when
-   the host cannot reach the repository.
+1. Choose a clean source commit and record its full hash. The queue records
+   HEAD and a fingerprint of local changes and stops if the tree changes.
+2. Generate the Xeon and M1 digest files from that commit. Their names carry
+   the measured commit prefix. Committing the files creates a later revision.
+3. Transfer the revisions in a Git bundle or use the configured remote.
+   Run the rented host on the measured source commit. Compare its output with
+   the saved baseline files by case name and check coverage using the
+   [digest instructions](../dev/digests/README.md). An empty queue comparison
+   means it found no baseline for that prefix.
 
 ### 3.2 Provisioning
 
@@ -1225,17 +1245,17 @@ stops the queue before any job (`--allow-preflight-problems` overrides it).
 |---|---|---|
 | `setup` | instantiate the root and bench environments with their manifests printed, precompile the bench environment with one image partition, install the test dependencies by running the item `test metadata` (its log records the resolved test environment) | yes |
 | `correctness` | the default suite with `--workers=N` and forced bounds checks; the codegen checks with automatic bounds checks, whose failures are data (`failed_allowed`) | no |
-| `digests` | `dev/hash_outputs.jl` into `digests/<commit>_<cpu>.tsv`, compared by case name with `dev/digests/<commit>_*.tsv`; a difference stops the queue | no |
+| `digests` | `dev/hash_outputs.jl` into `digests/<commit>_<cpu>.tsv`, compared by case name with `dev/digests/<commit>_*.tsv`; a difference in a shared case stops the queue | no |
 | `calibrate` | `bench/calibrate.jl --callers=1,2` | no |
 | `compare` | `bench/compare.jl` on `level1_focus`, `level2_focus`, `level3_focus`, `factorization`, `compositions` and `factorization_extended` with the four BLAS types, the backends, one and two callers and two passes | no |
 | `tuning` | `measure_gemm_profile` of each BLAS type, `tune_gemm.jl --quick`, `trsm_profiles.jl`, `level1_study.jl`, `level2_study.jl`, `fast_changes.jl`, `sweep_defaults.jl run` and `budget.jl` | no |
 
 Every job runs with `JULIA_IMAGE_THREADS=1`, one BLAS and OpenMP thread, and,
 after the setup, `JULIA_PKG_OFFLINE=true`. Timed jobs (calibration,
-comparisons and studies) run with `--compiled-modules=existing`, pinned with
-`taskset` and `numactl`; a timed job fails when a record states an image of
-more than one partition (`image_threads != 1`), which a rebuild during the
-queue would give. A failed setup, correctness or digest job stops the queue; a
+comparisons and studies) run with `--compiled-modules=existing`. The runner uses `taskset` when
+`--cpus` is supplied and `numactl` when `--numa-node` is supplied. A timed
+job fails the image check if a retained calibrated performance record
+reports a partition count other than one or omits the count. A failed setup, correctness or digest job stops the queue; a
 failed measurement does not. The study scripts take the profile of the host's
 register file (`--register-file` overrides it). For the branch-alignment
 decision on x86, run the alignment studies again in a second checkout with
@@ -1260,18 +1280,9 @@ scp <host>:InnerBLAS.jl/queue_<label>_<date>.tgz .
 ```
 
 Do not commit or push from the rented host. At home, read `status.json` for
-failed jobs and unqualified records, `julia --project=bench bench/report.jl
+job exits and retained record paths. Check numerical failures, allocations,
+calibration and case coverage in the records themselves. The queue can mark
+a row with an allocation qualified. Use `julia --project=bench bench/report.jl
 <records>` for the tables and ratios, `bench/sweep_defaults.jl summarize` for
 the default choice across machines, and copy the digests of the host into
 `dev/digests/` when they agree.
-
-
-`bench/plain_kernels.jl Float64 32,128,512` compares explicit wide-product
-and default profiles, including rectangular LU and QR and both triangles of
-the inverses. The timer includes restoring overwritten inputs. The concurrent
-GEMM benchmark warms the task workspace of each caller before the start barrier.
-
-Threshold refits preserve the host, source fingerprint, element type, profile
-and tiles from the measurement. Older named-profile archives can be replayed
-with their original headers. Measured-profile replay requires the saved
-threshold family. A fit publishes its output only after processing every input.

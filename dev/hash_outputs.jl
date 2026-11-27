@@ -1,4 +1,4 @@
-# Hash the output bits of every public kernel over a fixed grid of element
+# Hash selected Level 1, Level 2 and Level 3 kernels over a grid of element
 # types, algorithms, flags, layouts, scalar kinds and sizes, with Inf and NaN
 # inputs, so that two checkouts can be compared bit for bit: a change that
 # keeps the arithmetic gives identical hashes, and a changed hash
