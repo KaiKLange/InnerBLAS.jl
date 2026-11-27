@@ -38,6 +38,11 @@
         compare_call('C', 'N', 0.7, strided(A), strided(B), 0.2, strided(C), ws)
         compare_call('N', 'T', 0.7, strided(C), strided(B), 0.2, strided(copy(transpose(A))))
     end
+    # Every dot consists of 257 exact unit products. Every partial sum and
+    # the final result are exactly representable in Float16.
+    exact = zeros(Float16, 65, 67)
+    IB.gemm!('N', 'N', 1, ones(Float16, 65, 257), ones(Float16, 257, 67), 0, exact, IB.Fast())
+    @test all(==(Float16(257)), exact)
     # The type-only workspace query is enforced for the mixed reference path too.
     m, n, k = 65, 67, 257
     A, B, C = ones(Float32, m, k), ones(k, n), zeros(m, n)

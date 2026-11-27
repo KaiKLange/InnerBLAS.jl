@@ -228,6 +228,7 @@ end
 end
 
 @testitem "agreement up to rounding" tags = [:other] setup = [TestUtils] begin
+    @test !rounding_close(Float16[0 NaN; 0 0], Float16[1 NaN; 2 3], 257)
     x = [1.0, -2.0, 4.0]
     @test rounding_close(x, x .* (1 + 8eps()), 1)
     @test !rounding_close(x, x .* (1 + 200eps()), 1)

@@ -11,7 +11,8 @@
         a, b = deepcopy(args), deepcopy(args)
         x = f(a..., IB.Fast())
         y = f(b[1:(end - 1)]..., wsr, IB.Reference())
-        @test rounding_close(stored(x), stored(y), args[1:(end - 1)])
+        A = first(arg for arg in args if arg isa AbstractMatrix)
+        @test rounding_close(stored(x), stored(y), 2 * size(A, 1))
         @test isequal(a[1:(end - 2)], args[1:(end - 2)])
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),

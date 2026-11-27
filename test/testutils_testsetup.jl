@@ -708,7 +708,9 @@ function rounding_close(computed, reference, terms::Integer)
         a = abs(r)
         isfinite(a) && (scale = max(scale, a))
     end
-    tol = 4 * (terms + 2) * eps(R) * scale
+    # These route checks use well-scaled fixtures. Even a long low-precision
+    # reduction must retain the leading digits of its largest result.
+    tol = min(4 * (terms + 2) * Float64(eps(R)), 0.05) * scale
     return all(isequal(c, r) || abs(c - r) <= tol for (c, r) in zip(computed, reference))
 end
 function rounding_close(computed, reference, operands::Tuple)
