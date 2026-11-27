@@ -466,59 +466,84 @@ propagation of underflow errors. General Householder stability results
 \cite[chapter 19]{higham2002} do not by themselves establish these exact
 constants for every supported schedule.
 
-\subsection{An a priori bound for one real two-entry column}
+\subsection{A priori bounds for one real column}
 \label{sec:qr-one-real-column}
 
-Consider reference QR on the column $a=(\alpha,x)^\T$ in binary16 or
-binary32 with round-to-nearest. Suppose that for some $s=2^e$,
-$-2\le e\le2$, both $|\alpha|$ and $|x|$ lie in $[s/2,2s]$.
-Write $u$ for the unit roundoff. For the factors interpreted exactly,
+Consider reference QR on $a=(\alpha,x^\T)^\T$ in binary16 or binary32,
+with round-to-nearest and a tail of length $1\le q\le64$. Suppose that
+$\alpha$ and at least one tail entry are nonzero, and that all nonzero
+magnitudes lie in $[s/2,2s]$ for a common $s=2^e$, $-2\le e\le2$.
+Let $u$ be the unit roundoff and put
 \[
- \frac{\norm{\hat H\hat\beta e_1-a}_2}{\norm a_2}\le77u,
- \qquad \norm{\hat H^\T\hat H-I}_2\le151u .
+ g=\gamma_{\lceil q/2\rceil+4},\qquad h=(6u+g)/(1-g).
 \]
-These bounds use only the input range and precision. They apply also to a
-reference panel on this single column, where there is no trailing update.
+Interpreting the stored factors exactly, the relative reconstruction error
+and the spectral-norm orthogonality defect satisfy
+\[
+ \frac{\norm{\hat H\hat\beta e_1-a}_2}{\norm a_2}\le6u,\qquad
+ \norm{\hat H^\T\hat H-I}_2\le\tfrac{21}{10}(2h+h^2).
+\]
+A reference panel on a single column has the same operations. The length
+enters the orthogonality bound through the accuracy of the norm.
 
-To see the error in the diagonal, put
+\paragraph{Diagonal.}
+All nonzero tail magnitudes are between $1/8$ and $8$, within the medium
+accumulator range of \cref{sec:nrm2}. Starting from zero, the reference
+accumulates $x_i^2$ with one FMA per entry. Each nonzero prefix is normal:
+its exact sum is at least $1/64$, and its rounded value is bounded above
+by $64\cdot8^2(1+u)^{64}<4300$, below the accumulator transfer threshold
+even in binary16. The zero transfers are exact. Since all summands are
+nonnegative, the computed sum lies between $(1-u)^q\norm x_2^2$ and
+$(1+u)^q\norm x_2^2$. Taking the rounded square root gives factors
+$(1\pm u)^{q/2+1}$ bounding the computed tail norm from below and above.
+
+The exact norm of $(\alpha,\hat\nu)$ inherits those same relative bounds
+when $\hat\nu$ is substituted for $\norm x_2$. For these two types Julia
+1.13 evaluates two-argument \code{hypot} in binary32 and binary64,
+respectively, then rounds back. Both input squares are exact in the wider
+precision. Its rounded sum and square root, followed by the conversion,
+have relative error at most $2u$: the factors are bounded by
+$(1\pm u_w)^2(1\pm u)$ with wider unit roundoff $u_w$.
+Absorbing $1\pm2u$ into three factors $1\pm u$ gives
+$|\hat\beta/\beta-1|\le g<0.018$, with
 $\beta=-\operatorname{copysign}(\norm a_2,\alpha)$.
-The norm of a one-entry real tail is $|x|$ (\cref{sec:nrm2}).
-The two-argument \code{hypot} in Julia 1.13 evaluates these two formats
-in binary32 and binary64, respectively, then rounds back. Both squares
-are exact in the wider precision. Rounding the sum and its square root
-changes the norm by a relative factor between $(1-u_w)^2$ and
-$(1+u_w)^2$, where $u_w$ is the wider unit roundoff. Including the final
-rounding gives $|\hat\beta/\beta-1|\le2u$ in both formats.
-Here $|\beta|$ lies between $s/\sqrt2$ and $\sqrt8\,s$.
-The denominator $|\alpha-\hat\beta|$ is a sum of magnitudes between
-$s/2$ and $5s$ in total. The reciprocal and the scaled nonzero tail are
-therefore in the normal range, as are the coefficient and its numerator.
 
-Let $d=\alpha-\beta$ and $\hat d=\mathrm{fl}(\alpha-\hat\beta)$.
-Since $|\beta|\le|d|$, the diagonal error and one rounding give
-$|\hat d/d-1|\le(1+2u)(1+u)-1\le4u$. Round-to-nearest makes the
-coefficient numerator exactly $-\hat d$. For $t=-d/\beta$ and $w=x/d$,
-the computed coefficient $\hat t$ and tail $\hat w$ satisfy
+\paragraph{Reconstruction.}
+Write $d=\alpha-\hat\beta$ and $\hat d=d(1+\delta_d)$.
+The opposite signs give $|d|=|\alpha|+|\hat\beta|$.
+In the specified range $1/8\le|d|<75$, since
+$\norm a_2\le8\sqrt{65}$. The subtraction, reciprocal, coefficient
+and nonzero scaled entries therefore stay in the normal range.
+By sign symmetry the coefficient numerator is exactly $-\hat d$.
+The stored coefficient and tail are
 \[
- |\hat t/t-1|\le\frac{4u+2u+u+4u^2}{1-2u}\le8u,\qquad
- |\hat w/w-1|\le\frac{4u+2u+u^2}{1-4u}\le7u .
+ \hat t=-\frac{\hat d}{\hat\beta}(1+\delta_t),\qquad
+ \hat w_i=\frac{x_i}{\hat d}(1+\delta_s)(1+\delta_i),
+ \qquad |\delta_j|\le u .
 \]
-The first inequality counts the rounded division by $\hat\beta$; the
-second counts the rounded reciprocal of $\hat d$ and multiplication by $x$.
-
-Put $v=(1,w)^\T$. Then $|t|\le2$, $|w|\le1$, $\norm v_2\le\sqrt2$ and
-$\norm{\hat v-v}_2\le7u$. Subtract the two rank-one updates to obtain
+Here $\delta_s$ is the shared reciprocal error and $\delta_i$ comes
+from the individual tail multiplication. In the exact reconstruction
+$\hat H\hat\beta e_1$, the leading entry differs from $\alpha$ by
+$d[(1+\delta_d)(1+\delta_t)-1]$. Each tail entry equals
+$x_i(1+\delta_t)(1+\delta_s)(1+\delta_i)$: the same rounded
+denominator occurs in the coefficient and the tail and cancels.
+Using $|d|\le(2+g)\norm a_2$ gives a relative residual bounded by
 \[
- \norm{\hat H-H}_2
- \le 2\bigl[8u(\sqrt2+7u)^2+7u(2\sqrt2+7u)\bigr]\le74u
+ \sqrt{[(2+g)(2u+u^2)]^2+[(1+u)^3-1]^2}\le6u
  \qquad (u\le2^{-11}).
 \]
-Since $H$ is orthogonal and $H\beta e_1=a$, the relative reconstruction
-error is at most $74u(1+2u)+2u$. Expanding $\hat H^\T\hat H-I$ bounds
-the orthogonality defect by $2(74u)+(74u)^2$. These give the two stated
-constants. The defect has rank at most one, so its Frobenius norm also
-obeys the spectral-norm bound. Longer tails require a norm reduction
-bound; subsequent columns also accumulate errors from reflector applications.
+
+\paragraph{Orthogonality.}
+The reconstruction estimate and the bounds on $|\hat\beta|$ imply
+$(1-6u)/(1+g)\le\norm{\hat H e_1}_2\le(1+6u)/(1-g)$, so this norm
+differs from one by at most $h$. With $v=(1,\hat w^\T)^\T$, the real
+matrix $\hat H^\T\hat H-I$ is a scalar multiple of $vv^\T$. Its
+$(1,1)$ entry is $\norm{\hat H e_1}_2^2-1$, so its spectral and
+Frobenius norms are both at most $(2h+h^2)\norm v_2^2$.
+Since $|d|\ge|\hat\beta|\ge(1-g)\norm x_2$, the stored tail satisfies
+$\norm{\hat w}_2\le(1+u)^2/[(1-u)(1-g)]$. Thus
+$\norm v_2^2=1+\norm{\hat w}_2^2\le21/10$.
+Subsequent columns require separate bounds for the trailing updates.
 
 \subsection{A posteriori bounds for the stored factors}
 

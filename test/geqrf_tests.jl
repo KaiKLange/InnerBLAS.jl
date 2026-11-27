@@ -422,10 +422,16 @@ end
     end
 end
 
-@testitem "geqrf!: a priori bounds for one real two-entry column" tags = [:structured] setup = [GeqrfCases] begin
+@testitem "geqrf!: a priori bounds for one real column" tags = [:structured] setup = [GeqrfCases] begin
     const IB = InnerBLAS
     for T in (Float16, Float32)
         u = Rational{BigInt}(eps(T)) / 2
+        function defect_bound(q)
+            k = cld(q, 2) + 4
+            g = k*u / (1 - k*u)
+            h = (6u + g) / (1 - g)
+            return (21//10) * (2h + h^2)
+        end
         # Exercise both ends of the proven range, adjacent significands, and
         # mixed signs. Exact rational reconstruction keeps checker error out.
         for e in -2:2, alpha in (T(0.5), nextfloat(T(1)), T(-2)),
@@ -433,8 +439,24 @@ end
             A = reshape(T[ldexp(alpha, e), ldexp(x, e)], 2, 1)
             F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
             c = qr_certificate(A, F, tau)
-            @test only(c.residual2) <= (77u)^2 * only(c.column2)
-            @test c.orthogonality2 <= (151u)^2
+            @test only(c.residual2) <= (6u)^2 * only(c.column2)
+            @test c.orthogonality2 <= defect_bound(1)^2
+        end
+        for q in (2, 3, 7, 32, 63, 64), e in (-2, 2), sparse in (false, true)
+            entries = (T(-0.5), nextfloat(T(1)), prevfloat(T(-1)), T(2))
+            x = [sparse && i != q ? zero(T) : ldexp(entries[mod1(i, 4)], e) for i in 1:q]
+            A = reshape([ldexp(T(-1.5), e); x], :, 1)
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            # Apply the stored reflector to R in exact arithmetic. Its Gram
+            # defect has rank one, so a dense rational matrix is unnecessary.
+            S = Rational{BigInt}
+            beta, t = S(F[1]), S(only(tau))
+            v = [one(S); S.(F[2:end])]
+            residual = (-beta * t) .* v .- S.(vec(A))
+            residual[1] += beta
+            @test sum(abs2, residual) <= (6u)^2 * sum(abs2, S.(A))
+            vv = sum(abs2, v)
+            @test abs(t^2 * vv - 2t) * vv <= defect_bound(q)
         end
     end
 end
