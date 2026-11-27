@@ -97,7 +97,7 @@ function rounding_depth(::typeof(geqrf!), ::Union{Reference,Unblocked,Blocked}, 
     check_dims(m, n)
     k = min(Int(m), Int(n))
     k == 0 && return 0
-    return (T <: Complex ? 8 : 4) * k * (Int(m) + 4)
+    return checked_depth((T <: Complex ? 8 : 4) * Int128(k) * (Int(m) + 4))
 end
 function underflow_weight(f::typeof(geqrf!), alg::Union{Reference,Unblocked,Blocked},
                           ::Type{T}, m::Integer, n::Integer) where {T<:Number}

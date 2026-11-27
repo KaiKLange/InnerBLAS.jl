@@ -122,8 +122,16 @@ Negative dimensions raise an `ArgumentError`.
 function gemm3_order(m::Integer, p::Integer, q::Integer, n::Integer)
     (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
         throw_negative_dims(:gemm3_order, :m => m, :p => p, :q => q, :n => n)
-    left = Int128(m) * q * (Int128(p) + n)
-    right = Int128(p) * n * (Int128(q) + m)
+    # With each dimension below 2^42, both sums of two triple products fit in Int128.
+    if max(m, p, q, n) < (Int64(1) << 42)
+        return product_order(Int128(m), Int128(p), Int128(q), Int128(n))
+    end
+    return product_order(big(m), big(p), big(q), big(n))
+end
+
+function product_order(m, p, q, n)
+    left = m * q * (p + n)
+    right = p * n * (q + m)
     return left <= right ? 'L' : 'R'
 end
 
@@ -174,6 +182,12 @@ function rounding_depth(::typeof(gemm3!), alg::Algorithm, ::Type{T}, order::Abst
     (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
         throw_negative_dims(:rounding_depth, :m => m, :p => p, :q => q, :n => n)
     (m == 0 || n == 0 || p == 0 || q == 0) && return 0
-    left && return rounding_depth(gemm!, alg, T, m, q, p) + rounding_depth(gemm!, alg, T, m, n, q)
-    return rounding_depth(gemm!, alg, T, p, n, q) + rounding_depth(gemm!, alg, T, m, n, p)
+    if left
+        intermediate = rounding_depth(gemm!, alg, T, m, q, p)
+        output = rounding_depth(gemm!, alg, T, m, n, q)
+    else
+        intermediate = rounding_depth(gemm!, alg, T, p, n, q)
+        output = rounding_depth(gemm!, alg, T, m, n, p)
+    end
+    return checked_depth(Int128(intermediate) + output)
 end

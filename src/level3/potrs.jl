@@ -146,8 +146,7 @@ default_algorithm(::typeof(potrs!), A::AbstractMatrix, B::AbstractMatrix) = Refe
 # by the factor of the first, |F^H| for 'U' and |L| for 'L', which a test
 # applies to the allowance of each row.
 function rounding_depth(::typeof(potrs!), alg::Algorithm, ::Type{T}, n::Integer) where {T<:Number}
-    check_dims(n)
-    return 2 * rounding_depth(trsm!, Reference(), T, n)
+    return checked_depth(Int128(2) * rounding_depth(trsm!, Reference(), T, n))
 end
 function underflow_weight(::typeof(potrs!), alg::Algorithm, ::Type{T},
                           n::Integer) where {T<:Number}

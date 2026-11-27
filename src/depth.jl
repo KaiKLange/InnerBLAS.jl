@@ -29,7 +29,8 @@ for `symv!`, `hemv!`, `syr!`, `her!`, `syr2!`, `her2!`, `potrf!`, `trtri!`, `pot
 the order of the triangular matrix for `trsv!`, `trmv!`, `trsm!` and `trmm!`.
 For example
 `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`. A dimension
-that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`.
+that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`. QR, factor-solve and
+three-matrix product queries also raise an `ArgumentError` if the depth exceeds `typemax(Int)`.
 """
 function rounding_depth end
 
@@ -72,9 +73,8 @@ const SQRT2_UP = up(sqrt(2.0))
     MAX_DEPTH_DIM = typemax(Int) ÷ 4
 
 The largest dimension that `rounding_depth` and `underflow_weight` accept.
-The depths are at most a few times a dimension plus a small constant, so
-below this bound they fit in `Int`. Only a lazy vector is longer, and at such
-lengths `D u >= 1` for Float16, Float32 and Float64, so the bound `γ(D)` does not exist.
+The limit applies to each input dimension. A computed depth, such as the QR
+depth that grows with both matrix dimensions, can reach the `Int` limit sooner.
 """
 const MAX_DEPTH_DIM = typemax(Int) ÷ 4
 
@@ -86,3 +86,9 @@ end
 
 @noinline throw_dims(dims) =
     throw(ArgumentError("dimensions must be between 0 and $MAX_DEPTH_DIM, got $dims"))
+
+# Narrow only after computing the complete depth in Int128.
+function checked_depth(depth::Int128)
+    depth <= typemax(Int) || throw(ArgumentError("rounding depth $depth exceeds typemax(Int)"))
+    return Int(depth)
+end

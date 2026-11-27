@@ -190,8 +190,7 @@ default_algorithm(::typeof(getrs!), A::AbstractMatrix, ::AbstractVector, B::Abst
 # allowance for the second reaches the residual multiplied by the factor of
 # the first.
 function rounding_depth(::typeof(getrs!), alg::Algorithm, ::Type{T}, n::Integer) where {T<:Number}
-    check_dims(n)
-    return 2 * rounding_depth(trsm!, Reference(), T, n)
+    return checked_depth(Int128(2) * rounding_depth(trsm!, Reference(), T, n))
 end
 function underflow_weight(::typeof(getrs!), alg::Algorithm, ::Type{T},
                           n::Integer) where {T<:Number}

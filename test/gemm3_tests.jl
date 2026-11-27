@@ -48,6 +48,14 @@ end
     @test IB.gemm3_order(100, 10, 10, 1) == 'R'
     @test IB.gemm3_order(1, 10, 10, 100) == 'L'
     @test IB.gemm3_order(10, 10, 100, 100) == 'L'
+    for k in ((Int64(1) << 42) - 1, Int64(1) << 44, UInt128(1) << 100, big(1) << 160)
+        for dims in ((2k, k, k, k), (k, k, k, 2k), (k, k, k, k), (k, 0, k, k))
+            m, p, q, n = big.(dims)
+            left = m*p*q + m*q*n
+            right = p*q*n + m*p*n
+            @test IB.gemm3_order(dims...) == (left <= right ? 'L' : 'R')
+        end
+    end
     @test_throws ArgumentError IB.gemm3_order(-1, 1, 1, 1)
     for T in (Float64, ComplexF32)
         V, A, U, C = ones(T, 4, 3), ones(T, 3, 2), ones(T, 2, 5), ones(T, 4, 5)

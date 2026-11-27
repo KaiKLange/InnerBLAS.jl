@@ -298,8 +298,7 @@ end
     const IB = InnerBLAS
     R = IB.Reference()
     N = IB.MAX_DEPTH_DIM
-    # Up to MAX_DEPTH_DIM every depth fits in Int; above it, and for negative
-    # dimensions, an ArgumentError.
+    # These reduction depths fit at the largest accepted dimension.
     for T in (Float64, ComplexF64), alg in (R, IB.Vectorized{8,4}())
         for f in (IB.dotc, IB.asum, IB.nrm2)
             @test IB.rounding_depth(f, alg, T, N) > 0
@@ -313,6 +312,28 @@ end
         @test IB.underflow_weight(IB.gemv!, R, T, 1.0, 3, N) > 0
         @test_throws ArgumentError IB.rounding_depth(IB.gemv!, R, T, 3, N + 1)
         @test_throws ArgumentError IB.underflow_weight(IB.gemv!, R, T, 1.0, N + 1, 3)
+    end
+    for (T, factor) in ((Float64, 4), (ComplexF64, 8))
+        # With two columns the last representable QR depth has a closed-form row count.
+        rows = typemax(Int) ÷ (2 * factor) - 4
+        for query in (IB.rounding_depth, IB.underflow_weight)
+            @test query(IB.geqrf!, R, T, rows, 2) === Int(2 * factor * (big(rows) + 4))
+            @test_throws ArgumentError query(IB.geqrf!, R, T, rows + 1, 2)
+            @test_throws ArgumentError query(IB.geqrf!, R, T, N, N)
+            @test query(IB.geqrf!, R, T, N, 0) === 0
+        end
+    end
+    for order in ('L', 'R')
+        depth(p, q) = IB.rounding_depth(IB.gemm3!, R, ComplexF64, order, 1, p, q, 1)
+        @test depth(N - 1, N) === Int(2 * (big(N - 1) + N) + 4)
+        @test_throws ArgumentError depth(N, N)
+    end
+    for solve in (IB.getrs!, IB.potrs!)
+        last = (typemax(Int) - 8) ÷ 4
+        @test IB.rounding_depth(solve, R, ComplexF64, last) === Int(4 * big(last) + 8)
+        @test_throws ArgumentError IB.rounding_depth(solve, R, ComplexF64, last + 1)
+        @test_throws ArgumentError IB.rounding_depth(solve, R, ComplexF64, N)
+        @test IB.rounding_depth(solve, R, Float64, N) === Int(2 * (big(N) + 1))
     end
     # The scalars are checked as the kernels check them.
     @test_throws ArgumentError IB.underflow_weight(IB.axpy!, R, Float64, 1im, 3)
