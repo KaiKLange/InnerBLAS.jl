@@ -340,19 +340,19 @@ end
 """
     shares_elements(y::AbstractArray) -> Bool
 
-Whether elements of the strided array `y` share memory: `y` has more than
-one element along a dimension that a range of step 0 indexes, in `y` or in
-an array that `y` is a view of. A view that selects one element along such
-a dimension has elements of its own. A reshape or reinterpretation of an
-array whose elements share memory shares them if it has more than one
-element. The test reads the ranges of the views, and the type decides it
-for an `Array`, a `Memory` and a view of them by unit ranges or by ranges
-with an integer step, which is not 0.
+Return whether two elements of the writable array refer to the same storage.
+Ranges and axis permutations usually decide this directly. For a selection
+within a parent that repeats elements, compare the selected storage locations.
 """
 @inline shares_elements(y::AbstractArray) = !isempty(y) && any(repeated_dimensions(y))
 
 # For each dimension of `y`, whether `y` has more than one element along it
 # and they are the same elements of memory.
+@inline repeated_dimensions(y::Union{Transpose,Adjoint}) =
+    ndims(parent(y)) == 1 ? (false, only(repeated_dimensions(parent(y)))) :
+                            reverse(repeated_dimensions(parent(y)))
+@inline repeated_dimensions(y::PermutedDimsArray{T,N,P}) where {T,N,P} =
+    ntuple(d -> repeated_dimensions(parent(y))[P[d]], Val(N))
 @inline repeated_dimensions(y::AbstractArray) = ntuple(Returns(false), Val(ndims(y)))
 @inline function repeated_dimensions(y::Union{Base.ReshapedArray,Base.ReinterpretArray})
     shared = any(repeated_dimensions(parent(y)))
@@ -362,7 +362,7 @@ end
     p = repeated_dimensions(parent(y))
     # A linear index, or indices beyond the dimensions of the parent.
     length(p) == length(y.indices) ||
-        return ntuple(d -> any(p) & (size(y, d) > 1), Val(ndims(y)))
+        return ntuple(d -> (any(p) || any(repeats_index, y.indices)) && size(y, d) > 1, Val(ndims(y)))
     return selected_repeats(p, y.indices)
 end
 @inline selected_repeats(::Tuple{}, ::Tuple{}) = ()
@@ -374,6 +374,64 @@ end
 @inline index_repeats(repeated::Bool, i::AbstractArray{<:Any,N}) where {N} =
     ntuple(d -> (repeated | repeats_index(i)) & (size(i, d) > 1), Val(N))
 @inline repeats_index(i) = false
+@inline repeats_index(i::AbstractRange) = false
+function repeats_index(indices::AbstractArray)
+    if indices isa AbstractVector{<:Integer} && issorted(indices)
+        return any(i -> indices[i] == indices[i - 1], (firstindex(indices) + 1):lastindex(indices))
+    end
+    for j in 2:length(indices), i in 1:(j - 1)
+        indices[i] == indices[j] && return true
+    end
+    return false
+end
+
+# A reshape mixes the original axes. Resolve the selected linear indices
+# back to the backing array when a view might have skipped the repeated rows.
+storage_index(a, i, byte) = (i, byte)
+storage_index(a::Base.ReshapedArray, i, byte) = storage_index(parent(a), i, byte)
+function storage_index(a::SubArray, i, byte)
+    coords = Tuple(CartesianIndices(a)[i])
+    indices = Base.reindex(parentindices(a), coords)
+    return storage_index(parent(a), LinearIndices(parent(a))[indices...], byte)
+end
+function storage_index(a::Union{Transpose,Adjoint}, i, byte)
+    row, col = Tuple(CartesianIndices(a)[i])
+    p = parent(a)
+    return storage_index(p, ndims(p) == 1 ? col : LinearIndices(p)[col, row], byte)
+end
+function storage_index(a::PermutedDimsArray{T,N,P,Q}, i, byte) where {T,N,P,Q}
+    coords = Tuple(CartesianIndices(a)[i])
+    return storage_index(parent(a), LinearIndices(parent(a))[ntuple(d -> coords[Q[d]], Val(N))...], byte)
+end
+function storage_index(a::Base.ReinterpretArray, i, byte)
+    p = parent(a)
+    offset = (i - 1) * sizeof(eltype(a)) + byte
+    j, inner = divrem(offset, sizeof(eltype(p)))
+    return storage_index(p, j + 1, inner)
+end
+may_split_storage(a) = false
+may_split_storage(a::Base.ReinterpretArray) = true
+may_split_storage(a::Union{SubArray,Base.ReshapedArray,Transpose,Adjoint,PermutedDimsArray}) =
+    may_split_storage(parent(a))
+shares_elements(y::Union{Transpose,Adjoint,PermutedDimsArray,Base.ReshapedArray}) =
+    shares_elements(parent(y))
+function shares_elements(y::SubArray)
+    isempty(y) && return false
+    any(repeated_dimensions(y)) || return false
+    p = parent(y)
+    any(repeated_dimensions(p)) || return true
+    # Exact selection can discard every duplicate in the parent.
+    for j in 2:length(y), i in 1:(j - 1)
+        if may_split_storage(y)
+            for u in 0:(sizeof(eltype(y)) - 1), v in 0:(sizeof(eltype(y)) - 1)
+                storage_index(y, i, u) == storage_index(y, j, v) && return true
+            end
+        elseif storage_index(y, i, 0) == storage_index(y, j, 0)
+            return true
+        end
+    end
+    return false
+end
 @inline repeats_index(r::Union{StepRangeLen,LinRange}) = length(r) > 1 && iszero(step(r))
 
 """

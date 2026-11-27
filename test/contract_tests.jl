@@ -561,6 +561,16 @@ end
     @test IB.shares_elements(view(view(M, :, 2:3), StepRangeLen(1, 0, 2), :))
     @test !IB.shares_elements(view(M, StepRangeLen(1, 0, 1), :))
     @test !IB.shares_elements(view(M, 3:-1:1, 1:2:3))
+    before = copy(M)
+    for c in (transpose(rows), adjoint(rows), PermutedDimsArray(rows, (2, 1)), view(M, [1, 1], :))
+        @test_throws ArgumentError IB.gemm!('N', 'N', 1., ones(size(c, 1), 1),
+                                            ones(1, size(c, 2)), 0., c, IB.Reference())
+        @test M == before
+    end
+    ydistinct = view(vec(rows), 1:3:length(rows))
+    IB.axpy!(1., ones(length(ydistinct)), ydistinct, IB.Reference())
+    @test ydistinct == before[2, :] .+ 1
+    copyto!(M, before)
     # A linear index, a reshape and a reinterpretation.
     repeated = view(collect(1.0:4.0), StepRangeLen(2, 0, 4))
     @test IB.shares_elements(reshape(repeated, 2, 2))
