@@ -513,7 +513,8 @@ function rounding_depth(::CongruenceKernel, alg::Algorithm, ::Type{T}, m::Intege
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
-    return rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(gemmt!, alg, T, n, m)
+    return checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
+                             rounding_depth(gemmt!, alg, T, n, m))
 end
 # The split congruence: that of `trmm!` of order m and that of the rank-2k
 # product with inner dimension m; |H| + |H|ᴴ = |A| elementwise, so the bound
@@ -524,7 +525,8 @@ function rounding_depth(::CongruenceKernel, alg::Split, ::Type{T}, m::Integer,
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
     p = triangular_product_algorithm(alg.inner, T)
-    return rounding_depth(trmm!, p, T, m) + rounding_depth(syr2k!, alg.inner, T, n, m)
+    return checked_depth_sum(rounding_depth(trmm!, p, T, m),
+                             rounding_depth(syr2k!, alg.inner, T, n, m))
 end
 
 """
@@ -632,7 +634,8 @@ function rounding_depth(::typeof(pocong!), alg::Algorithm, ::Type{T}, m::Integer
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
-    return rounding_depth(trsm!, solve_algorithm(alg), T, m) + rounding_depth(syrk!, alg, T, n, m)
+    return checked_depth_sum(rounding_depth(trsm!, solve_algorithm(alg), T, m),
+                             rounding_depth(syrk!, alg, T, n, m))
 end
 
 """
@@ -732,5 +735,6 @@ function rounding_depth(::PairedCongruenceKernel, alg::Algorithm, ::Type{T}, m::
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
-    return rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(syr2k!, alg, T, n, m)
+    return checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
+                             rounding_depth(syr2k!, alg, T, n, m))
 end

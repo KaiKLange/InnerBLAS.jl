@@ -359,21 +359,23 @@ function rounding_depth(::GeneralizedKernel, alg::Algorithm, ::Type{T}, itype::I
     check_dims(n)
     n == 0 && return 0
     alg = resolve_factorization(hegst!, alg, T)
-    alg isa Blocked && return blocked_hegst_depth(alg, T, itype, n)
-    solve && return 2 * rounding_depth(trsm!, alg, T, n)
-    return 2 * rounding_depth(trmm!, triangular_product_algorithm(alg, T), T, n)
+    alg isa Blocked && return blocked_hegst_depth(alg, T, itype, Int(n))
+    side = solve ? rounding_depth(trsm!, alg, T, n) :
+           rounding_depth(trmm!, triangular_product_algorithm(alg, T), T, n)
+    return checked_depth_sum(side, side)
 end
 
 # The blocked reduction: the depths of the calls along the path of an
 # element, the reduction of a diagonal block, the two solves or products and
 # the two `hemm!` of its block beside the diagonal, and the `her2k!` of every
 # block before it.
-function blocked_hegst_depth(alg::Blocked, ::Type{T}, itype::Integer, n::Integer) where {T}
+function blocked_hegst_depth(alg::Blocked, ::Type{T}, itype::Integer, n::Int) where {T}
     solve = itype == 1
     nb = min(alg.nb, n)
     sv = solve ? alg.solve : triangular_product_algorithm(alg.solve, T)
     side = solve ? rounding_depth(trsm!, sv, T, n) : rounding_depth(trmm!, sv, T, n)
-    return rounding_depth(hegst!, alg.solve, T, itype, nb) + 2 * side +
-           2 * rounding_depth(symm!, alg.update, T, n, nb, nb) +
-           cld(n, nb) * rounding_depth(syr2k!, alg.update, T, n, nb)
+    diagonal = rounding_depth(hegst!, alg.solve, T, itype, nb)
+    panel = rounding_depth(symm!, alg.update, T, n, nb, nb)
+    update = rounding_depth(syr2k!, alg.update, T, n, nb)
+    return checked_depth(diagonal + 2 * (Int128(side) + panel) + Int128(cld(n, nb)) * update)
 end

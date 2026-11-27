@@ -122,11 +122,11 @@ function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int,
         T <: Complex && congruence_complex_composition(T, left, m, n) || return :tiled
     end
     split = if !left
-        m >= 2n && m >= 128
+        n <= m ÷ 2 && m >= 128
     elseif T <: Complex
-        (m >= 4n && m >= 128) || (m >= 2n && m >= 256)
+        (n <= m ÷ 4 && m >= 128) || (n <= m ÷ 2 && m >= 256)
     else
-        (m >= 8n && m >= 256) || (m >= 4n && m >= 512) || (m >= 2n && m >= 1024)
+        (n <= m ÷ 8 && m >= 256) || (n <= m ÷ 4 && m >= 512) || (n <= m ÷ 2 && m >= 1024)
     end
     return split ? :split : :composition
 end
@@ -485,7 +485,8 @@ function rounding_depth(f::CongruenceKernel, alg::Fast, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
-    d = rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(gemmt!, alg, T, n, m)
+    d = checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
+                          rounding_depth(gemmt!, alg, T, n, m))
     is_blas_type(T) || return d
     # The small routes: two products with the inner dimension m, each from
     # zero over all m steps, as the reference kernel of `gemm!`.

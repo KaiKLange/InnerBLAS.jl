@@ -479,3 +479,45 @@ end
                                   V, Sd))
     end
 end
+
+@testitem "congruence rounding depths at the Int limit" tags = [:compositions] begin
+    const IB = InnerBLAS
+    R = IB.Reference()
+    N = IB.MAX_DEPTH_DIM
+    # Complex reference products count two roundings per inner step. The
+    # constant counts the extra scaling, triangular or rank-2k stores.
+    for (f, alg, extra) in ((IB.sycong!, R, 4), (IB.hecong!, R, 4),
+                            (IB.sycong!, IB.Split(R), 5), (IB.hecong!, IB.Split(R), 5),
+                            (IB.sy2cong!, R, 6), (IB.he2cong!, R, 6), (IB.pocong!, R, 6))
+        last = (typemax(Int) - extra) ÷ 4
+        @test IB.rounding_depth(f, alg, ComplexF64, big(last), 1) === Int(4 * big(last) + extra)
+        @test_throws ArgumentError IB.rounding_depth(f, alg, ComplexF64, last + 1, 1)
+        @test IB.rounding_depth(f, alg, ComplexF64, N, 0) === 0
+    end
+    for alg in (IB.Fast(), IB.Tuned(), IB.Split(IB.Fast()))
+        @test_throws ArgumentError IB.rounding_depth(IB.hecong!, alg, ComplexF64, N, 1)
+    end
+    # Eight times the number of columns can overflow even for a short, wide basis.
+    @test IB.congruence_fast_route(Float64, true, 256, N) === :composition
+
+    for f in (IB.sygst!, IB.hegst!), itype in 1:3
+        # A complex reference side has depth 2n+4 for a solve, 2n+1 for a product.
+        offset = itype == 1 ? 4 : 1
+        last = min(N, (typemax(Int) - 2 * offset) ÷ 4)
+        @test IB.rounding_depth(f, R, ComplexF64, itype, last) === Int(4 * big(last) + 2 * offset)
+        if last < N
+            @test_throws ArgumentError IB.rounding_depth(f, R, ComplexF64, itype, last + 1)
+        end
+
+        # A width-one block contributes a diagonal of 2(2+offset), two
+        # sides of 2n+offset, two panels of depth 4, and n updates of depth 6.
+        blocked = IB.Blocked(1, R, R)
+        constant = 2 * (2 + offset) + 2 * offset + 8
+        last_blocked = (typemax(Int) - constant) ÷ 10
+        @test IB.rounding_depth(f, blocked, ComplexF64, itype, big(last_blocked)) ===
+              Int(10 * big(last_blocked) + constant)
+        @test_throws ArgumentError IB.rounding_depth(f, blocked, ComplexF64, itype, last_blocked + 1)
+        @test_throws ArgumentError IB.rounding_depth(f, blocked, ComplexF64, itype, N)
+        @test IB.rounding_depth(f, blocked, ComplexF64, itype, 0) === 0
+    end
+end

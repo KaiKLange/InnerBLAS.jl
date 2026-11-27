@@ -29,8 +29,8 @@ for `symv!`, `hemv!`, `syr!`, `her!`, `syr2!`, `her2!`, `potrf!`, `trtri!`, `pot
 the order of the triangular matrix for `trsv!`, `trmv!`, `trsm!` and `trmm!`.
 For example
 `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`. A dimension
-that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`. QR, factor-solve and
-three-matrix product queries also raise an `ArgumentError` if the depth exceeds `typemax(Int)`.
+that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`. QR, factor-solve,
+three-matrix product and congruence queries also raise an `ArgumentError` if the depth exceeds `typemax(Int)`.
 """
 function rounding_depth end
 
@@ -92,3 +92,5 @@ function checked_depth(depth::Int128)
     depth <= typemax(Int) || throw(ArgumentError("rounding depth $depth exceeds typemax(Int)"))
     return Int(depth)
 end
+
+checked_depth_sum(a::Int, b::Int) = checked_depth(Int128(a) + b)
