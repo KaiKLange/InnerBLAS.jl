@@ -1,45 +1,57 @@
 # Arithmetic digests
 
-Each file here holds the output of `dev/hash_outputs.jl` for one commit on one
-CPU: one line per case with its name and the SHA-256 of its output bits, and a
-last line with the hash of all lines and the number of cases. Matching files
-check cross-machine reproducibility for the explicit algorithms in the grid,
-including those returned by `default_algorithm`. The grid covers selected
-Level 1, Level 2 and Level 3 kernels.
-Omitting the algorithm selects `Fast()`, which permits reassociation.
+`dev/hash_outputs.jl` writes one result per named case. Each result is a
+SHA-256 of the output bits or the type and message of an exception. The
+catalogue exercises selected Level 1, 2 and 3 kernels with explicit
+reproducible algorithms, including those returned by `default_algorithm`.
+The cross-machine comparison excludes `Fast` and `Tuned`.
 
-## File names
+## Creating a baseline
 
-`<commit>_<cpu>.tsv`, where `<commit>` is the first seven characters of the
-commit hash of the measured tree and `<cpu>` is `Sys.CPU_NAME` of the Julia
-process that wrote it, for example `4c7bbc7_skylake-avx512.tsv` and
-`4c7bbc7_apple-m1.tsv`. Generate each baseline on a clean checkout of the source revision using its
-committed `bench/Manifest.toml`. If you commit the resulting file, its name
-still identifies the earlier revision used to compute it.
+Use the same pinned source revision and committed benchmark manifest on each
+machine. From the repository root, write the full catalogue to an external
+directory or the ignored `doc/measurements/` directory. For example, on M1:
 
-## Writing a file
+```sh
+mkdir -p doc/measurements/digest-baselines
+revision=$(git rev-parse --short=7 HEAD | cut -c1-7)
+JULIA_IMAGE_THREADS=1 julia --startup-file=no --project=bench dev/hash_outputs.jl \
+    --with-source "doc/measurements/digest-baselines/${revision}_apple-m1.tsv"
+```
 
-From the repository root, with the package image of one partition:
+Use the first seven characters of the measured commit and the Julia
+`Sys.CPU_NAME` in the filename. The writer records the full Git revision and
+the working-tree fingerprint in the footer. It checks the source again before
+publishing the completed file. The footer also records the case count and the
+SHA-256 over the case lines in file order, each followed by a newline. A
+baseline can be archived or transferred separately from the measured checkout.
 
-    JULIA_IMAGE_THREADS=1 julia --project=bench dev/hash_outputs.jl \
-        dev/digests/<commit>_<cpu>.tsv
+## Verifying a full run
 
-The run takes about 30 minutes on one core of a Xeon W-2145, half of it in
-`trsm!`, and needs no calibration. Patterns split it across processes
-(`'^gemm' '^trsm'`); then concatenate the case lines of the parts, which the
-comparison reads by name.
+Pass `--digest-reference-dir /path/to/baselines` to `dev/run_queue.py`.
+The default directory is `dev/digests/`. The queue reads every
+`<prefix>_*.tsv` in that directory, checks its source and footer, and
+compares the case names and results. Different row orders are valid.
+Verification requires at least one independent baseline, a nonempty grid,
+unique names and complete agreement. The job in `status.json` records file
+checksums, counts and up to 50 examples each of changed, missing and extra
+cases. A missing baseline, invalid file or mismatch stops the queue.
+On resume, an intact local digest can be compared again after supplying or
+correcting a baseline.
 
-## Comparing machines
+## Comparing a subset
 
-Compare two files by case name, not by line or by the final digest, which
-depends on the selected cases:
+For an exploratory comparison, omit `--with-source` and pass a case-name
+regular expression after the output path, such as `'^gemm'`. Disjoint
+patterns can run in separate processes.
+Compare case rows by name. For example, in Bash or Zsh:
 
-    join -a 1 -a 2 -e missing -o 0,1.2,2.2 -t$'\t' <(sort a.tsv) <(sort b.tsv) | awk -F'\t' '$1 != "all" && $2 != $3'
+```sh
+export LC_ALL=C
+join -a 1 -a 2 -e missing -o 0,1.2,2.2 -t$'\t' <(sort a.tsv) <(sort b.tsv) |
+    awk -F'\t' '$1 != "all" && $2 != $3'
+```
 
-prints changed cases and cases present in only one file. `dev/run_queue.py` (phase `digests`)
-writes the file of the host and compares it with every file here of the same
-commit. The queue compares shared case names. Check the expected case counts
-and missing names separately before claiming complete coverage. The grid
-exercises explicit reproducible algorithms and omits `Fast` and `Tuned`.
-A case whose call raised is recorded with its error, so an error on one
-machine only is also a difference.
+The listing includes differences and names present in only one file.
+Filtered and older TSVs with a three-field footer remain suitable for these
+comparisons. Generate a new full-grid file with source metadata for the queue.

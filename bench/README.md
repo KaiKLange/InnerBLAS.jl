@@ -1184,13 +1184,12 @@ Zen 5. `doc/implementation_plan.md` lists the measurements each one serves.
 
 1. Choose a clean source commit and record its full hash. The queue records
    HEAD and a fingerprint of local changes and stops if the tree changes.
-2. Generate the Xeon and M1 digest files from that commit. Their names carry
-   the measured commit prefix. Committing the files creates a later revision.
-3. Transfer the revisions in a Git bundle or use the configured remote.
-   Run the rented host on the measured source commit. Compare its output with
-   the saved baseline files by case name and check coverage using the
-   [digest instructions](../dev/digests/README.md). An empty queue comparison
-   means it found no baseline for that prefix.
+2. Generate the full Xeon and M1 digests with `--with-source` on that revision.
+   Save the files together in a baseline directory outside the measured tree.
+3. Transfer the source and baselines to the rented host. Check out the measured
+   revision and pass the baseline directory to the queue. It verifies the full
+   source identity, case set and results against every matching file.
+   [Digest generation and comparison](../dev/digests/README.md)
 
 ### 3.2 Provisioning
 
@@ -1216,6 +1215,7 @@ of one CCD or NUMA node for the timed jobs, for example CPUs 2 and 3 of node
 ```sh
 tmux new -s queue
 python3 dev/run_queue.py --julia "$(which julia)" --machine-label zen4-c7a \
+    --digest-reference-dir /path/to/baselines \
     --backends innerblas,innerblas-fast,innerblas-tuned,openblas,mkl,aocl \
     --workers 8 --cpus 2,3 --numa-node 0
 ```
@@ -1225,7 +1225,9 @@ On Arm, `--backends innerblas,innerblas-fast,innerblas-tuned,openblas,armpl`.
 continues an interrupted queue of the same tree: it skips a job that passed
 with the same command, settings and environment (the variables that select
 threads, libraries, the Julia depot and the test workers) and runs a job
-whose definition or environment changed again. `status.json` holds
+whose definition or environment changed again. The digest phase checks its
+retained file and compares it with the current baselines on each resume.
+A changed or missing local digest runs again. `status.json` holds
 `complete = false` from the start of a resumed run until its last job has
 finished. Each attempt of a job writes its own log (`<name>.log`, then
 `<name>.attempt<k>.log`). The output directory,
@@ -1245,7 +1247,7 @@ stops the queue before any job (`--allow-preflight-problems` overrides it).
 |---|---|---|
 | `setup` | instantiate the root and bench environments with their manifests printed, precompile the bench environment with one image partition, install the test dependencies by running the item `test metadata` (its log records the resolved test environment) | yes |
 | `correctness` | the default suite with `--workers=N` and forced bounds checks; the codegen checks with automatic bounds checks, whose failures are data (`failed_allowed`) | no |
-| `digests` | `dev/hash_outputs.jl` into `digests/<commit>_<cpu>.tsv`, compared by case name with `dev/digests/<commit>_*.tsv`; a difference in a shared case stops the queue | no |
+| `digests` | `dev/hash_outputs.jl` into `digests/<commit>_<cpu>.tsv`, compared by case name with the matching baselines in `--digest-reference-dir` (default `dev/digests/`); missing baselines, invalid files, missing or extra cases and changed results stop the queue | no |
 | `calibrate` | `bench/calibrate.jl --callers=1,2` | no |
 | `compare` | `bench/compare.jl` on `level1_focus`, `level2_focus`, `level3_focus`, `factorization`, `compositions` and `factorization_extended` with the four BLAS types, the backends, one and two callers and two passes | no |
 | `tuning` | `measure_gemm_profile` of each BLAS type, `tune_gemm.jl --quick`, `trsm_profiles.jl`, `level1_study.jl`, `level2_study.jl`, `fast_changes.jl`, `sweep_defaults.jl run` and `budget.jl` | no |

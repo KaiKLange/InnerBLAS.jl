@@ -36,9 +36,8 @@ explicit algorithm or an explicit `Fast` choice.
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
 - Generate the Xeon and Apple M1 arithmetic digests for the same pinned
   source revision. Decide how to store the roughly 19 MB of text per CPU.
-  Give the queue a baseline location independent of its checkout and verify
-  the source identity, case names and recorded count. Compare full grids on
-  rented machines, including the BFloat16 cases on Zen 4 and Sapphire Rapids.
+  Compare full grids on rented machines, including the BFloat16 cases on
+  Zen 4 and Sapphire Rapids.
   Explicit `Fast` lies outside the cross-machine bitwise contract.
 - Augment the large-product harness checks with tile-boundary samples and
   independent projections. The current sample already includes interior

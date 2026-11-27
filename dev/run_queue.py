@@ -215,9 +215,11 @@ def queue_jobs(args, output, cpu_name):
     add("correctness", "codegen", root + ["-e", 'using Pkg; Pkg.test(; test_args=["--codegen"], '
         'julia_args=["--check-bounds=auto"])'], timeout=3 * 3600, allow_failure=True)
 
-    digest = output / "digests" / f"{args.source['commit'][:7]}_{cpu_name}.tsv"
-    add("digests", "digests", bench + ["dev/hash_outputs.jl", str(digest)], timeout=3 * 3600,
-        makedirs=[digest.parent])
+    if "digests" in phases:
+        digest = output / "digests" / f"{args.source['commit'][:7]}_{cpu_name}.tsv"
+        add("digests", "digests", bench + ["dev/hash_outputs.jl", "--with-source", str(digest)],
+            timeout=3 * 3600, makedirs=[digest.parent])
+        jobs[-1]["digest_reference_dir"] = str(args.digest_reference_dir)
 
     add("calibrate", "calibrate", timed + [f"--threads={threads}", "bench/calibrate.jl",
         f"--callers={caller_list}", f"--out={records}"], timeout=3600, timed=True)
@@ -259,22 +261,94 @@ def queue_jobs(args, output, cpu_name):
     return jobs
 
 
-def compare_digests(path, reference_dir=ROOT / "dev" / "digests"):
-    """Compare a digest file with the committed digests of the same commit prefix: the
-    number of cases present in both and the names of those whose hashes differ."""
-    def load(p):
-        lines = (line.split("\t") for line in Path(p).read_text().splitlines())
-        return {f[0]: f[1] for f in lines if len(f) >= 2 and f[0] != "all"}
-    ours = load(path)
-    prefix = Path(path).name.split("_")[0]
-    result = {}
-    for reference in sorted(Path(reference_dir).glob(f"{prefix}*_*.tsv")):
-        theirs = load(reference)
-        common = ours.keys() & theirs.keys()
-        differ = sorted(k for k in common if ours[k] != theirs[k])
-        result[reference.name] = {"common": len(common), "differ": len(differ),
-                                  "first": differ[:50]}
-    return result
+def read_digest(path):
+    """Read a nonempty full grid and check the footer written by hash_outputs.jl."""
+    cases = {}
+    aggregate = hashlib.sha256()
+    checksum = hashlib.sha256()
+    source = None
+    with path.open("rb") as stream:
+        for number, raw in enumerate(stream, 1):
+            checksum.update(raw)
+            line = raw.removesuffix(b"\n").removesuffix(b"\r")
+            name, sep, value = line.decode("utf-8").partition("\t")
+            if source is not None or not sep or not name:
+                raise ValueError(f"{path}:{number}: unexpected row")
+            if name == "all":
+                fields = value.split("\t")
+                if len(fields) != 4:
+                    raise ValueError(f"{path}:{number}: full-grid footer required; use --with-source")
+                digest, commit, changes, count = fields
+                if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit) or not re.fullmatch(
+                        r"clean|[0-9a-f]{64}", changes):
+                    raise ValueError(f"{path}:{number}: invalid source identity")
+                if not cases:
+                    raise ValueError(f"{path}:{number}: empty case grid")
+                if count != f"{len(cases)} cases":
+                    raise ValueError(f"{path}:{number}: footer says {count!r}, read {len(cases)} cases")
+                if digest != aggregate.hexdigest():
+                    raise ValueError(f"{path}:{number}: case checksum mismatch")
+                source = (commit, changes)
+            else:
+                if name in cases:
+                    raise ValueError(f"{path}:{number}: duplicate case {name!r}")
+                if not re.fullmatch(r"[0-9a-f]{64}|error:[^:\t]+:.*", value):
+                    raise ValueError(f"{path}:{number}: invalid result for {name!r}")
+                cases[name] = value
+                aggregate.update(line + b"\n")
+    if source is None:
+        raise ValueError(f"{path}: missing full-grid footer")
+    return cases, source, checksum.hexdigest()
+
+
+def verify_digests(entry, commit, *, reuse=False):
+    """Check every baseline. Return False if the retained output needs regeneration."""
+    path = Path(entry["command"][-1])
+    directory = Path(entry["digest_reference_dir"])
+    entry["digest_checked"] = timestamp()
+    comparisons = {}
+    entry["digest_comparison"] = comparisons
+    entry.pop("digest_error", None)
+    try:
+        ours, source, checksum = read_digest(path)
+    except (OSError, ValueError) as error:
+        entry["status"] = "digest_invalid"
+        entry["digest_error"] = str(error)
+        return not reuse
+    if reuse and checksum != entry["digest_sha256"]:
+        return False
+
+    entry["status"] = "passed"
+    try:
+        if source[0] != commit:
+            raise ValueError(f"{path}: digest revision differs from the queue revision")
+        entry["digest_sha256"] = checksum
+        entry["digest_cases"] = len(ours)
+        entry["digest_source"] = {"commit": source[0], "tree": source[1]}
+        for reference in sorted(directory.glob(f"{commit[:7]}_*.tsv")):
+            if reference.samefile(path):
+                raise ValueError(f"{reference}: generated digest cannot serve as its own baseline")
+            theirs, baseline_source, checksum = read_digest(reference)
+            if baseline_source != source:
+                raise ValueError(f"{reference}: baseline source differs from {path}")
+            common = ours.keys() & theirs.keys()
+            missing = sorted(theirs.keys() - ours.keys())
+            extra = sorted(ours.keys() - theirs.keys())
+            differ = sorted(k for k in common if ours[k] != theirs[k])
+            comparisons[reference.name] = {
+                "sha256": checksum, "common": len(common), "differ": len(differ), "first": differ[:50],
+                "missing": len(missing), "first_missing": missing[:50],
+                "extra": len(extra), "first_extra": extra[:50],
+            }
+            if differ or missing or extra:
+                entry["status"] = "digests_differ"
+        if not comparisons:
+            entry["status"] = "digest_reference_missing"
+            entry["digest_error"] = f"No {commit[:7]}_*.tsv baseline in {directory}"
+    except (OSError, ValueError) as error:
+        entry["status"] = "digest_invalid"
+        entry["digest_error"] = str(error)
+    return True
 
 
 # Runner --------------------------------------------------------------------
@@ -306,8 +380,7 @@ def effective_environment(env):
             if name.startswith(ENVIRONMENT_PREFIXES) or name in ENVIRONMENT_NAMES}
 
 
-def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_environment,
-             after_job=None):
+def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_environment):
     """Run the jobs in order with the status in output/status.json; return the exit code.
     With resume, a job that passed in an earlier run of the same tree is skipped when
     its definition (command, timeout and flags) and its environment
@@ -342,16 +415,29 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
         earlier = state["jobs"].get(name, {})
         job_env = environment(job)
         relevant = effective_environment(job_env)
-        if earlier.get("status") in ("passed", "failed_allowed"):
-            if (all(earlier.get(key) == value for key, value in job.items())
-                    and earlier.get("environment") == relevant):
-                continue
-            print(f"{timestamp()} CHANGED {name}: its definition or environment differs "
-                  "from the run that passed; running it again", flush=True)
         if source_identity() != identity:
             state["error"] = "Source changed between jobs; stopped without measuring another tree."
             save()
             return 1
+        same_job = (all(earlier.get(key) == value for key, value in job.items()
+                        if key != "digest_reference_dir")
+                    and earlier.get("environment") == relevant)
+        if same_job and "digest_reference_dir" in job:
+            # The external baselines may have changed since the previous attempt.
+            if earlier.get("digest_sha256") and earlier["status"] in (
+                    "passed", "digests_differ", "digest_reference_missing", "digest_invalid"):
+                earlier["digest_reference_dir"] = job["digest_reference_dir"]
+                if verify_digests(earlier, identity["commit"], reuse=True):
+                    if source_identity() != identity:
+                        earlier["status"] = "source_changed"
+                    save()
+                    print(f"{timestamp()} {earlier['status'].upper()} {name} (retained digest)",
+                          flush=True)
+                    if earlier["status"] != "passed":
+                        return 1
+                    continue
+        elif same_job and earlier["status"] in ("passed", "failed_allowed"):
+            continue
         # The first attempt writes <name>.log, attempt k writes <name>.attempt<k>.log.
         attempt = earlier.get("attempt", 1 if earlier else 0) + 1
         log_name = f"{name}.log" if attempt == 1 else f"{name}.attempt{attempt}.log"
@@ -392,8 +478,8 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                 if wrong:
                     entry["status"] = "image_threads"
                     entry["image_threads_records"] = wrong
-            if after_job is not None and entry["status"] == "passed":
-                after_job(entry)
+            if "digest_reference_dir" in job and entry["status"] == "passed":
+                verify_digests(entry, identity["commit"])
             if source_identity() != identity:
                 entry["status"] = "source_changed"
             if entry["status"] == "failed" and job.get("allow_failure"):
@@ -424,6 +510,8 @@ def parse(argv=None):
     parser.add_argument("--machine-label", required=True,
                         help="a name of the machine for the output directory, such as zen4-c7a")
     parser.add_argument("--out", type=Path, help="default doc/measurements/queue-<label>")
+    parser.add_argument("--digest-reference-dir", type=Path, default=ROOT / "dev" / "digests",
+                        help="directory of independently generated full-grid digest baselines")
     parser.add_argument("--phases", default=",".join(PHASES),
                         help="comma-separated subset of " + ",".join(PHASES))
     parser.add_argument("--backends", default="innerblas,innerblas-fast,innerblas-tuned,openblas",
@@ -454,6 +542,9 @@ def parse(argv=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", args.machine_label):
         parser.error("--machine-label may hold letters, digits, '.', '_' and '-' only")
     args.out = (args.out or ROOT / "doc" / "measurements" / f"queue-{args.machine_label}").resolve()
+    args.digest_reference_dir = args.digest_reference_dir.resolve()
+    if "digests" in args.phases and args.digest_reference_dir == (args.out / "digests").resolve():
+        parser.error("the digest baseline and output directories must be separate")
     return args
 
 
@@ -476,17 +567,10 @@ def main(argv=None):
         print("preflight failed; fix the host or pass --allow-preflight-problems", flush=True)
         return 2
 
-    def after_job(entry):
-        if entry["name"] == "digests":
-            path = Path(entry["command"][-1])
-            entry["digest_comparison"] = compare_digests(path)
-            if any(v["differ"] for v in entry["digest_comparison"].values()):
-                entry["status"] = "digests_differ"
-
     extra = {"machine_label": args.machine_label, "cpu_name": cpu_name,
              "register_file": args.register_file, "preflight": check,
              "phases": args.phases, "backends": args.backends}
-    return run_jobs(jobs, args.out, args.resume, identity, extra, after_job=after_job)
+    return run_jobs(jobs, args.out, args.resume, identity, extra)
 
 
 if __name__ == "__main__":

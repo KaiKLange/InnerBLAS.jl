@@ -1,6 +1,7 @@
 """Tests of the queue runner: the jobs, the checks of records and digests, and the
 resumable loop on small commands. Run with `python3 -m unittest dev/test_run_queue.py`
 from the repository root."""
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -41,6 +42,7 @@ class Jobs(unittest.TestCase):
         names = [job["name"] for job in jobs]
         self.assertIn("digests", names)
         digest = next(job for job in jobs if job["name"] == "digests")
+        self.assertEqual(digest["command"][-3:-1], ["dev/hash_outputs.jl", "--with-source"])
         self.assertTrue(digest["command"][-1].endswith("digests/0123456_znver4.tsv"))
         self.assertEqual(digest["makedirs"], [str(Path("/tmp/out/digests"))])
         compare = next(job for job in jobs if job["name"] == "compare-level3_focus")
@@ -53,9 +55,75 @@ class Jobs(unittest.TestCase):
                                 "znver4")
         self.assertEqual([job["name"] for job in jobs], ["digests", "calibrate"])
 
+    def test_digest_directory_must_be_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(SystemExit):
+                arguments("--phases", "digests", "--out", directory, "--digest-reference-dir",
+                          str(Path(directory) / "digests"))
+
     def test_unknown_phase(self):
         with self.assertRaises(SystemExit):
             arguments("--phases", "setup,timing")
+
+
+def digest_text(rows, commit, changes="clean"):
+    data = "".join(f"{name}\t{value}\n" for name, value in rows)
+    checksum = hashlib.sha256(data.encode()).hexdigest()
+    return data + f"all\t{checksum}\t{commit}\t{changes}\t{len(rows)} cases\n"
+
+
+class Digests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.refs = self.root / "references"
+        self.refs.mkdir()
+        self.commit = "0123456789" * 4
+        self.ours = self.root / "0123456_m1.tsv"
+        self.baseline = self.refs / "0123456_xeon.tsv"
+        self.rows = [("a", "1" * 64), ("b", "error:ArgumentError:expected a vector")]
+        self.ours.write_text(digest_text(self.rows, self.commit))
+        self.entry = {"command": [str(self.ours)], "digest_reference_dir": str(self.refs)}
+
+    def check(self):
+        queue.verify_digests(self.entry, self.commit)
+        return self.entry["status"]
+
+    def test_source_and_coverage(self):
+        (self.refs / "01234560_other.tsv").write_text("unrelated revision")
+        self.assertEqual(self.check(), "digest_reference_missing")
+        self.baseline.write_text(digest_text(self.rows[::-1], self.commit))
+        self.assertEqual(self.check(), "passed")
+        stats = self.entry["digest_comparison"][self.baseline.name]
+        self.assertEqual((stats["common"], stats["differ"]), (2, 0))
+        for rows, expected in [([("x", "0" * 64)], (0, 2, 1, 0)),
+                               ([("a", "0" * 64), ("x", "1" * 64)], (1, 1, 1, 1))]:
+            self.baseline.write_text(digest_text(rows, self.commit))
+            self.assertEqual(self.check(), "digests_differ")
+            stats = self.entry["digest_comparison"][self.baseline.name]
+            self.assertEqual(tuple(stats[k] for k in ("common", "extra", "missing", "differ")), expected)
+        for commit, changes in [(self.commit, "2" * 64), (self.commit[:7] + "a" * 33, "clean")]:
+            self.baseline.write_text(digest_text(self.rows, commit, changes))
+            self.assertEqual(self.check(), "digest_invalid")
+        self.baseline.unlink()
+        self.baseline.symlink_to(self.ours)
+        self.assertEqual(self.check(), "digest_invalid")
+
+    def test_invalid_files(self):
+        valid = self.ours.read_text()
+        malformed = [digest_text([], self.commit), digest_text([self.rows[0]] * 2, self.commit),
+                     digest_text([("a", "short")], self.commit), valid.split("all\t")[0],
+                     valid.replace("2 cases", "3 cases"), valid.replace("1" * 64, "2" * 64),
+                     valid + "trailing row\n", valid.replace(self.commit + "\tclean\t", "")]
+        for data in malformed:
+            with self.subTest(data=data):
+                self.baseline.write_text(data)
+                self.assertEqual(self.check(), "digest_invalid")
+                self.assertIn(str(self.baseline), self.entry["digest_error"])
+        self.ours.write_text("")
+        self.assertEqual(self.check(), "digest_invalid")
+        self.assertIn(str(self.ours), self.entry["digest_error"])
 
 
 class Checks(unittest.TestCase):
@@ -64,20 +132,6 @@ class Checks(unittest.TestCase):
                    {"path": "b", "kind": "calibrated_performance", "image_threads": 8},
                    {"path": "c", "kind": "compilation", "image_threads": 8}]
         self.assertEqual(queue.image_threads_failures(records), ["b"])
-
-    def test_digest_comparison(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "refs").mkdir()
-            (root / "refs" / "0123456_skylake-avx512.tsv").write_text(
-                "a\t1\nb\t2\nc\t3\nall\tzz\t3 cases\n")
-            (root / "refs" / "9999999_apple-m1.tsv").write_text("a\t9\n")
-            ours = root / "0123456_znver4.tsv"
-            ours.write_text("a\t1\nb\t5\nd\t4\nall\tyy\t3 cases\n")
-            result = queue.compare_digests(ours, root / "refs")
-            self.assertEqual(list(result), ["0123456_skylake-avx512.tsv"])
-            self.assertEqual(result["0123456_skylake-avx512.tsv"],
-                             {"common": 2, "differ": 1, "first": ["b"]})
 
     def test_sysfs_caches(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -137,6 +191,47 @@ class Loop(unittest.TestCase):
             jobs = [self.job("digests", write, makedirs=[str(target.parent)])]
             self.assertEqual(queue.run_jobs(jobs, out, False, identity), 0)
             self.assertEqual(target.read_text(), "a")
+
+    def test_digest_gate_and_resume(self):
+        identity = queue.source_identity()
+        commit = identity["commit"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            refs = root / "refs"
+            refs.mkdir()
+            out = root / "run"
+            path = out / f"{commit[:7]}_m1.tsv"
+            reference = refs / f"{commit[:7]}_xeon.tsv"
+            text = digest_text([("kernel", "0" * 64)], commit)
+            write = f"from pathlib import Path; Path({str(path)!r}).write_text({text!r})"
+            job = self.job("digests", write, digest_reference_dir=str(refs))
+            job["command"].append(str(path))
+            jobs = [job, self.job("next", "pass")]
+            def state():
+                return json.loads((out / "status.json").read_text())
+            self.assertEqual(queue.run_jobs(jobs, out, False, identity), 1)
+            self.assertEqual(state()["jobs"]["digests"]["status"], "digest_reference_missing")
+            self.assertNotIn("next", state()["jobs"])
+            reference.write_text(text)
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            self.assertEqual(state()["jobs"]["digests"]["attempt"], 1)
+            reference.write_text(digest_text([("other", "0" * 64)], commit))
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 1)
+            self.assertFalse(state()["complete"])
+            self.assertEqual(state()["jobs"]["digests"]["status"], "digests_differ")
+            reference.write_text(text)
+            path.write_text("incomplete")
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            self.assertEqual(state()["jobs"]["digests"]["attempt"], 2)
+            self.assertEqual(path.read_text(), text)
+            moved = out / "moved-baselines"
+            refs.rename(moved)
+            job["digest_reference_dir"] = str(moved)
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            self.assertEqual(state()["jobs"]["digests"]["attempt"], 2)
+            path.write_text(digest_text([("a", "1" * 64)], commit))
+            self.assertEqual(queue.run_jobs(jobs, out, True, identity), 0)
+            self.assertEqual(state()["jobs"]["digests"]["attempt"], 3)
 
     def test_resume_reruns_a_changed_job(self):
         identity = queue.source_identity()

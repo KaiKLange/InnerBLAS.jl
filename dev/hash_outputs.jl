@@ -9,6 +9,10 @@
 # Usage, from the repository root:
 #
 #     julia --project=bench dev/hash_outputs.jl [out.tsv] [pattern...]
+#     julia --project=bench dev/hash_outputs.jl --with-source out.tsv
+#
+# The second form runs the full catalogue and records the Git revision and
+# working-tree fingerprint in the footer for cross-machine queue verification.
 #
 # The bench environment has StableRNGs and loads InnerBLAS from the checkout.
 # Each line of the output is a case name and the SHA-256 of its outputs; a
@@ -37,6 +41,16 @@
 # with inputs scaled so that results fall in the subnormal range of the
 # storage type (scale `t`) or not (scale `u`). dev/digests/README.md states
 # how the digests of a commit are stored and compared.
+
+# Capture source identity before loading the package whose code will run.
+module DigestSource
+using SHA
+include(joinpath(@__DIR__, "..", "bench", "source.jl"))
+end
+const DIGEST_SOURCE_AT_LOAD = if abspath(PROGRAM_FILE) == @__FILE__() &&
+                                 !isempty(ARGS) && first(ARGS) == "--with-source"
+    DigestSource.git_state()
+end
 
 using InnerBLAS
 using BFloat16s
@@ -859,8 +873,9 @@ function check_coverage()
     return nothing
 end
 
-function main(args)
-    out = isempty(args) ? stdout : open(args[1], "w")
+function main(args; source=nothing)
+    source !== nothing && length(args) != 1 &&
+        error("--with-source requires one output path and runs the full catalogue")
     patterns = [Regex(a) for a in args[2:end]]
     empty!(cases)
     level1_cases!()
@@ -871,12 +886,24 @@ function main(args)
     half_cases!()
     allunique(first.(cases)) || error("duplicate case names")
     check_coverage()
+    grid = isempty(patterns) ? cases :
+           Iterators.filter(c -> any(p -> occursin(p, first(c)), patterns), cases)
+    isempty(args) && return write_digest(stdout, grid, source)
+    # Publish a complete file. A failed run leaves the preceding digest available.
+    mktemp(dirname(abspath(args[1]))) do temporary, io
+        write_digest(io, grid, source)
+        close(io)
+        Base.Filesystem.rename(temporary, args[1])
+    end
+    return nothing
+end
+
+function write_digest(out, grid, source)
     all = SHA256_CTX()
     count = 0
     seconds = Dict{String,Float64}()
     counts = Dict{String,Int}()
-    for (name, f, fargs) in cases
-        isempty(patterns) || any(p -> occursin(p, name), patterns) || continue
+    for (name, f, fargs) in grid
         t = time()
         line = name * '\t' * case_hash(f, fargs)
         kernel = first(split(name, '_'))
@@ -886,8 +913,12 @@ function main(args)
         println(out, line)
         count += 1
     end
-    println(out, "all\t", bytes2hex(digest!(all)), "\t", count, " cases")
-    out === stdout || close(out)
+    if source !== nothing && DigestSource.git_state() != source
+        error("source changed during digest generation; rerun in a fresh output file")
+    end
+    identity = source === nothing ? "" :
+               source.commit * "\t" * (source.dirty ? source.diff_hash : "clean") * "\t"
+    println(out, "all\t", bytes2hex(digest!(all)), "\t", identity, count, " cases")
     for kernel in sort!(collect(keys(seconds)); by=k -> -seconds[k])
         println(stderr, rpad(kernel, 8), lpad(counts[kernel], 8), " cases",
                 lpad(round(seconds[kernel]; digits=1), 8), " s")
@@ -895,4 +926,6 @@ function main(args)
     return nothing
 end
 
-abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)
+if abspath(PROGRAM_FILE) == @__FILE__()
+    DIGEST_SOURCE_AT_LOAD === nothing ? main(ARGS) : main(ARGS[2:end]; source=DIGEST_SOURCE_AT_LOAD)
+end

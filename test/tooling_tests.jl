@@ -335,8 +335,23 @@ end
         @test length(lines) == 16 + 1 + 1 + 1
         @test all(l -> occursin(r"^\S+\t[0-9a-f]{64}$", l), lines[1:(end - 1)])
         @test !any(l -> occursin("error:", l), lines)
-        @test startswith(lines[end], "all\t")
-        @test endswith(lines[end], "\t18 cases")
+        aggregate = bytes2hex(sha256(join(lines[1:(end - 1)] .* "\n")))
+        @test lines[end] == "all\t$aggregate\t18 cases"
+        @test_throws ErrorException main([first, patterns...]; source=(; commit="example"))
+        @test readlines(first) == lines
+        if Sys.which("git") !== nothing && ispath(joinpath(@__DIR__, "..", ".git"))
+            source = DigestSource.git_state()
+            io = IOBuffer()
+            redirect_stderr(devnull) do
+                write_digest(io, cases[1:1], source)
+            end
+            stale = merge(source, (; commit="different source"))
+            @test_throws ErrorException write_digest(IOBuffer(), cases[1:1], stale)
+            row, footer = split(chomp(String(take!(io))), '\n')
+            tree = source.dirty ? source.diff_hash : "clean"
+            @test split(footer, '\t') == ["all", bytes2hex(sha256(row * "\n")),
+                                           source.commit, tree, "1 cases"]
+        end
         # The cases of a profile of another register file, of the large
         # orders and of the half storage types run without errors.
         extra = joinpath(dir, "extra.tsv")
