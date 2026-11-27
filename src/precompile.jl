@@ -1,3 +1,16 @@
+# The package image is built with one image thread, whatever the environment
+# holds: Julia reads `JULIA_IMAGE_THREADS` when it writes the image, after this
+# file has run in the process that precompiles the package. On Julia 1.13 the
+# image then has one partition. An image of several keeps a copy of every
+# inlined `llvmcall` body of SIMD.jl, takes three times the memory to build,
+# and has code that depends on the number of threads of the machine that built
+# it (doc/design.md, section 2; bench/results/2026-11-26_image_size.md). A
+# system image that includes the package is not incremental and keeps the
+# setting of its builder.
+if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().incremental != 0
+    ENV["JULIA_IMAGE_THREADS"] = "1"
+end
+
 # Only declared core calls enter the package image. Build scopes are ordinary
 # package-owned modules (required by incremental compilation); their mutable
 # fixture bindings are cleared before the image is saved. Kernel calls run at

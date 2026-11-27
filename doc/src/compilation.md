@@ -167,6 +167,29 @@ operands of the compositions and of views at the Level 3 entries, the image
 with both groups is 449.4 MB and its build takes about 660 s, since the
 compositions and views share the drivers of one operand type.
 
+## The package image
+
+At `e2157bf` the image of the four element types takes 857 MB on a Xeon
+W-2145 with Julia 1.13.4. Its build takes 24 minutes and 12.7 GB of memory
+at its peak, and `using InnerBLAS` takes 1.3 s with the file in the page
+cache and adds 220 MB to the resident memory of the process. The package
+builds its image with one
+image thread, which it sets for its own precompilation whatever
+`JULIA_IMAGE_THREADS` holds: on Julia 1.13 a build of several partitions
+takes 37 GB at its peak and gives 966 MB.
+
+Two options of the session that precompiles make the file smaller:
+
+- `julia --compress-sysimage=yes` stores the heap of the image compressed,
+  40 MB in place of 702 MB. Every process then decompresses it when it loads
+  the package: 0.13 s and 520 MB of memory of its own. A session without the
+  option loads such an image.
+- `julia -g0` omits the debug sections, 111 MB. Only a session started with
+  `-g0` loads such an image; another builds its own.
+
+Julia keeps up to ten images of a package, for different flags and
+environments (`JULIA_MAX_NUM_PRECOMPILE_FILES`).
+
 ## Measuring the costs
 
 `bench/budget.jl` records image construction and size, loading, fixture/setup

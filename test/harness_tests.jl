@@ -86,10 +86,16 @@ end
     @test Harness.cache_line_bytes() in (32, 64, 128, 256)
     # The partitions of the loaded image, read from its header, when the
     # tests load InnerBLAS from a package image and `nm` can read its symbols.
+    # The package builds its image with one image thread (src/precompile.jl):
+    # one partition on Julia 1.13; Julia 1.14 divides the module by its size.
     threads = Harness.image_threads()
     origin = get(Base.pkgorigins, Base.PkgId(InnerBLAS), nothing)
     if origin !== nothing && origin.cachepath !== nothing && Sys.which("nm") !== nothing
-        @test 1 <= threads <= max(Sys.CPU_THREADS, 1024)
+        if VERSION < v"1.14-"
+            @test threads == 1
+        else
+            @test 1 <= threads <= max(Sys.CPU_THREADS, 1024)
+        end
     else
         @test threads == 0
     end

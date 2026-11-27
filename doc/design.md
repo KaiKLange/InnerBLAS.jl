@@ -715,6 +715,21 @@ top level under PrecompileTools so the catalogue does not create one large
 specialized function. Retained compilation is a cost of every new signature;
 add coverage only with a stated startup and image-size budget.
 
+The package image is built with one image thread: `src/precompile.jl` sets
+`JULIA_IMAGE_THREADS` to 1 in the process that precompiles the package,
+whatever the environment holds. On Julia 1.13 this gives an image of one
+partition. An image of several partitions keeps a copy of every inlined
+`llvmcall` body of SIMD.jl as a function that nothing calls (882,307 at
+`e2157bf`); its build takes 37 GB at its peak in place of 12.7 GB, for 2
+partitions as for 8, and gives 966 MB in place of 857 MB, in 14 minutes in
+place of 24 on 16 threads. One partition also gives every installation the
+code that the records measure, which partitions can change (the rule on
+conditional complex loads below). Julia 1.14 divides the module by its size,
+not by the image threads: there the setting keeps the copies and lowers the
+peak memory of the build. The
+[image-size report](../bench/results/2026-11-26_image_size.md) holds the
+measurements, the contents of the image and the options of a user.
+
 `bench/budget.jl` separates image construction, loading, fixture setup, first
 calls and warmed calls. The harness records specialization and inferred-code
 inventories with their scope and representation limits; these counts are not

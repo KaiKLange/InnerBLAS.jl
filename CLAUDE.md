@@ -41,6 +41,11 @@ library, except as a test reference.
   `Pkg.test` inherits the
   setting of the session; pass `julia_args=["--check-bounds=yes"]` to run the
   tests as CI does.
+- The package image is built with one image thread, which
+  `src/precompile.jl` sets for the precompilation of the package whatever
+  `JULIA_IMAGE_THREADS` holds. After a change of `src/`, the build takes about
+  24 minutes and 13 GB on the Xeon W-2145 with Julia 1.13, once for each set
+  of flags (`--check-bounds`); an image of several partitions takes 37 GB.
 - Tests use ReTestItems. Test files must end in `_tests.jl` and contain
   `@testitem` definitions.
 - The repository uses BlueStyle, but CI has no separate formatting check.

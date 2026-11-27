@@ -15,9 +15,10 @@
 # disables it (bench/README.md, section 2.7).
 #
 # The image requests `--image-threads` partitions (`JULIA_IMAGE_THREADS`,
-# bench/README.md, section 1.5), 1 by default, so that its size and code do not
-# depend on the number of CPU threads of the machine; a default precompilation
-# uses half of them.
+# bench/README.md, section 1.5), 1 by default. The package sets one image
+# thread for its own precompilation (src/precompile.jl), so that the size and
+# code of its image do not depend on the number of CPU threads of the machine:
+# another request is recorded with the observed count and a warning.
 # The loaded image's observed count is recorded separately; 0 means unknown.
 # Filters select first calls and the retained-instance workload, not the package
 # precompile workload. Case labels distinguish entry forms and algorithms.

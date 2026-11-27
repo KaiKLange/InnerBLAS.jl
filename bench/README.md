@@ -338,10 +338,12 @@ current record. Reports must not present their observations as guarantees
 about another revision or machine.
 
 Package-image partitioning can affect generated code and instruction placement.
-Use a consistent `JULIA_IMAGE_THREADS` setting for comparisons and verify the
-recorded count of the loaded image. A value of one is the standard comparison
-setting; `bench/run.jl` warns when the loaded image has another count. The
-report rejects comparisons with incompatible partition counts.
+The package builds its own image with one image thread (`src/precompile.jl`),
+so on Julia 1.13 the loaded image has one partition whatever
+`JULIA_IMAGE_THREADS` holds; Julia 1.14 divides the module by its size.
+Verify the recorded count of the loaded image: one is the comparison
+setting, `bench/run.jl` warns when the loaded image has another count, and
+the report rejects comparisons with incompatible partition counts.
 
 ### 1.6 Code inspection
 
