@@ -41,4 +41,22 @@ end
     @test all(c -> H.stride_packs(fitted, c) == (c.packed < c.unpacked), stride_cases)
     @test fitted.aliased.rows >= 16 && fitted.aliased.cols >= 16
     @test H.show_threshold(IB.PackThreshold(1, 2, 3, 4)) == "t(1, 2, 3, 4)"
+    @test length(unique(last.(H.shape_grid(false, false, 169)))) == length(H.GRID)
+    @test_throws ArgumentError H.shape_grid(false, false, 0)
+    mktempdir() do dir
+        input, out = joinpath(dir, "times.tsv"), joinpath(dir, "refit.tsv")
+        text = "# type = Float64\n# profile = default\n# host = test\n# julia = test\n" *
+               "# unpacked = first\n# packed = second\n" *
+               join(("both\t$n\t$n\t$n\t$n\t0\t1.0\t2.0" for n in (8,16,32)), "\n")
+        write(input, text)
+        fit(t, dest) = H.fit_thresholds_main([t, "--from=$input", "--out=$dest", "--families=both"])
+        @test_throws ArgumentError fit("Float64", input)
+        @test read(input, String) == text
+        write(out, "saved")
+        @test_throws ArgumentError fit("Float32", out)
+        @test read(out, String) == "saved"
+        @test !isempty(fit("Float64", out))
+        @test length(H.read_cases([out])) == 3
+    end
+
 end

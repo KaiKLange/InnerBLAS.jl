@@ -43,6 +43,7 @@
 using InnerBLAS
 using LinearAlgebra
 using Random
+using SHA
 const IB = InnerBLAS
 include("cli.jl")
 include("machine.jl")
@@ -118,10 +119,12 @@ function shape_grid(quick, flat::Bool, count::Int)
     dims = quick ? QUICK_GRID : GRID
     shapes = flat ? [(n, n, k) for n in dims for k in dims] :
              [(m, n, k) for m in dims for n in dims for k in dims if m * n * k <= 512^3]
-    # Reduce the full grid to about `count` shapes. The step is odd, so that
-    # the shapes kept take every value of the last dimension.
+    count > 0 || throw(ArgumentError("shapes must be positive"))
+    # A stride coprime to the number of depths visits every k in a cycle.
     step = max(1, length(shapes) ÷ count)
-    iseven(step) && (step += 1)
+    while gcd(length(dims), step) != 1
+        step += 1
+    end
     return shapes[1:step:end]
 end
 
@@ -289,12 +292,52 @@ function read_cases(files)
         f = split(line, '\t')
         key = (String(f[1]), parse(Int, f[2]), parse(Int, f[3]), parse(Int, f[4]),
                parse(Int, f[5]), parse(Int, f[6]))
+        length(f) == 8 || throw(ArgumentError("expected eight measurement columns in $file"))
         t = (parse(Float64, f[7]), parse(Float64, f[8]))
+        all(v -> isfinite(v) && v > 0, t) || throw(ArgumentError("invalid timing in $file"))
         haskey(least, key) || push!(order, key)
         least[key] = min.(get(least, key, (Inf, Inf)), t)
     end
     return [FitCase(k[1], k[2], k[3], k[4], k[6], k[6] % 64 == 0, k[5], least[k]...)
             for k in order]
+end
+
+# Earlier archives stored the profile in the options line. Read its name as
+# text so that replay never evaluates Julia expressions from a measurement.
+function measurement_header(path)
+    fields = Dict{String,String}()
+    open(path) do io
+        for line in eachline(io)
+            startswith(line, "# ") || break
+            key, value = split(line[3:end], " = "; limit=2)
+            if key == "options"
+                m = match(r"\"profile\" => \"(\w+)\"", value)
+                m === nothing || (fields["profile"] = m[1])
+            elseif key in ("host", "julia", "type", "packed", "unpacked", "profile",
+                           "source", "threshold_family", "rounds", "seconds")
+                fields[key] = value
+            end
+        end
+    end
+    for key in ("host", "julia", "type", "profile", "packed", "unpacked")
+        haskey(fields, key) || throw(ArgumentError("$path has no $key header"))
+    end
+    return fields
+end
+
+function fit_source()
+    root = joinpath(@__DIR__, "..", "src")
+    files = sort([joinpath(dir, f) for (dir, _, names) in walkdir(root)
+                  for f in names if endswith(f, ".jl")])
+    push!(files, @__FILE__)
+    return bytes2hex(sha256(join(bytes2hex(sha256(read(f))) for f in files)))
+end
+
+function threshold_family(T, alg, name)
+    name == "measured" || return Symbol(name)
+    return first(f for f in keys(IB.GEMM_THRESHOLDS) if
+        all(k -> getproperty(alg, k) == getproperty(IB.gemm_thresholds(T, f), k),
+            keys(IB.gemm_thresholds(T, f))))
 end
 
 function fit_thresholds_main(args)
@@ -306,30 +349,50 @@ function fit_thresholds_main(args)
     T = Dict("Float32"=>Float32, "Float64"=>Float64, "ComplexF32"=>ComplexF32,
              "ComplexF64"=>ComplexF64)[opts["type"]]
     BLAS.set_num_threads(1)
-    profile, seconds = fit_profile(T, opts["profile"])
-    alg = profile.bysize
-    current = IB.gemm_thresholds(T, opts["profile"] == "measured" ? :default :
-                                    Symbol(opts["profile"]))
-    opts["profile"] == "measured" && (current = (a_columns=alg.a_columns, a_rows=alg.a_rows,
-        both=alg.both, rank_k=alg.rank_k, rank_k_transposed=alg.rank_k_transposed,
-        rank_k_small=alg.rank_k_small, strides=alg.strides))
-    out = isempty(opts["out"]) ? devnull : open(opts["out"], "w")
-    header = ["host" => machine_identity(), "julia" => string(VERSION),
-              "type" => string(T), "options" => opts, "unpacked" => alg.unpacked,
-              "packed" => alg.packed]
-    seconds === nothing || push!(header, "measured_tiles" => seconds)
+    files, dest = opts["from"], opts["out"]
+    timed = isempty(files)
+    any(f -> ispath(dest) && Base.Filesystem.samefile(f, dest), files) &&
+        throw(ArgumentError("output refers to an input measurement"))
+    readback = read_cases(files)
+    if timed
+        profile, tile_times = fit_profile(T, opts["profile"])
+        alg = profile.bysize
+        family = threshold_family(T, alg, opts["profile"])
+        header = Dict("host" => string(machine_identity()), "julia" => string(VERSION),
+                      "type" => string(T), "profile" => opts["profile"], "source" => fit_source(),
+                      "threshold_family" => string(family), "unpacked" => string(alg.unpacked),
+                      "packed" => string(alg.packed), "seconds" => string(opts["seconds"]),
+                      "rounds" => string(opts["rounds"]))
+    else
+        header = measurement_header(first(files))
+        all(f -> measurement_header(f) == header, files) ||
+            throw(ArgumentError("incompatible measurement headers"))
+        header["type"] == string(T) && header["profile"] == opts["profile"] ||
+            throw(ArgumentError("requested type or profile differs from the measurements"))
+        isempty(readback) && throw(ArgumentError("input contains no measurements"))
+        family = Symbol(get(header, "threshold_family", header["profile"]))
+        family == :measured && throw(ArgumentError("measured archive lacks its threshold family"))
+        alg = nothing
+    end
+    current = IB.gemm_thresholds(T, family)
+    # Buffer the small TSV so fitting and validation finish before publication.
+    out = IOBuffer()
     for (k, v) in header
         println(out, "# ", k, " = ", v)
         println("# ", k, " = ", v)
     end
+    if timed && tile_times !== nothing
+        println(out, "# measured_tiles = ", tile_times)
+    end
+    println(out, "# fit_options = ", opts)
+    timed || println(out, "# refit_host = ", machine_identity())
     entries = String[]
-    read = read_cases(opts["from"])
-    timed = isempty(opts["from"])
+
     for family in opts["families"]
         if family == "strides"
             cases = timed ? time_strides(T, alg, opts["quick"], opts["rounds"],
                                          opts["seconds"]) :
-                    filter(c -> c.form in ("nn", "nt", "tt"), read)
+                    filter(c -> c.form in ("nn", "nt", "tt"), readback)
             write_cases(out, cases)
             fitted = String[]
             for form in ("nn", "nt", "tt")
@@ -346,7 +409,7 @@ function fit_thresholds_main(args)
                 throw(ArgumentError("unknown family $family"))
             cases = timed ? time_family(T, alg, family, opts["quick"], opts["rounds"],
                                         opts["seconds"], opts["shapes"]) :
-                    filter(c -> c.form == family, read)
+                    filter(c -> c.form == family, readback)
             write_cases(out, cases)
             # The transposed rank-k products decide by `rank_k_small` below
             # the rows of a small triangle and by `rank_k_transposed` from them.
@@ -365,7 +428,13 @@ function fit_thresholds_main(args)
         flush(stdout)
     end
     println("Candidate entry for $T: (", join(entries, ", "), ")")
-    out === devnull || close(out)
+    if !isempty(dest)
+        mktemp(dirname(abspath(dest))) do tmp, io
+            write(io, take!(out))
+            close(io)
+            Base.Filesystem.rename(tmp, dest)
+        end
+    end
     return entries
 end
 
