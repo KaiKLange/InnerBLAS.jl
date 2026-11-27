@@ -207,17 +207,17 @@ function lauum_block_copies(::Type{T}, b::Integer) where {T}
     least = type_entry(LAUUM_TRANSPOSED_BLOCK, T)
     return least !== nothing && b >= least
 end
-# The bytes of the copies for the order `n` and blocks of `nb` columns: none
-# for one block, and otherwise `nb` rows of the columns of one copy. A block
-# of `b <= nb` columns has at least `b` columns before it and at most
-# `n - b`, so that this holds the copy of every block row, and the copy of
-# the adjoint of a block below the order of `LAUUM_ROW_PRODUCT`. A complex
-# type adds the copy of the conjugate of a block.
+# Only trailing blocks have preceding columns to update. If n barely
+# exceeds nb, their largest block can be much smaller than the first.
 function lauum_row_bytes(::Type{T}, nb::Integer, n::Integer) where {T}
     n > nb || return 0
-    columns = min(Int128(n) - nb, LAUUM_ROW_PRODUCT.columns)
-    total = bytes_product(columns, nb, sizeof(T)) + 63
-    T <: Complex && (total += bytes_product(nb, nb, sizeof(T)) + 63)
+    b = min(nb, n - nb)
+    if b < lauum_row_order(T)
+        return T <: Real ? Int(bytes_product(b, b, sizeof(T)) + 63) : 0
+    end
+    columns = min(Int128(n) - b, LAUUM_ROW_PRODUCT.columns)
+    total = bytes_product(columns, b, sizeof(T)) + 63
+    T <: Complex && (total += bytes_product(b, b, sizeof(T)) + 63)
     total <= typemax(Int) || throw_named_workspace_dims(:potri_workspace_size, :n => n)
     return Int(total)
 end

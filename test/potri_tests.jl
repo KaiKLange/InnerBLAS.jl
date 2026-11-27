@@ -203,6 +203,9 @@ end
     pin_tuned_profiles!()
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
+    panel = IB.default_algorithm(IB.potri!, ComplexF64).panel
+    short_tail = IB.Blocked(1024, IB.Reference(), IB.Reference(), panel)
+    @test IB.potri_workspace_size(ComplexF64, 1025, short_tail) == 0
     rng = StableRNG(2604)
     for T in (Float64, ComplexF32), uplo in ('U', 'L')
         E = zeros(T, 0, 0)
