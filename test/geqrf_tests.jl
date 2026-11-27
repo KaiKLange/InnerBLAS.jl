@@ -422,6 +422,23 @@ end
     end
 end
 
+@testitem "geqrf!: a priori bounds for one real two-entry column" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    for T in (Float16, Float32)
+        u = Rational{BigInt}(eps(T)) / 2
+        # Exercise both ends of the proven range, adjacent significands, and
+        # mixed signs. Exact rational reconstruction keeps checker error out.
+        for e in -2:2, alpha in (T(0.5), nextfloat(T(1)), T(-2)),
+            x in (T(-0.5), prevfloat(T(1)), T(2))
+            A = reshape(T[ldexp(alpha, e), ldexp(x, e)], 2, 1)
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            c = qr_certificate(A, F, tau)
+            @test only(c.residual2) <= (77u)^2 * only(c.column2)
+            @test c.orthogonality2 <= (151u)^2
+        end
+    end
+end
+
 @testitem "geqrf!: accuracy" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
