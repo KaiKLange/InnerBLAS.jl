@@ -17,11 +17,18 @@ function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
         iszero(t) && continue
         α, dα = S[j, j], dA[j, j]
         β = real(F[j, j])
-        x, dx = view(S, (j + 1):m, j), view(dA, (j + 1):m, j)
+        dx = view(dA, (j + 1):m, j)
         u = [one(T); F[(j + 1):m, j]]
-        dβ = (real(conj(α) * dα) + real(IB.dotc(x, dx))) / β
-        dt = -dα / β + α * dβ / β^2
-        du = [zero(T); (dx .- u[2:end] .* (dα - dβ)) ./ (α - β)]
+        # β is the signed column norm. Scale each product before summing its
+        # contribution. Differentiating τ = 1 - α/β then needs only α/β.
+        dβ = norm_tangent(view(S, j:m, j), view(dA, j:m, j), β)
+        # Scale very large direction components before subtracting them. Apply
+        # the same factor to the divisor when it has room to scale down.
+        large = max(abs(real(dα)), abs(imag(dα)), abs(dβ)) > floatmax(real(T)) / 4
+        scale = large && abs(β) >= 4 * floatmin(real(T)) ? o / 4 : o
+        da, db = scale * dα, scale * dβ
+        dt = ((α / β) * db - da) / (scale * β)
+        du = [zero(T); (scale .* dx .- u[2:end] .* (da - db)) ./ (scale * α - scale * β)]
         dA[j, j] = dβ
         dx .= du[2:end]
         dτ[j] = dt

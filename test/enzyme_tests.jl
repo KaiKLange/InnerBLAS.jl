@@ -179,6 +179,39 @@ end
     end
 end
 
+@testitem "Enzyme rules: QR reflector tangents across scales" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    const IB = InnerBLAS
+    cfg = EnzymeRules.FwdConfig{false,false,1,false,false}()
+    # Central differences in higher precision keep both the perturbation
+    # and the subtraction accurate at each scale.
+    function reflector(x)
+        α = x[1]
+        β = -copysign(sqrt(sum(abs2, x)), real(α))
+        return β, x[2] / (α - β), 1 - α / β
+    end
+    h = big(2.0)^(-80)
+    for (col, dir) in (([3., 4.], [3., 4.]), ([3., 4.], [-2., 1.]),
+                       (ComplexF64[3+2im, 4-im], ComplexF64[-2+im, 1+2im])),
+        (scale, direction_scale) in ((1e160, 1e160), (1e-160, 1e-160), (1e160, 2.5e307))
+        A = reshape(scale .* col, :, 1)
+        dA = reshape(direction_scale .* dir, :, 1)
+        # For the largest directions a relative perturbation avoids
+        # crossing a reflector branch in the finite-difference reference.
+        step = h * big(scale) / big(direction_scale)
+        plus = reflector(big.(A) .+ step .* big.(dA))
+        minus = reflector(big.(A) .- step .* big.(dA))
+        diag, tail, coeff = (plus .- minus) ./ (2step)
+        factor_scale = big(scale) / big(direction_scale)
+        tau, dt = zeros(eltype(A), 1), zeros(eltype(A), 1)
+        EnzymeRules.forward(cfg, Const(IB.geqrf!), Duplicated, Duplicated(A, dA),
+                            Duplicated(tau, dt), Const(IB.Reference()))
+        @test isapprox(dA[1] / direction_scale, diag / direction_scale; atol=3e-15, rtol=3e-15)
+        @test isapprox(dA[2] * factor_scale, tail * factor_scale; atol=3e-15, rtol=3e-15)
+        @test isapprox(dt[1] * factor_scale, coeff * factor_scale; atol=3e-15, rtol=3e-15)
+    end
+end
+
 @testitem "Enzyme rules: geqrf! agrees with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils
     using LinearAlgebra, Random, StableRNGs

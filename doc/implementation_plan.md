@@ -46,9 +46,6 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Shared policy resolution and derivatives
 
-- Scale the directional reflector formulas in the QR forward rule to avoid
-  overflow in products and in the square of the diagonal. Check a finite
-  Float64 direction at magnitude `1e160` against higher precision.
 - Extend shared policy resolution beyond the existing GEMM/SYMM and TRSM role
   helpers. Resolve compute type, scalar kinds, algorithm support and operand
   access consistently in execution, workspace queries, accuracy queries and
