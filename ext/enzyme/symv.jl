@@ -3,7 +3,7 @@
 # Whether her! or her2! with the scalar `α` returns `A` untouched, imaginary
 # diagonal included: a constant α that is exactly zero. An active α follows
 # the update, as a dual number with a partial does.
-zero_update(α) = α isa Const && IB.exact_zero(α.val)
+zero_update(α, T) = α isa Const && IB.exact_zero(convert(T, α.val))
 # The diagonal of a complex matrix made real; a real matrix is unchanged.
 function real_diagonal!(M::AbstractMatrix)
     eltype(M) <: Complex || return M
@@ -143,7 +143,10 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 # dA += α (dx op(x) + x op(dx)) + dα x op(x) on the triangle.
                 x isa Dup && IB.$fr2(u, value(α), x.dval, value(x), A.dval, precision_policy(rest)...)
                 α isa Dup && IB.$fr(u, α.dval, value(x), A.dval, precision_policy(rest)...)
-                $herm && !zero_update(α) && real_diagonal!(A.dval)
+                if $herm
+                    T = IB.compute_type(precision_algorithm(rest), value(x), A.val)
+                    zero_update(α, T) || real_diagonal!(A.dval)
+                end
             end
             primal_call(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
             return forward_return(config, A)
@@ -170,7 +173,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             T = IB.compute_type(precision_algorithm(rest), xv, Ā)
             hc = $herm && T <: Complex
             # The update reads the real part of a Hermitian diagonal.
-            hc && !zero_update(α) && real_diagonal!(Ā)
+            hc && !zero_update(α, T) && real_diagonal!(Ā)
             n = length(xv)
             if α isa Active
                 P = zeros(T, n, n)
@@ -202,7 +205,10 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 x isa Dup && IB.$fr2(u, value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
                 y isa Dup && IB.$fr2(u, value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
                 α isa Dup && IB.$fr2(u, α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
-                $herm && !zero_update(α) && real_diagonal!(A.dval)
+                if $herm
+                    T = IB.compute_type(precision_algorithm(rest), value(x), value(y), A.val)
+                    zero_update(α, T) || real_diagonal!(A.dval)
+                end
             end
             primal_call() do
                 IB.$fr2(u, value(α), value(x), value(y), A.val, map(value, rest)...)
@@ -235,7 +241,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             T = IB.compute_type(precision_algorithm(rest), xv, yv, Ā)
             hc = $herm && T <: Complex
             # The update reads the real part of a Hermitian diagonal.
-            hc && !zero_update(α) && real_diagonal!(Ā)
+            hc && !zero_update(α, T) && real_diagonal!(Ā)
             αv = convert(T, value(α))
             if !(α isa Active) &&
                direct_cotangents(T, rest, xv, yv, Ā, (x isa Dup ? (x.dval,) : ())...,

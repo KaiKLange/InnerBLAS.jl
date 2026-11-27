@@ -114,18 +114,18 @@
 
     # her! and her2! with a constant α == 0 return A untouched: the tangent
     # and the cotangent of A keep their imaginary diagonal.
-    H, z, y2 = randn(rng, ComplexF64, 3, 3), randn(rng, ComplexF64, 3), randn(rng, ComplexF64, 3)
-    dH = randn(rng, ComplexF64, 3, 3)
-    for (g, args) in ((IB.her!, (z,)), (IB.her2!, (z, y2)))
+    H, z, y2 = randn(rng, ComplexF32, 3, 3), randn(rng, ComplexF32, 3), randn(rng, ComplexF32, 3)
+    dH = randn(rng, ComplexF32, 3, 3)
+    for (g, args) in ((IB.her!, (z,)), (IB.her2!, (z, y2))), scalar in (0.0, 1e-50)
         d0 = copy(dH)
         f1 = EnzymeRules.FwdConfig{true,true,1,false,false}()
-        EnzymeRules.forward(f1, Const(g), Duplicated, Const('U'), Const(0.0), map(Const, args)...,
+        EnzymeRules.forward(f1, Const(g), Duplicated, Const('U'), Const(scalar), map(Const, args)...,
                             Duplicated(copy(H), d0))
         @test d0 == dH
         rev = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 4 + length(args)),false,
                                     false}()
         b0 = copy(dH)
-        annotations = (Const('U'), Const(0.0), map(Const, args)..., Duplicated(copy(H), b0))
+        annotations = (Const('U'), Const(scalar), map(Const, args)..., Duplicated(copy(H), b0))
         aug = EnzymeRules.augmented_primal(rev, Const(g), Const, annotations...)
         EnzymeRules.reverse(rev, Const(g), Const, aug.tape, annotations...)
         @test b0 == dH
@@ -133,5 +133,12 @@
         EnzymeRules.forward(f1, Const(g), Duplicated, Const('U'), Const(0.5), map(Const, args)...,
                             Duplicated(copy(H), d1))
         @test all(i -> imag(d1[i, i]) == 0, 1:3)
+        if scalar != 0
+            widened = Const(IB.Widened{Float64}(IB.Reference()))
+            dw = copy(dH)
+            EnzymeRules.forward(f1, Const(g), Duplicated, Const('U'), Const(scalar),
+                                map(Const, args)..., Duplicated(copy(H), dw), widened)
+            @test all(i -> iszero(imag(dw[i, i])), 1:3)
+        end
     end
 end
