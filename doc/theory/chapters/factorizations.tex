@@ -469,13 +469,17 @@ constants for every supported schedule.
 \subsection{A priori bounds for one real column}
 \label{sec:qr-one-real-column}
 
-Consider reference QR on $a=(\alpha,x^\T)^\T$ in binary16 or binary32,
+Consider reference QR on $a=(\alpha,x^\T)^\T$ in binary16, binary32 or binary64,
 with round-to-nearest and a tail of length $1\le q\le64$. Suppose that
 $\alpha$ and at least one tail entry are nonzero, and that all nonzero
 magnitudes lie in $[s/2,2s]$ for a common $s=2^e$, $-2\le e\le2$.
-Let $u$ be the unit roundoff and put
+Let $u$ be the unit roundoff, $j=\lceil q/2\rceil+1$, and put
 \[
- g=\gamma_{\lceil q/2\rceil+4},\qquad h=(6u+g)/(1-g).
+  g=\begin{cases}
+ \gamma_{j+3}, &\text{binary16 or binary32},\\
+ (1+\gamma_j)(1+140u)-1, &\text{binary64},
+ \end{cases}
+ \qquad h=(6u+g)/(1-g).
 \]
 Interpreting the stored factors exactly, the relative reconstruction error
 and the spectral-norm orthogonality defect satisfy
@@ -498,7 +502,7 @@ $(1+u)^q\norm x_2^2$. Taking the rounded square root gives factors
 $(1\pm u)^{q/2+1}$ bounding the computed tail norm from below and above.
 
 The exact norm of $(\alpha,\hat\nu)$ inherits those same relative bounds
-when $\hat\nu$ is substituted for $\norm x_2$. For these two types Julia
+when $\hat\nu$ is substituted for $\norm x_2$. For binary16 and binary32, Julia
 1.13 evaluates two-argument \code{hypot} in binary32 and binary64,
 respectively, then rounds back. Both input squares are exact in the wider
 precision. Its rounded sum and square root, followed by the conversion,
@@ -507,6 +511,48 @@ $(1\pm u_w)^2(1\pm u)$ with wider unit roundoff $u_w$.
 Absorbing $1\pm2u$ into three factors $1\pm u$ gives
 $|\hat\beta/\beta-1|\le g<0.018$, with
 $\beta=-\operatorname{copysign}(\norm a_2,\alpha)$.
+
+For binary64, Julia 1.13 uses a compensated two-argument \code{hypot}
+(\code{base/math.jl}, following
+\href{https://arxiv.org/abs/1904.09481}{Borges}).
+Let $A\ge B$ be the ordered magnitudes of $\alpha$ and $\hat\nu$,
+and $z=\sqrt{A^2+B^2}$. On this input range both operands are between
+$1/16$ and $128$. Neither the widely separated operand shortcut nor
+rescaling applies. The initial estimate $y$ takes a square root of a
+sum of squares, with at most two roundings per summand before the root.
+Thus $|y/z-1|\le(1+u)^2-1\le3u$.
+
+Both correction paths evaluate $P=y^2-A^2-B^2$. With native FMA the
+expression before rounding is
+\[
+ (y^2-A^2-B^2)+(y^2-y^2)-(A^2-A^2),
+\]
+where the separately rounded squares are reused and each square residual
+is formed with an FMA. Without native FMA the two branches evaluate
+\[
+ \begin{cases}
+ D[D-2(A-B)]+A(2D-A), &D=y-B,\quad y\le2B,\\
+ D^2+B(4D-B)+2D(A-2B), &D=y-A,\quad y>2B .
+ \end{cases}
+\]
+The subtraction defining $D$ is exact by Sterbenz's lemma: in the first
+branch $B/2\le y\le2B$, and in the second $A/2\le y\le2A$.
+In either expression expand products over sums while retaining the
+rounding factor of each operation. Each resulting term contains at most
+eight rounding factors, including the reused squares in the FMA path.
+The sum of absolute monomials is at most $32z^2$ by $A,B\le z$ and
+$|D|,y\le2z$ (the three expressions give at most $16,17,25$ times
+$z^2$, respectively). Hence $|\hat P-P|\le32\gamma_8 z^2$, even with
+cancellation. These polynomial evaluations stay in the normal range
+apart from exact zeros: the operands $A,B,y$ are multiples of $2^{-56}$
+in the stated range, and each quadratic term lies on the $2^{-112}$ grid.
+
+Now $|P|\le7uz^2$ and $32\gamma_8<257u$ for binary64. The rounded
+correction $\hat P/(2y)$ therefore has magnitude below $134uz$.
+Combining it with the initial $3uz$ error and rounding the final
+subtraction gives relative error below $140u$. Together with the tail
+norm factors this gives the stated binary64 $g<0.018$. This conservative
+estimate covers both correction paths without a correct-rounding assumption.
 
 \paragraph{Reconstruction.}
 Write $d=\alpha-\hat\beta$ and $\hat d=d(1+\delta_d)$.

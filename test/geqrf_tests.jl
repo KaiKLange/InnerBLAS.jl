@@ -424,11 +424,15 @@ end
 
 @testitem "geqrf!: a priori bounds for one real column" tags = [:structured] setup = [GeqrfCases] begin
     const IB = InnerBLAS
-    for T in (Float16, Float32)
+    for T in (Float16, Float32, Float64)
         u = Rational{BigInt}(eps(T)) / 2
+        function diagonal_bound(q)
+            j = cld(q, 2) + 1
+            T === Float64 && return (1 + 140u) / (1 - j*u) - 1
+            return (j + 3)*u / (1 - (j + 3)*u)
+        end
         function defect_bound(q)
-            k = cld(q, 2) + 4
-            g = k*u / (1 - k*u)
+            g = diagonal_bound(q)
             h = (6u + g) / (1 - g)
             return (21//10) * (2h + h^2)
         end
@@ -442,7 +446,8 @@ end
             @test only(c.residual2) <= (6u)^2 * only(c.column2)
             @test c.orthogonality2 <= defect_bound(1)^2
         end
-        for q in (2, 3, 7, 32, 63, 64), e in (-2, 2), sparse in (false, true)
+        lengths = T === Float64 ? (1:64) : (2, 3, 7, 32, 63, 64)
+        for q in lengths, e in (-2, 2), sparse in (false, true)
             entries = (T(-0.5), nextfloat(T(1)), prevfloat(T(-1)), T(2))
             x = [sparse && i != q ? zero(T) : ldexp(entries[mod1(i, 4)], e) for i in 1:q]
             A = reshape([ldexp(T(-1.5), e); x], :, 1)
@@ -454,7 +459,10 @@ end
             v = [one(S); S.(F[2:end])]
             residual = (-beta * t) .* v .- S.(vec(A))
             residual[1] += beta
-            @test sum(abs2, residual) <= (6u)^2 * sum(abs2, S.(A))
+            column2 = sum(abs2, S.(A))
+            g = diagonal_bound(q)
+            @test (1 - g)^2 * column2 <= beta^2 <= (1 + g)^2 * column2
+            @test sum(abs2, residual) <= (6u)^2 * column2
             vv = sum(abs2, v)
             @test abs(t^2 * vv - 2t) * vv <= defect_bound(q)
         end
