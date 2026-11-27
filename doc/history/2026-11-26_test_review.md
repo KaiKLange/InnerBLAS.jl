@@ -8,18 +8,22 @@ listed in the [implementation plan](../implementation_plan.md).
 ## Method
 
 The times are those of the items in the full default run of 24 November on
-the Xeon W-2145 (five workers, bounds checks on): 731 item-minutes, 74% of it
+the Xeon W-2145 (five workers, bounds checks on): 802 item-minutes, 74% of it
 compilation. Items share compilation inside a worker, so the time of an item
-is an upper bound on what its removal saves. Three readers took the Level 1
-and Level 2 kernels with the cross-cutting contracts, the Level 3 kernels with
-the factorizations and compositions, and the automatic-differentiation items;
-about half of the 43,000 lines of `test/` were read. Every name defined in
-`src/` was cross-referenced against its uses in `src/`, `ext/`, `test/`,
-`bench/` and the documentation.
+is an upper bound on what its removal saves. The same run after the changes
+below, at `87b93b3` with the image of one partition, has 791 items and takes
+737 item-minutes: 233 for the items tagged `:ad` and 240 for the items with
+allocation checks.
+
+Three readers took the Level 1 and Level 2 kernels with the cross-cutting
+contracts, the Level 3 kernels with the factorizations and compositions, and
+the automatic-differentiation items; about half of the 43,000 lines of
+`test/` were read. Every name defined in `src/` was cross-referenced against
+its uses in `src/`, `ext/`, `test/`, `bench/` and the documentation.
 
 The suite had 1114 items: 795 in the default run, 311 tagged `:sweep` and 8
-tagged `:codegen`. The items tagged `:ad` took 276 of the 731 minutes, the
-items with allocation checks 226, and the 70 items of the benchmark harness
+tagged `:codegen`. The items tagged `:ad` took 276 of the 802 minutes, the
+items with allocation checks 260, and the 70 items of the benchmark harness
 20.
 
 ## Comparisons that could not fail
