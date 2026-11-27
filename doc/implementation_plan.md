@@ -12,9 +12,6 @@ explicit algorithm or an explicit `Fast` choice.
 - Make dimension-only queries check intermediate arithmetic. Cover overflow
   of QR and factor-solve rounding depths and both multiplication counts in
   `gemm3_order`, using exact integer results as test oracles.
-- Preserve the exact storage selection through same-width reinterpretation of
-  a writable view. Cover a view that skips repeated parent elements and a
-  selection that retains duplicates.
 - Derive a priori QR residual bounds for the supported panel and block
   schedules over a stated range of reflector inputs. Test large finite columns
   where subtracting the diagonal and its reflected value overflows. Prove or

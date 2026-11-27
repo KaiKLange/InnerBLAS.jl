@@ -415,6 +415,11 @@ may_split_storage(a::Union{SubArray,Base.ReshapedArray,Transpose,Adjoint,Permute
     may_split_storage(parent(a))
 shares_elements(y::Union{Transpose,Adjoint,PermutedDimsArray,Base.ReshapedArray}) =
     shares_elements(parent(y))
+@inline function shares_elements(y::Base.ReinterpretArray{T,N,S}) where {T,N,S}
+    # Equal-width elements cover exactly the bytes selected by the parent.
+    sizeof(T) == sizeof(S) && return shares_elements(parent(y))
+    return length(y) > 1 && any(repeated_dimensions(parent(y)))
+end
 function shares_elements(y::SubArray)
     isempty(y) && return false
     any(repeated_dimensions(y)) || return false

@@ -543,7 +543,8 @@ Examples include a zero-step range, duplicate integer indices, and a
 transpose or permutation of a view with repeated rows. A nested view may
 select distinct elements from a parent that repeats them. When ranges and
 axis mappings leave that case ambiguous, the check compares the storage
-locations of the selected elements. Matrix wrappers are accepted where an overload is documented; they
+locations of the selected elements. Reinterpreting those elements at the same
+byte width preserves their storage locations. Matrix wrappers are accepted where an overload is documented; they
 are not a universal replacement for every kernel's flag arguments. `gemv!`
 and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and
 `trsv!`, `trmv!`, `trsm!` and `trmm!` take the triangular wrappers of

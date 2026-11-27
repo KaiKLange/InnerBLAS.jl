@@ -571,6 +571,15 @@ end
     IB.axpy!(1., ones(length(ydistinct)), ydistinct, IB.Reference())
     @test ydistinct == before[2, :] .+ 1
     copyto!(M, before)
+    # Reinterpreting each selected cell changes its value type but keeps its address.
+    IB.fill!(reinterpret(Int64, ydistinct), reinterpret(Int64, -2.0))
+    expected = copy(before)
+    expected[2, :] .= -2.0
+    @test M == expected
+    duplicate = reinterpret(Int64, view(vec(rows), 1:4))
+    @test_throws ArgumentError IB.fill!(duplicate, Int64(0))
+    @test M == expected
+    copyto!(M, before)
     # A linear index, a reshape and a reinterpretation.
     repeated = view(collect(1.0:4.0), StepRangeLen(2, 0, 4))
     @test IB.shares_elements(reshape(repeated, 2, 2))
