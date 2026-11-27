@@ -321,8 +321,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Define one output description per benchmark kernel and validate the
   complete record schema independently of the timing protocol version.
   Exercise malformed records and CLI error exits alongside the existing
-  weekly comparison smoke runs. Publish a consistent export when a run selection has no
-  timing rows or pairs.
+  weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound

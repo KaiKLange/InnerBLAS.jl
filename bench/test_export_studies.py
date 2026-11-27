@@ -89,10 +89,29 @@ class ExportStudies(unittest.TestCase):
         runs = json.loads((output / 'test_runs.json').read_text())
         def csv_rows(name):
             path = output / name
-            if not path.exists():
-                return []
             return list(csv.DictReader(io.StringIO(gzip.decompress(path.read_bytes()).decode())))
         return runs, csv_rows('test_studies.csv.gz'), csv_rows('test_ratios.csv.gz')
+
+    def test_reused_prefix_replaces_tables_when_pairs_or_runs_disappear(self):
+        name = 'gemm-cache-sweep_fixture.toml'
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
+        self.write_record(name, data)
+        runs, rows, ratios = self.run_export()
+        self.assertEqual((len(runs), len(rows), len(ratios)), (1, 6, 2))
+
+        data['rows'] = [row for row in data['rows'] if row['variant'] == 'candidate']
+        self.write_record(name, data)
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(runs[0]['row_count'], 3)
+        self.assertEqual([row['variant'] for row in rows], ['candidate'] * 3)
+        self.assertEqual(ratios, [])
+
+        data['innerblas_commit'] = 'another-commit'
+        self.write_record(name, data)
+        self.assertEqual(self.run_export(), ([], [], []))
+        for table, column in [('studies', 'seconds_min'), ('ratios', 'metric')]:
+            with gzip.open(self.root / 'output' / f'test_{table}.csv.gz', 'rt') as stream:
+                self.assertIn(column, csv.DictReader(stream).fieldnames)
 
     def test_nonfinite_calibration_is_retained_as_rejected(self):
         data = record('audit-routes-Float64', 'portable-fast', 'explicit-fast', 4, True)

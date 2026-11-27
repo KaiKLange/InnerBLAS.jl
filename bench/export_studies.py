@@ -6,6 +6,7 @@
 # Confidence intervals use the supported 3-pass or 30-block sample counts.
 # Other counts retain descriptive ratios and mark the interval unavailable.
 import pathlib,tomllib,csv,json,hashlib,gzip,io,sys,collections,statistics,math
+from tempfile import TemporaryDirectory
 from study_statistics import ratio_interval
 root=pathlib.Path(__file__).resolve().parent.parent
 commit=sys.argv[1];out=pathlib.Path(sys.argv[2]);prefix=sys.argv[3]
@@ -122,11 +123,23 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
       item['ratio_second_half']=math.exp(statistics.mean(math.log(b[j]/a[j]) for j in range(count//2,count)))
     else:item['direction']='unresolved-timer'
     comparisons.append(item)
-if rows:
- fields=sorted(set().union(*(x.keys() for x in rows)));s=io.StringIO();w=csv.DictWriter(s,fields);w.writeheader();w.writerows(rows)
- (out/f'{prefix}_studies.csv.gz').write_bytes(gzip.compress(s.getvalue().encode(),mtime=0))
-(out/f'{prefix}_runs.json').write_text(json.dumps(json_safe(records),indent=2,allow_nan=False)+'\n')
-if comparisons:
- fields=sorted(set().union(*(x.keys() for x in comparisons)));s=io.StringIO();w=csv.DictWriter(s,fields);w.writeheader();w.writerows(comparisons)
- (out/f'{prefix}_ratios.csv.gz').write_bytes(gzip.compress(s.getvalue().encode(),mtime=0))
+def write_table(path, observations, empty_fields):
+    fields = sorted({field for row in observations for field in row}) if observations else empty_fields
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fields)
+    writer.writeheader()
+    writer.writerows(observations)
+    path.write_bytes(gzip.compress(buffer.getvalue().encode(), mtime=0))
+
+
+# Finish serialization before replacing any previous output for this prefix.
+with TemporaryDirectory(dir=out) as temporary:
+    staging = pathlib.Path(temporary)
+    write_table(staging / 'studies.csv.gz', rows,
+                ('run_id', 'suite', 'eltype', 'kernel', 'variant', 'seconds_min', 'seconds_median'))
+    write_table(staging / 'ratios.csv.gz', comparisons,
+                ('run_id', 'suite', 'eltype', 'kernel', 'baseline', 'variant', 'metric', 'ratio'))
+    (staging / 'runs.json').write_text(json.dumps(json_safe(records), indent=2, allow_nan=False) + '\n')
+    for name in ('studies.csv.gz', 'ratios.csv.gz', 'runs.json'):
+        (staging / name).replace(out / f'{prefix}_{name}')
 print('TOTAL',len(records),'runs',len(rows),'rows',sum(not r['disturbed'] for r in records),'without calibration flag')

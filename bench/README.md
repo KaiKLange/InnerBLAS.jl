@@ -950,9 +950,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 bench/export_studies.py COMMIT OUTPUT_DIR PREF
 The exporter scans the top level of `doc/measurements/` for the supported
 study filenames and the requested commit prefix. It writes JSON for the
 matching completed runs, including calibration flags. Timing rows and paired
-comparisons each produce a compressed CSV when present. Use a fresh output
-prefix so an empty selection cannot leave a CSV from a previous export. For
-each case it pairs observations by pass or block and computes
+comparisons each produce a compressed CSV, with a header even when the table
+is empty. Reusing a prefix replaces both tables and the run list. For each
+case the exporter pairs observations by pass or block and computes
 `exp(mean(log(Fast_time / baseline_time)))`. Its two-sided 95% interval is
 the exponentiated Student-t interval for that mean log ratio, using 2 or 29
 degrees of freedom. [NIST describes the paired-mean interval](https://www.itl.nist.gov/div898/handbook/prc/section3/prc312.htm).
