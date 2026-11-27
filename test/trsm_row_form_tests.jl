@@ -21,7 +21,7 @@ end
 
 # A left solve of Float32 arrays with an order of TRSM_LEFT_ROWS and enough
 # right-hand sides runs the right tile on a transposed copy of chunks of B.
-@testitem "trsm!: Float32 left solves on the rows of B give the reference bits" tags = [:structured] setup = [TestUtils] begin
+@testitem "trsm!: Float32 left solve grid on the rows of B give the reference bits" tags = [:structured, :sweep] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(12)
@@ -49,6 +49,20 @@ end
             ws = Vector{UInt8}(undef, IB.trsm_workspace_size(T, 'L', m, n, d))
             @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B), ws, d), ref)
         end
+    end
+end
+
+@testitem "trsm!: Float32 left solves on the rows of B give the reference bits" tags = [:structured] setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(12)
+    T = Float32
+    for (m, n, u, t, d) in ((8, 33, 'L', 'N', 'N'), (9, 32, 'U', 'T', 'U'),
+                            (448, 65, 'L', 'C', 'N'), (449, 32, 'U', 'N', 'U'))
+        A = randn(rng, T, m, m) ./ T(2m) + I
+        B = randn(rng, T, m, n)
+        ref = IB.trsm!('L', u, t, d, T(0.5), A, copy(B), IB.Reference())
+        @test bits_equal(IB.trsm!('L', u, t, d, T(0.5), A, B), ref)
     end
     # Views with a larger leading dimension take the form in place; the
     # elements of the parents outside the views are unchanged.
