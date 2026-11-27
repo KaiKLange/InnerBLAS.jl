@@ -399,10 +399,6 @@ workspace reads the choice and never times. Work on other threads of the
 same core during the timing can change the choice. The choice is not saved
 in the package image, and other architectures have the default tile only.
 A call with an algorithm, `Fast()` included, reads no state of the process.
-
-The other Level 3 kernels without an algorithm read the same choice for the
-shapes of [`PLAIN_WIDE_ORDERS`](@ref), and a call of such a shape without a
-workspace runs the timing when no call has.
 """
 const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, transposed_row_bytes=128,
                          transposed_columns=(Float32=12, Float64=1, ComplexF32=1,
@@ -417,26 +413,16 @@ const PLAIN_TILE_OPEN, PLAIN_TILE_TIMING, PLAIN_TILE_DEFAULT, PLAIN_TILE_WIDE = 
 mutable struct PlainTileChoice
     @atomic state::Int
 end
-# The profile `p` of the wide tile with the default algorithm of `trsm!`: the
-# algorithm of the Level 3 kernels other than `gemm!` without an algorithm
-# (`PLAIN_WIDE_ORDERS`), whose matrix products run the wide tile and whose
-# triangular solves keep the default tile, which the image holds.
-wide_products(p::GemmProfile, ::Type{T}) where {T} =
-    GemmProfile(p.register_file, p.unpacked, p.packed, p.bysize, default_trsm(T))
 plain_wide(::Type) = nothing
-plain_wide_products(::Type) = nothing
 plain_tile_choice(::Type) = nothing
 @static if Sys.ARCH === :x86_64
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         wide = Symbol(:PLAIN_WIDE_, T)
-        products = Symbol(:PLAIN_WIDE_PRODUCTS_, T)
         choice = Symbol(:PLAIN_TILE_, T)
         @eval begin
             const $wide = Fast(gemm_profile($T, PLAIN_WIDE_TILE.register_file))
-            const $products = Fast(wide_products($wide.profile, $T))
             const $choice = PlainTileChoice(PLAIN_TILE_OPEN)
             plain_wide(::Type{$T}) = $wide
-            plain_wide_products(::Type{$T}) = $products
             plain_tile_choice(::Type{$T}) = $choice
         end
     end
@@ -528,13 +514,8 @@ end
     return gemm!(args..., plain_wide(T))
 end
 
-# The bytes of a query without an algorithm, which cover both tiles: of
-# `gemm!`, and of the other Level 3 kernels.
+# The bytes of a query without an algorithm, which cover both tiles.
 @inline function plain_gemm_bytes(query::F, ::Type{T}) where {F,T}
     wide = plain_wide(T)
-    return wide === nothing ? query(PLAIN_FAST) : max(query(PLAIN_FAST), query(wide))
-end
-@inline function plain_products_bytes(query::F, ::Type{T}) where {F,T}
-    wide = plain_wide_products(T)
     return wide === nothing ? query(PLAIN_FAST) : max(query(PLAIN_FAST), query(wide))
 end

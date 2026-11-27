@@ -2559,8 +2559,7 @@ the following rules.
    that call. `default_algorithm` returns the reproducible algorithm of a
    kernel, which a caller passes for portable bits and which `Fast` starts
    from.
-   The Level 3 kernels without an algorithm are the calls that read state
-   of the process. On x86-64 `gemm!` runs `Fast()` with the tile of the `:avx512`
+   Only a plain GEMM call reads the process tile choice. On x86-64 it runs `Fast()` with the tile of the `:avx512`
    profile when a timing of both tiles in the process found it faster
    (`PLAIN_WIDE_TILE`, `plain_gemm_wide`), for the shapes of a rule on the
    flags and the dimensions of the output (`plain_wide_shape`): its columns
@@ -2577,28 +2576,7 @@ the following rules.
    workspace query without an algorithm covers both tiles. The tile is
    precompiled for the forms of `gemm!` in the workload (about 133 MB of the
    image).
-   The other Level 3 kernels without an algorithm, except `potrs!` and
-   `getrs!`, read the same state for the shapes of `PLAIN_WIDE_ORDERS`
-   (`plain_kernel_wide`): the products on a triangle, `symm!`, `hemm!`,
-   `trmm!`, `trsm!`, `potrf!`, `getrf!`, `geqrf!`, `trtri!` and `potri!`.
-   The shape is tested before the state, so a call of another shape reads
-   nothing and never times. Their call with the wide tile
-   (`plain_wide!`, `plain_wide_info`) passes `Fast` with the profile of the
-   tile and the default algorithm of `trsm!` (`plain_wide_products`): the
-   matrix products run the wide tile, and the triangular solves keep the
-   default tile. The entry point reaches that call statically, so the image
-   holds its kernels: with the wide tile of `trsm!` as well the native
-   image of the Xeon W-2145 takes 1271 MB, with this choice 962 MB, and
-   without the other kernels 746 MB, in images of eight partitions (the
-   default of a machine of 16 threads; one partition,
-   `JULIA_IMAGE_THREADS=1`, gives about 857 MB for this choice). The
-   factorizations and inverses take
-   within 1.1 times the time of the full profile; `trsm!` gains from order
-   512 only, where `Fast` subtracts solved blocks with `gemm!`, and
-   `potrs!` and `getrs!` not at all, so they keep `Fast()`. The products
-   can differ in the last bits between the two choices, which `Fast`
-   permits; `trsm!` and the factorizations whose docstrings state the bits
-   of the reference give them with both.
+   Other kernels accept a tuned profile explicitly.
    The selections of such a call are stated once, in `src/plain.jl`: its
    algorithm (`plain_algorithm`), the rule of the workspace of the task
    (`takes_task_workspace(f, alg, T, dims)`, with the elementary products

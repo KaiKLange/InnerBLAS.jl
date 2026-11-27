@@ -108,16 +108,10 @@ do not commit when a check fails.
 - A call without an algorithm runs `Fast()` (`plain_algorithm`), and its
   workspace query sizes that call. `default_algorithm(kernel, ...)` is the
   reproducible algorithm of a kernel, which `Fast` starts from. On x86-64,
-  a Level 3 kernel without an algorithm also has a second tile: the first
-  such call without a workspace of a process, for each element type, times
-  both tiles of `gemm!` once (`PLAIN_WIDE_TILE`), and the entry points of
-  `gemm!`, of the products on a triangle, of the symmetric and triangular
-  products, of `trsm!` and of the factorizations and inverses run the
-  faster one for the shapes of a rule (`PLAIN_WIDE_ORDERS`). Both tiles of
-  `gemm!` give the same bits; the other kernels run `Fast` with the wide
-  tile in their matrix products and the default tile in their triangular
-  solves. The entry points read that choice, and no other call reads
-  process state. Its
+  `gemm!` without an algorithm also times a second tile once per process and
+  runs the faster one (`PLAIN_WIDE_TILE`): the entry point reads that
+  choice, both tiles give the same bits, and no other call reads process
+  state. Its
   parameters are the same on every machine, so a call with it gives
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
@@ -130,8 +124,7 @@ do not commit when a check fails.
   can exceed the budget. `doc/design.md`, section 3, records these
   qualifications.
 - Parameters tuned to a machine are an input, never a default, except the
-  timed tile of the Level 3 kernels without an algorithm
-  (`PLAIN_WIDE_TILE`). A caller
+  timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`). A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a
   measurement on the host (doc/design.md, section 10), and passes them as the

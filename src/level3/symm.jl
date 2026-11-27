@@ -58,22 +58,11 @@ function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a = plain_scalar(:symm!, :α, α, A, B, C)
     b = plain_scalar(:symm!, :β, β, A, B, C)
-    plain_kernel_wide(symm!, nothing, (side, size(C)...), A, B, C) &&
-        return plain_wide!(symm!, eltype(C), side, uplo, a, A, B, b, C)
-    return symm!(side, uplo, a, A, B, b, C, PLAIN_FAST)
-end
-function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix,
-               ws::Workspace)
-    a = plain_scalar(:symm!, :α, α, A, B, C)
-    b = plain_scalar(:symm!, :β, β, A, B, C)
-    plain_kernel_wide(symm!, ws, (side, size(C)...), A, B, C) &&
-        return plain_wide!(symm!, eltype(C), side, uplo, a, A, B, b, C, ws)
-    return symm!(side, uplo, a, A, B, b, C, ws, PLAIN_FAST)
+    return symm!(side, uplo, a, A, B, b, C, plain_algorithm(symm!, A, B, C))
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm)
+               alg::Algorithm=plain_algorithm(symm!, A, B, C))
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end
@@ -92,22 +81,11 @@ function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
                B::AbstractMatrix, β::Number, C::AbstractMatrix)
     a = plain_scalar(:hemm!, :α, α, A, B, C)
     b = plain_scalar(:hemm!, :β, β, A, B, C)
-    plain_kernel_wide(hemm!, nothing, (side, size(C)...), A, B, C) &&
-        return plain_wide!(hemm!, eltype(C), side, uplo, a, A, B, b, C)
-    return hemm!(side, uplo, a, A, B, b, C, PLAIN_FAST)
-end
-function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix,
-               ws::Workspace)
-    a = plain_scalar(:hemm!, :α, α, A, B, C)
-    b = plain_scalar(:hemm!, :β, β, A, B, C)
-    plain_kernel_wide(hemm!, ws, (side, size(C)...), A, B, C) &&
-        return plain_wide!(hemm!, eltype(C), side, uplo, a, A, B, b, C, ws)
-    return hemm!(side, uplo, a, A, B, b, C, ws, PLAIN_FAST)
+    return hemm!(side, uplo, a, A, B, b, C, plain_algorithm(hemm!, A, B, C))
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm)
+               alg::Algorithm=plain_algorithm(hemm!, A, B, C))
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end
@@ -830,10 +808,8 @@ loops for a stored matrix without unit stride down columns, and
 `Widened{F}(Reference())` runs the widened reference loops; the query
 gives 0 bytes for a widened `Unpacked` and for `Widened{F}(Reference())`.
 """
-symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer) where {T} =
-    plain_products_bytes(alg -> symm_workspace_size(T, side, m, n, alg), T)
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     left = side_flag(side)
     check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())

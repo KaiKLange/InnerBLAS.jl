@@ -413,27 +413,13 @@ explicit algorithm or an explicit `Fast` choice.
   (`TRSV_FAST_ORDER`), and the fused `symv!` and `hemv!` of `Fast` with a
   buffer on the stack (`SYMV_STACK_BYTES`), whose lower `Float64` product
   takes 1.17 times the earlier time at order 32 on the Xeon.
-- The timed tile of the Level 3 kernels without an algorithm
-  (`PLAIN_WIDE_TILE`) and the shapes for which the kernels other than
-  `gemm!` run it (`PLAIN_WIDE_ORDERS`) are measured on one Xeon W-2145
+- The timed GEMM tile and explicit Level 3 profiles are measured on one Xeon W-2145
   only. Measure them on Zen 4 or Zen 5, on an AVX-512 CPU with one FMA unit
   and on an AVX2 CPU (`bench/plain_calls.jl grid`,
   `bench/plain_kernels.jl`), and measure whether an Apple M-series CPU
   needs a tile of its own.
-- `trsm!` below order 512, `potrs!` and `getrs!` without an algorithm keep
-  the default tile and take 1.2 to 2.9 times the time of MKL on the Xeon;
-  with the tile of `trsm!` of the `:avx512` profile they take 0.5 to 0.85
-  of their time. That tile adds 310 MB to the package image (1271 MB
-  against 962 MB). Decide whether to include it, or find the part of its
-  specializations that the gain needs.
-- The wide tile of the other kernels adds 220 MB to the package image (966
-  MB against 746 MB in clones of one path, in images of eight partitions),
-  of which the unpacked tile of `symm!` and `hemm!` takes about 90 MB by
-  the size of its native code; with the packed wide
-  tile only, a real `symm!` of orders 64 to 256 keeps the time of the
-  default tile. The compositions (`gemm3!`, `gemmw!`, `syrkw!`, the
-  congruences, `sygst!`) and the triangular wrappers of `trsm!` and `trmm!`
-  without an algorithm keep the default tile.
+- Validate explicit wide-product profiles for rectangular LU and QR and both
+  triangles of the inverses on fresh shapes around the measured crossovers.
 - The unblocked `geqrf!` below the work of the
   task workspace is slower than the blocked form.
 - Decide whether a target without hardware fused multiply-add gets a

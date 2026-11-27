@@ -76,21 +76,11 @@ end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix)
     a = plain_scalar(:trmm!, :α, α, A, B)
-    plain_kernel_wide(trmm!, nothing, (side, plain_transposed(transA), size(B)...), A, B) &&
-        return plain_wide!(trmm!, eltype(B), side, uplo, transA, diag, a, A, B)
-    return trmm!(side, uplo, transA, diag, a, A, B, PLAIN_FAST)
+    return trmm!(side, uplo, transA, diag, a, A, B, plain_algorithm(trmm!, A, B))
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace)
-    a = plain_scalar(:trmm!, :α, α, A, B)
-    plain_kernel_wide(trmm!, ws, (side, plain_transposed(transA), size(B)...), A, B) &&
-        return plain_wide!(trmm!, eltype(B), side, uplo, transA, diag, a, A, B, ws)
-    return trmm!(side, uplo, transA, diag, a, A, B, ws, PLAIN_FAST)
-end
-function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
-               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm)
+               ws::Workspace, alg::Algorithm=plain_algorithm(trmm!, A, B))
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, ws, alg)
@@ -175,10 +165,8 @@ invalid side, or a byte count that does not fit `Int` raise an
 `ArgumentError`, and an algorithm that `trmm!` rejects for arrays of
 element type `T` raises the `ArgumentError` of `trmm!`.
 """
-trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer) where {T} =
-    plain_products_bytes(alg -> trmm_workspace_size(T, side, m, n, alg), T)
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm) where {T}
+                             alg::Algorithm=plain_algorithm()) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())

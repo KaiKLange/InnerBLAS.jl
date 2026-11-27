@@ -587,20 +587,6 @@ A call with a workspace never times: it uses the choice of an earlier call,
 or the default tile. A call with an algorithm, `Fast()` included, reads no
 state of the process.
 
-The other Level 3 kernels without an algorithm read the same choice: the
-products on a triangle (`syrk!`, `herk!`, `syr2k!`, `her2k!`, `gemmt!`),
-`symm!`, `hemm!`, `trmm!`, `trsm!`, the factorizations `potrf!`, `getrf!`
-and `geqrf!`, and the inverses `trtri!` and `potri!`. In a process that chose the wide tile they run `Fast` with the wide tile
-in their matrix products for the shapes of the rule in the docstring of
-`PLAIN_WIDE_ORDERS`, from orders 8 to 512 by kernel, and `Fast()`
-otherwise. Their triangular solves keep the default tile, so `trsm!` reads
-the choice from order 512 only, and `potrs!` and `getrs!` do not read it. A
-call of such a shape without a workspace times the tiles when no call has.
-`trsm!` and the factorizations give the bits of the default tile where
-their docstrings state the bits of the reference; the products can differ
-in the last bits between the tiles, as `Fast` permits. A workspace query
-without an algorithm covers both tiles.
-
 
 | Kernels | Query |
 | --- | --- |

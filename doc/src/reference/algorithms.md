@@ -51,10 +51,9 @@ task_workspace
 TASK_WORKSPACE_WORK
 ```
 
-On x86-64, the Level 3 kernels without an algorithm choose between two
-register tiles once per process.
+On x86-64, `gemm!` without an algorithm chooses between two register tiles
+once per process.
 
 ```@docs
 PLAIN_WIDE_TILE
-PLAIN_WIDE_ORDERS
 ```

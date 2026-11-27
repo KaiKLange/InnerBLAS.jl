@@ -204,9 +204,8 @@ end
     @test_throws ArgumentError IB.herk!('L', 'T', 1.0, test_randn(rng, Float64, 4, 3), 0.0, Cw,
                                         zeros(UInt8, bytes - 1), packed)
     @test Cw == fill(2.0, 3, 3)
-    # The query without an algorithm covers both tiles of such a call.
     @test IB.syrk_workspace_size(Float64, 100, 100) ==
-          IB.gemm_workspace_size(Float64, 100, 100, 100)
+          IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast())
     # BySize packs by its thresholds of syrk!, whatever those of gemm!: here
     # never with op(A) = A and from n = 4 with op(A) transposed. Without them,
     # they are those of the forms of gemm!.

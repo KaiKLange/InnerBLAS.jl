@@ -66,7 +66,7 @@ end
         k = min(m, n)
         alg = IB.Fast()
         ws = zeros(UInt8, IB.geqrf_workspace_size(T, m, n))
-        @test length(ws) >= IB.geqrf_workspace_size(T, m, n, alg) > 0
+        @test length(ws) == IB.geqrf_workspace_size(T, m, n, alg) > 0
         F, tau = IB.geqrf!(copy(A), zeros(T, k), ws, alg)
         G, gt = IB.geqrf!(copy(A), zeros(T, k), ws)
         @test bits_equal(F, G) && bits_equal(tau, gt)

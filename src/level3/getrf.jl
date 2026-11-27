@@ -58,18 +58,10 @@ function getrf!(A::AbstractMatrix, ipiv::AbstractVector, alg::Algorithm)
     return getrf_checked!(A, ipiv, nothing, alg)
 end
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector)
-    plain_kernel_wide(getrf!, nothing, size(A), A) &&
-        return (A, ipiv, plain_wide_info(getrf!, eltype(A), A, ipiv))
-    return getrf!(A, ipiv, PLAIN_FAST)
-end
-function getrf!(A::AbstractMatrix, ipiv::AbstractVector,
-                ws::Workspace)
-    plain_kernel_wide(getrf!, ws, size(A), A) &&
-        return (A, ipiv, plain_wide_info(getrf!, eltype(A), A, ipiv, ws))
-    return getrf!(A, ipiv, ws, PLAIN_FAST)
+    return getrf!(A, ipiv, plain_algorithm(getrf!, A, ipiv))
 end
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector, ws::Workspace,
-                alg::Algorithm)
+                alg::Algorithm=plain_algorithm(getrf!, A, ipiv))
     return getrf_checked!(A, ipiv, ws, alg)
 end
 
@@ -123,10 +115,8 @@ rows and [`gemm_workspace_size`](@ref) for the trailing update, and 0 for
 the reference algorithm. The rules of `gemm_workspace_size` apply, with the
 checks of `getrf!`.
 """
-getrf_workspace_size(::Type{T}, m::Integer, n::Integer) where {T} =
-    plain_products_bytes(alg -> getrf_workspace_size(T, m, n, alg), T)
 function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
-                              alg::Algorithm) where {T}
+                              alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_workspace_size, m, n)
     alg = resolve_tuned(factorization_roles(getrf!, alg), T)
     alg = resolve_factorization(getrf!, alg, T)

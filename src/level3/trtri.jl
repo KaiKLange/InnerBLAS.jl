@@ -59,18 +59,10 @@ function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, alg::
     return (A, trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, nothing, alg))
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix)
-    plain_kernel_wide(trtri!, nothing, (size(A, 1),), A) &&
-        return (A, plain_wide_info(trtri!, eltype(A), uplo, diag, A))
-    return trtri!(uplo, diag, A, PLAIN_FAST)
-end
-function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix,
-                ws::Workspace)
-    plain_kernel_wide(trtri!, ws, (size(A, 1),), A) &&
-        return (A, plain_wide_info(trtri!, eltype(A), uplo, diag, A, ws))
-    return trtri!(uplo, diag, A, ws, PLAIN_FAST)
+    return trtri!(uplo, diag, A, plain_algorithm(trtri!, A))
 end
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix, ws::Workspace,
-                alg::Algorithm)
+                alg::Algorithm=plain_algorithm(trtri!, A))
     return (A, trtri_checked!(uplo_flag(uplo), diag_flag(diag), A, ws, alg))
 end
 
@@ -157,9 +149,7 @@ beside it, whose packed blocks give the same bits, and 0 for the unblocked
 algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
 with the checks of `trtri!`.
 """
-trtri_workspace_size(::Type{T}, n::Integer) where {T} =
-    plain_products_bytes(alg -> trtri_workspace_size(T, n, alg), T)
-function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm) where {T}
+function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_workspace_size, :n => n)
     alg = resolve_tuned_panel(resolve_tuned(factorization_roles(trtri!, alg), T), T)
     alg = resolve_factorization(trtri!, alg, T)
