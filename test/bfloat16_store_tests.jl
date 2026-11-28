@@ -179,3 +179,13 @@ end
         @test all(e -> bf16_bits(e) == bf16_bits(bf16_oracle(a)), z)
     end
 end
+
+@testitem "arithmetic: portable BFloat16 rotation cosine and fused update" tags = [:other] begin
+    using BFloat16s
+    const IB = InnerBLAS
+    tiny = ldexp(1.0, -133)
+    @test reinterpret(UInt16, IB.convert_cosine(:rot!, BFloat16, tiny)) == 0x0001
+    y = zeros(BFloat16, 1)
+    IB.axpy_dot!(tiny, [1.0], y, [1.0], IB.Reference())
+    @test reinterpret(UInt16, only(y)) == 0x0001
+end

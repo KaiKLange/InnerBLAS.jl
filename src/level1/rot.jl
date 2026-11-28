@@ -57,7 +57,7 @@ that `real(T)` cannot hold (`drops_components`), before any write.
 function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
     drops_components(real(typeof(c)), real(T)) && throw_dropped_components(kernel, :c, T, c)
     exact_real(c) || throw_complex_cosine(kernel, c)
-    return convert(real(T), real(c))
+    return convert(real(T), store_value(real(T), real(c)))
 end
 
 @noinline throw_complex_cosine(kernel::Symbol, c) =

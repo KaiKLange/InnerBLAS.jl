@@ -68,7 +68,7 @@ function axpy_dot_kernel!(alg::ReferenceAlgorithm, ::Layout, ::Val{same},
     s = zero(dot_result_type(alg, z, y))
     R = real(typeof(s))
     @inbounds for i in 1:n
-        y[i] = fma_axpy(α, x[i], y[i])
+        y[i] = store_value(eltype(y), fma_axpy(α, x[i], y[i]))
         # Reload the stored value so a narrower y rounds before the dot.
         yi = y[i]
         zi = same ? yi : z[i]
