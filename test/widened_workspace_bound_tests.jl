@@ -53,3 +53,25 @@ end
                                     zeros(UInt8, minimum - 1), IB.Fast())
     end
 end
+
+@testitem "Widened composition workspaces hold the compute-type intermediate" tags = [:compositions] begin
+    using LinearAlgebra: I
+    const IB = InnerBLAS
+    alg = IB.Widened{Float64}(IB.Reference())
+    A = Matrix{Float32}(I, 4, 4)
+    for (query, dims, kernel, args, expected) in (
+        (IB.gemm3_workspace_size, ('L', 4, 4, 4, 4), IB.gemm3!, ('L', 'N', 'N', 1, A, A, A, 0), A),
+        (IB.sycong_workspace_size, ('N', 4, 4), IB.sycong!, ('U', 'N', 'U', 1, A, A, 0), A),
+        (IB.sy2cong_workspace_size, ('N', 4, 4), IB.sy2cong!, ('U', 'N', 'U', 1, A, A, A, 0), 2A),
+        (IB.pocong_workspace_size, (4, 4), IB.pocong!, ('U', 'U', 1, A, A, 0), A),
+    )
+        bytes = query(Float32, dims..., alg)
+        @test bytes == query(Float64, dims..., IB.Reference())
+        @test kernel(args..., zeros(Float32, 4, 4), zeros(UInt8, bytes), alg) == expected
+    end
+    for itype in 1:3
+        bytes = IB.hegst_workspace_size(Float32, itype, 4, alg)
+        @test bytes == IB.hegst_workspace_size(Float64, itype, 4, IB.Reference())
+        @test IB.hegst!(itype, 'U', copy(A), A, zeros(UInt8, bytes), alg) == A
+    end
+end

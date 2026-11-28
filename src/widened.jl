@@ -29,6 +29,19 @@ function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) w
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     return gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
 end
+# These compositions store the intermediate matrix in compute precision.
+for (query, args) in (
+        (:gemm3_workspace_size, (:(order::AbstractChar), :(m::Integer), :(p::Integer),
+                                 :(q::Integer), :(n::Integer))),
+        (:sycong_workspace_size, (:(trans::AbstractChar), :(m::Integer), :(n::Integer))),
+        (:sy2cong_workspace_size, (:(trans::AbstractChar), :(m::Integer), :(n::Integer))),
+        (:pocong_workspace_size, (:(m::Integer), :(n::Integer))),
+        (:hegst_workspace_size, (:(itype::Integer), :(n::Integer))),
+    )
+    names = map(arg -> arg.args[1], args)
+    @eval $query(::Type{T}, $(args...), alg::Widened{F,Reference}) where {T,F} =
+        $query(widened(alg, T), $(names...), alg.inner)
+end
 # The widened unpacked and packed `trsm!` hold copies of `A` and of `B` in
 # the compute type, each at a 64-byte boundary after the buffers of the
 # packed algorithm (`trsm_widened_buffers`). `BySize` needs those of its
