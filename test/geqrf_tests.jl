@@ -527,6 +527,75 @@ end
     end
 end
 
+@testitem "geqrf!: a priori bounds for trailing reflector updates" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    # Compare sqrt(error2) <= a*sqrt(column2) + b without rounding a root.
+    function within(error2, column2, a, b)
+        cross = error2 - a^2 * column2 - b^2
+        return cross <= 0 || cross^2 <= 4a^2 * column2 * b^2
+    end
+    ref = IB.Reference()
+    for R in (Float16, Float32, Float64), T in (R, Complex{R})
+        real_case = T === R
+        S = real_case ? Rational{BigInt} : Complex{Rational{BigInt}}
+        u, eta = Rational{BigInt}(eps(R)) / 2, nextfloat(zero(R))
+        for m in (real_case ? (2, 8, 17, 65) : (1, 2, 8, 17, 65))
+            E = real_case ? 7m*u / (1 - m*u) + 17u : 20m*u / (1 - 2m*u) + 48u
+            B = (real_case ? 13 : 40) * m * Rational{BigInt}(eta)
+            a = [isodd(i) ? prevfloat(R(2)) : R(-0.5) for i in 1:m]
+            x = real_case ? a : complex.(a, reverse(a))
+            # Repeated columns exercise cancellation; tiny columns isolate
+            # the absolute allowance. Nine trailing columns reach group remainders.
+            Y = hcat(x, -x, fill(T(eta), m), zeros(T, m),
+                     [isodd(i) ? -eta : R(8) for i in 1:m],
+                     [R(mod(i*j, 11) - 5) / 4 for i in 1:m, j in 1:4])
+            real_case || (Y[:, 5:end] .*= im)
+            A = hcat(x, Y)
+            scalar = IB.Unblocked(ref, ref, ref)
+            panels = IB.is_blas_type(T) ? (scalar, IB.vectorized_geqrf(T)) : (scalar,)
+            for alg in panels, stride in (1, 2)
+                storage = zeros(T, stride*m, size(A, 2))
+                F = view(storage, 1:stride:stride*m, :)
+                F .= A
+                tau = zeros(T, 1)
+                IB.geqrf!(view(F, :, 1:1), tau, alg)
+                t = only(tau)
+                v = [one(S); S.(F[2:end, 1])]
+                # Observe the whole first update before later reflectors reuse its storage.
+                IB.reflect_columns!(IB.reflect_product(alg.product), alg.update, IB.layout(F),
+                                    F, 1, m, 2, size(F, 2), -conj(t))
+                for j in axes(Y, 2)
+                    y = S.(Y[:, j])
+                    exact = y - (conj(S(t)) * sum(conj.(v) .* y)) .* v
+                    @test within(sum(abs2, S.(F[:, j+1]) - exact), sum(abs2, y), E, B)
+                end
+            end
+            # Only one reflector acts on a real two-row or a complex one-row matrix.
+            m == (real_case ? 2 : 1) || continue
+            g = if !real_case
+                4u / (1 - 4u)
+            elseif R === Float64
+                (1 + 140u) / (1 - 2u) - 1
+            else
+                5u / (1 - 5u)
+            end
+            construction = (real_case ? 6 : 14) * u
+            h = (construction + g) / (1 - g)
+            D = (21//10) * (2h + h^2)
+            for alg in (ref, panels...)
+                F, tau = IB.geqrf!(copy(A), zeros(T, m), alg)
+                c = qr_certificate(A, F, tau)
+                @test c.orthogonality2 <= D^2
+                @test c.residual2[1] <= construction^2 * c.column2[1]
+                for j in 2:size(A, 2)
+                    @test within(c.forward2[j], c.column2[j], E, B)
+                    @test within(c.residual2[j], c.column2[j], (1+D)*E+D, (1+D)*B)
+                end
+            end
+        end
+    end
+end
+
 @testitem "geqrf!: accuracy" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

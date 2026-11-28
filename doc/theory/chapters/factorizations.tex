@@ -706,6 +706,98 @@ tail update uses the same component products and FMAs as scalar
 scaling. With one column the panel has no trailing update, so the
 reconstruction and orthogonality conclusions follow unchanged.
 
+\subsection{Applying one real reflector to trailing columns}
+\label{sec:qr-real-trailing}
+
+Let the first column satisfy the hypotheses of \cref{sec:qr-one-real-column},
+let $m=q+1$, and let $y$ be any other real column with $W=\norm y_2\le 8\sqrt m$.
+Write $H=I-tvv^\T$ for the reflector defined by the stored values, including
+$v_1=1$. For the reference update and the unblocked real vectorized update
+in the formats covered above, the computed column $z$ satisfies
+\[
+ \norm{z-H^\T y}_2\le EW+B,\qquad
+ E=7\gamma_m+17u,\quad B=13m\etamin .
+\]
+Here $\etamin$ is the smallest positive subnormal. There is no lower bound
+on $W$. The estimate applies independently to each column in a group.
+
+The construction gives $\norm v_2^2\le 21/10$ and
+$|t|\le (1+u)^2(1+1/(1-g))<3$ from the subtraction and division forming
+$t$. The computed inner product $w$ includes the leading element of $y$.
+Each term passes through at most $m$ roundings: a product, the reductions
+of the tail, then the leading addition. An FMA combines two of these
+operations. In a SIMD tree, additions of padded zeros are exact. The tree
+uses fewer than $2m$ effective operations, and a local absolute rounding
+error grows by at most $(1+u)^m<2$ on its way to the root. Cauchy--Schwarz
+therefore gives
+\[
+ |w-v^\T y|\le 1.5\gamma_m W+2m\etamin,
+ \qquad |w|\le1.56W+2m\etamin .
+\]
+For fixed $w$, each tail row rounds $v_iw$ and then evaluates
+$y_i-t\,\mathrm{fl}(v_iw)$ by FMA. The leading row needs only the FMA.
+The two-rounding relative term in norm is at most
+$\gamma_2(W+3\norm v_2|w|)$. The two absolute errors contribute at most
+$[3(1+u)+1]\etamin/2<3\etamin$ per row. Substituting the bound on $|w|$
+and adding $|t|\norm v_2|w-v^\T y|$ gives $EW+B$ above, using
+$m\le65$ and $u\le2^{-11}$. The input range bounds every partial inner
+product by $1.56W+2m\etamin$ by the same absolute-sum estimate; all
+products and updates stay below $600$ even in binary16.
+
+For a real two-row matrix the second reflector is the identity. Thus
+the local result also bounds the reconstruction of every trailing column
+of the complete QR factorization. If $D$ denotes the first reflector's
+orthogonality bound from \cref{sec:qr-one-real-column}, then
+\[
+ \norm{Hz-y}_2\le (1+D)(EW+B)+DW .
+\]
+Indeed $\norm H_2\le\sqrt{1+D}\le1+D$ and
+$\norm{HH^\T-I}_2\le D$. The first column retains its $6u$ relative
+bound, and $D$ bounds the orthogonality defect of the full $Q$.
+
+\paragraph{Complex trailing columns.}
+Under the hypotheses of \cref{sec:qr-one-complex-column}, let $m=q+1$,
+$W=\norm y_2\le8\sqrt m$, and $H=I-tvv^\Hm$.
+For the same reference and unblocked schedules,
+\[
+ \norm{z-H^\Hm y}_2\le (10\gamma_{2m}+48u)W+40m\etamin .
+\]
+The identity branch leaves $y$ unchanged. Otherwise $|t|<3$ by the
+componentwise division estimate and $\norm v_2<1.5$ as above.
+
+Each real component of the inner product sums at most $2q$ real
+products and one leading term. Each path has at most $2m$ roundings;
+each component has fewer than $4m$ effective operations. The sum of
+absolute terms in each component is bounded by $\norm v_2W$ using
+Cauchy--Schwarz on the real and imaginary parts. With the two
+component errors combined in quadrature, the computed $w$ satisfies
+\[
+ |w-v^\Hm y|\le 2.13\gamma_{2m}W+6m\etamin,\qquad
+ |w|\le1.65W+6m\etamin .
+\]
+Here the additive allowance includes amplification by
+$(1+u)^{2m}<1.07$. Conjugating the column product changes no magnitudes.
+
+Write $p$ for the rounded products $v_iw$, with $p_1=w$. One real
+product and one FMA per component give
+\[
+ \norm{p-vw}_2\le\sqrt2\gamma_2\norm v_2|w|+2\sqrt m\etamin .
+\]
+The update with $-\overline t$ uses two FMAs per component. The vector
+of absolute contributions from $y$ has norm $W$; the complex products
+contribute at most $\sqrt2|t|\norm p_2$. Consequently
+\[
+ \norm{z-(y-\overline t p)}_2
+ \le\gamma_2(W+\sqrt2|t|\norm p_2)+2\sqrt m\etamin .
+\]
+Add these two bounds with weights $1$ for the update and $|t|$ for the
+product, then add $|t|\norm v_2|w-v^\Hm y|$. Substitution gives the
+stated constants for $m\le65$ and $u\le2^{-11}$. Absolute component
+sums of the intermediate products are below $1000$ on this range.
+For a one-row complex matrix the first reflector can change phase even
+without a tail. It is the only reflector, so the same reconstruction
+inequality $(1+D)(EW+B)+DW$ holds with the complex values of $D,E,B$.
+
 \subsection{A posteriori bounds for the stored factors}
 
 A bound that includes the actual reflector defects avoids assuming exact
