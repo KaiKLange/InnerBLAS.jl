@@ -93,9 +93,9 @@ explicit algorithm or an explicit `Fast` choice.
   four-caller Float64 and complex cases, padded two-caller Float64 at order 255,
   and left-normal Float64 at order 384. Extend upper/unit/T/C view grids and
   measure the time and workspace tradeoff of forced packing with strided A.
-- Extend the M1 Cholesky panel-width measurements to padded layouts and
-  concurrent callers. Obtain an accepted independent Float32 upper-triangle
-  session. Profile HERK/TRSM stages for large matrices.
+- Complete the M1 Cholesky comparisons for ComplexF32 with padded storage
+  and two callers, and for dense Float32 upper triangles with independent
+  repetitions. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
 - Validate weighted row-shape tuning on additional training distributions,
   held-out shapes and CPUs before recommending it. Close the persistent
   triangle study's Float64 order-256 and ComplexF64 order-64 calibration gaps.
