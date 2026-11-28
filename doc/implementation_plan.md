@@ -320,8 +320,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
-  jobs. Complete current-source M1 codegen, package-image and allowance checks,
-  recording Julia, LLVM and CPU target.
+  jobs. Measure current-source M1 package-image construction and establish
+  target-specific tile spill allowances from listings and timings. See the
+  [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
 - Add a persistent check of local documentation links outside Documenter.
   Verify repository-side Pages configuration when deployment is requested.
   The manual Docs workflow already builds and deploys the site.

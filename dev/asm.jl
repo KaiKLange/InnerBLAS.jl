@@ -73,7 +73,8 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # iamax runs `viamax_search` from `iamax_search_length` on, and `viamax`
     # with U = 1 below it.
     kernel == "iamax" &&
-        return (IB.viamax_search, (params(alg(x))..., lay, Type{T}, V, Int, Int))
+        return (IB.viamax_search,
+                (params(alg(x))..., lay, Type{T}, V, Int, Int, typeof(IB.IAMAX_FORM)))
     # The schedule argument selects the method that holds the loops.
     kernel == "nrm2" &&
         return (IB.vnrm2, (params(alg(x))..., lay, Type{T}, V, Int, Val{false}, IB.NormResult))

@@ -76,6 +76,11 @@ end
     # printed when it exceeds the allowance, for inspection, and does not fail.
     recorded = Sys.CPU_NAME in ("skylake-avx512", "apple-m1")
     function main_loop_ok(loops, key, name, dir; stack::Int=0)
+        if isempty(loops)
+            println("No inner loop found for $name on $(Sys.CPU_NAME):\n",
+                    read(joinpath(dir, "$name.s"), String))
+            return false
+        end
         main = argmax(l -> getproperty(l, key), loops)
         ok = getproperty(main, key) > 0 && main.scalar_fp == 0 &&
              (!recorded || main.stack <= stack)
@@ -105,8 +110,8 @@ end
             # iamax runs its loop over vectors with U = 1 for short vectors and
             # its search loop with the default U for longer ones.
             for (f, g, extra, u1) in ((IB.asum, IB.vasum, (), false),
-                                      (IB.iamax, IB.viamax, (Int,), true),
-                                      (IB.iamax, IB.viamax_search, (Int,), false))
+                                      (IB.iamax, IB.viamax, (Int, typeof(IB.IAMAX_FORM)), true),
+                                      (IB.iamax, IB.viamax_search, (Int, typeof(IB.IAMAX_FORM)), false))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
                 U = u1 ? 1 : U
                 name = string(nameof(g))
@@ -296,7 +301,17 @@ end
             # function of its own, which the tile then calls once per vector.
             if startswith(name, "trsm_tile")
                 listing = split(read(joinpath(dir, "$name.s"), String), '\n')
-                calls = filter(l -> occursin(r"^\s+(callq?|bl|blr)\b", l), listing)
+                # A short tile can call the specialization with one fewer
+                # row vector before entering its arithmetic loops.
+                calls = String[]
+                for (i, line) in pairs(listing)
+                    occursin(r"^\s+(callq?|bl|blr)\b", line) || continue
+                    if occursin(string("_", nameof(f), "_"), line) &&
+                       all(loop -> i ∉ loop.lines, loops)
+                        continue
+                    end
+                    push!(calls, line)
+                end
                 isempty(calls) || println("$name $T on $(Sys.CPU_NAME): ", join(calls, '\n'))
                 @test isempty(calls)
             end
