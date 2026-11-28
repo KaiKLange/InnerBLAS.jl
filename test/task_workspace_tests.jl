@@ -279,3 +279,40 @@ end
     @test IB.gemm!('N', 'N', 2, Ai, Ai, 1, copy(Ai)) == 2 * Ai * Ai + Ai
     @test_throws InexactError IB.gemm!('N', 'N', 0.5, Ai, Ai, 1, copy(Ai))
 end
+
+@testitem "task workspace: structured products and factorization entry points" tags = [:structured] begin
+    using LinearAlgebra: I
+    const IB = InnerBLAS
+    key = :InnerBLAS_task_workspace
+    function check_call(f, dims, args...)
+        # A fresh task catches an entry point that silently skips acquisition.
+        fetch(Threads.@spawn begin
+            bytes = IB.workspace_query(f)(Float64, dims..., IB.Fast())
+            expected = f(deepcopy(args)..., zeros(UInt8, bytes), IB.Fast())
+            @test !haskey(task_local_storage(), key)
+            @test f(args...) == expected
+            @test length(task_local_storage(key)) >= bytes
+        end)
+    end
+    A = Matrix{Float64}(I, 64, 64)
+    B = ones(64, 64)
+    for f in (IB.symm!, IB.hemm!)
+        check_call(f, ('L', 64, 64), 'L', 'U', 1, A, B, 0, copy(B))
+    end
+    # Triangle products cross the higher threshold at 64^2 * 512.
+    X = ones(64, 512)
+    for f in (IB.syrk!, IB.herk!)
+        check_call(f, (64, 512), 'U', 'N', 1, X, 0, copy(B))
+    end
+    for f in (IB.syr2k!, IB.her2k!)
+        check_call(f, (64, 512), 'U', 'N', 1, X, X, 0, copy(B))
+    end
+    check_call(IB.gemmt!, (64, 512), 'U', 'N', 'T', 1, X, X, 0, copy(B))
+    for f in (IB.potrf!, IB.potri!)
+        check_call(f, (64,), 'L', copy(A))
+    end
+    check_call(IB.trtri!, (64,), 'L', 'N', copy(A))
+    check_call(IB.getrf!, (64, 64), copy(A), zeros(Int, 64))
+    check_call(IB.potrs!, (64, 64), 'L', A, copy(B))
+    check_call(IB.getrs!, (64, 64), 'N', A, collect(1:64), copy(B))
+end
