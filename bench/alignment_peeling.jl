@@ -5,7 +5,7 @@
 # at multiples of 64 bytes, so that every column has the same offset, and
 # `trmv!` with `'T'` (`'C'`) on such a square matrix, close to the identity
 # so that `x` stays bounded over the repeated calls. Each line prints the minimum
-# times in nanoseconds of the default call and of `Fast()` on operands `off`
+# times in nanoseconds of the reproducible default and of `Fast()` on operands `off`
 # elements past a multiple of 64 bytes, of the default call on aligned
 # operands, the bound of any peeling, and the ratios to the misaligned default
 # call; a ratio below one is faster. Each operand is used only by its own
@@ -43,14 +43,17 @@ end
 
 include("alignment_inputs.jl")
 
-asum_default(x, _) = IB.asum(x)
+asum_default(x, _) = IB.asum(x, IB.default_algorithm(IB.asum, eltype(x)))
 asum_fast(x, _) = IB.asum(x, IB.Fast())
-nrm2_default(x, _) = IB.nrm2(x)
+nrm2_default(x, _) = IB.nrm2(x, IB.default_algorithm(IB.nrm2, eltype(x)))
 nrm2_fast(x, _) = IB.nrm2(x, IB.Fast())
-dotc_default(x, y) = IB.dotc(x, y)
+dotc_default(x, y) = IB.dotc(x, y, IB.default_algorithm(IB.dotc, eltype(x)))
 dotc_fast(x, y) = IB.dotc(x, y, IB.Fast())
 # `axpy_dot!` with z = x, which updates y by a small multiple of x.
-axpy_dot_default(x, y) = real(IB.axpy_dot!(1e-6, x, y, x))
+function axpy_dot_default(x, y)
+    alg = IB.default_algorithm(IB.axpy_dot!, eltype(x))
+    return real(IB.axpy_dot!(1e-6, x, y, x, alg))
+end
 axpy_dot_fast(x, y) = real(IB.axpy_dot!(1e-6, x, y, x, IB.Fast()))
 
 function level1(types)
@@ -66,7 +69,10 @@ function level1(types)
             ta = min_time(fd, placed(rng, T, n, 0), placed(rng, T, n, 0))
             for off in offsets(T)
                 x, y = placed(rng, T, n, off), placed(rng, T, n, off)
-                td, tf = min_time(fd, x, y), min_time(ff, x, y)
+                y0 = name == "axpy_dot!" ? copy(y) : nothing
+                td = min_time(fd, x, y)
+                isnothing(y0) || copyto!(y, y0)
+                tf = min_time(ff, x, y)
                 @printf("%-8s %-10s %8d %4d %10.1f %10.1f %10.1f %8.3f %8.3f\n", name, T,
                         bytes, off, td, tf, ta, tf / td, ta / td)
             end
@@ -94,7 +100,8 @@ function gemv_case(rng, ::Type{T}, m::Int, n::Int, off::Int) where {T}
 end
 flag(::Type{T}) where {T} = T <: Complex ? 'C' : 'T'
 function gemv_default(c::GemvCase, _)
-    IB.gemv!(flag(eltype(c.y)), true, c.A, c.x, false, c.y)
+    alg = IB.default_algorithm(IB.gemv!, eltype(c.y))
+    IB.gemv!(flag(eltype(c.y)), true, c.A, c.x, false, c.y, alg)
     return real(c.y[1])
 end
 function gemv_fast(c::GemvCase, _)
@@ -137,7 +144,8 @@ function trmv_case(rng, ::Type{T}, n::Int, off::Int, uplo::Char) where {T}
     return TrmvCase(A, placed(rng, T, n, off), uplo)
 end
 function trmv_default(c::TrmvCase, _)
-    IB.trmv!(c.uplo, flag(eltype(c.x)), 'N', c.A, c.x)
+    alg = IB.default_algorithm(IB.trmv!, eltype(c.x))
+    IB.trmv!(c.uplo, flag(eltype(c.x)), 'N', c.A, c.x, alg)
     return real(c.x[1])
 end
 function trmv_fast(c::TrmvCase, _)
@@ -153,7 +161,10 @@ function trmv(types, orders)
         ta = min_time(trmv_default, trmv_case(rng, T, n, 0, uplo), nothing)
         for off in offsets(T)
             c = trmv_case(rng, T, n, off, uplo)
-            td, tf = min_time(trmv_default, c, nothing), min_time(trmv_fast, c, nothing)
+            x0 = copy(c.x)
+            td = min_time(trmv_default, c, nothing)
+            copyto!(c.x, x0)
+            tf = min_time(trmv_fast, c, nothing)
             @printf("%-10s %4s %6d %4d %10.1f %10.1f %10.1f %8.3f %8.3f\n", T, uplo, n, off,
                     td, tf, ta, tf / td, ta / td)
         end
