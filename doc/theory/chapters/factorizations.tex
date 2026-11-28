@@ -591,6 +591,94 @@ $\norm{\hat w}_2\le(1+u)^2/[(1-u)(1-g)]$. Thus
 $\norm v_2^2=1+\norm{\hat w}_2^2\le21/10$.
 Subsequent columns require separate bounds for the trailing updates.
 
+\subsection{A priori bounds for one complex column}
+\label{sec:qr-one-complex-column}
+
+Consider the reference algorithm in Julia 1.13, with binary16, binary32
+or binary64 components, round-to-nearest and gradual underflow.
+Let $a=(\alpha,x^\T)^\T$, with $0\le q\le64$ complex entries in the
+tail $x$. For a common $s=2^e$, $-2\le e\le2$, require every
+nonzero real or imaginary input component to have magnitude in $[s/2,2s]$.
+A zero tail with real $\alpha$ gives the identity reflector and exact
+reconstruction, including for the zero column. For nonzero columns put
+\[
+ g=\gamma_{q+4},\qquad h=(14u+g)/(1-g).
+\]
+The stored $\hat H=I-\hat t vv^\Hm$, $v=(1,\hat w^\T)^\T$, satisfies
+\[
+ \frac{\norm{\hat H\hat\beta e_1-a}_2}{\norm a_2}\le14u,\qquad
+ \norm{\hat H^\Hm\hat H-I}_2\le\tfrac{21}{10}(2h+h^2).
+\]
+
+\paragraph{Norm and denominator.}
+For the remaining cases the tail norm is zero exactly when the tail is
+zero. A nonzero tail contributes at most $2q$ real squares to the medium accumulator.
+The largest rounded prefix is below $128\cdot8^2(1+u)^{128}<8800$,
+below the transfer threshold. As in the real proof, the rounded tail norm
+is within factors $(1\pm u)^{q+1}$ of $\norm x_2$.
+Julia's three-argument \code{hypot} scales the magnitudes of
+$\re\alpha,\im\alpha,\hat\nu$ by a common reciprocal power of two,
+sums three squares, takes a square root and undoes the scaling.
+Here the largest magnitude is below $24s$, and each nonzero magnitude
+is above $0.48s$. Thus scaling by the power of two at the largest
+magnitude is exact; even the smallest nonzero scaled square exceeds
+$(0.48/24)^2$, in the normal range. Each summand has one square and
+at most two additions along its path, in either addition order.
+After the root this costs at most three further factors $1\pm u$
+(including rounding the root). The norm is monotone in the tail
+magnitude, so $|\hat\beta/\beta-1|\le g<0.035$, where $\beta$ has
+magnitude $\norm a_2$ and the sign chosen by the reflector.
+
+Let $d=\alpha-\hat\beta$ and $D=\mathrm{fl}(\re d)+i\,\im\alpha$.
+The opposite real signs give $|d|\ge|\hat\beta|$ and
+$|D-d|\le u|d|$. In particular $|D|<27s$, since
+$\norm a_2\le2\sqrt{130}\,s$ and $|\alpha|\le2\sqrt2\,s$.
+The real part of $D$ has magnitude above $0.47s$, and any nonzero
+imaginary part has magnitude at least $s/2$. For the Smith reciprocal
+of $D$, the smaller-to-larger component ratio, when nonzero, exceeds
+$0.017$ after rounding. The fused denominator has magnitude at least
+the larger component up to rounding and at most $39s$
+(use $|D|^2/\max(|\re D|,|\im D|)\le\sqrt2|D|$ before rounding).
+The numerators for $1/D$ have magnitudes one and the rounded ratio.
+Thus even the smaller nonzero quotient exceeds $0.017/(39s)$ before
+rounding and is normal. All reciprocal intermediates fit in range.
+By \cref{lem:smith-division} the computed reciprocal $S$ satisfies
+$|SD-1|\le\sqrt2\gamma_4\le6u$.
+
+\paragraph{Tail and coefficient.}
+The complex tail multiplication can cancel within one component.
+For each output component the code rounds one real product and then
+uses one FMA. Applying $|\mathrm{fl}(z)-z|\le u|z|+\etamin/2$ twice
+and using Cauchy--Schwarz on the absolute products gives
+\[
+ |\mathrm{fl}(Sx_i)-Sx_i|
+ \le\sqrt2\big[(2u+u^2)|S||x_i|+(2+u)\etamin/2\big].
+\]
+Products stay finite since $|S|\le(1+6u)/|D|$ and $|x_i|\le2\sqrt2 s$.
+For nonzero $x_i$, $|S||x_i|\ge(1-6u)/54$.
+Using $\etamin/(2u)\le2^{-14}$ gives an error at most $4u|S||x_i|$;
+zero entries give exact zeros. Combining with the reciprocal yields
+$|D\hat w_i-x_i|\le11u|x_i|$. By sign symmetry the two numerators
+of the coefficient are exactly the components of $-D$. Dividing them
+separately by the real $\hat\beta$ gives
+$|\hat\beta\hat t+D|\le u|D|$; the nonzero quotients are normal
+by the component and norm ranges above.
+
+\paragraph{Reconstruction and orthogonality.}
+The leading reconstruction error has magnitude at most
+$|D-d|+u|D|\le(2u+u^2)(2+g)\norm a_2$.
+For each tail entry, add and subtract $D\hat w_i$ in
+$-\hat\beta\hat t\hat w_i-x_i$. Its magnitude is at most
+$[11u+u(1+11u)]|x_i|\le13u|x_i|$. Adding the squared head and tail
+estimates gives the stated $14u$ bound.
+As in the real case, $|\norm{\hat H e_1}_2-1|\le h$.
+Now $\hat H^\Hm\hat H-I=(|\hat t|^2 v^\Hm v-2\re\hat t)vv^\Hm$.
+Its first diagonal entry equals the scalar coefficient, whose magnitude is at most
+$2h+h^2$. Also $|D|\ge(1-u)(1-g)\norm x_2$, so
+$\norm v_2^2\le1+[(1+11u)/((1-u)(1-g))]^2\le21/10$.
+This proves the orthogonality estimate for both spectral and Frobenius
+norms, since the defect has rank at most one.
+
 \subsection{A posteriori bounds for the stored factors}
 
 A bound that includes the actual reflector defects avoids assuming exact

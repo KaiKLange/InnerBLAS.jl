@@ -469,6 +469,56 @@ end
     end
 end
 
+@testitem "geqrf!: a priori bounds for one complex column" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    S = Complex{Rational{BigInt}}
+    for R in (Float16, Float32, Float64)
+        T = Complex{R}
+        u = Rational{BigInt}(eps(R)) / 2
+        # With zero tail a nonreal diagonal still needs a phase reflector.
+        for q in (0, 4), alpha in (T(0), T(-2), T(0, 1), T(-1, 2))
+            A = reshape([alpha; zeros(T, q)], :, 1)
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            c = qr_certificate(A, F, tau)
+            if isreal(alpha)
+                @test iszero(only(c.residual2)) && iszero(c.orthogonality2)
+            else
+                g = (q + 4)*u / (1 - (q + 4)*u)
+                h = (14u + g) / (1 - g)
+                @test only(c.residual2) <= (14u)^2 * only(c.column2)
+                @test c.orthogonality2 <= ((21//10) * (2h + h^2))^2
+            end
+        end
+        for q in 1:64, sparse in (false, true), e in (-2, 2)
+            components = (T(-0.5, 2), T(0, -1), T(nextfloat(one(R)), prevfloat(one(R))), T(1, 0))
+            diagonals = (T(-2, 0.5), T(0.5, -2), T(0, 1), T(0), T(-1, 0))
+            alpha = diagonals[mod1(q, length(diagonals))]
+            x = [sparse && i != q ? zero(T) : components[mod1(i, 4)] for i in 1:q]
+            A = reshape([alpha; x] .* ldexp(one(R), e), :, 1)
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            v = [one(S); S.(F[2:end])]
+            beta, t = S(F[1]), S(only(tau))
+            # Q*R uses tau; applying Q' to a column uses its conjugate.
+            residual = (-beta * t) .* v .- S.(vec(A))
+            residual[1] += beta
+            column2 = sum(abs2, S.(A))
+            g = (q + 4)*u / (1 - (q + 4)*u)
+            h = (14u + g) / (1 - g)
+            @test isreal(beta) && (1-g)^2 * column2 <= abs2(beta) <= (1+g)^2 * column2
+            @test sum(abs2, residual) <= (14u)^2 * column2
+            vv = sum(abs2, v)
+            defect = abs(abs2(t) * vv - 2real(t)) * vv
+            @test defect <= (21//10) * (2h + h^2)
+            if q <= 4
+                # Cross-check the rank-one formula by forming the full Gram matrix.
+                cert = qr_certificate(A, F, tau)
+                @test cert.orthogonality2 == defect^2
+                @test only(cert.residual2) == sum(abs2, residual)
+            end
+        end
+    end
+end
+
 @testitem "geqrf!: accuracy" tags = [:structured] setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
