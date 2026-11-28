@@ -222,10 +222,12 @@ end
 # reserve no dense copy of a small order, as for every widened algorithm.
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
-    return symm_workspace_size(T, side, m, n, Widened{F}(default_gemm(widened(alg, T))))
+    S = widened(alg, T)
+    return symm_workspace_size(S, side, m, n, Widened{F}(default_gemm(S)))
 end
 function symm_workspace_size(::Type{T}, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
-    return symm_workspace_size(T, Widened{F}(default_gemm(widened(alg, T))))
+    S = widened(alg, T)
+    return symm_workspace_size(S, Widened{F}(default_gemm(S)))
 end
 
 # These families support widening through their reference arithmetic.

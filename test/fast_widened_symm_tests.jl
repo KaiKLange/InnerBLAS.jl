@@ -133,3 +133,17 @@ end
                                  Vector{UInt8}, typeof(alg)))
     end
 end
+
+@testitem "Widened Fast SYMM workspace for BFloat16 storage" tags = [:structured] begin
+    using BFloat16s: BFloat16
+    const IB = InnerBLAS
+    A = ones(BFloat16, 4, 4)
+    for F in (Float32, Float64), side in ('L', 'R')
+        alg = IB.Widened{F}(IB.Fast())
+        bytes = IB.symm_workspace_size(BFloat16, side, 4, 4, alg)
+        @test bytes == IB.symm_workspace_size(F, side, 4, 4, alg)
+        @test bytes <= IB.symm_workspace_size(BFloat16, alg)
+        @test IB.symm!(side, 'U', 1, A, A, 0, similar(A), zeros(UInt8, bytes), alg) ==
+              fill(BFloat16(4), 4, 4)
+    end
+end
