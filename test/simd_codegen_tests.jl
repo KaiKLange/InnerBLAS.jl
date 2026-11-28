@@ -17,6 +17,24 @@
             @test all(line -> !occursin(r"\b(fast|reassoc)\b", line), additions)
         end
     end
+    # Inspect the loop that accumulates vector products and folds the tail.
+    # A check on hsum alone cannot see flags attached to those products.
+    for (T, op) in ((Float32, IB.Trans), (Float64, IB.Trans),
+                    (ComplexF32, IB.Trans), (ComplexF64, IB.ConjTrans))
+        pair = NTuple{2,Vec{4,real(T)}}
+        accumulators = T <: Real ? pair : Tuple{pair,pair}
+        args = Tuple{Val{4},Val{2},IB.UnitStride,op,Type{T},Vector{T},Vector{T},
+                     Int,accumulators,Int}
+        ir = llvm(IB.vdot_from, args)
+        # Require both arithmetic stages so an outlined wrapper cannot pass.
+        @test occursin(r"\bfadd\b", ir)
+        fused = r"@(?:llvm\.fma\.|fmaf?\()"
+        @test occursin(fused, ir)
+        operations = filter(split(ir, '\n')) do line
+            occursin(r"\bf(?:add|sub|mul|neg)\b", line) || occursin(fused, line)
+        end
+        @test all(line -> !occursin(r"\b(fast|reassoc)\b", line), operations)
+    end
     function for_sum(p::Ptr{Float64}, n::Int)
         total = 0.0
         IB.@nounroll for i in 1:n

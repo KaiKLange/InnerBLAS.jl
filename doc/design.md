@@ -889,6 +889,10 @@ select each component.
 explicit reduction trees through SIMD.jl. Lane operations and explicit shuffles
 preserve arithmetic when LLVM splits a wide vector into hardware vectors.
 Reassociating floating-point reductions are not used.
+The default tests inspect the LLVM IR of the horizontal and accumulator
+reduction trees and of the real and complex vectorized dot loops. They check
+that floating-point operations in these reductions carry neither the
+`reassoc` flag nor the `fast` flag that implies it.
 Every product that a kernel adds is an explicit fused multiply-add. For a
 target without the instruction, LLVM splits a vector `fma` into one call of
 the library routine `fma` per lane, which resolves to the software routine

@@ -23,8 +23,9 @@ explicit algorithm or an explicit `Fast` choice.
   [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
-- Add targeted JET checks, a source audit for reassociation primitives, and IR
-  checks for reductions. Add a weekly seeded differential-fuzzing grid over
+- Add targeted JET checks and a repeatable source audit for reassociation
+  primitives. Extend reduction IR checks to the norm and matrix-vector loops.
+  Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
 - Generate the Xeon arithmetic digest at revision `c415069` and compare it
   with the [archived Apple M1 baseline](../bench/results/2026-11-28_m1_validation/README.md).
