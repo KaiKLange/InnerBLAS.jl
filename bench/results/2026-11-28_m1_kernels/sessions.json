@@ -1,0 +1,797 @@
+[
+  {
+    "job": "calibrate",
+    "file": "calibration_apple-m1_20261128_none_c2_eb6f6cc2.toml",
+    "sha256": "4cdf30c495e79484376a80e90b3a5815e37c83f03b24771d5b8a995341ebbc40",
+    "run_id": "eb6f6cc2-1dd0-4c77-8e18-79093f261074",
+    "rows": 0,
+    "qualified": true,
+    "kind": "calibration",
+    "drift": null,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=2",
+      "bench/calibrate.jl",
+      "--callers=1,2",
+      "--out=REPO/doc/measurements/m1-plan-caff229/records"
+    ]
+  },
+  {
+    "job": "iamax-short-Float32-1",
+    "file": "level1-iamax-short-Float32_apple-m1_20261128_innerblas_c1_875b1be8.toml",
+    "sha256": "459f6f627d49ce00dc7f5c796870e7e7b1c68169a88883685d474706c2f97c57",
+    "run_id": "875b1be8-db19-45d8-9803-8b10f95f3a9e",
+    "rows": 84,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.035305252586711494,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "-e",
+      "include(\"bench/level1_study.jl\"); BLAS.set_num_threads(1); calibrate(; callers=[1]); GC.gc(); study_main(ARGS)",
+      "iamax-short",
+      "Float32"
+    ]
+  },
+  {
+    "job": "iamax-short-Float64-1",
+    "file": "level1-iamax-short-Float64_apple-m1_20261128_innerblas_c1_e1bdd52e.toml",
+    "sha256": "0d36d8ed29dc984840cefd901160e14ed320ad0cc2e0cb5146ef3dc36f35c265",
+    "run_id": "e1bdd52e-0de0-4366-a540-050d613d37de",
+    "rows": 96,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.014433463998349468,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "-e",
+      "include(\"bench/level1_study.jl\"); BLAS.set_num_threads(1); calibrate(; callers=[1]); GC.gc(); study_main(ARGS)",
+      "iamax-short",
+      "Float64"
+    ]
+  },
+  {
+    "job": "iamax-short-Float32-2",
+    "file": "level1-iamax-short-Float32_apple-m1_20261128_innerblas_c1_4e13d51b.toml",
+    "sha256": "32450440d8d50f4c03f89c8c75afd7f79d96aa8f229456be22e1a61d2defe97f",
+    "run_id": "4e13d51b-aa25-493b-b31e-06d11ef1fc81",
+    "rows": 84,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.08335180154626458,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "-e",
+      "include(\"bench/level1_study.jl\"); BLAS.set_num_threads(1); calibrate(; callers=[1]); GC.gc(); study_main(ARGS)",
+      "iamax-short",
+      "Float32"
+    ]
+  },
+  {
+    "job": "iamax-short-Float64-2",
+    "file": "level1-iamax-short-Float64_apple-m1_20261128_innerblas_c1_127fffd0.toml",
+    "sha256": "021461668f0906e6056eef5dcfdff6a9a8cc505974fe5169281109b73f209302",
+    "run_id": "127fffd0-9597-424b-99be-148f17295329",
+    "rows": 96,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.05683041208365338,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "-e",
+      "include(\"bench/level1_study.jl\"); BLAS.set_num_threads(1); calibrate(; callers=[1]); GC.gc(); study_main(ARGS)",
+      "iamax-short",
+      "Float64"
+    ]
+  },
+  {
+    "job": "norm-Float32",
+    "file": "m1-norm-Float32_apple-m1_20261128_study_c1_2c3e77f6.toml",
+    "sha256": "41cd40d0fc77e2fbb89b441129bcd94c027701ceb63373b8f8d54f091dcaae4d",
+    "run_id": "2c3e77f6-31fb-4004-a161-fa30b6e08f4a",
+    "rows": 144,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.017233340462735468,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "norm",
+      "Float32",
+      "721"
+    ]
+  },
+  {
+    "job": "norm-Float64",
+    "file": "m1-norm-Float64_apple-m1_20261128_study_c1_20a99827.toml",
+    "sha256": "0f223cc2d70d64ea8c0b6f890c7d47c3e152f0ab31fb0eaa14306dd40daa208c",
+    "run_id": "20a99827-5d57-47cf-abf8-4cbe6a2f5ad0",
+    "rows": 144,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.04960446397596183,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "norm",
+      "Float64",
+      "721"
+    ]
+  },
+  {
+    "job": "norm-ComplexF32",
+    "file": "m1-norm-ComplexF32_apple-m1_20261128_study_c1_b6ba6212.toml",
+    "sha256": "bd6425040d24c57d98c1aeebc9373c79c4b16f3ad1e25db691da8f5a8d1f7294",
+    "run_id": "b6ba6212-0679-4d22-b1b6-95dde4ae60af",
+    "rows": 144,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.010735089071195875,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "norm",
+      "ComplexF32",
+      "721"
+    ]
+  },
+  {
+    "job": "norm-ComplexF64",
+    "file": "m1-norm-ComplexF64_apple-m1_20261128_study_c1_966d1f45.toml",
+    "sha256": "7e7cbc787aca8a1f1fd6495396ba8a9f1ea207978acf31972b98146bfc1ab65a",
+    "run_id": "966d1f45-6bf6-46f0-92fd-956f721ceb83",
+    "rows": 144,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.01910392997037112,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "norm",
+      "ComplexF64",
+      "721"
+    ]
+  },
+  {
+    "job": "triangular-Float32",
+    "file": "m1-triangular-Float32_apple-m1_20261128_study_c1_412abe00.toml",
+    "sha256": "092f2885f80fbfd49c3d5871e2e5b50bde0fbc4813d593a7a297813c1e6f57f9",
+    "run_id": "412abe00-29d9-46b6-8f88-7098959acb72",
+    "rows": 192,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.17737528085190188,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "triangular",
+      "Float32",
+      "721"
+    ]
+  },
+  {
+    "job": "triangular-Float64",
+    "file": "m1-triangular-Float64_apple-m1_20261128_study_c1_bb1cdd35.toml",
+    "sha256": "88c4aebe79b31ba98e51312696e26e0bc95479b5438a085630bb5277cbfcf18f",
+    "run_id": "bb1cdd35-3a30-45af-9d1e-33b8fc84fd81",
+    "rows": 192,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.022284246558667467,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "triangular",
+      "Float64",
+      "721"
+    ]
+  },
+  {
+    "job": "triangular-ComplexF32",
+    "file": "m1-triangular-ComplexF32_apple-m1_20261128_study_c1_27d15eda.toml",
+    "sha256": "52eeeb7d1226b947e061866a6dee308937d0782b04adcf0be121a8af0941a12a",
+    "run_id": "27d15eda-6352-469b-b4e3-df2be46a1bbe",
+    "rows": 384,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.04633805767472397,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "triangular",
+      "ComplexF32",
+      "721"
+    ]
+  },
+  {
+    "job": "triangular-ComplexF64",
+    "file": "m1-triangular-ComplexF64_apple-m1_20261128_study_c1_478c9330.toml",
+    "sha256": "bbc032c861c6a61c1c9361f5d731ccad797b1ddf29dcc215172d20da170faf82",
+    "run_id": "478c9330-67e7-4691-a6a4-7fdff2fa2bca",
+    "rows": 384,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.03586987481724208,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "triangular",
+      "ComplexF64",
+      "721"
+    ]
+  },
+  {
+    "job": "widened-Float32",
+    "file": "m1-widened-Float32_apple-m1_20261128_study_c1_9e60104a.toml",
+    "sha256": "8427465ce6c5432669c8740650069ac7a6815acd378f6537aa359b4bff5b7ded",
+    "run_id": "9e60104a-94f3-42e3-b72d-3fa99faec5aa",
+    "rows": 90,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.09343601098721899,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "Float32",
+      "721"
+    ]
+  },
+  {
+    "job": "widened-Float64",
+    "file": "m1-widened-Float64_apple-m1_20261128_study_c1_16d17b70.toml",
+    "sha256": "a3b6353776fe683a75ce158a7c3273453ee5c0a421aaf11262ee6f75e1685f52",
+    "run_id": "16d17b70-86f4-4f72-90ce-548f6af6806b",
+    "rows": 90,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.050853711358174854,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "Float64",
+      "721"
+    ]
+  },
+  {
+    "job": "widened-ComplexF32",
+    "file": "m1-widened-ComplexF32_apple-m1_20261128_study_c1_7ded58cd.toml",
+    "sha256": "a2936ae16349430af201e50ff6c96f3312e380ff2448a1c3aa4d341da7a9ecd6",
+    "run_id": "7ded58cd-ab1c-412c-962b-a9af6d85cf37",
+    "rows": 90,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.018728948661704218,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "ComplexF32",
+      "721"
+    ]
+  },
+  {
+    "job": "widened-ComplexF64",
+    "file": "m1-widened-ComplexF64_apple-m1_20261128_study_c1_ef5f5231.toml",
+    "sha256": "d483b2ae51ac6f10feaffa4c87055d1857e50a11e51483069614a035abeb8d43",
+    "run_id": "ef5f5231-ceec-4218-b1af-a7991dfa823f",
+    "rows": 90,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.033212830422858886,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "ComplexF64",
+      "721"
+    ]
+  },
+  {
+    "job": "adjacent-batch-openblas",
+    "file": "m1-batch-Float32_apple-m1_20261128_study_c1_6d826448.toml",
+    "sha256": "4bf0214352df1d1dbea8278cbfc4a42fe849979496a783cc9413a17805ebde71",
+    "run_id": "6d826448-b1fc-40ae-a08a-31c0e047f2a0",
+    "rows": 288,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.05120950633094324,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "batch",
+      "Float32",
+      "722"
+    ]
+  },
+  {
+    "job": "long-level1-Float64",
+    "file": "m1-long-Float64_apple-m1_20261128_study_c1_eb8b123e.toml",
+    "sha256": "1bcd25d892636ba762fb18cf21881197882165b1bc483cb81a093d09700a3fe0",
+    "run_id": "eb8b123e-d93f-4d7b-b57d-199d1e3f11b8",
+    "rows": 96,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.09655139900525664,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "long",
+      "Float64",
+      "722"
+    ]
+  },
+  {
+    "job": "long-level1-ComplexF64",
+    "file": "m1-long-ComplexF64_apple-m1_20261128_study_c1_3b898746.toml",
+    "sha256": "d08abef555b1f082ae9a8b88169f74cd707819f9a54109a9a7c1b2d9f4f531fe",
+    "run_id": "3b898746-fab7-4c6f-b616-f55bd28ea019",
+    "rows": 96,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.029885207680362867,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "long",
+      "ComplexF64",
+      "722"
+    ]
+  },
+  {
+    "job": "cholesky-Float32-L",
+    "file": "cholesky-panels-Float32-L_apple-m1_20261128_innerblas_c1_d82b9bf3.toml",
+    "sha256": "e1c14bbd46c2068bf704116f2a281e3af5ee92ed6f3ee3b49fb1642d927149ab",
+    "run_id": "d82b9bf3-03d0-483c-9dde-880175324517",
+    "rows": 54,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.04028584415495587,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "bench/cholesky_panels.jl",
+      "Float32",
+      "L",
+      "full"
+    ]
+  },
+  {
+    "job": "cholesky-Float32-U",
+    "file": "cholesky-panels-Float32-U_apple-m1_20261128_innerblas_c1_94bd75b9.toml",
+    "sha256": "1badf43a043f62c541b257f3909b5df5e69791bf3d9ae3f586a4616e75724f7e",
+    "run_id": "94bd75b9-1e12-41c7-b32e-52808c1ec5dc",
+    "rows": 54,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.13297154396771702,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "bench/cholesky_panels.jl",
+      "Float32",
+      "U",
+      "full"
+    ]
+  },
+  {
+    "job": "cholesky-ComplexF32-L",
+    "file": "cholesky-panels-ComplexF32-L_apple-m1_20261128_innerblas_c1_4fede303.toml",
+    "sha256": "eaa0047cce29d322e174185102e2fb6e2770a35a5a1fce4f3e375f4649af36c6",
+    "run_id": "4fede303-e5e6-4cc1-b99c-72f57f477232",
+    "rows": 54,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.04965231070604713,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "bench/cholesky_panels.jl",
+      "ComplexF32",
+      "L",
+      "full"
+    ]
+  },
+  {
+    "job": "long-valid-Float32",
+    "file": "m1-long-Float32_apple-m1_20261128_study_c1_59e15b6d.toml",
+    "sha256": "30f979f15fa489f7e208832722a233d60e8d7b8e3029a8f1b7ea5dd473193366",
+    "run_id": "59e15b6d-ea8f-4138-ad81-100f97997aa2",
+    "rows": 90,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.07546064801425104,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-long-validation-caff229/long_valid.jl",
+      "long",
+      "Float32",
+      "723"
+    ]
+  },
+  {
+    "job": "long-valid-ComplexF32",
+    "file": "m1-long-ComplexF32_apple-m1_20261128_study_c1_17a7b6f2.toml",
+    "sha256": "98e95ffade3b6f12c4e59b84b8dfb03a8e3a1becd6b3dc3ee913c6415917ca72",
+    "run_id": "17a7b6f2-910b-4d22-b2e6-03c49a1699c3",
+    "rows": 90,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.05103132590640978,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-long-validation-caff229/long_valid.jl",
+      "long",
+      "ComplexF32",
+      "723"
+    ]
+  },
+  {
+    "job": "small-lu-Float32",
+    "file": "m1-panel-small-lu-Float32_apple-m1_20261128_innerblas_c1_537b8b10.toml",
+    "sha256": "4cb27586dc263b3d2e20640d3468da7a9c792102212c4bccd5523cd54bd45210",
+    "run_id": "537b8b10-5cb8-44ad-9553-a63da5b9cdad",
+    "rows": 168,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.0153275890956082,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/small_lu.jl",
+      "Float32"
+    ]
+  },
+  {
+    "job": "short-scalar-norm-Float32",
+    "file": "m1-short-short-scalar-nrm2-Float32_apple-m1_20261128_innerblas_c1_7abb7db4.toml",
+    "sha256": "7085047d3546b9447200a2ac19c5ae120e90f0216a43b90a241d1352d9b234f6",
+    "run_id": "7abb7db4-15f5-4528-a558-2022ed6ce4c7",
+    "rows": 96,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.05273243482103388,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/short_norm.jl",
+      "Float32"
+    ]
+  },
+  {
+    "job": "small-lu-Float64",
+    "file": "m1-panel-small-lu-Float64_apple-m1_20261128_innerblas_c1_91cc331a.toml",
+    "sha256": "3e80178b80dca235dd96989252446c9d57943e8a57b7e8db6f2e1818c7daa191",
+    "run_id": "91cc331a-a9ac-402c-839d-a1a4466323f7",
+    "rows": 168,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.03885393190198373,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/small_lu.jl",
+      "Float64"
+    ]
+  },
+  {
+    "job": "short-scalar-norm-Float64",
+    "file": "m1-short-short-scalar-nrm2-Float64_apple-m1_20261128_innerblas_c1_97b7db44.toml",
+    "sha256": "66826f5598d6e9aef61f1ee55884db11ea0621ad9722962e33e80ffa61f89cac",
+    "run_id": "97b7db44-b589-407e-9f7c-67b419bd10ac",
+    "rows": 96,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.0464034950605294,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/short_norm.jl",
+      "Float64"
+    ]
+  },
+  {
+    "job": "small-lu-ComplexF32",
+    "file": "m1-panel-small-lu-ComplexF32_apple-m1_20261128_innerblas_c1_36c2fad0.toml",
+    "sha256": "a0e60b7ae5656818dd71f9c529fab7026df6f6e143f2e63bc1db343b7b94df8e",
+    "run_id": "36c2fad0-c0ea-4787-8af7-b53182f87a5f",
+    "rows": 168,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.030300131970035622,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/small_lu.jl",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "short-scalar-norm-ComplexF32",
+    "file": "m1-short-short-scalar-nrm2-ComplexF32_apple-m1_20261128_innerblas_c1_c13f7e26.toml",
+    "sha256": "39745f2ca9745ff338186abd39b9e99c980d9a7792cf2ac30ff094cfaf1e6848",
+    "run_id": "c13f7e26-5778-4c2a-ba84-66897cee006a",
+    "rows": 96,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.06074671019075793,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/short_norm.jl",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "small-lu-ComplexF64",
+    "file": "m1-panel-small-lu-ComplexF64_apple-m1_20261128_innerblas_c1_b39f8726.toml",
+    "sha256": "a4ac9371f93b301837604d19e917e466b15918440df642b0aaaeabec31cfdd78",
+    "run_id": "b39f8726-d648-4450-b8b4-c63576ae1925",
+    "rows": 168,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.0247548958222158,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/small_lu.jl",
+      "ComplexF64"
+    ]
+  },
+  {
+    "job": "short-scalar-norm-ComplexF64",
+    "file": "m1-short-short-scalar-nrm2-ComplexF64_apple-m1_20261128_innerblas_c1_732434b7.toml",
+    "sha256": "b4c97783f51d9b8734f1a69ee011bd24795949537ee85161045c26ba172fac7a",
+    "run_id": "732434b7-6420-4304-acea-fb8abf9e2b08",
+    "rows": 96,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.012701289663641206,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/short_norm.jl",
+      "ComplexF64"
+    ]
+  },
+  {
+    "job": "triangular-Float32-repeat",
+    "file": "m1-triangular-Float32_apple-m1_20261128_study_c1_e5e37b34.toml",
+    "sha256": "5ea25b524e2fbe5d1c4304823a5e3dde4dcf4e25d3a242f727925b73e0b013c2",
+    "run_id": "e5e37b34-4fa5-4899-aae1-5feba310b2bd",
+    "rows": 192,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.050750025956569175,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "triangular",
+      "Float32",
+      "731"
+    ]
+  },
+  {
+    "job": "widened-Float32-repeat",
+    "file": "m1-widened-Float32_apple-m1_20261128_study_c1_9fcc7b23.toml",
+    "sha256": "ed0b08208aac7908458d43195a94d9a956543a31c71d556d3f8304c14086af94",
+    "run_id": "9fcc7b23-2f1d-49d3-91ad-ab55373a38df",
+    "rows": 90,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.0192225440743738,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "Float32",
+      "731"
+    ]
+  },
+  {
+    "job": "widened-Float64-repeat",
+    "file": "m1-widened-Float64_apple-m1_20261128_study_c1_f471dc49.toml",
+    "sha256": "69b5772642fd0da375fb66223c2505c034b42abe8a0849cd6b5a9c6d82457f84",
+    "run_id": "f471dc49-3e0d-4287-8589-905d322117ae",
+    "rows": 90,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.028198633321779257,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "widened",
+      "Float64",
+      "731"
+    ]
+  },
+  {
+    "job": "batch-Float32-repeat",
+    "file": "m1-batch-Float32_apple-m1_20261128_study_c1_1d6d2dc7.toml",
+    "sha256": "0d6f49a6fc0ef942587773371127499a21eabab5f674a013d6d34c7684b6ea5e",
+    "run_id": "1d6d2dc7-9b66-4bf5-8b2f-61afd9249224",
+    "rows": 288,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.018860199705843583,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-plan-caff229/plan_study.jl",
+      "batch",
+      "Float32",
+      "731"
+    ]
+  },
+  {
+    "job": "whole-lu-Float32",
+    "file": "m1-panel-whole-lu-Float32_apple-m1_20261128_innerblas_c1_248585d3.toml",
+    "sha256": "ed46c8d7cad703f602b023de017130644a43bf14f97cf9cfb6657d88cec58b03",
+    "run_id": "248585d3-712d-4028-af14-28352c6735d2",
+    "rows": 132,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.10346824379295047,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-panel-entry-caff229/whole_lu.jl",
+      "Float32"
+    ]
+  },
+  {
+    "job": "whole-lu-Float64",
+    "file": "m1-panel-whole-lu-Float64_apple-m1_20261128_innerblas_c1_3eee6ec4.toml",
+    "sha256": "4d594b3881f7116b634a41c96416d32b4df731096ae37cee886ecf9d8a1c9b17",
+    "run_id": "3eee6ec4-95b6-42ba-af93-9cc12704e30c",
+    "rows": 132,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.15169042448757747,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-panel-entry-caff229/whole_lu.jl",
+      "Float64"
+    ]
+  },
+  {
+    "job": "whole-lu-ComplexF32",
+    "file": "m1-panel-whole-lu-ComplexF32_apple-m1_20261128_innerblas_c1_14729abe.toml",
+    "sha256": "debda4f86b814c7fd3ad11de1746a5944bb46fd1667df9e90cecc1bb1d4f9ade",
+    "run_id": "14729abe-6b99-41e0-b712-f2c12d35671f",
+    "rows": 132,
+    "qualified": true,
+    "kind": "calibrated_performance",
+    "drift": 0.039932769046132195,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-panel-entry-caff229/whole_lu.jl",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "whole-lu-ComplexF64",
+    "file": "m1-panel-whole-lu-ComplexF64_apple-m1_20261128_innerblas_c1_99c8c40d.toml",
+    "sha256": "9217a81720f2e1e3f0a2b5c9a13bbbc7e2f9869fe6d92e28bc98cd9772e0979b",
+    "run_id": "99c8c40d-8f2d-4203-a3c8-3127e5fb8739",
+    "rows": 132,
+    "qualified": false,
+    "kind": "calibrated_performance",
+    "drift": 0.057562760492391195,
+    "command": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-panel-entry-caff229/whole_lu.jl",
+      "ComplexF64"
+    ]
+  }
+]

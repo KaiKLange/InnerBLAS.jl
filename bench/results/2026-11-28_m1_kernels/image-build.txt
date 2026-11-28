@@ -1,0 +1,19 @@
+package_build_seconds=728.214888583
+      733.04 real       542.72 user       130.50 sys
+          3263791104  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+            40462668  page reclaims
+               38195  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+               72524  voluntary context switches
+             1644604  involuntary context switches
+         10042682714  instructions retired
+          3712195377  cycles elapsed
+           711052352  peak memory footprint

@@ -63,21 +63,24 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements still needed
 
-- Measure transposed Fast TRMV and TRSV on strided vectors using an aligned
-  copy in the supplied byte workspace. Cover the crossover by element type,
-  stride and order. Compare widened Fast with ordinary Fast when promotion
-  preserves the element type, by kernel and shape. The [M1 diagnostics](../bench/results/2026-11-28_m1_indexed_views.md)
-  cover Float64 triangular operations and dot products.
+- Confirm the aligned workspace-copy crossovers of Fast transposed TRMV and
+  TRSV at neighboring orders, lower triangles and different input scales. The
+  upper-triangle Float32 batches still lack accepted calibration. Extend the
+  unchanged-precision widened Fast comparison beyond dotc, GEMV and GEMM.
+  [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
   two-caller Level 3 and the missing Level 1 type/caller pairs. Extend Level 1
-  beyond 65,536 elements. Obtain independent accepted repeats where only one
-  backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
+  beyond 65,536 elements for the remaining kernels and caller counts. Repeat
+  the long real norm comparisons that exceeded the drift limit, keeping the
+  [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
+  Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
-- Isolate the real SYMV, TRMM and Float32 64×64 batch-4 Fast gaps identified by
-  the M1 audit. Compare Fast directly with library backends, separate flags and
-  layouts, and repeat isolated SYMV row-driver measurements with full cache
-  metadata before changing stores, tails or vector widths.
+- Isolate the real SYMV and TRMM choices identified by the M1 audit. Confirm the
+  [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md) with
+  independent inputs and callers. Compare SYMV and TRMM with library backends by flag
+  and layout, and repeat isolated SYMV row-driver measurements with full
+  cache metadata before changing stores, tails or vector widths.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
@@ -121,10 +124,11 @@ explicit algorithm or an explicit `Fast` choice.
   `a_rows` and `rank_k_small` thresholds. Measure `BySize` and `Tuned()`
   complex left TRMM, which keep the profile's tile for `op(A) = A`, against
   the default tiles.
-- Obtain stable M1 timings for the short Float32 and Float64 IAMAX loops.
-  The [comparison-form measurements](../bench/results/2026-11-27_m1_iamax/README.md)
-  cover complex inputs and the real search loops. Time `nrm2` for lengths
-  1 through 16 against OpenBLAS and test a short path without the masked load.
+- Obtain independent accepted repeats of the short real IAMAX measurements.
+  Test the ordinary-input scalar NRM2 prototype through
+  the public entry checks on fresh inputs, including views and extreme scales,
+  and verify its rounding-depth bound before selecting it for any length.
+  [M1 short reductions](../bench/results/2026-11-28_m1_kernels/README.md)
 - Measure on a Graviton whether LLVM lowers fixed-width masked loads and
   stores to SVE predicated instructions (`--codegen` and the native code of a
   masked GEMV and AXPY remainder), with masked edges on and off.
@@ -211,8 +215,9 @@ explicit algorithm or an explicit `Fast` choice.
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2
   times, and a real `getrs!` of orders 1 and 2 with one right-hand side 55
   to 65 ns against 28 to 31 ns. Measure a panel in registers for these
-  orders and the fixed cost of the solve. Measure `GETRF_SCALAR_ORDER` on
-  the M1 and on an AVX2 machine.
+  orders and the fixed cost of the solve. Confirm the [M1 scalar-panel crossovers](../bench/results/2026-11-28_m1_kernels/README.md)
+  for rectangular inputs and obtain independent public-entry repeats before
+  choosing an order per type. Measure `GETRF_SCALAR_ORDER` on an AVX2 machine.
 - A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
   the Xeon, for the tests of its twelve thresholds, and the kernel tests
   the thresholds of the call again. `potrs!` and `getrs!` with a workspace
@@ -252,9 +257,8 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure first-use latency and image cost for complex compositions and
   noncontiguous matrix operands. Include the canonical drivers used by
   `gemm!`, `syrk!` and `gemmt!`. At orders 2–4, compare complex
-  canonical addressing with a direct call on the view. Repeat the
-  package-image build on the M1.
-- Measure image size, build time and peak memory on the current workload.
+  canonical addressing with a direct call on the view.
+- Measure image size, build time and peak memory on the current workload on x86.
   The earlier [Xeon image study](../bench/results/2026-11-26_image_size.md)
   used `e2157bf`, which precompiled implicit wide tiles for additional
   Level 3 kernels. Evaluate configurable workload element types, the image
