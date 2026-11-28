@@ -411,9 +411,9 @@ Native-code quality items are excluded and run explicitly as described in sectio
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
-reuse and the package checks without forced bounds checks. A weekly and
-manual job runs the items tagged `:allocation` with
-`--check-bounds=auto`. Its Julia driver has four threads and its single
+reuse and the package checks without forced bounds checks. Weekly and
+manual jobs run the default and sweep items tagged `:allocation` with
+`--check-bounds=auto`. Each Julia driver has four threads and its single
 ReTestItems worker uses the default of two. Eight further weekly and manual jobs run the parameter sweeps
 (`test_args=["--sweep"]`) with four threads in one worker process each, one
 shard of the items per job (`--shard=k/8`): the runner assigns an item to a
@@ -448,7 +448,7 @@ flags and workspace variants remain in the individual items. Process
 isolation bounds accumulated compilation memory, but a single wide-vector
 candidate may still require a larger host.
 
-The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
+The weekly/manual harness job tests the Python queue runner and study export, then runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
 calibration command with two callers, measures the specialization budget and
 prints reports. Unit tests cover timing policies, summaries, case records,

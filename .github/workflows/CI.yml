@@ -196,8 +196,12 @@ jobs:
           coverage: false
           test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/8"
   allocation-auto-bounds:
-    name: Allocation checks with automatic bounds - ubuntu-latest
+    name: Allocation checks with automatic bounds - ${{ matrix.tier }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [default, sweep]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
@@ -205,6 +209,7 @@ jobs:
     # runtime @allocated checks as well as AllocCheck analysis. One worker
     # bounds retained compilation memory.
     env:
+      TEST_TIER: ${{ matrix.tier }}
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
       RETESTITEMS_MEMORY_THRESHOLD: '0.75'
@@ -219,7 +224,7 @@ jobs:
       - name: Test allocation with automatic bounds checks
         run: >-
           julia --startup-file=no --check-bounds=auto --project=.
-          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["--workers=1", "--tag=allocation"], julia_args=["--check-bounds=auto"])'
+          -e 'using Pkg; Pkg.instantiate(); args = ["--workers=1", "--tag=allocation"]; ENV["TEST_TIER"] == "sweep" && push!(args, "--sweep"); Pkg.test(test_args=args, julia_args=["--check-bounds=auto"])'
   portable-arithmetic:
     name: Generic x86 arithmetic and automatic bounds
     runs-on: ubuntu-latest

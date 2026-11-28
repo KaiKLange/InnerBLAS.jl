@@ -38,7 +38,8 @@ when an entry point can allocate or consult process state.
   `julia_args=["--check-bounds=auto"]`. Other test arguments filter names in
   the selected group. Default runs retain correctness and allocation checks.
 - CI runs the tests with bounds checks forced on, except the generic-x86
-  job and the weekly allocation job, which use automatic bounds checks.
+  job and the weekly allocation jobs for the default and sweep tiers, which
+  use automatic bounds checks.
   `Pkg.test` inherits the
   setting of the session; pass `julia_args=["--check-bounds=yes"]` to run the
   tests as CI does.
