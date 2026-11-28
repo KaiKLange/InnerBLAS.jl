@@ -115,10 +115,10 @@ explicit algorithm or an explicit `Fast` choice.
   `a_rows` and `rank_k_small` thresholds. Measure `BySize` and `Tuned()`
   complex left TRMM, which keep the profile's tile for `op(A) = A`, against
   the default tiles.
-- On the M1, time the `Val(:maximum)` IAMAX form against `Val(:select)` for
-  the four types, n = 16 to 8192, unit stride and stride 2, and keep the
-  faster form for AArch64. Time `nrm2` for n = 1 to 16 against OpenBLAS and
-  test a short path without the masked partial load.
+- Obtain stable M1 timings for the short Float32 and Float64 IAMAX loops.
+  The [comparison-form measurements](../bench/results/2026-11-27_m1_iamax/README.md)
+  cover complex inputs and the real search loops. Time `nrm2` for lengths
+  1 through 16 against OpenBLAS and test a short path without the masked load.
 - Measure on a Graviton whether LLVM lowers fixed-width masked loads and
   stores to SVE predicated instructions (`--codegen` and the native code of a
   masked GEMV and AXPY remainder), with masked edges on and off.
@@ -316,8 +316,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
-  jobs. Measure current-source M1 package-image construction and establish
-  target-specific tile spill allowances from listings and timings. See the
+  jobs. Establish M1 tile spill allowances from listings and timings. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
 - Add a persistent check of local documentation links outside Documenter.
   Verify repository-side Pages configuration when deployment is requested.
