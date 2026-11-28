@@ -16,9 +16,9 @@ portable bit identity is required.
 
 `profile` controls matrix register tiles and blocks: omit it for portable
 defaults, pass a [`GemmProfile`](@ref) for explicit parameters, or pass
-[`Tuned`](@ref)`()` to resolve a profile on the host. Accepted profiles have
-`BySize` algorithms with `kc = PROFILE_KC` for GEMM and both TRSM sides;
-other profiles raise `ArgumentError`. Profiles do not change level 1 or 2
+[`Tuned`](@ref)`()` to resolve a profile on the host. A tiled profile must use
+`BySize` with `kc = PROFILE_KC` for GEMM and both TRSM sides. An all-reference
+profile selects the portable defaults. Profiles do not change level 1 or 2
 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or widened Fast selection.
 
@@ -68,6 +68,9 @@ struct Fast{P} <: Algorithm
                   gemm_dots_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
+        # Element types without tiles have an all-Reference profile.
+        # Keep the ordinary Fast selection, including when reused on BLAS arrays.
+        profile isa GemmProfile{Reference,Reference,Reference,Reference} && (profile = nothing)
         profile isa GemmProfile && !fast_profile(profile) && throw_fast_profile()
         return new{typeof(profile)}(Int(qr_crossover), Int(trmm_pack_order),
                                     Int(trmm_pack_columns), Int(gemv_batch_rows),

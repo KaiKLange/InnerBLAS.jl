@@ -20,9 +20,8 @@
           IB.Fast(; qr_crossover=7, trmm_pack_order=3, gemv_batch_rows=65, gemm_dots_max=16)
     @test_throws ArgumentError IB.Fast(IB.Tuned(); qr_crossover=-1)
     @test_throws MethodError IB.Fast(IB.Reference())
-    # The profile of an element type without tiles holds Reference, whose gemm!
-    # does not give the bits of Fast().
-    @test_throws ArgumentError IB.Fast(IB.gemm_profile(Float16, :avx2))
+    @test IB.Fast(IB.gemm_profile(Float16, :avx2)) === fast
+    @test IB.Fast(IB.tuned_profile(Int); gemm_dots_max=7) === IB.Fast(; gemm_dots_max=7)
     p = IB.gemm_profile(Float64, :avx2)
     @test IB.Fast(p) isa IB.Fast{typeof(p)}
     # A profile with another kc changes the association of the products.

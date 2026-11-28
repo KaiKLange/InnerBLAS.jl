@@ -28,11 +28,11 @@ specify argument and output contracts. Historical timings belong in
 ## Profiles and setup
 
 `Fast()` uses portable defaults. `Fast(p)` uses the matrix register tiles and
-blocks of a [`GemmProfile`](@ref). Its GEMM algorithm and both TRSM sides must be
-[`BySize`](@ref) algorithms with `kc = PROFILE_KC`; other profiles raise
+blocks of a [`GemmProfile`](@ref). In a tiled profile, GEMM and both TRSM sides must be
+[`BySize`](@ref) algorithms with `kc = PROFILE_KC`; incompatible tiles raise
 `ArgumentError`. A profile built for one BLAS type can be used with another,
 although its tiles need not suit that other type. Profiles for generic element
-types contain `Reference()` and are not accepted by Fast.
+types contain only `Reference()`. Passing one to `Fast` selects the portable defaults.
 
 `Fast(Tuned())` resolves [`tuned_profile`](@ref) on first use for each compute
 type. The process cache and dynamic dispatch can allocate. Code requiring
