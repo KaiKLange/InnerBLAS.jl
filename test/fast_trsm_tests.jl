@@ -113,3 +113,24 @@ end
     include("support/check_fast_trsm_blocks.jl")
     check_fast_trsm_blocks(ComplexF64)
 end
+
+@testitem "Fast TRSM: real blocks below order 512" tags = [:structured] begin
+    using LinearAlgebra: I
+    const IB = InnerBLAS
+    for (T, side, k, r) in ((Float64, 'L', 384, 32), (Float32, 'R', 511, 255))
+        @test IB.trsm_blocks(T, side == 'L', k, r)
+        @test !IB.trsm_blocks(T, side == 'L', k, r - 1)
+        A = Matrix{T}(I, k, k)
+        # A single off-diagonal couples unknowns in different 64-row blocks.
+        A[1, k] = 0.5
+        B = ones(T, side == 'L' ? (k, r) : (r, k))
+        expected = copy(B)
+        if side == 'L'
+            expected[end, :] .= 0.5
+        else
+            expected[:, 1] .= 0.5
+        end
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, side, size(B)..., IB.Fast()))
+        @test IB.trsm!(side, 'U', 'T', 'N', 1, A, B, ws, IB.Fast()) == expected
+    end
+end
