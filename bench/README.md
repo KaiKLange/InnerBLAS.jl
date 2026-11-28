@@ -112,6 +112,9 @@ must not be compared directly with the separate-process suite's timings.
 The `norms` part checks the 16-byte, four-accumulator and 32-byte,
 one-accumulator NRM2 candidates on 15 held-out lengths from 2 through 32,768,
 at strides one and two, alongside the default, Fast and Nrm2Sequential.
+The `iamax` part compares the maximum and select forms on identical vectors
+with the shipped width and unroll. It covers powers of two from 16 to 8192,
+remainders on either side of the search threshold, and strides one and two.
 
 ### 1.2 Machine calibration
 

@@ -1,6 +1,6 @@
 # Calibrated reduction and alignment experiments, one type and part per process.
 # JULIA_IMAGE_THREADS=1 julia -t1 --project=bench bench/level1_study.jl reductions Float64
-# Parts: reductions, norms (held-out NRM2 candidates), peeling, batch.
+# Parts: reductions, norms (held-out NRM2 candidates), iamax (comparison forms), peeling, batch.
 # Optional third argument: seconds per variant
 # per pass (default 0.02). Three shuffled passes follow compilation and validation.
 # Records use the full harness calibration and retain rejected runs.
@@ -103,6 +103,42 @@ function reduction_cases(T;
                 "offset"=>1, "variant"=>name, "algorithm"=>string(alg))
             push!(list, (; fields, f, reset=()->nothing,
                 validate=()->check_reduction(op, alg, x, y)))
+        end
+    end
+    return list
+end
+
+# Keep the public kernel's width, traversal and chunk size fixed. The form
+# changes only the implementation of the lane maxima and NaN detection.
+function iamax_with_form(x::AbstractVector{T}, ::IB.Vectorized{W,U}, form) where {T,W,U}
+    n = length(x)
+    lay = IB.layout(x)
+    GC.@preserve x begin
+        y = lay isa IB.NonUnitStride ? IB.Strided(x) : x
+        if n < IB.iamax_search_length(T)
+            chunk = IB.iamax_chunk(Val(W), Val(1), real(T))
+            return IB.viamax(Val(W), Val(1), lay, T, y, n, chunk, form)
+        end
+        chunk = IB.iamax_chunk(Val(W), Val(U), real(T))
+        return IB.viamax_search(Val(W), Val(U), lay, T, y, n, chunk, form)
+    end
+end
+
+function iamax_form_cases(T)
+    rng = Xoshiro(305)
+    threshold = IB.iamax_search_length(T)
+    lengths = sort!(unique!([2 .^ (4:13); 17; 31; threshold-1; threshold+1; 8191]))
+    list = []
+    for n in lengths, stride in (1, 2)
+        x = view(randn(rng, T, stride*n), 1:stride:stride*n)
+        alg = IB.default_algorithm(IB.iamax, x)
+        expected = IB.iamax(x, IB.Reference())
+        for (name, form) in (("baseline-select", Val(:select)), ("maximum", Val(:maximum)))
+            f = () -> iamax_with_form(x, alg, form)
+            fields = Dict{String,Any}("kernel"=>"iamax", "n"=>n, "stride"=>stride,
+                "offset"=>0, "variant"=>name, "algorithm"=>string(alg))
+            validate = () -> (@assert f() == expected)
+            push!(list, (; fields, f, reset=()->nothing, validate))
         end
     end
     return list
@@ -216,8 +252,9 @@ function study_main(args)
     source = measurement_source_state()
     list = part == "reductions" ? reduction_cases(T) :
         part == "norms" ? norm_confirmation_cases(T) :
+        part == "iamax" ? iamax_form_cases(T) :
         part == "peeling" ? peeling_cases(T) :
-        part == "batch" ? batch_cases(T) : error("part must be reductions, norms, peeling or batch")
+        part == "batch" ? batch_cases(T) : error("part must be reductions, norms, iamax, peeling or batch")
     println("Validate and compile $(length(list)) variants"); flush(stdout)
     preparation_start = time_ns()
     for c in list
@@ -237,7 +274,8 @@ function study_main(args)
     suite = "level1-$part-$name"
     header = record_header(;suite,backend="innerblas",backend_version=string(pkgversion(IB)),
         backend_config="explicit study variants",callers=1,t_min=before["t_min"],
-        input_seed=part in ("reductions", "norms") ? 301 : part=="peeling" ? 302 : 303,order_seed=304,
+        input_seed=Dict("reductions"=>301, "norms"=>301, "peeling"=>302,
+                        "batch"=>303, "iamax"=>305)[part], order_seed=304,
         calibration_before=before,source_state=source,
         extra=Dict("complete"=>false,"disturbed"=>true,"seconds_budget"=>seconds,
             "passes"=>3,"prewarmed"=>true,"eltype"=>name,"quick"=>false,
