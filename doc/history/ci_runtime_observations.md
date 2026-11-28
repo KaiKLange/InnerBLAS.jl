@@ -1,8 +1,6 @@
-# CI runtime observations recorded before 7 November 2026
+# CI runtime observations
 
-The implementation plan previously recorded an exhausted CI allowance and
-unfinished runs. This is historical context, not a statement of current account
-usage. No new CI run was requested or inspected during the documentation review.
+## October and November 2026
 
 The October 26 weekly parameter sweep stopped after a runner shutdown signal.
 Weekly run 40321224053 exceeded the 90-minute limit in three `structured` jobs.
@@ -41,3 +39,31 @@ per element type or part, of at most 716 s. The slowest items are then the
 Enzyme rules of strided views (791 s), of the factorizations (765 s) and of
 the structured triple chains (742 s). The speed of the CI runners is not
 measured.
+
+## Linux push run on 28 November 2026
+
+The [CI run on `653cc82`](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/46147622059)
+passed the products, compositions, contracts and Enzyme factorization jobs.
+The generic-x86 runner received a shutdown signal during package precompilation.
+GitHub reported loss of contact with the runner. That job produced no test result.
+
+Three jobs reached their 90-minute limit. The counts below come from the completed
+ReTestItems lines. Minutes are the sum of those item durations, excluding startup,
+worker restarts and the interrupted item.
+
+| Domain | Items finished | Minutes in finished items | Worker restarts |
+| --- | ---: | ---: | ---: |
+| Other | 153 of 453 | 71.6 | 9 |
+| Structured | 55 of 99 | 67.2 | 3 |
+| Enzyme | 35 of 77 | 70.8 | 6 |
+
+The structured log also recorded failures in the lower POTRI product test.
+Its expectations used the full block width for a one-row trailing block,
+and a direct call used a whole-factorization query to size an independently
+chosen block and preceding columns. Local revision `b178752` corrected the
+fixture and its reference calculation. All 15,646 checks in the six POTRI
+items passed on M1 with forced bounds checks.
+
+The unfinished items have no duration from this run. The data establishes
+which domains exceeded the limit. Choosing a new shard count also requires
+an estimate for the unexecuted items and the repeated startup cost per runner.

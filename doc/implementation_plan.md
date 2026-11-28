@@ -14,13 +14,14 @@ explicit algorithm or an explicit `Fast` choice.
   more than 64 active tail entries. Relax the separation conditions for
   uncertain pivots and prove or replace the empirical dimension-only budgets. A change
   to reproducible reflector arithmetic requires an explicit algorithm.
-- Validate the current branch on CI when a run is authorized and resources
-  permit. Measure each weekly shard on hosted Linux, including package-image
+- Complete hosted Linux coverage of the other, structured and Enzyme domains
+  within the CI budget, and obtain a generic-x86 arithmetic and package-image
+  result. The [November 28 run](history/ci_runtime_observations.md) records
+  completed items, worker restarts and the interruption points. Measure each weekly shard on hosted Linux, including package-image
   construction, against the 90-minute job limit. The [complete M1 sweep](../bench/results/2026-11-28_m1_validation/README.md)
   took 40 to 71 minutes per shard with an existing test environment.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change. Profile the expensive AD items before changing shard sizes.
-  [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
 - Add targeted JET checks and a repeatable source audit for reassociation
