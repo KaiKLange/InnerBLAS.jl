@@ -115,6 +115,8 @@ at strides one and two, alongside the default, Fast and Nrm2Sequential.
 The `iamax` part compares the maximum and select forms on identical vectors
 with the shipped width and unroll. It covers powers of two from 16 to 8192,
 remainders on either side of the search threshold, and strides one and two.
+Use `iamax-short` for lengths below the search threshold and `iamax-search`
+for the remaining lengths. Both selections reuse the full grid's input draws.
 
 ### 1.2 Machine calibration
 

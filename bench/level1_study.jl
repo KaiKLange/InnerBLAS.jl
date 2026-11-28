@@ -124,13 +124,17 @@ function iamax_with_form(x::AbstractVector{T}, ::IB.Vectorized{W,U}, form) where
     end
 end
 
-function iamax_form_cases(T)
+function iamax_form_cases(T, part="iamax")
     rng = Xoshiro(305)
     threshold = IB.iamax_search_length(T)
     lengths = sort!(unique!([2 .^ (4:13); 17; 31; threshold-1; threshold+1; 8191]))
     list = []
     for n in lengths, stride in (1, 2)
         x = view(randn(rng, T, stride*n), 1:stride:stride*n)
+        # Draw every vector before filtering so a split run uses the same
+        # inputs as the full grid on either side of the search threshold.
+        part == "iamax-short" && n >= threshold && continue
+        part == "iamax-search" && n < threshold && continue
         alg = IB.default_algorithm(IB.iamax, x)
         expected = IB.iamax(x, IB.Reference())
         for (name, form) in (("baseline-select", Val(:select)), ("maximum", Val(:maximum)))
@@ -252,9 +256,9 @@ function study_main(args)
     source = measurement_source_state()
     list = part == "reductions" ? reduction_cases(T) :
         part == "norms" ? norm_confirmation_cases(T) :
-        part == "iamax" ? iamax_form_cases(T) :
+        part in ("iamax", "iamax-short", "iamax-search") ? iamax_form_cases(T, part) :
         part == "peeling" ? peeling_cases(T) :
-        part == "batch" ? batch_cases(T) : error("part must be reductions, norms, iamax, peeling or batch")
+        part == "batch" ? batch_cases(T) : error("unknown Level 1 study part: $part")
     println("Validate and compile $(length(list)) variants"); flush(stdout)
     preparation_start = time_ns()
     for c in list
@@ -275,7 +279,7 @@ function study_main(args)
     header = record_header(;suite,backend="innerblas",backend_version=string(pkgversion(IB)),
         backend_config="explicit study variants",callers=1,t_min=before["t_min"],
         input_seed=Dict("reductions"=>301, "norms"=>301, "peeling"=>302,
-                        "batch"=>303, "iamax"=>305)[part], order_seed=304,
+                        "batch"=>303, "iamax"=>305, "iamax-short"=>305, "iamax-search"=>305)[part], order_seed=304,
         calibration_before=before,source_state=source,
         extra=Dict("complete"=>false,"disturbed"=>true,"seconds_budget"=>seconds,
             "passes"=>3,"prewarmed"=>true,"eltype"=>name,"quick"=>false,
