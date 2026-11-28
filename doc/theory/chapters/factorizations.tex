@@ -741,7 +741,7 @@ $\gamma_2(W+3\norm v_2|w|)$. The two absolute errors contribute at most
 $[3(1+u)+1]\etamin/2<3\etamin$ per row. Substituting the bound on $|w|$
 and adding $|t|\norm v_2|w-v^\T y|$ gives $EW+B$ above, using
 $m\le65$ and $u\le2^{-11}$. The input range bounds every partial inner
-product by $1.56W+2m\etamin$ by the same absolute-sum estimate; all
+product by $1.56W+2m\etamin$ by the same absolute-sum estimate. All
 products and updates stay below $600$ even in binary16.
 
 For a real two-row matrix the second reflector is the identity. Thus
@@ -766,8 +766,8 @@ The identity branch leaves $y$ unchanged. Otherwise $|t|<3$ by the
 componentwise division estimate and $\norm v_2<1.5$ as above.
 
 Each real component of the inner product sums at most $2q$ real
-products and one leading term. Each path has at most $2m$ roundings;
-each component has fewer than $4m$ effective operations. The sum of
+products and one leading term. Each path has at most $2m$ roundings.
+Each component has fewer than $4m$ effective operations. The sum of
 absolute terms in each component is bounded by $\norm v_2W$ using
 Cauchy--Schwarz on the real and imaginary parts. With the two
 component errors combined in quadrature, the computed $w$ satisfies
@@ -784,7 +784,7 @@ product and one FMA per component give
  \norm{p-vw}_2\le\sqrt2\gamma_2\norm v_2|w|+2\sqrt m\etamin .
 \]
 The update with $-\overline t$ uses two FMAs per component. The vector
-of absolute contributions from $y$ has norm $W$; the complex products
+of absolute contributions from $y$ has norm $W$. The complex products
 contribute at most $\sqrt2|t|\norm p_2$. Consequently
 \[
  \norm{z-(y-\overline t p)}_2
@@ -804,8 +804,8 @@ any supported length with at most 64 nonzero tail entries. Use the number
 of nonzero tail entries for $q$ in $g$ and $D$, and $m=q+1$ in $E$ and $B$.
 Keep the same magnitude assumptions on the nonzero components and the
 same real or complex identity-branch conditions. For a trailing column,
-take $W$ to be its norm restricted to the head and those $q$ rows;
-only this restricted norm needs to satisfy $W\le8\sqrt m$.
+take $W$ to be its norm restricted to the head and those $q$ rows.
+Only this restricted norm needs to satisfy $W\le8\sqrt m$.
 
 Indeed a zero component contributes an exact zero square. Pruning the
 additions of zero leaves the same bounds on both the depth and the
@@ -815,9 +815,110 @@ finite reciprocal leaves it zero. In the trailing product each term from
 such a row is exactly zero for any finite $y_i$. In the update that row
 receives only zero products and hence retains its numerical value.
 Applying the earlier estimates on the remaining coordinates proves the
-result; inserting zero coordinates into the residual or the rank-one
+result. Inserting zero coordinates into the residual or the rank-one
 Gram defect preserves its norm. Changing the row positions can change
 the summation order, which the bounds allow.
+
+\subsection{A priori bounds for an unblocked panel}
+\label{sec:qr-unblocked-panel}
+
+Exact QR of the input gives sufficient conditions for bounding the errors
+of successive reflectors. The conditions keep their branch choices fixed
+and can be conservative near rank deficiency.
+It covers reference QR and the real and complex unblocked schedules proved above,
+including rectangular matrices with $2\le m\le65$ rows and any number
+of columns. Use the single-column constants for the element type and schedule in question.
+
+Use the sign convention of the kernel in exact QR. At step $j$ let $a$
+be the exact active pivot column, $y_c$ an exact active column for $c>j$,
+and $p=m-j+1$. Assign each column an absolute error allowance $e_c$,
+initially zero, for its whole partially reduced column, including its
+stored entries of $R$. The check uses only exact-input data, dimensions
+and unit roundoff. For real data process $j$ through $\min(n,m-1)$. For complex data process it
+through $\min(n,m)$ since a one-row reflector can change phase.
+\begin{enumerate}
+\item Every real component (including the imaginary parts for complex data)
+of $a$ enlarged by $\pm e_j$ must stay within
+one of the signed magnitude intervals $[s/2,2s]$ or $[-2s,-s/2]$,
+for one common scale $s$ allowed by \cref{sec:qr-one-real-column}.
+A zero component is also allowed when $e_j=0$. Require a nonzero real part of the head and $e_j<L=\norm a_2$.
+At least one tail entry or the imaginary part of the head must be nonzero.
+For each $c>j$ choose $U_c\ge\norm{y_c}_2$ with
+$U_c+e_c\le8\sqrt p$. These conditions certify the construction
+and update ranges and keep the sign of the leading entry fixed.
+\item Let $g,D$ be the single-column constants for $q=p-1$,
+and $E,B$ the local update constants for $p$ rows. Set
+\[
+ T=\frac{g}{1-g}+(2u+u^2)\left(1+\frac1{1-g}\right),\quad
+ J_j=\tfrac{21}{10}T+6V+\frac{21e_j}{L-e_j}.
+\]
+For real data put $V=(1+u)^2/[(1-u)(1-g)]-1$. For complex data put
+$g_d=g+u(1+g)$ and $V=(11u+g_d)/(1-g_d)$.
+Record $D_j=D$ and $r_j=e_j+g(L+e_j)$ for the finished pivot column.
+For each $c>j$ replace $e_c$ by
+\[
+ e_c+(J_j+E)(U_c+e_c)+B.
+\]
+\end{enumerate}
+For columns still unfinished after the loop put $r_c=e_c$: the last
+real one-row reflector, if present, is the identity.
+With $P=\prod_j(1+D_j)$ and $K=\prod_j(1+J_j)-1$, the stored factors obey
+\[
+ \norm{\hat Q^\Hm\hat Q-I}_{\mathrm F}\le P-1,\qquad
+ \norm{\hat Q\hat R_{:,c}-A_{:,c}}_2\le P r_c+K\norm{A_{:,c}}_2 .
+\]
+Empty products equal one. A failed range check leaves this result
+inapplicable to the input.
+
+\paragraph{Perturbation of a reflector.}
+For the pivot $b$ actually presented to the kernel, first compare its
+stored reflector to its exact reflector $H(b)$. Write
+$d=b_1-\beta$, $\beta=-\operatorname{copysign}(\norm b_2,\re b_1)$.
+The computed diagonal differs from $\beta$ by at most $g|\beta|$ and
+$|d|\ge|\beta|$. For real data the ratios of the stored nonzero tail entries to the
+exact entries therefore lie between
+$(1-u)^2/[(1+u)(1+g)]$ and $(1+u)^2/[(1-u)(1-g)]$, by the subtraction,
+reciprocal and scaling in \cref{sec:qr-one-real-column}. Their relative
+errors are at most $V$. For complex data the computed denominator $D_c$
+satisfies $|D_c-d|\le g_d|d|$, since subtracting the real diagonal has
+absolute rounding error at most $u|b_1-\hat\beta|$. The complex
+construction gives $|D_c\hat v_i-b_i|\le11u|b_i|$ for a tail entry.
+Subtracting $D_cv_i$ and dividing by $|D_c|$ bounds the error by
+$V|v_i|$. Replacing $\beta$ in $1-b_1/\beta$ costs at most
+$g/(1-g)$ in absolute value. The subtraction and the component divisions forming the
+coefficient contribute at most $(2u+u^2)|b_1-\hat\beta|/|\hat\beta|$
+in magnitude, giving the stated $T$ in both cases. The exact tail has norm
+at most one. Since the full exact and stored reflector vectors have
+norms at most $\sqrt2$ and $1.5$, expanding their rank-one outer
+products gives $\norm{\hat H-H(b)}_2\le(21/10)T+6V$.
+Here the stored squared norm is at most $21/10$ and the exact
+coefficient has magnitude at most two.
+
+Next compare $H(b)$ to $H(a)$. Write $e=e_j$. Their signed norms differ
+by at most $e$ because their signs agree. Their denominators differ
+by at most $2e$, and the denominator for $b$ has magnitude at least
+$L-e$. Subtraction of the two tail quotients gives a vector of norm
+at most $3e/(L-e)$, using the unit bound on the exact tail for $a$.
+The coefficients $1-b_1/\beta(b)$ and $1-a_1/\beta(a)$ differ by at
+most $2e/(L-e)$. The rank-one expansion now costs at most
+$(4+12\sqrt2)e/(L-e)\le21e/(L-e)$. Thus $J_j$ bounds the distance
+of the stored reflector from the exact-input reflector at this step.
+
+\paragraph{Propagation.}
+The exact reflector preserves the previous whole-column error in norm.
+Substitution of the stored reflector adds at most $J_j(U_c+e_c)$.
+The local application adds at most $E(U_c+e_c)+B$. For the pivot,
+replacing the active tail by its signed norm and zeros is nonexpansive
+when the signs agree, even with the earlier rows retained. Rounding
+the new diagonal adds at most $g(L+e_j)$. This proves the recurrence
+and $\norm{\hat R_{:,c}-R_{:,c}}_2\le r_c$ by induction.
+Products of the exact reflectors have norm one. Telescoping the product
+of the perturbed reflectors bounds $\norm{\hat Q-Q}_2$ by $K$.
+Each $D_j$ bounds both norms of the individual rank-one defect.
+The product estimate in \cref{eq:qr-orthogonality-certificate} then
+gives the Frobenius bound $P-1$.
+Finally $\norm{\hat Q}_2\le\sqrt P\le P$ and
+$\norm{R_{:,c}}_2=\norm{A_{:,c}}_2$, which gives the reconstruction bound.
 
 \subsection{A posteriori bounds for the stored factors}
 
@@ -835,7 +936,7 @@ The identity
  \hat H_j^\Hm\hat H_j-I
  = (|\hat\tau_j|^2h_j-2\re\hat\tau_j)\hat v_j\hat v_j^\Hm
 \]
-shows that its spectral norm is exactly $\delta_j$. The same identity
+shows that its spectral and Frobenius norms both equal $\delta_j$. The same identity
 holds for $\hat H_j\hat H_j^\Hm-I$. Hence
 $\norm{\hat H_j}_2^2\le1+\delta_j$. Multiplying the reflectors gives
 $\norm{\hat Q}_2\le\sqrt P$. To bound the defect, write
@@ -844,13 +945,13 @@ $Q_j=Q_{j-1}\hat H_j$ and expand
  Q_jQ_j^\Hm-I=(Q_{j-1}Q_{j-1}^\Hm-I)
    +Q_{j-1}(\hat H_j\hat H_j^\Hm-I)Q_{j-1}^\Hm.
 \]
-Induction bounds its norm by
+In Frobenius norm the second term is bounded by
+$\norm{Q_{j-1}}_2^2\delta_j$. Induction therefore bounds the total by
 $\sum_j\delta_j\prod_{i<j}(1+\delta_i)=P-1$.
 The square matrices $\hat Q^\Hm\hat Q$ and $\hat Q\hat Q^\Hm$
 have the same eigenvalues, so
 \begin{equation}
- \norm{\hat Q^\Hm\hat Q-I}_2\le d,\qquad
- \norm{\hat Q^\Hm\hat Q-I}_F^2\le m d^2.
+ \norm{\hat Q^\Hm\hat Q-I}_2\le \norm{\hat Q^\Hm\hat Q-I}_F\le d.
  \label{eq:qr-orthogonality-certificate}
 \end{equation}
 This is an orthogonality bound derived from the stored reflectors, independent

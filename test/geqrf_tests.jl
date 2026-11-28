@@ -9,7 +9,7 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export qr_oracle!, qr_residuals, geqrf_ws, qr_blocked_oracle!, blocked_algorithms,
-       qr_unblocked_oracle!, qr_certificate
+       qr_unblocked_oracle!, qr_certificate, qr_column_bounds, qr_update_bounds
 
 # The oracle of the stated order, written as LAPACK's geqr2 applies it: the
 # reflector of larfg from the norm of the tail, then larf with the
@@ -124,7 +124,33 @@ function qr_certificate(A, F, tau)
     bound2 = 2P .* forward2 .+ 2d^2 .* column2
     orthogonality2 = sum(abs2, Q' * Q - Matrix{S}(I, m, m))
     return (; residual2, bound2, forward2, column2, defect=d,
-            orthogonality2, orthogonality_bound2=m * d^2)
+            orthogonality2, orthogonality_bound2=d^2)
+end
+
+# Exact constants for the medium-range QR bounds in the theory. The row
+# count includes the head and may omit zero tail entries for a single update.
+function qr_column_bounds(::Type{T}, rows) where {T}
+    u = Rational{BigInt}(eps(real(T))) / 2
+    gamma(k) = k*u / (1-k*u)
+    depth = cld(rows-1, 2) + 1
+    diagonal = if T <: Complex
+        gamma(rows+3)
+    elseif T === Float64
+        (1+140u) / (1-depth*u) - 1
+    else
+        gamma(depth+3)
+    end
+    reconstruction = (T <: Real ? 6 : 14) * u
+    h = (reconstruction+diagonal) / (1-diagonal)
+    return (; diagonal, reconstruction, defect=(21//10)*(2h+h^2))
+end
+
+function qr_update_bounds(::Type{T}, rows) where {T}
+    u = Rational{BigInt}(eps(real(T))) / 2
+    eta = Rational{BigInt}(nextfloat(zero(real(T))))
+    depth = T <: Real ? rows : 2rows
+    gamma = depth*u / (1-depth*u)
+    return T <: Real ? (7gamma+17u, 13rows*eta) : (10gamma+48u, 40rows*eta)
 end
 
 geqrf_ws(::Type{T}, m, n, alg) where {T} = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
@@ -426,16 +452,6 @@ end
     const IB = InnerBLAS
     for T in (Float16, Float32, Float64)
         u = Rational{BigInt}(eps(T)) / 2
-        function diagonal_bound(q)
-            j = cld(q, 2) + 1
-            T === Float64 && return (1 + 140u) / (1 - j*u) - 1
-            return (j + 3)*u / (1 - (j + 3)*u)
-        end
-        function defect_bound(q)
-            g = diagonal_bound(q)
-            h = (6u + g) / (1 - g)
-            return (21//10) * (2h + h^2)
-        end
         # Exercise both ends of the proven range, adjacent significands, and
         # mixed signs. Exact rational reconstruction keeps checker error out.
         for e in -2:2, alpha in (T(0.5), nextfloat(T(1)), T(-2)),
@@ -444,7 +460,7 @@ end
             F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
             c = qr_certificate(A, F, tau)
             @test only(c.residual2) <= (6u)^2 * only(c.column2)
-            @test c.orthogonality2 <= defect_bound(1)^2
+            @test c.orthogonality2 <= qr_column_bounds(T, 2).defect^2
         end
         lengths = T === Float64 ? (1:64) : (2, 3, 7, 32, 63, 64)
         ref = IB.Reference()
@@ -464,11 +480,12 @@ end
             residual = (-beta * t) .* v .- S.(vec(A))
             residual[1] += beta
             column2 = sum(abs2, S.(A))
-            g = diagonal_bound(q)
+            bounds = qr_column_bounds(T, q+1)
+            g = bounds.diagonal
             @test (1 - g)^2 * column2 <= beta^2 <= (1 + g)^2 * column2
             @test sum(abs2, residual) <= (6u)^2 * column2
             vv = sum(abs2, v)
-            @test abs(t^2 * vv - 2t) * vv <= defect_bound(q)
+            @test abs(t^2 * vv - 2t) * vv <= bounds.defect
         end
     end
 end
@@ -487,10 +504,9 @@ end
             if isreal(alpha)
                 @test iszero(only(c.residual2)) && iszero(c.orthogonality2)
             else
-                g = (q + 4)*u / (1 - (q + 4)*u)
-                h = (14u + g) / (1 - g)
+                bounds = qr_column_bounds(T, q+1)
                 @test only(c.residual2) <= (14u)^2 * only(c.column2)
-                @test c.orthogonality2 <= ((21//10) * (2h + h^2))^2
+                @test c.orthogonality2 <= bounds.defect^2
             end
         end
         ref = IB.Reference()
@@ -510,13 +526,13 @@ end
             residual = (-beta * t) .* v .- S.(vec(A))
             residual[1] += beta
             column2 = sum(abs2, S.(A))
-            g = (q + 4)*u / (1 - (q + 4)*u)
-            h = (14u + g) / (1 - g)
+            bounds = qr_column_bounds(T, q+1)
+            g = bounds.diagonal
             @test isreal(beta) && (1-g)^2 * column2 <= abs2(beta) <= (1+g)^2 * column2
             @test sum(abs2, residual) <= (14u)^2 * column2
             vv = sum(abs2, v)
             defect = abs(abs2(t) * vv - 2real(t)) * vv
-            @test defect <= (21//10) * (2h + h^2)
+            @test defect <= bounds.defect
             if q <= 4
                 # Cross-check the rank-one formula by forming the full Gram matrix.
                 cert = qr_certificate(A, F, tau)
@@ -538,10 +554,9 @@ end
     for R in (Float16, Float32, Float64), T in (R, Complex{R})
         real_case = T === R
         S = real_case ? Rational{BigInt} : Complex{Rational{BigInt}}
-        u, eta = Rational{BigInt}(eps(R)) / 2, nextfloat(zero(R))
+        eta = nextfloat(zero(R))
         for m in (real_case ? (2, 8, 17, 65) : (1, 2, 8, 17, 65))
-            E = real_case ? 7m*u / (1 - m*u) + 17u : 20m*u / (1 - 2m*u) + 48u
-            B = (real_case ? 13 : 40) * m * Rational{BigInt}(eta)
+            E, B = qr_update_bounds(T, m)
             a = [isodd(i) ? prevfloat(R(2)) : R(-0.5) for i in 1:m]
             x = real_case ? a : complex.(a, reverse(a))
             # Repeated columns exercise cancellation; tiny columns isolate
@@ -553,17 +568,8 @@ end
             A = hcat(x, Y)
             scalar = IB.Unblocked(ref, ref, ref)
             panels = IB.is_blas_type(T) ? (scalar, IB.vectorized_geqrf(T)) : (scalar,)
-            jnorm = cld(m - 1, 2) + 1
-            g = if !real_case
-                (m + 3)*u / (1 - (m + 3)*u)
-            elseif R === Float64
-                (1 + 140u) / (1 - jnorm*u) - 1
-            else
-                (jnorm + 3)*u / (1 - (jnorm + 3)*u)
-            end
-            construction = (real_case ? 6 : 14) * u
-            h = (construction + g) / (1 - g)
-            D = (21//10) * (2h + h^2)
+            bounds = qr_column_bounds(T, m)
+            D, construction = bounds.defect, bounds.reconstruction
             for alg in panels, stride in (1, 2), gap in (m == 65 ? (1, 17) : (1,))
                 # Separate active rows across norm blocks and SIMD groups. Rows
                 # outside the support may be arbitrarily large in a trailing column.
@@ -608,6 +614,110 @@ end
                     @test within(c.forward2[j], c.column2[j], E, B)
                     @test within(c.residual2[j], c.column2[j], (1+D)*E+D, (1+D)*B)
                 end
+            end
+        end
+    end
+end
+
+@testitem "geqrf!: input bounds for successive reflectors" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    R = Rational{BigInt}
+    # The pivot norms are rational in these examples. The oracle starts
+    # from the input alone and checks every range before producing a budget.
+    function input_bounds(A, T)
+        m, n = size(A)
+        real_case = T <: Real
+        S = real_case ? R : Complex{R}
+        u = R(eps(real(T))) / 2
+        Y = S.(A)
+        errors = zeros(R, n)
+        P = one(R)
+        variation = one(R)
+        for j in 1:min(n, real_case ? m-1 : m)
+            a = Y[j:end, j]
+            l2 = sum(abs2, a)
+            L = isqrt(numerator(l2)) // isqrt(denominator(l2))
+            @assert L^2 == l2 && !iszero(real(first(a)))
+            @assert any(!iszero, a[2:end]) || !isreal(first(a))
+            e = errors[j]
+            eligible = any(-2:2) do exponent
+                s = R(2)^exponent
+                all(a) do x
+                    all(real_case ? (x,) : reim(x)) do part
+                        (iszero(part) && iszero(e)) || s/2+e <= abs(part) <= 2s-e
+                    end
+                end
+            end
+            eligible && e < L || return nothing
+            p = length(a)
+            bounds = qr_column_bounds(T, p)
+            g, D = bounds.diagonal, bounds.defect
+            gd = g+u*(1+g)
+            V = real_case ? (1+u)^2/((1-u)*(1-g))-1 : (11u+gd)/(1-gd)
+            coeff = g/(1-g)+(2u+u^2)*(1+1/(1-g))
+            J = (21//10)*coeff+6V+21*e/(L-e)
+            E, B = qr_update_bounds(T, p)
+            P *= 1+D
+            variation *= 1+J
+            errors[j] = e+g*(L+e)
+            beta = -sign(real(a[1]))*L
+            v = [one(S); a[2:end] ./ (a[1]-beta)]
+            t = 1-a[1]/beta
+            Y[j, j] = beta
+            Y[j+1:end, j] .= 0
+            for c in j+1:n
+                y = view(Y, j:m, c)
+                U = isqrt(ceil(BigInt, sum(abs2, y))) + 1
+                (U+errors[c])^2 <= 64p || return nothing
+                errors[c] += (J+E)*(U+errors[c])+B
+                y .-= (conj(t)*sum(conj.(v) .* y)) .* v
+            end
+        end
+        return (; R=Y, errors, P, K=variation-1)
+    end
+    # The first two active pivots in the wide case are -(1,2,2) and
+    # (9/4,3). The tall case takes three nonidentity reflectors.
+    wide = [-16 -58 8 0; -32 4 -12 0; -32 16 16 0] .// 16
+    tall = [16 -52 11; 32 -8 -90; 32 16 -28; 0 48 16] .// 16
+    # A nonreal coefficient in the first reflector and a nonreal final
+    # diagonal in the wide case distinguish H from its adjoint.
+    cwide = [-8-8im -23-15im 4+2im; -8-8im 7+15im -2+4im] ./ 8
+    ctall = [8+8im -20-9im; 8+8im 4+9im; 0 15+15im] ./ 8
+    # Extend the same first reflector by zeros. Identical active entries
+    # give the next columns exact norms 6 and 15 across several SIMD vectors.
+    long = zeros(17, 2)
+    long[1:3, 1] .= (1, 2, 2)
+    long[:, 2] .= 1.5
+    long[1:3, 2] .= (-2.5, -0.5, -0.5)
+    clong = zeros(ComplexF64, 33, 2)
+    clong[1:3, :] .= ctall
+    clong[4:end, 2] .= (15+15im)/8
+    for precision in (Float16, Float32, Float64), input in (wide, tall, cwide, ctall, long, clong)
+        T = eltype(input) <: Real ? precision : Complex{precision}
+        S = T <: Real ? R : Complex{R}
+        A = T.(input)
+        budget = input_bounds(A, T)
+        if precision === Float16 && (input === tall || input === long || input === clong)
+            # The next pivot's margin is narrower than the propagated bound.
+            @test isnothing(budget)
+            continue
+        end
+        @test !isnothing(budget)
+        isnothing(budget) && continue
+        m, n = size(A)
+        panels = precision === Float16 ? (IB.Reference(),) : (IB.Reference(), IB.vectorized_geqrf(T))
+        for alg in panels
+            F, tau = IB.geqrf!(copy(A), zeros(T, min(m, n)), alg)
+            c = qr_certificate(A, F, tau)
+            @test c.orthogonality2 <= (budget.P-1)^2
+            for j in 1:n
+                r = [i <= j ? S(F[i,j]) : zero(S) for i in 1:m]
+                @test sum(abs2, r-budget.R[:,j]) <= budget.errors[j]^2
+                # Square the residual bound exactly, keeping its single
+                # irrational cross term on the other side before squaring.
+                b = budget.P * budget.errors[j]
+                excess = c.residual2[j] - b^2 - budget.K^2*c.column2[j]
+                @test excess <= 0 || excess^2 <= 4b^2 * budget.K^2 * c.column2[j]
             end
         end
     end
@@ -871,7 +981,7 @@ end
     @test maximum(qr_certificate(A, F, tau).forward2) > 1//10
     c = qr_certificate(zeros(2, 2), zeros(2, 2), [3.0, 0])
     @test all(iszero, c.residual2)
-    @test c.orthogonality2 == 9 && c.defect == 3
+    @test c.orthogonality2 == c.orthogonality_bound2 == 9 && c.defect == 3
 end
 
 @testitem "Codegen: geqrf! column reflections avoid gathers" tags = [:codegen, :other] begin

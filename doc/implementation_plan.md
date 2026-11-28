@@ -9,13 +9,11 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Correctness and validation
 
-- Derive a priori QR residual bounds for the supported panel and block
-  schedules, extending the [single-column bounds for real and complex inputs](theory/chapters/factorizations.tex)
-  beyond 64 nonzero tail entries and the medium accumulator range, and to
-  successive trailing updates and compact block reflectors. Prove or
-  replace the empirical dimension-only budgets. A posteriori certificates do
-  not establish those constants. Any scaled reflector construction must be an explicit
-  algorithm if it changes reproducible results.
+- Extend the [a priori QR panel bounds](theory/chapters/factorizations.tex)
+  to compact block updates, inputs outside the medium range, and columns with
+  more than 64 active tail entries. Relax the separation conditions on successive
+  pivots and prove or replace the empirical dimension-only budgets. A change
+  to reproducible reflector arithmetic requires an explicit algorithm.
 - Validate the current branch on CI when a run is authorized and resources
   permit. Complete the full weekly sweep and verify that each of its eight
   shards (`--shard=k/8`) fits the runtime limit: on the Xeon W-2145 their

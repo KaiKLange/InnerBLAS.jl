@@ -2193,25 +2193,24 @@ gather. The opt-in codegen check `Codegen: geqrf! column reflections avoid
 gathers` counts the gathers of the unit-stride instances. The default, `vectorized_geqrf(T)`, is
 the vectorized composition: it uses no workspace, so a call with it gives
 the same bits with or without one.
-The reflector scalars are an
-output vector of the element type. The accuracy query returns the test-model
-depth `4 k (m + 4)` for a real type and twice that for a complex one, with
-underflow weight equal to the depth. Tests reconstruct the product of the
-stored reflectors in higher precision and check the residual columnwise;
-that product need not be exactly unitary. The theory derives a posteriori bounds from the stored reflector defects:
-with `δ_j = abs(abs2(τ_j) * h_j - 2real(τ_j)) * h_j`,
-`h_j = v_jᴴ v_j`, `P = prod(1 + δ_j)` and `d = P - 1`,
-`‖QᴴQ - I‖_F² <= m d²`. For `e = Qᴴa - r`, the column residual satisfies
-`‖Qr - a‖₂² <= 2P ‖e‖₂² + 2d² ‖a‖₂²`.
-The `qr_certificate` test helper evaluates these bounds and independent
-residuals with exact rational arithmetic on small matrices, including
-subnormal trailing columns, real and complex types and different schedules.
-Separate regression budgets require the defects and forward errors to be
-small; a valid certificate alone does not establish accuracy. These bounds
-require finite factors. Tiny columns can overflow the reciprocal used to
-construct a reflector, and are tested as a range limitation. The
-dimension-only constants remain empirical; they are not consequences of
-the a posteriori theorem.
+The reflector scalars use the matrix element type. For `k = min(m, n)`, the
+accuracy query returns the empirical depth `4 k (m + 4)` for real data and
+twice that for complex data. The underflow weight equals the depth. The
+[QR analysis](theory/chapters/factorizations.tex) gives input-dependent
+reconstruction and orthogonality bounds for reference and unblocked panels.
+The sufficient conditions constrain the magnitudes and signs of successive
+pivots in exact QR. They cover at most 65 rows in a full panel. For one
+reflector the bounds also apply to longer columns with at most 64 nonzero
+tail entries.
+
+For any schedule with finite stored factors, let `h_j = v_jᴴ v_j`,
+`δ_j = abs(abs2(τ_j) * h_j - 2real(τ_j)) * h_j`, `P = prod(1 + δ_j)`
+and `d = P - 1`. The Gram defect satisfies `‖QᴴQ - I‖_F <= d`. For
+`e = Qᴴa - r`, the column residual satisfies
+`‖Qr - a‖₂² <= 2P ‖e‖₂² + 2d² ‖a‖₂²`. The `qr_certificate` test helper
+checks the stored factors, reconstruction and Gram defect with exact rational
+arithmetic. Separate regression budgets check the size of the errors.
+Tiny columns can overflow the reciprocal used to construct a reflector.
 The blocked form,
 `Blocked(nb, update, solve, panel)`, factors the panel of each block with
 the algorithm `panel`, forms the triangular factor of the block's
