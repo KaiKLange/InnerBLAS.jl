@@ -226,3 +226,17 @@ end
                                   typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast shared GEMV batch checks alpha in compute precision" tags = [:products] begin
+    const IB = InnerBLAS
+    A = zeros(Float32, 512, 512)
+    A[end, :] .= 1
+    X = ones(Float32, 512, 4)
+    X[:, 2:2:end] .= -1
+    Y = zeros(Float32, 512, 4)
+    alg = IB.default_algorithm(IB.gemv_batch!, A, X, Y)
+    expected = IB.gemv_batch!('T', 1e39, A, X, 0, copy(Y), alg)
+    @test all(==(Inf32), expected[:, 1:2:end])
+    @test all(==(-Inf32), expected[:, 2:2:end])
+    @test IB.gemv_batch!('T', 1e39, A, X, 0, Y, IB.Fast()) == expected
+end

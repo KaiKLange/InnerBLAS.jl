@@ -191,6 +191,7 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     m, n, b = check_gemv_batch_dims(flag, A, X, Y)
     T = promote_type(eltype(A), eltype(X), eltype(Y))
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
+    alpha = convert_scalar(:gemv_batch!, :α, T, alpha)
     d = default_algorithm(gemv_batch!, A, X, Y)
     # A product adds α times the sum of each block of the inner dimension, so
     # an infinite α would turn the zero sum of a block into NaN.
@@ -226,7 +227,7 @@ The route applies when the output column occupies fewer than 256 bytes for
 1 MiB for a real type or 1.5 MiB for ComplexF32. Other inputs retain the
 ordinary batch loop, which shares matrix loads between pairs of columns.
 
-`α` must be finite. GEMM scales each inner-block sum by `α`; an infinite `α`
+`α` must be finite after conversion to the compute type. GEMM scales each inner-block sum by `α`; an infinite `α`
 could turn a zero block sum into NaN when the batch would return an infinity.
 Fast GEMV accuracy queries cover both routes.
 """
