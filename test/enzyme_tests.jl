@@ -212,6 +212,56 @@ end
     end
 end
 
+@testitem "Enzyme rules: QR on strided rows and identity reflectors" tags = [:enzyme, :ad] begin
+    using Enzyme, InnerBLAS
+    # Differentiate through the view and the public entry point. Odd rows
+    # hold the matrix; even rows retain their primal values and shadows.
+    function factor_odd_rows!(parent, tau)
+        InnerBLAS.geqrf!(view(parent, 1:2:size(parent, 1), :), tau, InnerBLAS.Reference())
+        return nothing
+    end
+    for T in (Float64, ComplexF64)
+        parent = fill(T(17), 6, 2)
+        parent[1:2:end, :] .= T[2 -1; 0 -3; 0 0]
+        T <: Complex && (parent[1, 2] += 2im)
+        # With real diagonal and zero tails QR takes the identity branch.
+        # Its derivative passes through every factor seed, including those
+        # below the diagonal, and discards the seeds of overwritten tau.
+        seed = reshape(T.(1:12), 6, 2)
+        T <: Complex && (seed .+= im .* reverse(seed; dims=1))
+        for mode in (Forward, Reverse)
+            A, dA = copy(parent), copy(seed)
+            tau, dtau = fill(T(11), 2), fill(T(-7), 2)
+            autodiff(mode, factor_odd_rows!, Const, Duplicated(A, dA), Duplicated(tau, dtau))
+            @test A == parent
+            @test dA == seed
+            @test all(iszero, tau)
+            @test all(iszero, dtau)
+        end
+    end
+
+    # For (3,4) the diagonal is -5 and the direction (4,-3) is
+    # perpendicular to the column. Differentiate beta, x/(alpha-beta)
+    # and 1-alpha/beta directly to obtain the three expected tangents.
+    parent = reshape([3.0, 17.0, 4.0, 17.0], 4, 1)
+    direction = reshape([4.0, 6.0, -3.0, 8.0], 4, 1)
+    A, dA = copy(parent), copy(direction)
+    tau, dtau = [11.0], [-7.0]
+    autodiff(Forward, factor_odd_rows!, Const, Duplicated(A, dA), Duplicated(tau, dtau))
+    @test vec(A) == [-5.0, 17.0, 0.5, 17.0]
+    @test tau ≈ [8/5]
+    @test vec(dA) ≈ [0, 6, -5/8, 8]
+    @test dtau ≈ [4/5]
+    # Seed the stored tail by 8 and tau by 5. Their weighted derivatives
+    # with respect to the two inputs are -4/25 and 3/25.
+    dA .= reshape([0.0, 6.0, 8.0, 8.0], 4, 1)
+    dtau .= 5
+    autodiff(Reverse, factor_odd_rows!, Const, Duplicated(copy(parent), dA),
+             Duplicated([11.0], dtau))
+    @test vec(dA) ≈ [-4/25, 6, 3/25, 8]
+    @test iszero(only(dtau))
+end
+
 @testitem "Enzyme rules: geqrf! agrees with finite differences" tags = [:enzyme, :ad] setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils
     using LinearAlgebra, Random, StableRNGs

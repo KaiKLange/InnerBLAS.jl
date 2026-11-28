@@ -56,9 +56,7 @@ explicit algorithm or an explicit `Fast` choice.
   two triangular products of `triangle_sum_product`.
 - Extend Enzyme boundary coverage for shadow types and inactive inputs. Add
   strided-view integration cases for `trmv!`, `trmm!`, `symm!`, `potrf!`,
-  `potrs!`, `trtri!`, `potri!`, `geqrf!` and batched kernels. Exercise the
-  Enzyme entry point on the identity-reflector QR case already covered by the
-  direct pullback test.
+  `potrs!`, `trtri!`, `potri!` and batched kernels.
 - Run `bench/ad_matrix_budget.jl` at orders and column counts beyond its
   32-by-8 defaults. Extend its two supported precisions, flags and scalar
   activity cases, and add full weighted and inverse-congruence calls. Define
