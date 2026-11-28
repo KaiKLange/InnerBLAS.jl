@@ -679,6 +679,33 @@ $\norm v_2^2\le1+[(1+11u)/((1-u)(1-g))]^2\le21/10$.
 This proves the orthogonality estimate for both spectral and Frobenius
 norms, since the defect has rank at most one.
 
+\paragraph{Vectorized norms in a single-column panel.}
+For binary32 and binary64 components the same real and complex bounds
+hold with \code{Vectorized} or \code{Nrm2Sequential} as the norm of
+\code{Unblocked}, including the default vectorized panel. To see why
+the serial depth still bounds a SIMD reduction, let $b$ be the number
+of nonzero real components in the tail. Prune exact additions of zero
+from the lane sums and the final addition trees. Each nonzero square
+appears once. Its path contains at most one rounding for the square
+and $b-1$ effective additions, since each addition on the path joins
+at least one other square. A fused square and addition has only one
+rounding. Thus the sum lies between $(1-u)^b\norm x_2^2$ and
+$(1+u)^b\norm x_2^2$. The initial zero lanes, short-vector handling
+and zero padding leave these bounds intact. The single real entry
+shortcut gives its absolute value exactly.
+
+This argument applies on the stated magnitude range: the bound for
+any partial sum is below $8800$, and every nonzero square is normal.
+In the supported SIMD formats the smallest lane transfer threshold is
+at least $2^{127-10}$: at most 256 elements, hence at most 512 real
+components, occupy an iteration. No nonzero accumulator is transferred.
+When the medium group is reclassified its trial sums are discarded.
+Since $b\le q$ for real data and $b\le2q$ for complex data, the
+diagonal estimates above follow after the square root. A vectorized
+tail update uses the same component products and FMAs as scalar
+scaling. With one column the panel has no trailing update, so the
+reconstruction and orthogonality conclusions follow unchanged.
+
 \subsection{A posteriori bounds for the stored factors}
 
 A bound that includes the actual reflector defects avoids assuming exact

@@ -447,11 +447,15 @@ end
             @test c.orthogonality2 <= defect_bound(1)^2
         end
         lengths = T === Float64 ? (1:64) : (2, 3, 7, 32, 63, 64)
-        for q in lengths, e in (-2, 2), sparse in (false, true)
+        ref = IB.Reference()
+        panels = IB.is_blas_type(T) ?
+                 (ref, IB.vectorized_geqrf(T), IB.Unblocked(IB.Nrm2Sequential{4,3}(), ref, ref)) :
+                 (ref,)
+        for q in lengths, e in (-2, 2), sparse in (false, true), alg in panels
             entries = (T(-0.5), nextfloat(T(1)), prevfloat(T(-1)), T(2))
             x = [sparse && i != q ? zero(T) : ldexp(entries[mod1(i, 4)], e) for i in 1:q]
             A = reshape([ldexp(T(-1.5), e); x], :, 1)
-            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), alg)
             # Apply the stored reflector to R in exact arithmetic. Its Gram
             # defect has rank one, so a dense rational matrix is unnecessary.
             S = Rational{BigInt}
@@ -489,13 +493,17 @@ end
                 @test c.orthogonality2 <= ((21//10) * (2h + h^2))^2
             end
         end
-        for q in 1:64, sparse in (false, true), e in (-2, 2)
+        ref = IB.Reference()
+        panels = IB.is_blas_type(T) ?
+                 (ref, IB.vectorized_geqrf(T), IB.Unblocked(IB.Nrm2Sequential{4,3}(), ref, ref)) :
+                 (ref,)
+        for q in 1:64, sparse in (false, true), e in (-2, 2), alg in panels
             components = (T(-0.5, 2), T(0, -1), T(nextfloat(one(R)), prevfloat(one(R))), T(1, 0))
             diagonals = (T(-2, 0.5), T(0.5, -2), T(0, 1), T(0), T(-1, 0))
             alpha = diagonals[mod1(q, length(diagonals))]
             x = [sparse && i != q ? zero(T) : components[mod1(i, 4)] for i in 1:q]
             A = reshape([alpha; x] .* ldexp(one(R), e), :, 1)
-            F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+            F, tau = IB.geqrf!(copy(A), zeros(T, 1), alg)
             v = [one(S); S.(F[2:end])]
             beta, t = S(F[1]), S(only(tau))
             # Q*R uses tau; applying Q' to a column uses its conjugate.
