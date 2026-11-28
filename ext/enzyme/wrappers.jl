@@ -137,3 +137,34 @@ for g in (:trsm!, :trmm!)
 end
 
 
+
+# The flag rule works on the stored triangles. Return the wrapper around
+# the written primal and shadow, preserving the public call's return type.
+function congruence_arguments(α, A, U, β, C, rest)
+    f, basis, trans = IB.congruence_form(A.val, U.val, C.val)
+    V = basis === U.val ? U : unwrap_with(parent, U)
+    args = (Const(C.val.uplo), Const(trans), Const(A.val.uplo), α, unwrap_with(parent, A),
+            V, β, unwrap_with(parent, C), rest...)
+    return Const(f), args
+end
+
+function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.congruence!)}, RT::Type,
+                             α, A, U, β, C, rest::Annotation...)
+    f, args = congruence_arguments(α, A, U, β, C, rest)
+    EnzymeRules.forward(config, f, RT, args...)
+    return forward_return(config, C)
+end
+
+function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.congruence!)},
+                                      RT::Type, α, A, U, β, C, rest::Annotation...)
+    f, args = congruence_arguments(α, A, U, β, C, rest)
+    result = EnzymeRules.augmented_primal(flag_config(config, 1, 3), f, RT, args...)
+    return augmented_array_return(config, C, result.tape)
+end
+
+function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.congruence!)}, dret, tape,
+                             α, A, U, β, C, rest::Annotation...)
+    f, args = congruence_arguments(α, A, U, β, C, rest)
+    r = EnzymeRules.reverse(flag_config(config, 1, 3), f, dret, tape, args...)
+    return drop_flags(r, 1, 3)
+end

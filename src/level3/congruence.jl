@@ -110,13 +110,17 @@ function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Num
                      C::SymmetricWrapper, ws::Workspace,
                      alg::Algorithm=plain_algorithm(sycong!, parent(A), unwrap_basis(U),
                                                       parent(C)))
+    f, basis, trans = congruence_form(A, U, C)
+    f(C.uplo, trans, A.uplo, α, parent(A), basis, β, parent(C), ws, alg)
+    return C
+end
+
+function congruence_form(A::SymmetricWrapper, U::AbstractMatrix, C::SymmetricWrapper)
     herm = eltype(A) <: Real ? C isa LinearAlgebra.Hermitian : A isa LinearAlgebra.Hermitian
     eltype(C) <: Complex && herm != (C isa LinearAlgebra.Hermitian) &&
         throw_congruence_kind(herm)
-    V, trans = congruence_basis(U, Val(herm))
-    f = herm ? hecong! : sycong!
-    f(C.uplo, trans, A.uplo, α, parent(A), V, β, parent(C), ws, alg)
-    return C
+    basis, trans = congruence_basis(U, Val(herm))
+    return (herm ? hecong! : sycong!), basis, trans
 end
 
 # The basis of a congruence wrapper and its flag: `transpose(V)` of a
