@@ -7,6 +7,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 indexed views and Fast dispatch, November 28](2026-11-28_m1_indexed_views.md) | Allocation-free descending indices, stride-two triangular operands and Float64 dot products |
 | [Package image size, November 26](2026-11-26_image_size.md) | What the package image of `e2157bf` holds on a Xeon W-2145, its build time and memory by partitions, compression and debug level, its loading, the element types of the workload, first calls outside it, and Julia 1.14.0-beta1 |
 | [Packing thresholds, November 22](2026-11-22_gemm_thresholds.md) | The packed against the unpacked driver of `gemm!` and the rank-k products on a Xeon W-2145 over shapes to 512 for the `default` and `:avx512` profiles, the 26 table entries changed, and their check on a third run |
 | [Shapes of the wide tile, November 22](2026-11-22_plain_shapes.md) | Both tiles of `gemm!` without an algorithm on a Xeon W-2145 for 35,152 combinations of dimensions and flags, the rule of the shapes that run the wide tile, and the losses that remain |

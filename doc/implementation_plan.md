@@ -63,6 +63,12 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements still needed
 
+- Measure transposed Fast TRMV and TRSV on strided vectors using an aligned
+  copy in the supplied byte workspace. Cover the crossover by element type,
+  stride and order. Compare widened Fast with ordinary Fast when promotion
+  preserves the element type, by kernel and shape. The [M1 diagnostics](../bench/results/2026-11-28_m1_indexed_views.md)
+  cover Float64 triangular operations and dot products.
+
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
   two-caller Level 3 and the missing Level 1 type/caller pairs. Extend Level 1
   beyond 65,536 elements. Obtain independent accepted repeats where only one
