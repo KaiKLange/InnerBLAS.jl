@@ -35,8 +35,17 @@
         end
     end
     workflow = read(joinpath(@__DIR__, "..", ".github", "workflows", "CI.yml"), String)
+    # Weekly jobs list each domain once. Push jobs list each shard of a
+    # domain once so that no test is omitted or run twice.
+    push_shards = Dict(domain => Tuple{Int,Int}[] for domain in TestSelection.DOMAINS)
+    for entry in eachmatch(r"- \{group: (\w+), shard: \"(\d+/\d+)\"\}", workflow)
+        push!(push_shards[Symbol(entry[1])], TestSelection.parse_shard(entry[2]))
+    end
     for domain in TestSelection.DOMAINS
-        @test count("          - $domain\n", workflow) == 2
+        @test count("          - $domain\n", workflow) == 1
+        shards = sort(push_shards[domain])
+        n = length(shards)
+        @test n > 0 && shards == [(i, n) for i in 1:n]
     end
     @test !occursin("matrix.group.filter", workflow)
     @test occursin("--tag=allocation", workflow)

@@ -393,19 +393,14 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the correctness and allocation suite on Linux with the current Julia release
-and four threads, split on seven independent runners, because one process
-keeps the code it compiles for every item it runs, the products and the
-structured kernels together exceed the memory of one runner, and a job
-has 90 minutes: the matrix products (the items of `gemm`, `syrk`, `herk`
-and the profiles), the structured products, factorizations, inverses and
-solves (the items of `symm`, `trmm`, `trsm`, the factorizations, `trtri`,
-`potri`, `potrs` and `getrs`), the compositions (the pullbacks, the
-congruences and the reductions), the Enzyme rules in two groups, those of the Cholesky and LU
-factorizations and of the triple products and the others (the items named
-`Enzyme rules`, which compile the rules and the differentiated test
-functions), the contracts with the matrix layouts, the `Tuned`, batch and
-checked-integer items, and the remaining tests;
-documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
+and four threads. Fourteen parallel jobs cover the seven test domains, with
+a 90-minute limit per job. The `other` domain uses four shards, `structured`
+and `enzyme` use three each, and `products`, `compositions`, `contracts` and
+`enzyme_factorizations` use one each. The test name determines its shard.
+To reproduce one selection locally, pass, for example,
+`test_args=["--workers=1", "--group=structured", "--shard=2/3"]` to
+`Pkg.test`. Documentation-only changes skip the push and pull-request suite.
+Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same complementary groups, so every default test item runs once;
 the metadata test checks that every item has exactly one domain tag.

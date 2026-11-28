@@ -14,8 +14,8 @@ explicit algorithm or an explicit `Fast` choice.
   more than 64 active tail entries. Relax the separation conditions for
   uncertain pivots and prove or replace the empirical dimension-only budgets. A change
   to reproducible reflector arithmetic requires an explicit algorithm.
-- Complete hosted Linux coverage of the other, structured and Enzyme domains
-  within the CI budget, and obtain a generic-x86 arithmetic and package-image
+- Verify that the new push and pull-request shards for the other, structured
+  and Enzyme domains complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
   result. The [November 28 run](history/ci_runtime_observations.md) records
   completed items, worker restarts and the interruption points. Measure each weekly shard on hosted Linux, including package-image
   construction, against the 90-minute job limit. The [complete M1 sweep](../bench/results/2026-11-28_m1_validation/README.md)
