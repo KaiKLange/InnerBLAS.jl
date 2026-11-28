@@ -2336,8 +2336,11 @@ the product on the block. Below 24 columns, with 64 and 128 columns before
 the block, the copies took 0.41 to 0.75 (ComplexF32) and 0.65 to 0.91
 (ComplexF64) of the time on the block and 0.83 to 0.99 (Float32, from 8
 columns) of the time on the copy of the adjoint. The workspace query
-includes `min(n - nb, 64) nb` elements, `nb^2` more for the conjugate of a
-complex block, and the transposed copy of a diagonal block. On the Xeon W-2145 at orders 100 to 1024 the product of the block
+uses the largest trailing block size `b = min(nb, n - nb)` when `n > nb`.
+On the row-copy path it allows `b * min(n - b, 64)` elements for the row
+and another `b^2` for a complex conjugate block. Below the threshold
+only a real block needs a copy. The diagonal copy reuses this workspace.
+On the Xeon W-2145 at orders 100 to 1024 the product of the block
 rows takes 0.56 to 0.81 (Float32), 0.61 to 0.78 (Float64, 0.98 at order
 1024, whose columns are 8 KiB apart), 0.42 to 0.51 (ComplexF32) and 0.68 to
 0.85 (ComplexF64) of the time of the product on a copy of the adjoint of

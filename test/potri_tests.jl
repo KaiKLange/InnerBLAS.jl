@@ -334,6 +334,15 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         d = IB.default_algorithm(IB.potri!, T)
         t = T <: Complex ? 'C' : 'T'
+        # A direct row-product call supplies its block and preceding columns
+        # independently. The full factorization partitions them by nb.
+        function row_bytes(b, preceding)
+            if b < IB.lauum_row_order(T)
+                return T <: Real ? b^2 * sizeof(T) + 63 : 0
+            end
+            row = min(preceding, 64) * b * sizeof(T) + 63
+            return T <: Complex ? row + b^2 * sizeof(T) + 63 : row
+        end
         # The product of a block row with the adjoint of a block: on the
         # block, on a copy of its adjoint from the left, and on the
         # transpose of the row from the right by the conjugate of the block,
@@ -364,7 +373,7 @@ end
             expected = copy(A)
             expected[block, before] .= IB.trmm!('L', 'L', t, 'N', 1.0, D, A[block, before],
                                                 d.panel)
-            ws = zeros(UInt8, max(IB.lauum_row_bytes(T, b, k + b), b^2 * sizeof(T) + 63))
+            ws = zeros(UInt8, row_bytes(b, k))
             IB.lauum_row_product!(d.panel, A, view(A, block, (k + 1):(k + b)), block, before,
                                   ws)
             @test bits_equal(A, expected)
@@ -413,8 +422,8 @@ end
         # 64 columns of a block row. A diagonal block of Float32 or
         # ComplexF32 takes a transposed copy from the order of
         # `LAUUM_TRANSPOSED_BLOCK`, with any panel.
-        bytes(n, nb) = min(n - nb, 64) * nb * sizeof(T) + 63 +
-                       (T <: Complex ? nb^2 * sizeof(T) + 63 : 0)
+        bytes(n, nb) = maximum(j -> row_bytes(min(nb, n - j + 1), j - 1),
+                               (nb + 1):nb:n; init=0)
         least = IB.LAUUM_TRANSPOSED_BLOCK[Symbol(T)]
         copied = T in (Float32, ComplexF32)
         @test copied == (least !== nothing)

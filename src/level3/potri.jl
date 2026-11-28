@@ -115,9 +115,12 @@ use for `A` of order `n` and element type `T`: the maximum of
 right of the block, and 0 for the reference algorithm. For a BLAS type with
 a vectorized panel and more than one block, and for a real type blocks of
 at most 384 columns, it also holds the copy of a block row that the lower
-product takes, `min(n - nb, 64) nb` elements at a 64-byte boundary, and for
-Float32 and ComplexF32 the transposed copy of a diagonal block of
-`min(n, nb)` columns from the order of `LAUUM_TRANSPOSED_BLOCK`. The
+product takes. With `b = min(nb, n - nb)` trailing rows, the row-copy path
+uses up to `b * min(n - b, 64)` elements and, for complex data, another
+`b^2` for the conjugate block. Below the row-copy threshold only real data
+needs a copy, of `b^2` elements. Each buffer starts at a 64-byte boundary.
+Float32 and ComplexF32 can reuse the space for the transposed diagonal
+block of `min(n, nb)` columns from the order of `LAUUM_TRANSPOSED_BLOCK`. The
 rules of `gemm_workspace_size` apply, with the checks of `potri!`.
 """
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
