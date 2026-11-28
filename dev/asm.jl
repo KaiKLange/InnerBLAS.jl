@@ -550,11 +550,13 @@ Two listings of the same code from two sessions or two checkouts normalize
 to the same text.
 """
 function normalize_listing(text::AbstractString)
-    out = replace(text, r"\b((?:julia|jfptr|j)_[^\s\"]*?)_\d+(?=[\"\s,:()]|$)"m => s"\1")
+    # Mach-O prefixes external symbols with an underscore. A relocation
+    # suffix such as @GOTPAGE follows the symbol and belongs to the operand.
+    out = replace(text, r"\b(_?(?:julia|jfptr|j)_[^\s\"]*?)_\d+(?=[\"@\s,:()]|$)"m => s"\1")
     out = replace(out, r"(?<=[^#])#\d+(?=\"|\.jit)" => "")
     out = replace(out, r"##\d+" => "##")
     out = replace(out, r"^(\s*\.set\s+.*,\s*)\d+\s*$"m => s"\1<address>")
-    return replace(out, r"(?<=\S)[ \t]{2,}(?=#)" => " ")
+    return replace(out, r"(?<=\S)[ \t]{2,}(?=[#;])" => " ")
 end
 
 """

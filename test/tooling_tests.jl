@@ -257,6 +257,9 @@ end
     listing = """
     \t.globl\tjulia_vdot_3972                 # -- Begin function julia_vdot_3972
     julia_vdot_3972:                        # @julia_vdot_3972
+    "_julia_copy_kernel!_939883":          ; @"julia_copy_kernel!_939883"
+    \tadrp\tx0, _jfptr_vdot_5482@GOTPAGE
+    \tbl\t_j_realigned_dot_3977
     \tmovabsq\t\$j_realigned_dot_3977, %rax
     \tmovabsq\t\$"j_#gemm_tile_store!##0_3662", %r14
     \t.size\t"julia_gemm_tile!_3612", .Lfunc_end0-"julia_gemm_tile!_3612"
@@ -272,6 +275,9 @@ end
     expected = """
     \t.globl\tjulia_vdot # -- Begin function julia_vdot
     julia_vdot: # @julia_vdot
+    "_julia_copy_kernel!": ; @"julia_copy_kernel!"
+    \tadrp\tx0, _jfptr_vdot@GOTPAGE
+    \tbl\t_j_realigned_dot
     \tmovabsq\t\$j_realigned_dot, %rax
     \tmovabsq\t\$"j_#gemm_tile_store!##", %r14
     \t.size\t"julia_gemm_tile!", .Lfunc_end0-"julia_gemm_tile!"
