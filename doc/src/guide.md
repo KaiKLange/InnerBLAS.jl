@@ -398,15 +398,17 @@ differentiate low-level SIMD code.
 `sumsq` and packed-operand calls have no rules. Differentiate a norm through
 `nrm2`, and products through their ordinary matrix forms. A differentiated
 packed-operand call raises `ArgumentError`. Scalar `rotg` is differentiated by
-Enzyme without a custom rule. The derivative of `asum` is the component sign,
-with zero at zero. The Cholesky and LU rules preserve the integer status
+Enzyme without a custom rule. The Enzyme rule for `asum` uses the sign of each
+real component and assigns zero derivative at zero. ForwardDiff follows its
+`abs` rule, which gives derivative +1 at positive zero for a unit tangent. The Cholesky and LU rules preserve the integer status
 returned with the factors. The QR rule returns the factor array and the
 reflector coefficients.
 
 Forward rules compute tangents with kernels; reverse rules compute cotangents
 with the pullbacks above, including active scalar contributions. When the
 triangle is constant, triangular rules compute only the right-hand-side
-cotangent. Triple-product rules apply the product rule with matrix products,
+cotangent. The `congruence!` wrapper uses the rule for its symmetric or Hermitian flag form.
+Triple-product rules apply the product rule with matrix products,
 diagonal weighting and triangular solves. They retain diagonal vectors and
 triangular factors as structured data and share repeated factor snapshots
 within a call. Their derivative arithmetic has its own explicit association.

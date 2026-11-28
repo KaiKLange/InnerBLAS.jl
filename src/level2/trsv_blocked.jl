@@ -13,8 +13,7 @@
 # blocks from the first; a backward one from the last. The order of the sums
 # differs from the default, so the bits depend on `W` and the block size.
 #
-# It runs for a BLAS element type with unit-stride `A` and `x` from order
-# the order after `TRSV_FAST_ORDER`; other calls take the default.
+# It runs for unit-stride BLAS operands above the type-specific TRSV_FAST_ORDER.
 
 """
     BlockedTrsv{W,U}()

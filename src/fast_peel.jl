@@ -134,6 +134,11 @@ const GEMV_HEAD_ROWS = 4
     return r >= GEMV_HEAD_ROWS && (k > W || W >= 16) ? r : 0
 end
 
+# Whether a head of `h` elements exists and fits the first vector of `W`
+# elements, as it does for every vector of 64 bytes and more. A longer head
+# takes the loops without one.
+@inline peel_head(::Val{W}, h::Int) where {W} = 0 < h < W
+
 """
     peel_count(T, p::Ptr) -> Int
 
@@ -141,11 +146,6 @@ The number of elements of `T` from the address `p` to the next multiple of
 64 bytes: 0 for an aligned address, and 0 when the distance is not a
 multiple of the element size, where no element starts at such an address.
 """
-# Whether a head of `h` elements exists and fits the first vector of `W`
-# elements, as it does for every vector of 64 bytes and more. A longer head
-# takes the loops without one.
-@inline peel_head(::Val{W}, h::Int) where {W} = 0 < h < W
-
 @inline function peel_count(::Type{T}, p::Ptr) where {T}
     bytes = Int((-UInt(p)) & UInt(63))
     return bytes % sizeof(T) == 0 ? bytes ÷ sizeof(T) : 0

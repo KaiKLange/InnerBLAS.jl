@@ -12,7 +12,9 @@ with the other lanes zero (`rget_partial`), in place of the serial tail: the
 real dot products, `asum` and `axpy_dot!` of `Fast` on unit-stride operands
 of one BLAS element type below the sizes of `Peeled`, from `W` elements and
 for lengths that are not multiples of `W` (`masked_tail`), `axpy_dot!` for
-a tail of at least four elements (`masked_update_tail`). An internal
+a tail of at least four elements (`masked_update_tail`). For larger unit-stride
+inputs, `asum` also uses this loop with four accumulators from
+`FAST_ASUM_WIDE_BYTES` up to the peeling threshold, including full vectors. An internal
 algorithm; on other operands it runs `Vectorized{W,U}()` with its bits.
 
 Each accumulator takes at most `k = ⌈n/(U W)⌉` vectors, so the depth is that
