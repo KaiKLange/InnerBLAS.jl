@@ -169,7 +169,7 @@ for g in (:dot, :dotc, :dotu, :nrm2, :asum, :axpy!, :axpby!, :axpy_dot!, :scal!,
           :syr2!, :her2!, :trsv!, :trmv!, :gemv_batch!, :ger_batch!, :gerc_batch!,
           :trsv_batch!, :nrm2_batch!, :gemm!, :gemmt!, :symm!, :hemm!, :syrk!, :herk!,
           :syr2k!, :her2k!, :trsm!, :trmm!, :gemm3!, :gemmw!, :syrkw!, :herkw!, :sycong!,
-          :hecong!, :sy2cong!, :he2cong!, :pocong!, :sygst!, :hegst!, :potrf!, :potrs!,
+          :hecong!, :congruence!, :sy2cong!, :he2cong!, :pocong!, :sygst!, :hegst!, :potrf!, :potrs!,
           :getrf!, :getrs!, :trtri!, :potri!, :geqrf!)
     @eval begin
         function EnzymeRules.forward(config::FwdConfig, f::Const{typeof(IB.$g)}, RT::Type,

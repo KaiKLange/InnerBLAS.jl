@@ -20,3 +20,20 @@
         @test first(r) == sum(LowerTriangular(expected))
     end
 end
+
+@testitem "Enzyme congruence wrapper shares the primal across tangent directions" tags = [:enzyme, :ad] begin
+    using Enzyme, LinearAlgebra
+    const IB = InnerBLAS
+    alg = IB.Reference()
+    A = Hermitian(ComplexF64[2 im; 0 3], :U)
+    V = ComplexF64[1 im; 2 3]
+    expected = V * Matrix(A) * V'
+    output() = Hermitian(zeros(ComplexF64, 2, 2), :L)
+    C, d1, d2 = output(), output(), output()
+    ws = zeros(UInt8, IB.sycong_workspace_size(ComplexF64, 'N', 2, 2, alg))
+    autodiff(Forward, IB.congruence!, BatchDuplicated(1.0, (2.0, -1.0)), Const(A),
+             Const(V'), Const(0.0), BatchDuplicated(C, (d1, d2)), Const(ws), Const(alg))
+    @test Matrix(C) == expected
+    @test Matrix(d1) == 2expected
+    @test Matrix(d2) == -expected
+end
