@@ -19,11 +19,12 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trmm!)}, ::Type,
     Bold = B isa Dup && (A isa Dup || α isa Dup) ? copy(B.val) : nothing
     if B isa Dup
         # dX = α M dB + α dM B + dα M B, with the B before the call.
-        dX = B.dval
         # The algorithm of the call, which may widen, and its compute type
         # for the tangent.
         alg = derivative_algorithm(IB.default_algorithm(IB.trmm!, value(A), B.val), rest)
         T = IB.compute_type(alg, value(A), B.val)
+        dX = tangent_buffer(alg, T, B.dval, value(α))
+        dX === B.dval || (alg = widened_derivative(alg, T))
         ws = zeros(UInt8, IB.trmm_workspace_size(T, s, size(dX)..., alg))
         IB.trmm!(s, u, t, d, value(α), value(A), dX, ws, alg)
         if A isa Dup
@@ -34,6 +35,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trmm!)}, ::Type,
         end
         α isa Dup &&
             (dX .+= IB.trmm!(s, u, t, d, α.dval, value(A), copyto!(similar(Bold, T), Bold)))
+        store_tangent!(B.dval, dX)
     end
     primal_call(() -> IB.trmm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
     return forward_return(config, B)

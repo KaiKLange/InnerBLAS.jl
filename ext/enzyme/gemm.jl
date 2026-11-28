@@ -6,11 +6,12 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemm!)}, ::Type,
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, value(A), value(B), C.val), rest)
     a, b = tA.val, tB.val
     if C isa Dup
-        dC = C.dval
         Cold = β isa Dup ? copy(C.val) : nothing
-        m, n = size(dC)
+        m, n = size(C.dval)
         k = size(value(A), a == 'N' || a == 'n' ? 2 : 1)
         T = IB.compute_type(alg, value(A), value(B), C.val)
+        dC = tangent_buffer(alg, T, C.dval, value(β))
+        dC === C.dval || (alg = widened_derivative(alg, T))
         ws = tangent_workspace(alg, () -> IB.gemm_workspace_size(T, m, n, k, alg))
         # dC = β dC + α (op(dA) op(B) + op(A) op(dB)) + dα op(A) op(B) + dβ C.
         s = value(β)
@@ -32,6 +33,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemm!)}, ::Type,
             scalar_tangent!(IB.gemm!, (value(A), value(B), C.val), rest,
                             β.dval, Cold, dC)
         end
+        store_tangent!(C.dval, dC)
     end
     primal_call() do
         IB.gemm!(a, b, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)

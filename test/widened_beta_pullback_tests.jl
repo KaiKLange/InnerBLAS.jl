@@ -18,3 +18,27 @@
         @test derivatives[5] == 2.0
     end
 end
+
+@testitem "Enzyme widened product tangents round after cancellation" tags = [:enzyme, :ad] begin
+    using Enzyme
+    const IB = InnerBLAS
+    # Exact products of two Float32 values need up to 48 significand bits.
+    # Equal and opposite terms must cancel before the shadow store.
+    v = nextfloat(1f0)
+    for policy in (IB.Reference(), IB.Fast())
+        alg = IB.Widened{Float64}(policy)
+        operand(x) = Duplicated(fill(v, 1, 1), fill(x, 1, 1))
+        C = operand(0f0)
+        autodiff(Forward, IB.gemm!, Const('N'), Const('N'), Const(1), operand(v),
+                 operand(-v), Const(0), C, Const(alg))
+        @test iszero(only(C.dval))
+        y = Duplicated([0f0], [0f0])
+        autodiff(Forward, IB.gemv!, Const('N'), Const(1), operand(v),
+                 Duplicated([v], [-v]), Const(0), y, Const(alg))
+        @test iszero(only(y.dval))
+        B = operand(-v)
+        autodiff(Forward, IB.trmm!, Const('L'), Const('U'), Const('N'), Const('N'),
+                 Const(1), operand(v), B, Const(alg))
+        @test iszero(only(B.dval))
+    end
+end

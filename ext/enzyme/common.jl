@@ -49,6 +49,21 @@ widened_derivative(::IB.Widened{<:AbstractFloat,IB.Reference}, ::Type{T}) where 
     IB.Widened{real(T)}(IB.Reference())
 widened_derivative(::IB.Widened, ::Type{T}) where {T} = IB.Widened{real(T)}(IB.Fast())
 
+# Sum derivative terms in the widened primal precision, then round the
+# completed tangent once into its shadow. A zero coefficient discards the
+# previous shadow, which may contain uninitialized elements.
+tangent_buffer(::IB.Algorithm, T, shadow, scale) = shadow
+function tangent_buffer(::IB.Widened, ::Type{T}, shadow, scale) where {T}
+    eltype(shadow) === T && return shadow
+    buffer = similar(shadow, T)
+    IB.exact_zero(scale) || copyto!(buffer, shadow)
+    return buffer
+end
+function store_tangent!(shadow, buffer)
+    shadow === buffer || map!(x -> IB.store_value(eltype(shadow), x), shadow, buffer)
+    return shadow
+end
+
 # Allocate tangent workspace only when the derivative algorithm requires
 # it. This storage belongs to the Enzyme rule, not to a kernel call.
 tangent_workspace(alg, bytes) = IB.requires_workspace(alg) ? (zeros(UInt8, bytes()),) : ()
