@@ -35,11 +35,10 @@ For reproducible inner algorithms, only `nb` changes the result's bits;
 
 The residual bound has the form `|X*A-I| <= K*γ(D)*|X|*|A|`, with depth
 `D` from [`rounding_depth`](@ref); see the theory chapter on factorizations,
-inverses and solves. Size the optional byte workspace with
-[`trtri_workspace_size`](@ref). A required solve workspace counts only the
-right side of a Sided solve. A larger workspace may also hold TRMM's packed
-blocks, sized by `trmm_workspace_size(T, 'L', rows, nb, panel)`, without
-changing reproducible arithmetic.
+inverses and solves. When passing a workspace, supply at least
+[`trtri_workspace_size`](@ref) bytes. The blocked algorithm reuses that
+buffer for right-side solves and left-side triangular products, so the
+query includes the larger requirement across all blocks.
 
 A call without an algorithm runs [`Fast`](@ref). The reproducible default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
 [`Fast`](@ref) selects that algorithm, or the profile's solve and panel
@@ -419,8 +418,7 @@ end
                                         W::AbstractMatrix{T}, ws::Union{Workspace,Nothing},
                                         alg::Algorithm) where {T}
     o = one(real(T))
-    (ws === nothing || length(ws) < trmm_workspace_size(T, 'L', size(W)..., alg)) &&
-        return trmm!('L', uplo, 'N', diag, o, X, W, alg)
+    ws === nothing && return trmm!('L', uplo, 'N', diag, o, X, W, alg)
     return trmm!('L', uplo, 'N', diag, o, X, W, ws, alg)
 end
 @inline function compose_trtri_solve!(uplo::Char, diag::Char, A::AbstractMatrix{T},
