@@ -553,35 +553,52 @@ end
             A = hcat(x, Y)
             scalar = IB.Unblocked(ref, ref, ref)
             panels = IB.is_blas_type(T) ? (scalar, IB.vectorized_geqrf(T)) : (scalar,)
-            for alg in panels, stride in (1, 2)
-                storage = zeros(T, stride*m, size(A, 2))
-                F = view(storage, 1:stride:stride*m, :)
-                F .= A
-                tau = zeros(T, 1)
-                IB.geqrf!(view(F, :, 1:1), tau, alg)
-                t = only(tau)
-                v = [one(S); S.(F[2:end, 1])]
-                # Observe the whole first update before later reflectors reuse its storage.
-                IB.reflect_columns!(IB.reflect_product(alg.product), alg.update, IB.layout(F),
-                                    F, 1, m, 2, size(F, 2), -conj(t))
-                for j in axes(Y, 2)
-                    y = S.(Y[:, j])
-                    exact = y - (conj(S(t)) * sum(conj.(v) .* y)) .* v
-                    @test within(sum(abs2, S.(F[:, j+1]) - exact), sum(abs2, y), E, B)
-                end
-            end
-            # Only one reflector acts on a real two-row or a complex one-row matrix.
-            m == (real_case ? 2 : 1) || continue
+            jnorm = cld(m - 1, 2) + 1
             g = if !real_case
-                4u / (1 - 4u)
+                (m + 3)*u / (1 - (m + 3)*u)
             elseif R === Float64
-                (1 + 140u) / (1 - 2u) - 1
+                (1 + 140u) / (1 - jnorm*u) - 1
             else
-                5u / (1 - 5u)
+                (jnorm + 3)*u / (1 - (jnorm + 3)*u)
             end
             construction = (real_case ? 6 : 14) * u
             h = (construction + g) / (1 - g)
             D = (21//10) * (2h + h^2)
+            for alg in panels, stride in (1, 2), gap in (m == 65 ? (1, 17) : (1,))
+                # Separate active rows across norm blocks and SIMD groups. Rows
+                # outside the support may be arbitrarily large in a trailing column.
+                height = 1 + gap*(m - 1)
+                rows = 1:gap:height
+                storage = zeros(T, stride*height, size(A, 2))
+                F = view(storage, 1:stride:stride*height, :)
+                F[:, 2:end] .= floatmax(R)
+                F[rows, :] .= A
+                tau = zeros(T, 1)
+                IB.geqrf!(view(F, :, 1:1), tau, alg)
+                t = only(tau)
+                v = [one(S); S.(F[rows[2:end], 1])]
+                # Observe the whole first update before later reflectors reuse its storage.
+                IB.reflect_columns!(IB.reflect_product(alg.product), alg.update, IB.layout(F),
+                                    F, 1, height, 2, size(F, 2), -conj(t))
+                if gap > 1
+                    unused = setdiff(1:height, rows)
+                    @test all(iszero, F[unused, 1])
+                    @test all(==(floatmax(R)), F[unused, 2:end])
+                    beta = S(F[1, 1])
+                    residual = (-beta * S(t)) .* v - S.(x)
+                    residual[1] += beta
+                    @test sum(abs2, residual) <= construction^2 * sum(abs2, S.(x))
+                    vv = sum(abs2, v)
+                    @test abs(abs2(S(t))*vv - 2real(S(t))) * vv <= D
+                end
+                for j in axes(Y, 2)
+                    y = S.(Y[:, j])
+                    exact = y - (conj(S(t)) * sum(conj.(v) .* y)) .* v
+                    @test within(sum(abs2, S.(F[rows, j+1]) - exact), sum(abs2, y), E, B)
+                end
+            end
+            # Only one reflector acts on a real two-row or a complex one-row matrix.
+            m == (real_case ? 2 : 1) || continue
             for alg in (ref, panels...)
                 F, tau = IB.geqrf!(copy(A), zeros(T, m), alg)
                 c = qr_certificate(A, F, tau)

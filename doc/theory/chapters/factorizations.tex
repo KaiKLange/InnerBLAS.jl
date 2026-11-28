@@ -798,6 +798,27 @@ For a one-row complex matrix the first reflector can change phase even
 without a tail. It is the only reflector, so the same reconstruction
 inequality $(1+D)(EW+B)+DW$ holds with the complex values of $D,E,B$.
 
+\paragraph{Long columns with sparse reflector tails.}
+The construction and first-update estimates also hold for a column of
+any supported length with at most 64 nonzero tail entries. Use the number
+of nonzero tail entries for $q$ in $g$ and $D$, and $m=q+1$ in $E$ and $B$.
+Keep the same magnitude assumptions on the nonzero components and the
+same real or complex identity-branch conditions. For a trailing column,
+take $W$ to be its norm restricted to the head and those $q$ rows;
+only this restricted norm needs to satisfy $W\le8\sqrt m$.
+
+Indeed a zero component contributes an exact zero square. Pruning the
+additions of zero leaves the same bounds on both the depth and the
+magnitude of every norm partial sum, even when nonzero entries fall in
+different SIMD lanes or norm blocks. Scaling a zero tail entry by the
+finite reciprocal leaves it zero. In the trailing product each term from
+such a row is exactly zero for any finite $y_i$. In the update that row
+receives only zero products and hence retains its numerical value.
+Applying the earlier estimates on the remaining coordinates proves the
+result; inserting zero coordinates into the residual or the rank-one
+Gram defect preserves its norm. Changing the row positions can change
+the summation order, which the bounds allow.
+
 \subsection{A posteriori bounds for the stored factors}
 
 A bound that includes the actual reflector defects avoids assuming exact

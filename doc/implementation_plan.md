@@ -11,7 +11,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Derive a priori QR residual bounds for the supported panel and block
   schedules, extending the [single-column bounds for real and complex inputs](theory/chapters/factorizations.tex)
-  beyond 64 tail entries and the medium accumulator range, and to
+  beyond 64 nonzero tail entries and the medium accumulator range, and to
   successive trailing updates and compact block reflectors. Prove or
   replace the empirical dimension-only budgets. A posteriori certificates do
   not establish those constants. Any scaled reflector construction must be an explicit
