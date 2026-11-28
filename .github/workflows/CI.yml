@@ -145,6 +145,10 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: false
+      - name: Test the measurement queue and study export
+        run: |
+          python3 -m unittest discover -s dev -p 'test_*.py'
+          python3 -m unittest discover -s bench -p 'test_*.py'
       - name: Instantiate the benchmark environment
         run: julia --project=bench -e 'using Pkg; Pkg.instantiate()'
       - name: Run the suites
