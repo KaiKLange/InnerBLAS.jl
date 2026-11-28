@@ -635,11 +635,17 @@ end
         variation = one(R)
         for j in 1:min(n, real_case ? m-1 : m)
             a = Y[j:end, j]
+            e = errors[j]
+            if isreal(first(a)) && all(iszero, @view(a[2:end]))
+                # Cancellation in exact QR can also produce a zero tail.
+                # Only an exact input column certifies the identity branch.
+                iszero(e) || return nothing
+                continue
+            end
             l2 = sum(abs2, a)
             L = isqrt(numerator(l2)) // isqrt(denominator(l2))
-            @assert L^2 == l2 && !iszero(real(first(a)))
-            @assert any(!iszero, a[2:end]) || !isreal(first(a))
-            e = errors[j]
+            @assert L^2 == l2
+            iszero(real(first(a))) && return nothing
             eligible = any(-2:2) do exponent
                 s = R(2)^exponent
                 all(a) do x
@@ -667,6 +673,7 @@ end
             Y[j+1:end, j] .= 0
             for c in j+1:n
                 y = view(Y, j:m, c)
+                iszero(errors[c]) && all(iszero, y) && continue
                 U = isqrt(ceil(BigInt, sum(abs2, y))) + 1
                 (U+errors[c])^2 <= 64p || return nothing
                 errors[c] += (J+E)*(U+errors[c])+B
@@ -692,7 +699,18 @@ end
     clong = zeros(ComplexF64, 33, 2)
     clong[1:3, :] .= ctall
     clong[4:end, 2] .= (15+15im)/8
-    for precision in (Float16, Float32, Float64), input in (wide, tall, cwide, ctall, long, clong)
+    # Insert a zero pivot between two active pivots, and keep the final
+    # all-zero column of the real matrix as a separate trailing update.
+    rankdef = zeros(eltype(wide), 4, 5)
+    rankdef[[1,3,4], [1,3,4,5]] = wide
+    crankdef = zeros(eltype(cwide), 3, 4)
+    crankdef[[1,3], [1,3,4]] = cwide
+    @test isnothing(input_bounds(hcat(wide[:,1], wide[:,1]), Float64))
+    # All reflectors are identities. Even large finite entries are exact.
+    triangular = [32768 -7 5; 0 0 -3; 0 0 -16384]
+    ctriangular = triangular + im * [0 1 3; 0 0 -2; 0 0 0]
+    for precision in (Float16, Float32, Float64),
+        input in (wide, tall, cwide, ctall, long, clong, rankdef, crankdef, triangular, ctriangular)
         T = eltype(input) <: Real ? precision : Complex{precision}
         S = T <: Real ? R : Complex{R}
         A = T.(input)
@@ -704,6 +722,11 @@ end
         end
         @test !isnothing(budget)
         isnothing(budget) && continue
+        if input === rankdef || input === crankdef
+            @test iszero(budget.errors[2])
+        elseif input === triangular || input === ctriangular
+            @test all(iszero, budget.errors) && budget.P == 1 && iszero(budget.K)
+        end
         m, n = size(A)
         panels = precision === Float16 ? (IB.Reference(),) : (IB.Reference(), IB.vectorized_geqrf(T))
         for alg in panels

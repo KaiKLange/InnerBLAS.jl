@@ -822,7 +822,7 @@ the summation order, which the bounds allow.
 \subsection{A priori bounds for an unblocked panel}
 \label{sec:qr-unblocked-panel}
 
-Exact QR of the input gives sufficient conditions for bounding the errors
+Exact QR of a finite input gives sufficient conditions for bounding the errors
 of successive reflectors. The conditions keep their branch choices fixed
 and can be conservative near rank deficiency.
 It covers reference QR and the real and complex unblocked schedules proved above,
@@ -837,6 +837,12 @@ stored entries of $R$. The check uses only exact-input data, dimensions
 and unit roundoff. For real data process $j$ through $\min(n,m-1)$. For complex data process it
 through $\min(n,m)$ since a one-row reflector can change phase.
 \begin{enumerate}
+\item If $e_j=0$, the head of $a$ is real and its tail is zero, take
+$J_j=D_j=r_j=0$ and proceed to the next pivot without changing any
+allowances. This covers a zero pivot and any finite real diagonal.
+The computed tail norm is exactly zero, so the kernel stores a zero
+coefficient and skips the update. A zero tail produced by cancellation
+in exact QR does not certify this branch when $e_j>0$.
 \item Every real component (including the imaginary parts for complex data)
 of $a$ enlarged by $\pm e_j$ must stay within
 one of the signed magnitude intervals $[s/2,2s]$ or $[-2s,-s/2]$,
@@ -855,7 +861,11 @@ and $E,B$ the local update constants for $p$ rows. Set
 For real data put $V=(1+u)^2/[(1-u)(1-g)]-1$. For complex data put
 $g_d=g+u(1+g)$ and $V=(11u+g_d)/(1-g_d)$.
 Record $D_j=D$ and $r_j=e_j+g(L+e_j)$ for the finished pivot column.
-For each $c>j$ replace $e_c$ by
+For each $c>j$ with $e_c=0$ and $y_c=0$, retain $e_c=0$.
+Every product in this column update has a zero operand and finite
+remaining operands, so the computed column stays zero in value. The
+already stored rows are untouched. For every other trailing column
+replace $e_c$ by
 \[
  e_c+(J_j+E)(U_c+e_c)+B.
 \]

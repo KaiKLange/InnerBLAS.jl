@@ -2203,7 +2203,9 @@ twice that for complex data. The underflow weight equals the depth. The
 [QR analysis](theory/chapters/factorizations.tex) gives input-dependent
 reconstruction and orthogonality bounds for reference and unblocked panels.
 The sufficient conditions constrain the magnitudes and signs of successive
-pivots in exact QR. They cover at most 65 rows in a full panel. For one
+nonidentity pivots in exact QR. An exact active column with a real head
+and zero tail contributes no error, including when the pivot is zero.
+The conditions cover at most 65 rows in a full panel. For one
 reflector the bounds also apply to longer columns with at most 64 nonzero
 tail entries.
 

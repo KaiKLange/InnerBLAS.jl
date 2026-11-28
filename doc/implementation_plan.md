@@ -11,8 +11,8 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Extend the [a priori QR panel bounds](theory/chapters/factorizations.tex)
   to compact block updates, inputs outside the medium range, and columns with
-  more than 64 active tail entries. Relax the separation conditions on successive
-  pivots and prove or replace the empirical dimension-only budgets. A change
+  more than 64 active tail entries. Relax the separation conditions for
+  uncertain pivots and prove or replace the empirical dimension-only budgets. A change
   to reproducible reflector arithmetic requires an explicit algorithm.
 - Validate the current branch on CI when a run is authorized and resources
   permit. Measure each weekly shard on hosted Linux, including package-image
