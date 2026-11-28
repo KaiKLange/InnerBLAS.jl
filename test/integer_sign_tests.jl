@@ -14,6 +14,10 @@
     @test_throws ArgumentError IB.gemv!('N', 1, A, UInt8[1, 2], 1, v)
     @test v == fill(UInt8(8), 2)
     @test_throws ArgumentError IB.dot(Int[1, 2], UInt[1, 2])
+    for alg in (IB.Checked(), IB.Saturating())
+        @test_throws ArgumentError IB.dot(Int8[-2, 1], UInt8[3, 1], alg)
+    end
+    @test IB.dot(Int8[-2, 1], UInt8[3, 1], IB.Widened{Float64}(IB.Reference())) === -5.0
     # One signedness, and a wider signed type that holds the unsigned one.
     @test IB.axpy!(1, UInt8[1, 2], UInt8[3, 4]) == UInt8[4, 6]
     @test IB.axpy!(1, UInt8[1, 2], Int16[-3, 4]) == Int16[-2, 6]

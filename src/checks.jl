@@ -74,20 +74,21 @@ check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
 # take machine integers and their complex types (`integer_arithmetic`), so
 # that a workspace query raises the error of the kernel for other types; the
 # other reference algorithms take every type.
-check_reference_elements(::ReferenceAlgorithm, arrays::AbstractArray...) =
-    check_integer_signs(arrays...)
+check_reference_elements(alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_integer_signs(alg, arrays...)
 function check_reference_elements(alg::IntegerArithmetic, arrays::AbstractArray...)
     integer_arithmetic(alg, compute_type(arrays...))
-    return check_integer_signs(arrays...)
+    # The checked and saturating wrappers have the signedness of their storage.
+    return check_integer_signs(Reference(), arrays...)
 end
 
 # Signed and unsigned machine integers promote to an unsigned type, which
 # holds no negative element: the conversion of such an element would raise an
 # `InexactError` after part of the output is written, so the combination is
 # rejected for every value.
-check_integer_signs() = nothing
-function check_integer_signs(arrays::AbstractArray...)
-    T = real(compute_type(arrays...))
+check_integer_signs(::Algorithm) = nothing
+function check_integer_signs(alg::Algorithm, arrays::AbstractArray...)
+    T = real(compute_type(alg, arrays...))
     T <: Unsigned && T <: Base.BitInteger || return nothing
     foreach(arrays) do a
         E = real(eltype(a))
