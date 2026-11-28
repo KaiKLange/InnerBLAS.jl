@@ -93,9 +93,9 @@ explicit algorithm or an explicit `Fast` choice.
   four-caller Float64 and complex cases, padded two-caller Float64 at order 255,
   and left-normal Float64 at order 384. Extend upper/unit/T/C view grids and
   measure the time and workspace tradeoff of forced packing with strided A.
-- Extend Cholesky panel-width measurements to M1 Float32/ComplexF32, additional
-  layouts and concurrent callers. Repeat the disturbed lower-triangle Float64
-  batch. Profile HERK/TRSM stages for large matrices.
+- Extend the M1 Cholesky panel-width measurements to padded layouts and
+  concurrent callers. Obtain an accepted independent Float32 upper-triangle
+  session. Profile HERK/TRSM stages for large matrices.
 - Validate weighted row-shape tuning on additional training distributions,
   held-out shapes and CPUs before recommending it. Close the persistent
   triangle study's Float64 order-256 and ComplexF64 order-64 calibration gaps.
@@ -313,8 +313,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Extend the timing protocol for in-place Level 1 operations to collect
   at least 50 clock ticks per sample without changing their inputs.
 - Run the `innerblas-fast`, `innerblas-tuned` and `innerblas-profile`
-  comparison on the M1. Exercise the full M1 queue with the AOCL, BLISBLAS
-  and BFloat16s entries in the benchmark environment. Smoke-test ArmPL on
+  comparison on the M1. Repeat the [M1 BLIS numerical check](../bench/results/2026-11-28_m1_backends/README.md)
+  with a corrected native library before using it for throughput comparisons.
+  Extend BFloat16 coverage beyond the small widened products. Smoke-test ArmPL on
   Graviton.
 - Run the rented-machine measurements of
   [the harness](../bench/README.md#3-rented-machines) on a Zen 4 and a
