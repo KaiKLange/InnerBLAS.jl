@@ -26,6 +26,10 @@ publishing the completed file. The footer also records the case count and the
 SHA-256 over the case lines in file order, each followed by a newline. A
 baseline can be archived or transferred separately from the measured checkout.
 
+The [Apple M1 baseline for revision `c415069`](../../bench/results/2026-11-28_m1_validation/README.md)
+includes the complete TSV as a gzip archive and its checksum. Decompress the
+archive before passing its directory to the queue.
+
 ## Verifying a full run
 
 Pass `--digest-reference-dir /path/to/baselines` to `dev/run_queue.py`.

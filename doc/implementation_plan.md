@@ -15,10 +15,9 @@ explicit algorithm or an explicit `Fast` choice.
   pivots and prove or replace the empirical dimension-only budgets. A change
   to reproducible reflector arithmetic requires an explicit algorithm.
 - Validate the current branch on CI when a run is authorized and resources
-  permit. Complete the full weekly sweep and verify that each of its eight
-  shards (`--shard=k/8`) fits the runtime limit: on the Xeon W-2145 their
-  items take 18 to 46 minutes with other jobs running, besides the build of
-  the package image, and the speed of the CI runners is not measured.
+  permit. Measure each weekly shard on hosted Linux, including package-image
+  construction, against the 90-minute job limit. The [complete M1 sweep](../bench/results/2026-11-28_m1_validation/README.md)
+  took 40 to 71 minutes per shard with an existing test environment.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change. Profile the expensive AD items before changing shard sizes.
   [Earlier failures](history/ci_runtime_observations.md) are historical evidence.
@@ -27,10 +26,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Add targeted JET checks, a source audit for reassociation primitives, and IR
   checks for reductions. Add a weekly seeded differential-fuzzing grid over
   shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
-- Generate the Xeon and Apple M1 arithmetic digests for the same pinned
-  source revision. Decide how to store the roughly 19 MB of text per CPU.
-  Compare full grids on rented machines, including the BFloat16 cases on
-  Zen 4 and Sapphire Rapids.
+- Generate the Xeon arithmetic digest at revision `c415069` and compare it
+  with the [archived Apple M1 baseline](../bench/results/2026-11-28_m1_validation/README.md).
+  Compare full grids on Zen 4 and Sapphire Rapids, including BFloat16.
   Explicit `Fast` lies outside the cross-machine bitwise contract.
 - Augment the large-product harness checks with tile-boundary samples and
   independent projections. The current sample already includes interior
