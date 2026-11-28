@@ -609,3 +609,23 @@ end
 ] begin
     check_shared_outputs(ComplexF64)
 end
+
+@testitem "contracts: indexed outputs detect duplicates without allocation" tags = [:contracts, :allocation] begin
+    const IB = InnerBLAS
+    function check_indices(indices)
+        y = view(zeros(length(indices)), indices)
+        expected = !allunique(indices)
+        @test IB.shares_elements(y) == expected
+        @test (@allocated IB.shares_elements(y)) == 0
+        if y isa AbstractVector && !expected
+            x = ones(length(y))
+            IB.axpy!(1, x, y, IB.Reference())
+            @test (@allocated IB.axpy!(1, x, y, IB.Reference())) == 0
+            @test all(==(2), y)
+        end
+    end
+    for indices in ([1, 2, 3, 4], [4, 3, 2, 1], [3, 1, 4, 2], [4, 3, 3, 1],
+                    [4, 1, 3, 4], [1 4; 2 3], [1 4; 2 1])
+        check_indices(indices)
+    end
+end

@@ -352,18 +352,22 @@ within a parent that repeats elements, compare the selected storage locations.
 @inline repeated_dimensions(y::Union{Transpose,Adjoint}) =
     ndims(parent(y)) == 1 ? (false, only(repeated_dimensions(parent(y)))) :
                             reverse(repeated_dimensions(parent(y)))
-@inline repeated_dimensions(y::PermutedDimsArray{T,N,P}) where {T,N,P} =
-    ntuple(d -> repeated_dimensions(parent(y))[P[d]], Val(N))
+@inline function repeated_dimensions(y::PermutedDimsArray{T,N,P}) where {T,N,P}
+    repeated = repeated_dimensions(parent(y))
+    return ntuple(d -> repeated[P[d]], Val(N))
+end
 @inline repeated_dimensions(y::AbstractArray) = ntuple(Returns(false), Val(ndims(y)))
 @inline function repeated_dimensions(y::Union{Base.ReshapedArray,Base.ReinterpretArray})
     shared = any(repeated_dimensions(parent(y)))
     return ntuple(d -> shared & (size(y, d) > 1), Val(ndims(y)))
 end
-@inline function repeated_dimensions(y::SubArray)
-    p = repeated_dimensions(parent(y))
+@inline repeated_dimensions(y::SubArray) = repeated_dimensions(y, repeated_dimensions(parent(y)))
+@inline function repeated_dimensions(y::SubArray, p::Tuple)
     # A linear index, or indices beyond the dimensions of the parent.
-    length(p) == length(y.indices) ||
-        return ntuple(d -> (any(p) || any(repeats_index, y.indices)) && size(y, d) > 1, Val(ndims(y)))
+    if length(p) != length(y.indices)
+        shared = any(p) || any(repeats_index, y.indices)
+        return ntuple(d -> shared && size(y, d) > 1, Val(ndims(y)))
+    end
     return selected_repeats(p, y.indices)
 end
 @inline selected_repeats(::Tuple{}, ::Tuple{}) = ()
@@ -372,13 +376,25 @@ end
      selected_repeats(Base.tail(p), Base.tail(indices))...)
 # The dimensions that one index of a view keeps: none for a scalar.
 @inline index_repeats(repeated::Bool, i) = ()
-@inline index_repeats(repeated::Bool, i::AbstractArray{<:Any,N}) where {N} =
-    ntuple(d -> (repeated | repeats_index(i)) & (size(i, d) > 1), Val(N))
+@inline function index_repeats(repeated::Bool, i::AbstractArray{<:Any,N}) where {N}
+    shared = repeated || repeats_index(i)
+    return ntuple(d -> shared && size(i, d) > 1, Val(N))
+end
 @inline repeats_index(i) = false
 @inline repeats_index(i::AbstractRange) = false
 function repeats_index(indices::AbstractArray)
-    if indices isa AbstractVector{<:Integer} && issorted(indices)
-        return any(i -> indices[i] == indices[i - 1], (firstindex(indices) + 1):lastindex(indices))
+    if indices isa AbstractVector{<:Integer}
+        length(indices) < 2 && return false
+        start = firstindex(indices)
+        descending = indices[start + 1] < indices[start]
+        for i in (start + 1):lastindex(indices)
+            previous, current = indices[i - 1], indices[i]
+            current == previous && return true
+            if (current < previous) != descending
+                break
+            end
+            i == lastindex(indices) && return false
+        end
     end
     for j in 2:length(indices), i in 1:(j - 1)
         indices[i] == indices[j] && return true
@@ -423,9 +439,9 @@ shares_elements(y::Union{Transpose,Adjoint,PermutedDimsArray,Base.ReshapedArray}
 end
 function shares_elements(y::SubArray)
     isempty(y) && return false
-    any(repeated_dimensions(y)) || return false
-    p = parent(y)
-    any(repeated_dimensions(p)) || return true
+    parent_repeats = repeated_dimensions(parent(y))
+    any(repeated_dimensions(y, parent_repeats)) || return false
+    any(parent_repeats) || return true
     # Exact selection can discard every duplicate in the parent.
     for j in 2:length(y), i in 1:(j - 1)
         if may_split_storage(y)
