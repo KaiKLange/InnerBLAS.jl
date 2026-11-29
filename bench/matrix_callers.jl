@@ -10,10 +10,16 @@ function caller_matrix_view(A, step::Integer)
     return result
 end
 
-function caller_operands(b, c, index, layout)
-    o = variant_operands(b, c, index)
+function caller_operands(b, c, index, layout, input_seed::Integer=1)
+    # Existing custom backends provide the three-argument method for seed 1.
+    o = input_seed == 1 ? variant_operands(b, c, index) : variant_operands(b, c, index, input_seed)
     layout == "dense" && return o
     astep = layout in ("strided-a", "strided-ab") ? 2 : 1
+    if c.kernel isa SyrkKernel
+        layout in ("padded", "strided-a") ||
+            throw(ArgumentError("rank-k updates have only one input matrix"))
+        return merge(o, (; A=caller_matrix_view(o.A, astep)))
+    end
     bstep = layout in ("strided-b", "strided-ab") ? 2 : 1
     return merge(o, (; A=caller_matrix_view(o.A, astep), B=caller_matrix_view(o.B, bstep)))
 end
@@ -21,6 +27,7 @@ end
 function matrix_callers_main(args; make_cases, make_variants, suite,
                              rounds::Integer=30, passes::Integer=3,
                              seconds_per_round::Real=2e-4, quick::Bool=false,
+                             input_seed::Int=1, order_seed::Int=12,
                              extra=Dict{String,Any}())
     length(args) == 3 || error("expected callers, layout and Float32, Float64, ComplexF32 or ComplexF64")
     callers = parse(Int, args[1])
@@ -36,6 +43,8 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
     passes >= 1 || throw(ArgumentError("passes must be positive"))
     isfinite(seconds_per_round) && seconds_per_round > 0 ||
         throw(ArgumentError("seconds_per_round must be finite and positive"))
+    min(input_seed, order_seed) >= 0 || throw(ArgumentError("seeds must be nonnegative"))
+    Base.Checked.checked_add(order_seed, passes)
     check_measurement_settings()
     BLAS.set_num_threads(1)
     source = measurement_source_state()
@@ -44,7 +53,7 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
     preparations = Dict{Tuple{Int,String},NamedTuple}()
     println("Warm $callers callers, $layout, $T"); flush(stdout)
     for (index, c) in enumerate(cases), b in variants
-        make = () -> caller_operands(b, c, index, layout)
+        make = () -> caller_operands(b, c, index, layout, input_seed)
         o = make()
         first_call = @timed call!(b, c, restore!(c, o))
         preparation = @timed time_rounds(b, c, make, callers; rounds=2, seconds_per_round)
@@ -61,7 +70,7 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
     before = calibrate(; callers=[callers], buffers)
     header = record_header(; suite, backend="innerblas-variants",
         backend_version=backend_version(InnerBLASBackend()), backend_config="explicit algorithms",
-        callers, t_min=Machine(before).t_min, input_seed=1, order_seed=12,
+        callers, t_min=Machine(before).t_min, input_seed, order_seed,
         calibration_before=before, source_state=source,
         extra=merge(extra, Dict("complete"=>false, "disturbed"=>true, "layout"=>layout,
                    "eltype"=>string(T), "passes"=>passes, "rounds"=>rounds, "prewarmed"=>true,
@@ -73,7 +82,7 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
     println("Record: $path"); flush(stdout)
     try
         for pass in 1:passes
-            rng = StableRNG(12 + pass)
+            rng = StableRNG(order_seed + pass)
             for index in shuffle(rng, collect(eachindex(cases))), b in shuffle(rng, collect(variants))
                 c = cases[index]
                 row = merge(case_fields(c), Dict{String,Any}(
@@ -87,10 +96,15 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
                     "workspace_bytes"=>preparation.workspace_bytes,
                     "aggregate_workspace_bytes"=>callers * preparation.workspace_bytes))
                 try
-                    make = () -> caller_operands(b, c, index, layout)
+                    make = () -> caller_operands(b, c, index, layout, input_seed)
                     o = make()
                     row["a_strides"] = collect(strides(o.A))
-                    row["b_strides"] = collect(strides(o.B))
+                    if hasproperty(o, :B)
+                        row["b_strides"] = collect(strides(o.B))
+                    end
+                    if c.kernel isa SyrkKernel
+                        row["output_strides"] = collect(strides(o.y))
+                    end
                     t = time_rounds(b, c, make, callers; rounds, seconds_per_round)
                     merge!(row, Dict("seconds_median"=>t.seconds_median,
                         "seconds_min"=>t.seconds_min, "seconds_slowest_median"=>t.slowest_median,

@@ -77,3 +77,26 @@ end
         end
     end
 end
+
+@testitem "harness: seeded rank-k variants use the actual matrix layout" tags = [:other, :allocation] setup = [GemmCacheSweepHarness] begin
+    const H = GemmCacheSweepHarness
+    for T in (Float64, ComplexF32), uplo in ('L', 'U'), trans in ('N', T <: Complex ? 'C' : 'T')
+        c = H.Case(H.SyrkKernel(T <: Complex, uplo, trans, 7), T, 5, 5; alpha=0.7, beta=-0.3)
+        alg = InnerBLAS.gemm_profile(T, :neon).bysize
+        variant = H.FocusVariant("shipped", alg, true)
+        baseline = H.caller_operands(variant, c, 1, "dense")
+        @test baseline.A == H.caller_operands(variant, c, 1, "dense", 1).A
+        seeded = H.caller_operands(variant, c, 1, "dense", 73)
+        @test seeded.A != baseline.A
+        @test_throws ArgumentError H.caller_operands(variant, c, 1, "strided-b", 73)
+        for layout in ("dense", "padded", "strided-a")
+            o = H.caller_operands(variant, c, 1, layout, 73)
+            @test !hasproperty(o, :B) && o.A == seeded.A && o.y == seeded.y
+            @test stride(o.A, 1) == (layout == "strided-a" ? 2 : 1)
+            @test length(o.ws) == InnerBLAS.syrk_workspace_size(T, c.n, c.kernel.k, alg)
+            result = copy(H.call!(variant, c, H.restore!(c, o)))
+            @test H.check_results(variant, c, o, [result]).passed
+            @test H.allocated_bytes(variant, c, o) == 0
+        end
+    end
+end

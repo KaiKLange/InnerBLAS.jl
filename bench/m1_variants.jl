@@ -49,11 +49,21 @@ function call!(b::FocusVariant, c::Case{TrsmKernel}, o)
 end
 call!(b::FocusVariant, c::Case{GeqrfKernel}, o) = IB.geqrf!(o.A, o.tau, o.ws, b.alg)
 
-function variant_operands(b::FocusVariant, c, index)
-    o = make_operands(c, input_rng(1, index))
+function call!(b::FocusVariant, c::Case{SyrkKernel}, o)
+    k = c.kernel
+    update! = k.herm ? IB.herk! : IB.syrk!
+    if b.workspace
+        return update!(k.uplo, k.trans, c.alpha, o.A, c.beta, o.y, o.ws, b.alg)
+    end
+    return update!(k.uplo, k.trans, c.alpha, o.A, c.beta, o.y, b.alg)
+end
+
+function variant_operands(b::FocusVariant, c, index, input_seed::Integer=1)
+    o = make_operands(c, input_rng(input_seed, index))
     T = eltype_of(c)
     k = c.kernel
     bytes = k isa GemmKernel ? IB.gemm_workspace_size(T, c.m, c.n, k.k, b.alg) :
+            k isa SyrkKernel ? IB.syrk_workspace_size(T, c.n, k.k, b.alg) :
             k isa SymvKernel ? IB.symv_workspace_size(T, c.n, b.alg) :
             k isa TrsmKernel ? IB.trsm_workspace_size(T, k.side, c.m, c.n, b.alg) :
             k isa TrmmKernel ? IB.trmm_workspace_size(T, k.side, c.m, c.n, b.alg) :
