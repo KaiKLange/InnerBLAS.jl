@@ -59,7 +59,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
 | `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
 | `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
-| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, the bounded `level1_focus`, `level2_focus`, `symv_focus` and `level3_focus` grids, `compositions` (congruences, `gemm3!`, `pocong!`, the weighted products `gemmw!`, `syrkw!` and `herkw!`, and `sygst!`/`hegst!` against the libraries' compositions and LAPACK) and `factorization_extended` (tall and wide factorizations, orders 1 to 8, solves with many right-hand sides) |
+| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `trsm`, `factorization`, and `composed` case grids, the bounded `level1_focus`, `level1_long`, `level2_focus`, `symv_focus` and `level3_focus` grids, `compositions` (congruences, `gemm3!`, `pocong!`, the weighted products `gemmw!`, `syrkw!` and `herkw!`, and `sygst!`/`hegst!` against the libraries' compositions and LAPACK) and `factorization_extended` (tall and wide factorizations, orders 1 to 8, solves with many right-hand sides) |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Output hashes for the Level 1, Level 2 and Level 3 cases in the digest catalogue. Reference files belong in `dev/digests/` |
 | `dev/run_queue.py` | The resumable queue of one machine: setup, correctness, digests, calibration, comparisons and studies (section "Rented machines") |
@@ -89,7 +89,10 @@ A quick run checks harness operation. It does not establish sustained performanc
 `level1_focus` is a bounded comparison suite with the same kernels and scalars
 as `level1`, unit stride, stride two and offset views, and 17 lengths from zero
 through 65,536. It includes short-vector boundaries and cache-sized operands;
-it does not replace the exhaustive `level1` suite through 2^24 elements.
+the exhaustive `level1` suite reaches 2^24 elements. For longer inputs on a
+memory-limited machine, `level1_long` measures the same kernels at 65,537,
+131,071, 262,144 and 524,289 elements with strides one and two. Run one
+element type and one caller count per comparison.
 For example, compare all four BLAS types with one and two callers:
 
 ```sh
