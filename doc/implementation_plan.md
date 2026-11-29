@@ -71,7 +71,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
   obtain calibrated two-caller Level 3 timings after the [full Float32 run and first two shards](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md) exceeded the drift limit. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
-  to the other three BLAS types and obtain a calibrated pair for two Float64 callers after the [first and third long-vector shards](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md). Repeat
+  to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
@@ -326,7 +326,7 @@ explicit algorithm or an explicit `Fast` choice.
   Exercise malformed records and CLI error exits alongside the existing
   weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
-  StaticArrays backends, verifying one-thread library operation. Repeat the [M1 SYMV and HEMV comparison](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/README.md) for dense and padded upper Float64 and padded lower ComplexF64. Isolate the dense lower Float32 slowdown at order 31 on fresh inputs. Repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
+  StaticArrays backends, verifying one-thread library operation. Obtain calibrated [upper Float64 SYMV repeats](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/repeats/README.md) for dense and padded inputs. Isolate the dense lower Float32 slowdown at order 31 on fresh inputs. Repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
   jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)

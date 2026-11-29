@@ -1,0 +1,30 @@
+[
+  {
+    "job": "paired-long-reductions-Float64-stride1",
+    "file": "m1-long-reductions-paired-stride-1_apple-m1_20261129_paired_c2_ea83f7ed.toml",
+    "sha256": "d043bfb361c9f1f7ece09770ec0f22bcdc83a4f9b8acd64e0628477cd396f3be",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-long-reductions.jl",
+      "1"
+    ]
+  },
+  {
+    "job": "paired-long-reductions-Float64-stride2",
+    "file": "m1-long-reductions-paired-stride-2_apple-m1_20261129_paired_c2_0351233e.toml",
+    "sha256": "a01a3c49f0d8d7469a75173d20ed78c8de3353e4227f7bf75cd3ffad7b5180a1",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-long-reductions.jl",
+      "2"
+    ]
+  }
+]
