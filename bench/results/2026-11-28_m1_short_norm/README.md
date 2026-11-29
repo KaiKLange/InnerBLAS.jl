@@ -16,7 +16,13 @@ For a real vector of length at most 16 there are at most 16 real components. For
 
 In the middle bin the smallest accepted square is normal. In Float32 and Float64, 32 times the largest accepted square, multiplied by `(1+u)^32` for unit roundoff `u`, is less than the largest finite number. The experiment checks both inequalities with exact rational arithmetic. Each FMA therefore rounds a sum of nonnegative terms once in the relative-error regime. For an exact positive sum of squares `S`, the computed sum lies between `(1-u)^q S` and `(1+u)^q S`. A square root halves the exponents, and its final rounding adds one factor. Thus `γ(q+1) = (q+1)u / (1-(q+1)u)` bounds the relative error of the returned norm. All-zero inputs return zero exactly. The current Fast depth query bounds `q+1` for every nonempty length in this study. The fallback retains the existing scaled-kernel bound.
 
-The checks use exact rational sums of squares. They square both sides of the proposed norm interval to avoid rounding a reference square root. They cover the endpoints of both bins, their neighbors, zeros, subnormals, infinities, NaNs and every length. The timing rows use ordinary finite inputs. A timing comparison at extreme scales and an independent Float32 session remain open.
+The checks use exact rational sums of squares. They square both sides of the proposed norm interval to avoid rounding a reference square root. They cover the endpoints of both bins, their neighbors, zeros, subnormals, infinities, NaNs and every length. The timing rows use ordinary finite inputs.
+
+## Fresh inputs and scaled fallback
+
+A separate Float32 session on revision `25a16b2` measured lengths 1, 2, 3, 5, 8, 12 and 16 with new inputs. The median candidate/Fast time ratio was 1.126 on dense vectors, 1.101 on contiguous views and 0.775 at stride two. Calibration drift was 3.45%.
+
+For Float64 inputs multiplied by the smallest normal value, the candidate restarted the production scaled kernel. The corresponding median ratios were 1.111, 1.141 and 1.024, at 3.56% drift. This cost matters for workloads that frequently enter the scaled fallback. For inputs multiplied by one 128th of the largest finite value, the results matched Fast, but drift of 5.09% excluded the timings. [Ratios](scales/paired-ratios.csv) · [Session checks](scales/session-checks.csv) · [Commands](scales/sessions.json) · [Experiments](scales/experiments.tar.gz) · [Raw records](scales/records.tar.gz)
 
 ## Workspace copies with a lower triangle
 

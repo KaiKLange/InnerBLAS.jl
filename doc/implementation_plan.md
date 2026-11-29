@@ -125,9 +125,9 @@ explicit algorithm or an explicit `Fast` choice.
   complex left TRMM, which keep the profile's tile for `op(A) = A`, against
   the default tiles.
 - Obtain independent accepted repeats of the short real IAMAX measurements.
-  Obtain an accepted Float32 session for the checked scalar NRM2 candidate.
-  Measure its scaled fallback cost and repeat the Float64 crossover on fresh
-  images and other CPUs before selecting it by length and layout.
+  Repeat the checked scalar NRM2 measurements at large Float64 scales and
+  confirm the Float64 crossover on fresh images and other CPUs before
+  selecting it by length and layout.
   [M1 checked norms and scalar bound](../bench/results/2026-11-28_m1_short_norm/README.md)
 - Measure on a Graviton whether LLVM lowers fixed-width masked loads and
   stores to SVE predicated instructions (`--codegen` and the native code of a
