@@ -59,7 +59,8 @@ comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
 const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit",
                        "innerblas_diff_hash", "input_seed", "julia", "julia_commit",
                        "manifest_hash", "image_threads", "bigfloat_precision", "quick",
-                       "eltypes", "check_lambda", "input_scheme", "image_target")
+                       "eltypes", "check_lambda", "input_scheme", "image_target",
+                       "case_shard", "suite_case_count")
 
 """
     group_records(records) -> Vector{Pair{String,Vector}}
@@ -324,7 +325,8 @@ function print_group(key, records)
     commit = first(first_record["innerblas_commit"], 8)
     src = first_record["innerblas_dirty"] ? "$commit dirty" : commit
     println("\n# Comparison $key\n")
-    println("Suite $(first_record["suite"]), cpu $(first_record["cpu"]), source $src, ",
+    shard = haskey(first_record, "case_shard") ? " (shard $(first_record["case_shard"]))" : ""
+    println("Suite $(first_record["suite"])$shard, cpu $(first_record["cpu"]), source $src, ",
             "input seed $(first_record["input_seed"]).\n")
     println("| backend | callers | pass | position | power mode | drift | disturbed | ",
             "Float64 peak GF/s | memory GB/s | t_min ns | empty call ns | model P(fail) |")

@@ -10,6 +10,15 @@ end
     else
         @test H.measurement_source_state() === H.HARNESS_SOURCE_STATE
     end
+    full = H.case_order(11, 7, H.case_shard("1/1"))
+    @test full == H.shuffle(StableRNG(7), collect(1:11))
+    shards = [H.case_order(11, 7, H.case_shard("$i/3")) for i in 1:3]
+    @test sort(vcat(shards...)) == collect(1:11)
+    @test all(shards[i] == filter(j -> mod1(j, 3) == i, full) for i in 1:3)
+    for invalid in ("0/2", "3/2", "1/0", "two", "1/", "1/2/3")
+        @test_throws ArgumentError H.case_shard(invalid)
+    end
+    @test_throws ArgumentError H.case_order(2, 7, (1, 3))
     samples = [(; time=4.0, evals=5.0, allocs=0.0, bytes=0.0),
                (; time=8.0, evals=5.0, allocs=0.0, bytes=16.0)]
     summary = H.summarize((; samples), "batch", 2)

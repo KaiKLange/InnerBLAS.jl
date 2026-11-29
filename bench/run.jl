@@ -7,6 +7,7 @@
 #
 # Options:
 #   --eltypes=Float64,ComplexF64   element types (default Float64)
+#   --case-shard=i/n              run one of n disjoint subsets of the suite
 #   --quick                        smallest sizes, one sample, reduced calibration
 #   --seconds=0.1                  Chairmarks time budget per case
 #   --rounds=30                    rounds per case with several callers
@@ -35,7 +36,7 @@ using StableRNGs
 const DEFAULTS = Dict{String,Any}(
     "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
     "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
-    "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05, "no-workspace" => false)
+    "case-shard" => "1/1", "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05, "no-workspace" => false)
 
 const ELTYPES = Dict("Float16" => Float16, "Float32" => Float32, "Float64" => Float64,
                      "ComplexF16" => ComplexF16, "ComplexF32" => ComplexF32,
@@ -51,6 +52,16 @@ end
 # so every backend and every pass receives the same numbers.
 input_rng(seed::Integer, index::Integer) =
     StableRNG(Base.Checked.checked_add(Base.Checked.checked_mul(seed, 1_000_003), index))
+
+# Keep original suite indices and the relative order of the full shuffle so
+# split runs generate the same operands and compare the same cases.
+function case_order(count::Int, seed::Int, shard)
+    i, n = shard
+    n <= count || throw(ArgumentError("more case shards than suite cases"))
+    order = shuffle(StableRNG(seed), collect(1:count))
+    n == 1 || filter!(index -> mod1(index, n) == i, order)
+    return order
+end
 
 function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers::Integer,
                   line::Integer)
@@ -190,6 +201,8 @@ function main(args)
     # have one.
     opts["no-workspace"] && (list = without_workspace.(list))
     Base.Checked.checked_add(Base.Checked.checked_mul(opts["input-seed"], 1_000_003), length(list))
+    shard = case_shard(opts["case-shard"])
+    order = case_order(length(list), opts["order-seed"], shard)
     # A tuned backend measures its profiles here, before the calibration.
     backend = resolve_backend(backend_from_name(opts["backend"]), eltypes)
     counts_c = unique([1, callers])
@@ -209,7 +222,6 @@ function main(args)
     prepare_backend!(backend, machine.peak["Float64"][1])
     line = before["cache_line"]
 
-    order = shuffle(StableRNG(opts["order-seed"]), collect(eachindex(list)))
     rows = Dict{String,Any}[]
     failures = 0
     header = record_header(; suite, backend=backend_name(backend),
@@ -230,6 +242,10 @@ function main(args)
                                "input_scheme" => "real-components-v1",
                                "complete" => false,
                                "failures" => 0))
+    if last(shard) > 1
+        header["case_shard"] = join(shard, '/')
+        header["suite_case_count"] = length(list)
+    end
     path = record_path(suite, backend_name(backend), callers, header["run_id"]; dir=opts["out"])
     try
         for (i, index) in enumerate(order)

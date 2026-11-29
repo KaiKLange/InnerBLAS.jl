@@ -84,6 +84,12 @@ julia --startup-file=no --project=bench bench/compare.jl level1 --quick --caller
 julia --startup-file=no --project=bench bench/report.jl /tmp/innerblas-records
 ```
 
+To split a long comparison into separately calibrated runs, pass
+`--case-shard=i/n` to `compare.jl` or `run.jl`. Run each shard from 1
+through n with the same element types and seeds. Shard i contains the
+original suite indices i, i+n, and so on, in their full-suite shuffled order.
+The record identifies the shard and the total number of suite cases.
+
 A quick run checks harness operation. It does not establish sustained performance.
 
 `level1_focus` is a bounded comparison suite with the same kernels and scalars

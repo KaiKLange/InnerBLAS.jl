@@ -50,8 +50,18 @@ function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{S
     return parsed
 end
 
+function case_shard(value::AbstractString)
+    parts = split(value, '/')
+    length(parts) == 2 || throw(ArgumentError("--case-shard must be i/n"))
+    i, n = tryparse.(Int, parts)
+    (i !== nothing && n !== nothing && 1 <= i <= n) ||
+        throw(ArgumentError("--case-shard requires 1 <= i <= n"))
+    return i, n
+end
+
 # Reject invalid configurations before allocating operands or calibrating.
 function validate_options(opts)
+    haskey(opts, "case-shard") && case_shard(opts["case-shard"])
     for key in ("seconds", "drift", "lambda")
         haskey(opts, key) || continue
         value = opts[key]

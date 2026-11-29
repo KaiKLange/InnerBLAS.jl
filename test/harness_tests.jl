@@ -626,6 +626,13 @@ end
         result = Report.ratios([inner, rec(; backend="openblas", seconds=[1e-6])])
         @test isempty(result.excluded) == case["valid"]
     end
+    left = rec(; backend="innerblas", seconds=[2e-6])
+    right = rec(; backend="openblas", seconds=[1e-6])
+    left["case_shard"] = "1/2"
+    right["case_shard"] = "2/2"
+    @test_throws ErrorException Report.group_records([left, right])
+    right["case_shard"] = "1/2"
+    @test length(Report.group_records([left, right])) == 1
     # Two comparisons with time ratios 2 and 0.5 stay separate.
     records = [rec(; compare_id="A", backend="innerblas", seconds=2e-6),
                rec(; compare_id="A", backend="openblas", seconds=1e-6),

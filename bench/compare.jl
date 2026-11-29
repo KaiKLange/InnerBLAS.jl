@@ -15,7 +15,7 @@
 #   --callers=1                     caller counts, each a separate set of runs
 #   --passes=2                      1 or 2; the second pass reverses the order
 #   --eltypes, --quick, --seconds, --rounds, --input-seed, --order-seed,
-#   --out, --lambda, --drift, --no-workspace
+#   --out, --lambda, --drift, --no-workspace, --case-shard
 #                                   passed to bench/run.jl
 #
 # Each process runs with as many Julia threads as its caller count, with
@@ -31,11 +31,11 @@ include("common.jl")
 const DEFAULTS = Dict{String,Any}(
     "backends" => ["innerblas", "openblas"], "callers" => ["1"], "passes" => 2,
     "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
-    "input-seed" => 1, "order-seed" => 2, "out" => MEASUREMENT_DIR, "lambda" => 6.0,
+    "input-seed" => 1, "order-seed" => 2, "case-shard" => "1/1", "out" => MEASUREMENT_DIR, "lambda" => 6.0,
     "drift" => 0.05, "no-workspace" => false)
 
 const PASSED_ON = ("eltypes", "quick", "seconds", "rounds", "input-seed", "order-seed",
-                   "out", "lambda", "drift", "no-workspace")
+                   "out", "lambda", "drift", "no-workspace", "case-shard")
 
 function option_args(opts)
     args = String[]
