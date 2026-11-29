@@ -23,3 +23,5 @@ Use a native Julia 1.13.0 image with one image thread and one BLAS thread.
 Run `python3 verify.py .` here to verify the archive hashes, source,
 case coverage and numerical/allocation flags and to recompute calibration
 drift from the original FMA and bandwidth measurements.
+
+The [second Float32 Level 3 shard](library-shard-2/sessions.json) verified 59 cases in each of four processes. Fast had 15.91% and 1.90% drift, and OpenBLAS had 7.20% and 7.67% drift. The [first Float64 long-vector shard](streaming-shard/sessions.json) verified 22 cases in each of four processes. Both OpenBLAS passes met the 5% limit (3.05% and 2.73%). Both Fast passes exceeded it (6.53% and 7.07%). Neither shard yielded a same-pass timing comparison. From this directory, run `python3 verify_shards.py library-shard-2` and `python3 verify_shards.py streaming-shard` to check both results.

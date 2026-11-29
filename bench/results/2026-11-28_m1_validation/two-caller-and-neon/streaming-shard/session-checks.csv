@@ -1,0 +1,5 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+library-shard-level1_long-Float64-c2-1,passed,61b8a8528e860eef4616eede5616d34ac3894e59daa65e087de913d2e65a57ed,22,True,False,0.06527276529012038,level1_long_apple-m1_20261128_innerblas-fast_c2_13d5120a.toml
+library-shard-level1_long-Float64-c2-1,passed,35fef48235e378f8ef3e7022cb5c26b651acdb2bfc7b0b76f4a8bba941420ba1,22,True,False,0.07074541334534426,level1_long_apple-m1_20261128_innerblas-fast_c2_8701fd83.toml
+library-shard-level1_long-Float64-c2-1,passed,136b0abdb4480cfe4101a5df06d164566c7a8f5c423775e5b9c79154eebce9f4,22,True,True,0.030465278256161188,level1_long_apple-m1_20261128_openblas_c2_31e81d68.toml
+library-shard-level1_long-Float64-c2-1,passed,88f810e673646a7f52457273e9a593f83a3378559de3d17410047ab390b10d12,22,True,True,0.02729810910107344,level1_long_apple-m1_20261128_openblas_c2_55ee6207.toml
