@@ -150,7 +150,7 @@ explicit algorithm or an explicit `Fast` choice.
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
   thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
-  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Repeat the [dense Float64 normal/normal comparison](../bench/results/2026-11-28_m1_neon_fit/other-types/double-public/README.md) with fresh inputs, padding and concurrent callers. Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. For ComplexF32, test small transposed rank-k updates and narrower GEMM rules that avoid the [observed cutoff regressions](../bench/results/2026-11-28_m1_neon_fit/other-types/complex-public/README.md). On Zen 4 compare the
+  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Repeat the [dense Float64 normal/normal comparison](../bench/results/2026-11-28_m1_neon_fit/other-types/double-public/README.md) with fresh inputs, padding and concurrent callers. Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. For ComplexF32, test a higher packing cutoff on fresh inputs around the [49-row transposed HERK regression](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-public/README.md) and narrower GEMM rules that avoid the [observed cutoff regressions](../bench/results/2026-11-28_m1_neon_fit/other-types/complex-public/README.md). On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Measure the register-tile column blocks of the GETRF panel in the lower
@@ -326,7 +326,7 @@ explicit algorithm or an explicit `Fast` choice.
   Exercise malformed records and CLI error exits alongside the existing
   weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
-  StaticArrays backends, verifying one-thread library operation. Extend the [M1 Accelerate GEMM comparison](../bench/results/2026-11-28_m1_backends/accelerate/gemm/README.md) to independent inputs, two callers and other kernels. Obtain calibrated repeats for dense Float32 and padded ComplexF64.
+  StaticArrays backends, verifying one-thread library operation. Extend the M1 Accelerate comparison to other kernels and repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
   jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
