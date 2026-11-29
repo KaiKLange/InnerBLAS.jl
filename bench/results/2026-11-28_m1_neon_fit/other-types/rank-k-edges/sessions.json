@@ -1,0 +1,146 @@
+[
+  {
+    "job": "rank-k-edge-syrk-L-dense-c1",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c1_4c46da6a.toml",
+    "sha256": "dd824409937424d0d21e89a140c6ce8cf86313b9aa99de71337c63be18e290ad",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "syrk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-syrk-U-dense-c1",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c1_8ac9e6b2.toml",
+    "sha256": "6a4beed9060ffe6cc6b32d43e00ddd00845cc1a11b651d2d2aab9bf577bbbd52",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "U",
+      "syrk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-herk-L-dense-c1",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c1_499d0298.toml",
+    "sha256": "94026e745df0da73aff8d71d254b1b27304d408f1d282bf3e90f76142d44b9fd",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "herk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-herk-L-padded-c2",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c2_ef5d793e.toml",
+    "sha256": "90f7ce666207d5ac3bd23378cccdbb2a893479f05703b92346b998a98b179471",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "L",
+      "herk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-herk-U-dense-c1",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c1_ccd6e057.toml",
+    "sha256": "26c6a7cef4624d1151cb7c7ecd948a2db87d589f2678a0ecc616729fcf79abf7",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "U",
+      "herk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-herk-U-padded-c2",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c2_72038c13.toml",
+    "sha256": "703909bc8691475dc3110527dacd2382c0274c14425ce1c8a2ae3cd5da6cc641",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "herk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-syrk-L-padded-c2",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c2_7ea16766.toml",
+    "sha256": "868458b650177064aebfbba66c3e830f67ee852b7368d37564879d3cfeac88fb",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "L",
+      "syrk"
+    ]
+  },
+  {
+    "job": "rank-k-edge-syrk-U-padded-c2",
+    "file": "m1-neon-rank-k-edges_apple-m1_20261129_innerblas_c2_0ba9da48.toml",
+    "sha256": "3a770daf93a481adf83cac6d8ff3ec624d7b6855d0fcd113087bb21ce8b599a3",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-edge.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "syrk"
+    ]
+  }
+]

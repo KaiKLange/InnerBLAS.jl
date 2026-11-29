@@ -1,0 +1,88 @@
+"""Verify session identities, validation outcomes and all within-pass comparisons."""
+import csv
+import hashlib
+import json
+import math
+import statistics
+import tarfile
+import tomllib
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+manifest = json.loads((root / "sessions.json").read_text())
+with (root / "session-checks.csv").open() as f:
+    checks = {r["sha256"]:r for r in csv.DictReader(f)}
+assert len(checks) == len(manifest)
+def drift(before, after):
+    readings = []
+    for name, fma in before["fma"].items():
+        other = after["fma"][name]
+        readings.append((fma["peak_gflops"], other["peak_gflops"]))
+        for callers, value in fma.get("peak_gflops_per_caller", {}).items():
+            readings.append((value, other["peak_gflops_per_caller"][callers]))
+    for callers, levels in before["level_bandwidth"].items():
+        for level in (before["levels"][-1]["name"], "memory"):
+            for kind, value in levels[level].items():
+                readings.append((value, after["level_bandwidth"][callers][level][kind]))
+    assert readings and all(math.isfinite(x) for pair in readings for x in pair)
+    return max(0.0 if x == y else abs(x-y)/max(abs(x), abs(y)) for x, y in readings)
+
+
+expected = {}
+with tarfile.open(root / "records.tar.gz") as archive:
+    assert sorted(archive.getnames()) == sorted(e["file"] for e in manifest)
+    for e in manifest:
+        raw = archive.extractfile(e["file"]).read()
+        h = hashlib.sha256(raw).hexdigest()
+        assert h == e["sha256"]
+        d = tomllib.loads(raw.decode())
+        assert d["innerblas_commit"] == e["source"] and not d["innerblas_dirty"]
+        assert d["complete"] and not d["source_changed"] and not d["quick"]
+        assert d["image_target"] == d["cpu"] == "apple-m1"
+        assert d["backend_threads"] == d["image_threads"] == 1
+        a,b = d["calibration_before"],d["calibration_after"]
+        assert a["calibration_complete"] and b["calibration_complete"] and a["levels"] == b["levels"]
+        rows = d["rows"]
+        assert len(rows) == int(checks[h]["rows"])
+        assert all(r["check_passed"] and r["allocated"] is False for r in rows)
+        accepted = not d["disturbed"] and d["calibration_drift"] <= 0.05
+        assert accepted == (checks[h]["qualified"] == "True")
+        assert math.isclose(drift(a,b),d["calibration_drift"],rel_tol=1e-14)
+        small = e["job"].startswith("symv-cut-bounded-")
+        assert (d["input_seed"],d["order_seed"]) == (1583 if small else 1543,506)
+        orders = (29,31,33,63,65,79,81) if small else (17,25,31,39,47,55,63,65,73,79,81,89,97)
+        uplo = e["job"][-1]
+        assert len(rows)==18*len(orders) and uplo in ("L","U")
+        assert {(r["variant"],r["pass"],r["n"],r["beta"]) for r in rows} == {
+            (v,p,n,b) for v in ("fast","default","fused") for p in (1,2,3)
+            for n in orders for b in ("0.0","-0.3")}
+        assert all(r["uplo"]==uplo and r["eltype"]=="Float32" and r["calls_per_interval"]==64 for r in rows)
+        if not accepted: continue
+        job = e["job"]
+        base="default"
+        keys=("n","uplo","beta")
+        field="seconds_median"
+        cases = {}
+        for r in rows:
+            signature = json.dumps({k:r[k] for k in keys},sort_keys=True)
+            group = cases.setdefault(signature,{})
+            key = r["variant"],r["pass"]
+            assert key not in group
+            group[key] = r
+        for case, group in cases.items():
+            for v in {v for v,_ in group} - {base}:
+                pairs = [(group[v,i],group[base,i]) for i in (1,2,3)]
+                if any(r[field]*r.get("batch",1) < d["t_min"] for rs in pairs for r in rs):
+                    continue
+                ratios = [n[field]/d[field] for n,d in pairs]
+                expected[job,case,v] = (base,h,ratios)
+count = len(expected)
+with (root / "paired-ratios.csv").open() as f:
+    for r in csv.DictReader(f):
+        base,h,vals = expected.pop((r["job"], r["case"], r["variant"]))
+        assert base == r["baseline"] and h == r["sha256"]
+        for value,k in ((min(vals),"min_ratio"), (max(vals),"max_ratio"),
+                        (statistics.geometric_mean(vals),"ratio")):
+            assert math.isclose(value,float(r[k]),rel_tol=1e-13)
+assert not expected
+print(f"{len(manifest)} sessions and {count} verified case ratios")

@@ -71,7 +71,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
   obtain calibrated two-caller Level 3 timings after the [full Float32 run and first two shards](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md) exceeded the drift limit. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
-  to the other three BLAS types and obtain a calibrated pair for two Float64 callers after the [first long-vector shard](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md). Repeat
+  to the other three BLAS types and obtain a calibrated pair for two Float64 callers after the [first and third long-vector shards](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md). Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
@@ -79,7 +79,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Isolate the real SYMV and TRMM choices identified by the M1 audit. Confirm the
   [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md) with
   independent inputs and callers. Repeat the lower Float64 SYMV slowdown near order 31 with independent inputs,
-  obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts.
+  obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts. Repeat the [Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md) on other inputs and qualify the lower triangle.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
@@ -150,7 +150,7 @@ explicit algorithm or an explicit `Fast` choice.
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
   thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
-  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Repeat the [dense Float64 normal/normal comparison](../bench/results/2026-11-28_m1_neon_fit/other-types/double-public/README.md) with fresh inputs, padding and concurrent callers. Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. For ComplexF32, test the [96-row packing cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-96/README.md) on symmetric products, new seeds and extreme inner dimensions and narrower GEMM rules that avoid the [observed cutoff regressions](../bench/results/2026-11-28_m1_neon_fit/other-types/complex-public/README.md). On Zen 4 compare the
+  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Repeat the [dense Float64 normal/normal comparison](../bench/results/2026-11-28_m1_neon_fit/other-types/double-public/README.md) with fresh inputs, padding and concurrent callers. Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. For ComplexF32, obtain calibrated symmetric and rank-2k updates and triangular GEMM comparisons for the [96-row packing cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-96/README.md). Align workspace sizing with the order range of the small driver before adopting the cutoff. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Test narrower GEMM rules that avoid the [observed cutoff regressions](../bench/results/2026-11-28_m1_neon_fit/other-types/complex-public/README.md). On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Measure the register-tile column blocks of the GETRF panel in the lower
