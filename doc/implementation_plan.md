@@ -71,7 +71,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
   two-caller Level 3 and the missing Level 1 type/caller pairs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
-  to two Float64 callers and the other three BLAS types. Repeat
+  to the other three BLAS types and obtain a calibrated pair for two Float64 callers. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
@@ -79,8 +79,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Isolate the real SYMV and TRMM choices identified by the M1 audit. Confirm the
   [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md) with
   independent inputs and callers. Repeat the lower Float64 SYMV slowdown near order 31 with independent inputs,
-  obtain calibrated two-caller comparisons and extend SYMV and TRMM to other layouts, and repeat isolated SYMV row-driver measurements with full
-  cache metadata before changing stores, tails or vector widths.
+  obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts.
+  Repeat isolated SYMV row-driver measurements with full cache metadata before changing
+  stores, tails or vector widths.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
@@ -326,7 +327,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
-  jobs. Establish M1 tile spill allowances from listings and timings. See the
+  jobs. Test whether smaller Float32 row-panel load blocks improve whole unpacked
+  products at held-out shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
+  for the other precisions and measure triangular tiles before setting stack-access limits. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
 - Add a persistent check of local documentation links outside Documenter.
   Verify repository-side Pages configuration when deployment is requested.

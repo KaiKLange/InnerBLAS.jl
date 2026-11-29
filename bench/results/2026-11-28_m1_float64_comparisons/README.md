@@ -43,6 +43,8 @@ drift limit. One matched pass supports a follow-up at these shapes. A change
 to the M1 thresholds requires independent accepted inputs and a comparison
 of the internal drivers at the same shapes.
 
+A second input seed yielded calibrated two-caller Float64 SYMV timings. The two-caller long-vector records also contain all numerical and allocation checks. [Two-caller results](two-callers/README.md)
+
 ## Reproduction
 
 At revision 28b222f, use Julia 1.13.0 with the native Apple M1 image and set

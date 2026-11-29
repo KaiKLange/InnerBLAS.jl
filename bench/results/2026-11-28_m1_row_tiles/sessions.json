@@ -1,0 +1,190 @@
+[
+  {
+    "job": "row-tile-ComplexF32",
+    "file": "m1-gemm-row-tile-ComplexF32_apple-m1_20261128_innerblas_c1_1e0bed27.toml",
+    "sha256": "4e58da43d1e95868a2577e548df3e3022c9912eb289fcd5477ed26f361e57aaf",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile.jl",
+      "ComplexF32",
+      "REPO/doc/measurements/m1-plan-32161da/listings/ComplexF32"
+    ]
+  },
+  {
+    "job": "row-tile-ComplexF64",
+    "file": "m1-gemm-row-tile-ComplexF64_apple-m1_20261128_innerblas_c1_51172faf.toml",
+    "sha256": "1df61445e5aac34ba661accb8784a07b24de9440920194b65d030e87ed860ccd",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile.jl",
+      "ComplexF64",
+      "REPO/doc/measurements/m1-plan-32161da/listings/ComplexF64"
+    ]
+  },
+  {
+    "job": "row-tile-Float32",
+    "file": "m1-gemm-row-tile-Float32_apple-m1_20261128_innerblas_c1_c0476a25.toml",
+    "sha256": "7442328c774d5fb658a16456610c07e94098b38644c591f2ff7b8d18da30d04f",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile.jl",
+      "Float32",
+      "REPO/doc/measurements/m1-plan-32161da/listings/Float32"
+    ]
+  },
+  {
+    "job": "row-tile-Float64",
+    "file": "m1-gemm-row-tile-Float64_apple-m1_20261128_innerblas_c1_3cfd3a77.toml",
+    "sha256": "a20b3d351a59fd6c833cb050962f59d5df6b4a600f59715c4e143b8cdb5645a5",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile.jl",
+      "Float64",
+      "REPO/doc/measurements/m1-plan-32161da/listings/Float64"
+    ]
+  },
+  {
+    "job": "row-tile-batched-ComplexF32",
+    "file": "m1-batched-gemm-row-tile-ComplexF32_apple-m1_20261128_innerblas_c1_f6360a4f.toml",
+    "sha256": "b944fd01240c993d2a3b0a8de2b3f50600484a6fa17df4d81b06e0933a96d2ef",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-batched.jl",
+      "ComplexF32",
+      "REPO/doc/measurements/m1-plan-32161da/listings-batched/ComplexF32",
+      "1213"
+    ]
+  },
+  {
+    "job": "row-tile-batched-ComplexF64",
+    "file": "m1-batched-gemm-row-tile-ComplexF64_apple-m1_20261128_innerblas_c1_90b89ed6.toml",
+    "sha256": "b6538ace6f62c16152b0c2438f07b41e172a668624e430b7de43281cb8bac23f",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-batched.jl",
+      "ComplexF64",
+      "REPO/doc/measurements/m1-plan-32161da/listings-batched/ComplexF64",
+      "1213"
+    ]
+  },
+  {
+    "job": "row-tile-batched-Float32",
+    "file": "m1-batched-gemm-row-tile-Float32_apple-m1_20261128_innerblas_c1_f593eb87.toml",
+    "sha256": "e588a5b8f156cd41c5234015a5bbd6666e6d43245ae99186f7f690f45a46ed5a",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-batched.jl",
+      "Float32",
+      "REPO/doc/measurements/m1-plan-32161da/listings-batched/Float32",
+      "1213"
+    ]
+  },
+  {
+    "job": "row-tile-batched-Float64",
+    "file": "m1-batched-gemm-row-tile-Float64_apple-m1_20261128_innerblas_c1_fda5793a.toml",
+    "sha256": "eb2d3d94bcd027fba0d9610d9ded3472294a984cf2aecc9b14e5af28faffd643",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-batched.jl",
+      "Float64",
+      "REPO/doc/measurements/m1-plan-32161da/listings-batched/Float64",
+      "1213"
+    ]
+  },
+  {
+    "job": "row-tile-confirm-ComplexF32",
+    "file": "m1-gemm-row-tile-ComplexF32_apple-m1_20261128_innerblas_c1_ffd7f4ae.toml",
+    "sha256": "3b1949f47d56428d8da28a3b3a01e96adb4dab10602ab00e75a87dce170eebc9",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-confirm.jl",
+      "ComplexF32",
+      "REPO/doc/measurements/m1-plan-32161da/listings-confirm/ComplexF32",
+      "1171"
+    ]
+  },
+  {
+    "job": "row-tile-confirm-ComplexF64",
+    "file": "m1-gemm-row-tile-ComplexF64_apple-m1_20261128_innerblas_c1_c82e5b2f.toml",
+    "sha256": "b09a32fa71aef1858eaf74473600797f6e5bd26c05a0de11915754ef0a37b24d",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-confirm.jl",
+      "ComplexF64",
+      "REPO/doc/measurements/m1-plan-32161da/listings-confirm/ComplexF64",
+      "1171"
+    ]
+  },
+  {
+    "job": "row-tile-confirm-Float32",
+    "file": "m1-gemm-row-tile-Float32_apple-m1_20261128_innerblas_c1_8ff8db6d.toml",
+    "sha256": "5d6d33fc0d2200c7180474fc3943506d6d37e26e51dd97cf46d3d8b06d6b0d60",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-confirm.jl",
+      "Float32",
+      "REPO/doc/measurements/m1-plan-32161da/listings-confirm/Float32",
+      "1171"
+    ]
+  },
+  {
+    "job": "row-tile-confirm-Float64",
+    "file": "m1-gemm-row-tile-Float64_apple-m1_20261128_innerblas_c1_949b3d49.toml",
+    "sha256": "b11fb4fcdf0abe3f0f9d66b3d1405412b7fee0e3f1c7c97ec0e9f50bc80b7370",
+    "source": "32161dace512348f5c9cba09dc65871c5132419f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-tile-confirm.jl",
+      "Float64",
+      "REPO/doc/measurements/m1-plan-32161da/listings-confirm/Float64",
+      "1171"
+    ]
+  }
+]
