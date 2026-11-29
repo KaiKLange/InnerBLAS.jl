@@ -1,6 +1,6 @@
 # Full Enzyme calls, including first-use compilation and warm allocations.
 # Run in the test environment containing Enzyme, one process per invocation:
-# julia --project=TEST_ENV bench/ad_matrix_budget.jl trsm|sycong forward|reverse Float64|ComplexF64 [order] [columns]
+# julia --project=TEST_ENV bench/ad_matrix_budget.jl trsm|sycong forward|reverse Float32|Float64|ComplexF32|ComplexF64 [order] [columns]
 using TOML
 include("compilation_timing.jl")
 Base.cumulative_compile_timing(true)
@@ -24,7 +24,7 @@ source=git_state()
 length(ARGS)>=3 || error("expected workload, mode and type")
 workload,mode,typename=ARGS[1:3]
 workload in ("trsm","sycong") && mode in ("forward","reverse") || error("unknown workload or mode")
-T=Dict("Float64"=>Float64,"ComplexF64"=>ComplexF64)[typename]
+T=Dict("Float32"=>Float32,"Float64"=>Float64,"ComplexF32"=>ComplexF32,"ComplexF64"=>ComplexF64)[typename]
 n=length(ARGS)>=4 ? parse(Int,ARGS[4]) : 32
 r=length(ARGS)>=5 ? parse(Int,ARGS[5]) : 8
 n>0 && r>0 || error("dimensions must be positive")
@@ -61,23 +61,41 @@ function restore_ad!(mode,workload,A,U,C,dA,dU,dC,A0,U0,C0,directionA,directionU
     end
 end
 reset=()->restore_ad!(mode,workload,A,U,C,dA,dU,dC,A0,U0,C0,directionA,directionU,directionC,G)
-if workload=="trsm"
-    X=0.75*(LowerTriangular(A0)\U0)
-    tangent=LowerTriangular(A0)\(0.75*directionU-directionA*X)
-else
-    S=Matrix(Symmetric(A0,:L)); dS=Matrix(Symmetric(directionA,:L))
-    X=0.75*transpose(U0)*S*U0+0.2*C0
-    tangent=0.75*(transpose(directionU)*S*U0+transpose(U0)*dS*U0+transpose(U0)*S*directionU)+0.2*directionC
+# The independent solve and product references use at least double precision.
+# Convert beta at entry as the measured kernel does on Float32 storage.
+function derivative_reference(workload,A,U,C,dA,dU,dC)
+    R = promote_type(eltype(A), Float64)
+    alpha = R(0.75)
+    beta = R(real(eltype(A))(0.2))
+    a, u, c, da, du, dc = map(x -> R.(x), (A,U,C,dA,dU,dC))
+    if workload == "trsm"
+        factor = LowerTriangular(a)
+        x = factor \ (alpha * u)
+        return x, factor \ (alpha * du - da * x)
+    end
+    sym = Symmetric(a,:L)
+    dsym = Symmetric(da,:L)
+    x = alpha * transpose(u) * sym * u + beta * c
+    tangent = alpha * (transpose(du) * sym * u + transpose(u) * dsym * u +
+                       transpose(u) * sym * du) + beta * dc
+    return x, tangent
 end
-function validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G)
+X,tangent=derivative_reference(workload,A0,U0,C0,directionA,directionU,directionC)
+# This is a normwise probe on well-conditioned inputs. Allow roundoff from
+# the storage-precision updates and the public call's reduction depth.
+tolerance = max(1e-10, 8 * max(n,r) * eps(real(T)))
+function validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G,tolerance)
     select(M)=workload=="trsm" ? M : Matrix(LowerTriangular(M))
     if mode=="forward"
-        isapprox(select(workload=="trsm" ? U : C),select(X);rtol=1e-10,atol=1e-10) || error("incorrect primal")
-        isapprox(select(workload=="trsm" ? dU : dC),select(tangent);rtol=1e-10,atol=1e-10) || error("incorrect tangent")
+        isapprox(select(workload=="trsm" ? U : C),select(X);rtol=tolerance,atol=tolerance) || error("incorrect primal")
+        isapprox(select(workload=="trsm" ? dU : dC),select(tangent);rtol=tolerance,atol=tolerance) || error("incorrect tangent")
     else
-        lhs=real(dot(dA,directionA)+dot(dU,directionU)+(workload=="trsm" ? 0 : dot(dC,directionC)))
-        rhs=real(dot(G,select(tangent)))
-        isapprox(lhs,rhs;rtol=1e-10,atol=1e-10) || error("incorrect adjoint identity: $lhs != $rhs")
+        R = eltype(tangent)
+        pairing(a,b) = real(dot(R.(a), R.(b)))
+        lhs = pairing(dA,directionA) + pairing(dU,directionU)
+        workload == "sycong" && (lhs += pairing(dC,directionC))
+        rhs = pairing(G,select(tangent))
+        isapprox(lhs,rhs;rtol=tolerance,atol=tolerance) || error("incorrect adjoint identity: $lhs != $rhs")
     end
 end
 # Public primal preparation is separate from the first AD call.
@@ -96,7 +114,7 @@ else
     Enzyme.autodiff(Enzyme.Reverse,f,Enzyme.Const,annotations...)
 end
 budget_phase!(rows,"ad_first",start)
-validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G)
+validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G,tolerance)
 @noinline forward_call(f::F,args::A) where {F,A}=Enzyme.autodiff(Enzyme.Forward,f,args...)
 @noinline reverse_call(f::F,args::A) where {F,A}=Enzyme.autodiff(Enzyme.Reverse,f,Enzyme.Const,args...)
 make_ad_run(f::F,args::A,mode) where {F,A}=mode=="forward" ? ()->forward_call(f,args) : ()->reverse_call(f,args)
@@ -107,7 +125,7 @@ for sample in 1:10
     timed=measure_run(run)
     push!(rows,Dict("phase"=>"ad_warm","sample"=>sample,"seconds"=>timed.time,
         "allocated_bytes"=>timed.bytes,"gc_seconds"=>timed.gctime))
-    validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G)
+    validate_ad(mode,workload,U,C,dA,dU,dC,X,tangent,directionA,directionU,directionC,G,tolerance)
 end
 # Isolate the two dense copies used by scalar cotangent inner products.
 # This is a diagnostic prototype, separate from the full AD timing above.
@@ -162,8 +180,8 @@ if workload=="sycong" && mode=="forward"
     prototype.run()
     for sample in 1:10
         timed=measure_run(prototype.run)
-        isapprox(LowerTriangular(prototype.X),LowerTriangular(X);rtol=1e-10,atol=1e-10) || error("prototype primal")
-        isapprox(LowerTriangular(prototype.Y),LowerTriangular(tangent);rtol=1e-10,atol=1e-10) || error("prototype tangent")
+        isapprox(LowerTriangular(prototype.X),LowerTriangular(X);rtol=tolerance,atol=tolerance) || error("prototype primal")
+        isapprox(LowerTriangular(prototype.Y),LowerTriangular(tangent);rtol=tolerance,atol=tolerance) || error("prototype tangent")
         push!(rows,Dict("phase"=>"shared_intermediates_forward","sample"=>sample,
             "seconds"=>timed.time,"allocated_bytes"=>timed.bytes,"gc_seconds"=>timed.gctime))
     end
@@ -176,6 +194,7 @@ git_state()==source || error("source changed during AD probe")
 TOML.print(stdout,Dict("workload"=>workload,"mode"=>mode,"eltype"=>typename,"n"=>n,"r"=>r,
     "julia"=>string(VERSION),"enzyme"=>string(pkgversion(Enzyme)),"settings"=>julia_settings(),
     "source"=>Dict(string(k)=>v for (k,v) in pairs(source)),"rows"=>rows,
+    "reference_eltype"=>string(eltype(X)),"check_tolerance"=>tolerance,
     "inferred_code"=>attribution,"workspace_bytes"=>length(ws),"peak_rss_bytes"=>Sys.maxrss(),"validated"=>true,
     "scope"=>"first-use latency and warm allocation probe; not calibrated throughput",
     "compile_counter_scope"=>"Julia cumulative compilation; excludes some Enzyme LLVM work"))

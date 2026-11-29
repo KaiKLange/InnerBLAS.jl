@@ -1133,11 +1133,13 @@ all spectra and the same drift gate as the throughput studies.
 those studies. Its inclusive stack counts overlap; they are qualitative
 attribution, not additive packing, update and solve durations.
 
-`ad_matrix_budget.jl trsm|sycong forward|reverse Float64|ComplexF64 [order] [columns]`
+`ad_matrix_budget.jl trsm|sycong forward|reverse TYPE [order] [columns]`
 runs complete Enzyme calls in an environment containing the test dependencies.
 Run each case in a fresh process. It checks directional derivatives or adjoint
-identities, records first-use and warm latency, allocations and peak RSS, and
-compares copied and read-only dense cotangent inner products. The symmetric
+identities for all four BLAS types. The reference solve and products use at
+least double precision. The record gives the reference type and numerical
+tolerance alongside first-use and warm latency, allocations and peak RSS.
+The probe also compares copied and read-only dense cotangent inner products. The symmetric
 congruence forward probe also validates caller-owned shared intermediates,
 including triangle expansion on each call and separate setup storage. The retained
 inferred-code groups are not a decomposition of native package-image bytes.
