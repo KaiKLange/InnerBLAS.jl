@@ -1,0 +1,11 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+rank-k-shared-syrk-L-dense-c1,passed,2511ebcc6269f29428b59315c41e20792e36f4b9621113e52acee1647d3243e1,42,True,True,0.005834061135371226,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_500a407d.toml
+rank-k-shared-syrk-U-padded-c2,passed,1528c1cf99d138f13095c8e3ba1bd3302f0388ecbcdb648af9b45c5064798de7,42,True,True,0.048392701998262365,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_ccbb0326.toml
+rank-k-shared-gemmt-L-dense-c1,passed,c502fed7baa06c055a48ffcc3514c2f955d6fa5390b5bc9600d0e704afc381a6,42,True,True,0.01522120017520805,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_4a70dd4a.toml
+rank-k-shared-gemmt-U-padded-c2,passed,a6093062f33f8ea910a7ca12c007a42fb247e01909d51edd8107bf84748e73d5,42,True,False,0.09451255574398595,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_55fc0e90.toml
+rank-k-shared-herk-L-dense-c1,passed,fe03cf33d334a9fb00db27ccf47202423632a48de1691d1e76cdf64668214ac0,42,True,False,0.09177105311375294,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_9b0d9aba.toml
+rank-k-shared-herk-U-padded-c2,passed,dd7ed57e55b08ca5cdda195fb242bbdf6c7ea087edb3b8323b4e7d0ddec62f4a,42,True,True,0.013575947739330387,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_fee6d98d.toml
+rank-k-shared-syr2k-L-dense-c1,passed,b745a9f52628471711cd8c8a39ea2e69f72d8666d4522ffaa7843f71badd7e3d,42,True,False,0.14516224306095718,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_38f78851.toml
+rank-k-shared-syr2k-U-padded-c2,passed,27533b73ee3daaa4b4739a9d147936279f037d8569de3e330366de7281ab56f3,42,True,True,0.03112869985172246,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_f4019bd4.toml
+rank-k-shared-her2k-L-dense-c1,passed,d0148bd871cf34629473064cb87a10d1bdf5fcd63ad3ec3df9b2f8d099bfd082,42,True,True,0.019801334897773873,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_4741834e.toml
+rank-k-shared-her2k-U-padded-c2,passed,d547d32d2944cc515732e26034475c0f77a365c82db74d38ab61c1b18d827567,42,True,False,0.10971866194541721,m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_853b3356.toml
