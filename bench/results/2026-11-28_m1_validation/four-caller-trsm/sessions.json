@@ -1,0 +1,20 @@
+[
+  {
+    "job": "trsm-4-padded-ComplexF32-N",
+    "file": "trsm-callers-N_apple-m1_20261129_innerblas_c4_7123220d.toml",
+    "sha256": "5c4f16758ed6a656024f865b6c4beb4c0572e90972ee9249c066871fa898f0fd",
+    "source": "5277c6ae6cde696e1f41b19c0ae9aef0731e4964",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=4",
+      "bench/trsm_callers.jl",
+      "4",
+      "padded",
+      "ComplexF32",
+      "N",
+      "--profile=neon"
+    ]
+  }
+]

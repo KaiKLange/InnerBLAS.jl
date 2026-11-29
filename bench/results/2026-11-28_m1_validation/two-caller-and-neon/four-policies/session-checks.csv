@@ -1,0 +1,4 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+paired-level3-policies-Float32-gemm-large,passed,4ce2284ec5176db11023fdcf3da28762a7a37414d11b2d26ad89d4fa1bdc4100,48,True,True,0.041387343829056185,m1-level3-four-policies-Float32-gemm-large_apple-m1_20261129_paired_c2_be7b14fb.toml
+paired-level3-policies-Float32-triangular-small,passed,0e00ce3e9fd2271e804b17711e7194b88fba9722b741462c6a6c7a1d491880fc,48,True,False,0.12036963026829628,m1-level3-four-policies-Float32-triangular-small_apple-m1_20261129_paired_c2_17abe89f.toml
+paired-level3-policies-Float64-gemm-large,passed,d5b020efae12506dd69258f066d940b439fcd260e9f0bb82a8bed5c13540f0f2,48,True,False,0.11233593395843781,m1-level3-four-policies-Float64-gemm-large_apple-m1_20261129_paired_c2_5e648514.toml
