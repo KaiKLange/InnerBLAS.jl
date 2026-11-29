@@ -1,0 +1,5 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+rank-k-final-stride2-L-dense-c1-seed1,passed,877dd7f628ff1aff8de5bb0c4421216f38baf550bc35d6c475bc68f8cb4ffd6e,30,True,True,0.024654654617122965,m1-neon-herk-final_apple-m1_20261129_innerblas_c1_f7aa08ea.toml
+rank-k-final-stride2-U-padded-c2-seed1,passed,08f03cdcecf0a9069c76c11bca1479bb943b877ac1eac490ce8e0ca22bc84259,30,True,True,0.03029760738095837,m1-neon-herk-final_apple-m1_20261129_innerblas_c2_9e4a41b3.toml
+rank-k-final-transpose-L-dense-c1-seed2,passed,89e5d147a60cbec7a09e3dfc0fd1588752406bbcd118a8685a9b42c57c698dc5,30,True,False,0.14059256446141,m1-neon-herk-final_apple-m1_20261129_innerblas_c1_d7f6d0f9.toml
+rank-k-final-transpose-U-padded-c2-seed2,passed,b1383fe55d582f28d05193f10253758890d22e101f1fa8b990162babc6c9e79d,30,True,False,0.08639100751345916,m1-neon-herk-final_apple-m1_20261129_innerblas_c2_7afd1e70.toml
