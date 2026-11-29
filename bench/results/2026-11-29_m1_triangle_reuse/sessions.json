@@ -30,5 +30,21 @@
       "L",
       "T"
     ]
+  },
+  {
+    "job": "reuse-split-Float64-R-N",
+    "file": "m1-split-R-N-triangle-Float64_apple-m1_20261129_innerblas_c1_b5d58827.toml",
+    "sha256": "d9799a23aa57f67c888e12407c6e79e53c39429e3f58f9813bba004886a9ffec",
+    "source": "545efc13d037478e4ee0614d08f95f2684f6d10a",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/triangle-split.jl",
+      "Float64",
+      "R",
+      "N"
+    ]
   }
 ]
