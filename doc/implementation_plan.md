@@ -296,7 +296,7 @@ explicit algorithm or an explicit `Fast` choice.
   and wide right-hand-side shapes.
 - Measure the limits of the acceptance rule for same-bits changes
   (`bench/placement.jl`, `LIMITS`) on padded M1 images with repeated qualified
-  processes per image. Compare the [rebuilt unpadded image and type-specific process repeats](../bench/results/2026-11-28_m1_compilation/placement-zero-repeat/README.md) with subsequent paddings. The original [unpadded and first padded M1 images](../bench/results/2026-11-28_m1_compilation/placement-one/README.md) each have one qualified process. Repeat on a second x86 CPU, where
+  processes per image. Compare the [rebuilt unpadded image and type-specific process repeats](../bench/results/2026-11-28_m1_compilation/placement-zero-repeat/README.md) with additional paddings beyond the [three-step image](../bench/results/2026-11-28_m1_compilation/placement-three/README.md). The original [unpadded and first padded M1 images](../bench/results/2026-11-28_m1_compilation/placement-one/README.md) each have one qualified process. Repeat on a second x86 CPU, where
   `setarch -R` and huge pages have other equivalents, and extend its grid to
   Level 1 and Level 2 kernels and to views. The paddings shift the code by
   multiples of 16 bytes; compare with builds that differ by an unrelated
