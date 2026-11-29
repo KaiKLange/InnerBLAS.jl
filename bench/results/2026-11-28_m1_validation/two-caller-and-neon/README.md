@@ -1,0 +1,25 @@
+# Two-caller Level 3 and frozen Float32 NEON thresholds on the M1
+
+All 3,332 recorded rows passed their result and allocation checks.
+Calibration drift exceeded 5% in every session. These runs establish
+coverage of the listed inputs. The performance choice remains open.
+
+| Measurement | Sessions | Rows | Calibration drift |
+|---|---:|---:|---:|
+| Two-caller Float32 Level 3, five backends or algorithm choices | 10 | 2,340 | 5.67–65.50% |
+| Two-caller Fast and OpenBLAS, shard 1 of 4 | 4 | 236 | 32.82–65.95% |
+| Public Float32 NEON GEMM, three threshold choices | 4 | 756 | 12.11–40.98% |
+
+The first two batches used two passes per backend. Shard 1 covered input
+indices 1, 5, …, 233 on each pass, with input seed 1277 and order seed 1283.
+The four frozen-threshold sessions used 21 fresh shapes, including short
+inner dimensions and widths near 24. They exercised the shipped, fitted
+and conservative profiles with dense and padded operands and one and two
+callers. Each combination ran in three passes.
+
+The commands and source revisions are in `sessions.json`. For the NEON
+runs, extract `experiments.tar.gz` into a checkout of the recorded revision.
+Use a native Julia 1.13.0 image with one image thread and one BLAS thread.
+Run `python3 verify.py .` here to verify the archive hashes, source,
+case coverage and numerical/allocation flags and to recompute calibration
+drift from the original FMA and bandwidth measurements.

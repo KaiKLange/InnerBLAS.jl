@@ -55,9 +55,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Extend Enzyme boundary coverage for shadow types and inactive inputs. Add
   strided-view integration cases for `trmv!`, `trmm!`, `symm!`, `potrf!`,
   `potrs!`, `trtri!`, `potri!` and batched kernels.
-- Run `bench/ad_matrix_budget.jl` at orders and column counts beyond its
-  32-by-8 defaults. Extend its two supported precisions, flags and scalar
-  activity cases, and add full weighted and inverse-congruence calls. Define
+- Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
+  to additional precisions, flags and scalar activity cases, and add full
+  weighted and inverse-congruence calls. Define
   scratch and tape lifetimes before promoting the forward-congruence prototype into an AD rule. Add independent directional
   derivatives and adjoint identities alongside composition checks.
 
@@ -70,7 +70,7 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  two-caller Level 3 and the missing Level 1 type/caller pairs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
+  obtain calibrated two-caller Level 3 timings after the [full Float32 run and first shard](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md) exceeded the drift limit. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and obtain a calibrated pair for two Float64 callers. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
@@ -124,7 +124,7 @@ explicit algorithm or an explicit `Fast` choice.
   `a_rows` and `rank_k_small` thresholds. Measure `BySize` and `Tuned()`
   complex left TRMM, which keep the profile's tile for `op(A) = A`, against
   the default tiles.
-- Obtain independent accepted repeats of the short real IAMAX measurements.
+- Obtain a calibrated [short Float64 IAMAX repeat](../bench/results/2026-11-28_m1_kernels/iamax-repeats/README.md). Check the Float32 length and layout dependence before choosing a short-vector implementation.
   Repeat the checked scalar NRM2 measurements at large Float64 scales and
   confirm the Float64 crossover on fresh images and other CPUs before
   selecting it by length and layout.
@@ -150,7 +150,7 @@ explicit algorithm or an explicit `Fast` choice.
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
   thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
-  on new public calls, including large outputs with short inner dimensions. Fit the other
+  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Fit the other
   three BLAS types on the M1 and compare `a_block_bytes` with the shipped budget. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)

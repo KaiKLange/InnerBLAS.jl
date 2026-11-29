@@ -1,0 +1,62 @@
+"""Verify session identities, validation outcomes and all within-pass comparisons."""
+import csv
+import hashlib
+import json
+import math
+import statistics
+import tarfile
+import tomllib
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+manifest = json.loads((root / "sessions.json").read_text())
+with (root / "session-checks.csv").open() as f:
+    checks = {r["sha256"]:r for r in csv.DictReader(f)}
+assert len(checks) == len(manifest)
+expected = {}
+with tarfile.open(root / "records.tar.gz") as archive:
+    assert sorted(archive.getnames()) == sorted(e["file"] for e in manifest)
+    for e in manifest:
+        raw = archive.extractfile(e["file"]).read()
+        h = hashlib.sha256(raw).hexdigest()
+        assert h == e["sha256"]
+        d = tomllib.loads(raw.decode())
+        assert d["innerblas_commit"] == e["source"] and not d["innerblas_dirty"]
+        assert d["complete"] and not d["source_changed"] and not d["quick"]
+        assert d["image_target"] == d["cpu"] == "apple-m1"
+        assert d["backend_threads"] == d["image_threads"] == 1
+        a,b = d["calibration_before"],d["calibration_after"]
+        assert a["calibration_complete"] and b["calibration_complete"] and a["levels"] == b["levels"]
+        rows = d["rows"]
+        assert len(rows) == int(checks[h]["rows"])
+        assert all(r["check_passed"] and r["allocated"] is False for r in rows)
+        accepted = not d["disturbed"] and d["calibration_drift"] <= 0.05
+        assert accepted == (checks[h]["qualified"] == "True")
+        if not accepted: continue
+        job = e["job"]
+        base, keys = "baseline-select", ("n", "stride")
+        field = "seconds_median"
+        cases = {}
+        for r in rows:
+            signature = json.dumps({k:r[k] for k in keys},sort_keys=True)
+            group = cases.setdefault(signature,{})
+            key = r["variant"],r["pass"]
+            assert key not in group
+            group[key] = r
+        for case, group in cases.items():
+            for v in {v for v,_ in group} - {base}:
+                pairs = [(group[v,i],group[base,i]) for i in (1,2,3)]
+                if any(r[field]*r.get("batch",1) < d["t_min"] for rs in pairs for r in rs):
+                    continue
+                ratios = [n[field]/d[field] for n,d in pairs]
+                expected[job,case,v] = (base,h,ratios)
+count = len(expected)
+with (root / "paired-ratios.csv").open() as f:
+    for r in csv.DictReader(f):
+        base,h,vals = expected.pop((r["job"], r["case"], r["variant"]))
+        assert base == r["baseline"] and h == r["sha256"]
+        for value,k in ((min(vals),"min_ratio"), (max(vals),"max_ratio"),
+                        (statistics.geometric_mean(vals),"ratio")):
+            assert math.isclose(value,float(r[k]),rel_tol=1e-13)
+assert not expected and count > 0
+print(f"{len(manifest)} sessions and {count} verified case ratios")
