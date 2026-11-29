@@ -1,0 +1,74 @@
+[
+  {
+    "job": "rank-k-output-stride2-L-dense-c1",
+    "file": "m1-neon-herk-output-layout_apple-m1_20261129_innerblas_c1_1dd59a53.toml",
+    "sha256": "6321cb15e30c69aad81488dd3a455003f5c9d69be9cd58a1abcf0e7ea3889abe",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-output.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "stride2"
+    ]
+  },
+  {
+    "job": "rank-k-output-stride2-U-padded-c2",
+    "file": "m1-neon-herk-output-layout_apple-m1_20261129_innerblas_c2_a4494d29.toml",
+    "sha256": "a6171322a5d59ed32a7061ed65d4aa3c90d217cbf15f3ec90409f200a9f37842",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-output.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "stride2"
+    ]
+  },
+  {
+    "job": "rank-k-output-transpose-L-dense-c1",
+    "file": "m1-neon-herk-output-layout_apple-m1_20261129_innerblas_c1_e0acf9a8.toml",
+    "sha256": "6b682df310cc67fb27f9f46a366c2ad6a3526a1a00d65093f4d8ab41df09c480",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-output.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "transpose"
+    ]
+  },
+  {
+    "job": "rank-k-output-transpose-U-padded-c2",
+    "file": "m1-neon-herk-output-layout_apple-m1_20261129_innerblas_c2_ce1d217d.toml",
+    "sha256": "df27df7f24cd758d840e3093171f1da4453d8bb180aab7ec0d107fa7fcfde79b",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-output.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "transpose"
+    ]
+  }
+]
