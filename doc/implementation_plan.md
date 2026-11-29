@@ -70,7 +70,7 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  obtain calibrated two-caller Level 3 timings after the [full Float32 run and first three shards](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md) exceeded the drift limit. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
+  repeat the [two-caller Float32 GEMM comparison](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/paired-level3-halves/README.md) at orders 128 and 256 on fresh inputs. Qualify orders 32 and 64, triangular kernels and the remaining Level 3 grid. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
@@ -295,7 +295,7 @@ explicit algorithm or an explicit `Fast` choice.
   and wide right-hand-side shapes.
 - Measure the limits of the acceptance rule for same-bits changes
   (`bench/placement.jl`, `LIMITS`) on padded M1 images with repeated qualified
-  processes per image. Compare the [rebuilt unpadded image and type-specific process repeats](../bench/results/2026-11-28_m1_compilation/placement-zero-repeat/README.md) with additional paddings beyond the [three-step image](../bench/results/2026-11-28_m1_compilation/placement-three/README.md). The original [unpadded and first padded M1 images](../bench/results/2026-11-28_m1_compilation/placement-one/README.md) each have one qualified process. Repeat on a second x86 CPU, where
+  processes per image. Compare the [rebuilt unpadded image and type-specific process repeats](../bench/results/2026-11-28_m1_compilation/placement-zero-repeat/README.md) with additional paddings beyond the [seven-step image](../bench/results/2026-11-28_m1_compilation/placement-seven/README.md). The original [unpadded and first padded M1 images](../bench/results/2026-11-28_m1_compilation/placement-one/README.md) each have one qualified process. Repeat on a second x86 CPU, where
   `setarch -R` and huge pages have other equivalents, and extend its grid to
   Level 1 and Level 2 kernels and to views. The paddings shift the code by
   multiples of 16 bytes; compare with builds that differ by an unrelated

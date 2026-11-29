@@ -71,3 +71,5 @@ for shard in 1:8
              julia_args=["--check-bounds=yes", "--threads=2"])
 end
 ```
+
+The [NEON profile sweep](profile96-sweep/shards.csv) records each completed shard after the ComplexF32 packing threshold changed in 43070462. Shard 1 passed all 38 items and 46,818 assertions in 69.5 minutes at 145c7496. The test driver, arguments and host settings match the full baseline above. Run `python3 profile96-sweep/verify.py` here to verify the retained item names, totals and log hashes.
