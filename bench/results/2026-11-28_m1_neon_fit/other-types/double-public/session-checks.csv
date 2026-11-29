@@ -1,0 +1,3 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+neon64-Float64-nn-dense-c1,passed,5c39822447f8803adeb69cce7392e85213246c4ad3f035c9c474c07d070ff247,48,True,True,0.04639650675159623,m1-neon-64-nn_apple-m1_20261128_innerblas_c1_e5403a51.toml
+neon64-ComplexF64-tt-dense-c1,passed,fa2fedcb5e5aed7a1f1cfcf8b4910ac03db2923d0218d539ea8b84268735afbf,60,True,False,0.18912023149355162,m1-neon-64-tt_apple-m1_20261128_innerblas_c1_6f9684cc.toml
