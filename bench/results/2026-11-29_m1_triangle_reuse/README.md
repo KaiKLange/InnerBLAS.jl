@@ -1,0 +1,15 @@
+# Reusing a packed triangular factor on the M1
+
+At order 64 for a lower ComplexF64 left solve with seven right-hand sides, packing the factor once paid for itself against ordinary packed solves at two uses. Fast remained quicker at every measured reuse count. At 16 uses the persistent path took 0.814 times the ordinary packed time and 1.135 times the Fast time.
+
+| Uses of the factor | Persistent/ordinary packed | Persistent/Fast |
+|---:|---:|---:|
+| 1 | 1.032 | 1.433 |
+| 2 | 0.912 | 1.266 |
+| 4 | 0.852 | 1.146 |
+| 8 | 0.821 | 1.144 |
+| 16 | 0.814 | 1.134 |
+
+The timed persistent operation includes one pack followed by all solves. The benchmark allocates the caller-owned buffers and restores the right-hand sides before timing. Each ratio is the geometric mean of matched ratios over three passes. The ComplexF64 session had 1.56% calibration drift. A transposed Float64 left solve at order 256 with 16 right-hand sides had 25.13% drift. Both sessions passed all 90 numerical and allocation checks.
+
+Use native Julia 1.13.0 at revision 7af5d677, one caller and the benchmark environment. Extract experiments.tar.gz at the repository root and run the commands in sessions.json, substituting the repository path for REPO. Run `python3 verify.py` here to verify the records and reproduce the packed-baseline ratios. Divide the persistent ratio by the Fast ratio at the same reuse count to obtain persistent/Fast.

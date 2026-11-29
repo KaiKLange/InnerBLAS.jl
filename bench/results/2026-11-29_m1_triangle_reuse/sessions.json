@@ -1,0 +1,34 @@
+[
+  {
+    "job": "reuse-split-ComplexF64-L-N",
+    "file": "m1-split-L-N-triangle-ComplexF64_apple-m1_20261129_innerblas_c1_2a7a9b59.toml",
+    "sha256": "e7113b2afc7c3a691395fd2c02fbdae4263d5c96205589244985c0a3745b15d3",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/triangle-split.jl",
+      "ComplexF64",
+      "L",
+      "N"
+    ]
+  },
+  {
+    "job": "reuse-split-Float64-L-T",
+    "file": "m1-split-L-T-triangle-Float64_apple-m1_20261129_innerblas_c1_81590cc3.toml",
+    "sha256": "60a26ecda99eea91d28d4c73b4da23e1a2755512f8d97abb1299d285aeb24e36",
+    "source": "7af5d67709ee870a6b2c1b7493d960a4ba568e48",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/triangle-split.jl",
+      "Float64",
+      "L",
+      "T"
+    ]
+  }
+]

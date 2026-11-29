@@ -97,8 +97,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Obtain independent calibrated comparisons of dense Float32 upper Cholesky.
   Repeat the dense two-caller and padded one-caller ComplexF32 measurements. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
 - Validate weighted row-shape tuning on additional training distributions,
-  held-out shapes and CPUs before recommending it. Close the persistent
-  triangle study's Float64 order-256 and ComplexF64 order-64 calibration gaps.
+  held-out shapes and CPUs before recommending it. Qualify Float64 order-256 persistent triangle reuse. Extend the [ComplexF64 order-64 comparison](../bench/results/2026-11-29_m1_triangle_reuse/README.md) beyond left normal solves.
 - Test the remaining Xeon-derived choices on M1 and, where missing, AVX2:
   elementwise alignment heads, norms of views, right TRSM tile width,
   transposed small-order solves, remainder order, small rank-k thresholds,
@@ -352,7 +351,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Measure the defaults that follow the Xeon W-2145 on an M1 and an AMD
   machine before the first release: `TRMM_TRANSPOSED_TILES`,
-  the remaining types and caller counts at [task workspace thresholds](../bench/results/2026-11-29_m1_task_workspace/README.md), including scratch reuse across calls, `QR_WIDE_BLOCK`, and the Fast thresholds of TRSM, GETRF, TRTRI,
+  the remaining operand flags, type/kernel pairs and caller counts at [task workspace thresholds](../bench/results/2026-11-29_m1_task_workspace/other-types/README.md), including scratch reuse across calls, `QR_WIDE_BLOCK`, and the Fast thresholds of TRSM, GETRF, TRTRI,
   TRMM and the GEMM inner products.
 - Right `trsm!` with a workspace: validate on the M1 and an AVX2 CPU the
   refitted right thresholds, the orders and rows from which a right solve

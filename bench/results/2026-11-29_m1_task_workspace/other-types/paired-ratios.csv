@@ -1,0 +1,11 @@
+job,case,variant,baseline,ratio,min_ratio,max_ratio,sha256
+task-boundary-rank-k-ComplexF64-C,"{""k"": 126, ""n"": 128, ""shape"": ""square""}",supplied,task-policy,0.9998783287841891,0.9987155406386226,1.0007354803192954,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 514, ""n"": 64, ""shape"": ""rectangle""}",supplied,task-policy,0.9996609339268392,0.9994938410579935,0.9998296436306998,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 127, ""n"": 128, ""shape"": ""square""}",supplied,task-policy,0.9995454876808351,0.9988184548184548,1.0000021873844789,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 510, ""n"": 64, ""shape"": ""rectangle""}",supplied,task-policy,1.0001744728340634,0.9996576726690809,1.0008620049658086,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 130, ""n"": 128, ""shape"": ""square""}",supplied,task-policy,0.9998805622987976,0.9996418551901153,1.0003543223052296,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 512, ""n"": 64, ""shape"": ""rectangle""}",supplied,task-policy,0.99988387007342,0.999656090071648,1.0003395266262507,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 129, ""n"": 128, ""shape"": ""square""}",supplied,task-policy,1.000179747281287,0.9996407960990887,1.0010754630944085,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 128, ""n"": 128, ""shape"": ""square""}",supplied,task-policy,0.99945816419827,0.999277578547111,0.9998180510670005,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 513, ""n"": 64, ""shape"": ""rectangle""}",supplied,task-policy,0.9993236110370005,0.9984789609883912,1.0,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
+task-boundary-rank-k-ComplexF64-C,"{""k"": 511, ""n"": 64, ""shape"": ""rectangle""}",supplied,task-policy,1.0002289403382887,1.0001686084049233,1.000345501285347,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597
