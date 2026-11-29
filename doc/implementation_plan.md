@@ -150,8 +150,7 @@ explicit algorithm or an explicit `Fast` choice.
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
   thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
-  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Fit the other
-  three BLAS types on the M1 and compare `a_block_bytes` with the shipped budget. On Zen 4 compare the
+  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Validate the [ComplexF32 fit](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) on fresh public calls, especially both-transposed products and small transposed rank-k updates. Fit Float64 and ComplexF64 on the M1 and compare `a_block_bytes` with the shipped budget. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Measure the register-tile column blocks of the GETRF panel in the lower
@@ -327,8 +326,7 @@ explicit algorithm or an explicit `Fast` choice.
   Exercise malformed records and CLI error exits alongside the existing
   weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
-  StaticArrays backends, verifying one-thread library operation. Extend the
-  [M1 Accelerate DGEMM CPU check](../bench/results/2026-11-28_m1_backends/accelerate/README.md) to other types, flags and kernels before comparing their throughput.
+  StaticArrays backends, verifying one-thread library operation. Extend the [M1 Accelerate GEMM comparison](../bench/results/2026-11-28_m1_backends/accelerate/gemm/README.md) to independent inputs, two callers and other kernels. Obtain calibrated repeats for dense Float32 and padded ComplexF64.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
   jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
