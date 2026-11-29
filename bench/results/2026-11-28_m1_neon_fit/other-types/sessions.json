@@ -17,5 +17,43 @@
       "--profile=neon",
       "--out=thresholds-ComplexF32.tsv"
     ]
+  },
+  {
+    "eltype": "Float64",
+    "file": "thresholds-Float64.tsv",
+    "log": "thresholds-Float64.log",
+    "source": "2c1867dc2d25280648e407480b598b8b57655df0",
+    "fingerprint": "1dfda1d8870167964dafc3f2dd639b29a4e9c2434d21e4ac9b26da9964b6e3f8",
+    "tsv_sha256": "371329fd8c6e78ea2ca1298ac06af58c81a93e63f20bff4ffc93b9307180114e",
+    "log_sha256": "59db33a857e76654e913ac2eec08a8dd5d79f0451f7d3e3789edf028576f20b9",
+    "arguments": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "bench/fit_thresholds.jl",
+      "Float64",
+      "--profile=neon",
+      "--out=thresholds-Float64.tsv"
+    ]
+  },
+  {
+    "eltype": "ComplexF64",
+    "file": "thresholds-ComplexF64.tsv",
+    "log": "thresholds-ComplexF64.log",
+    "source": "2c1867dc2d25280648e407480b598b8b57655df0",
+    "fingerprint": "1dfda1d8870167964dafc3f2dd639b29a4e9c2434d21e4ac9b26da9964b6e3f8",
+    "tsv_sha256": "bb95ae31fdae7f6522d142f7e4cf30c7488170c4f1138f0a4c96df87339a2282",
+    "log_sha256": "b47999c3808c801392a16400d5eccfe0e15c9138dce7ae9c1d8fb501b42f21ee",
+    "arguments": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "bench/fit_thresholds.jl",
+      "ComplexF64",
+      "--profile=neon",
+      "--out=thresholds-ComplexF64.tsv"
+    ]
   }
 ]
