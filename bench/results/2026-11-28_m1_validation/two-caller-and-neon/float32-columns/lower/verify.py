@@ -4,11 +4,12 @@ import hashlib
 import json
 import math
 import statistics
+import sys
 import tarfile
 import tomllib
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
 manifest = json.loads((root / "sessions.json").read_text())
 with (root / "session-checks.csv").open() as f:
     checks = {r["sha256"]:r for r in csv.DictReader(f)}

@@ -14,4 +14,6 @@ The timed persistent operation includes one pack followed by all solves. The ben
 
 For the Float64 right normal solve at order 256 with 16 right-hand sides, persistent packing took 1.349, 1.173, 1.082, 1.038 and 1.020 times the ordinary packed time at 1, 2, 4, 8 and 16 uses. At 16 uses it took 1.061 times the Fast time. All 45 checks passed and calibration drift was 2.17%.
 
+The transposed Float64 right solve at the same order and right-hand-side count passed all 45 numerical and allocation checks. Its 16.64% calibration drift exceeded the 5% limit, leaving its packing break-even unresolved. The [power samples](../2026-11-28_m1_validation/two-caller-and-neon/float32-columns/lower/ac-repeat/README.md) showed AC power and Low Power Mode off throughout the sampled interval.
+
 Use native Julia 1.13.0 at the revision recorded for each session, one caller and the benchmark environment. Extract experiments.tar.gz at the repository root and run the commands in sessions.json, substituting the repository path for REPO. Run `python3 verify.py` here to verify the records and reproduce the packed-baseline ratios. Divide the persistent ratio by the Fast ratio at the same reuse count to obtain persistent/Fast.

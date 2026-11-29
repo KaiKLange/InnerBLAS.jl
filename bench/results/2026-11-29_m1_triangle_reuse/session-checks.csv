@@ -2,3 +2,4 @@ job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
 reuse-split-Float64-L-T,passed,60a26ecda99eea91d28d4c73b4da23e1a2755512f8d97abb1299d285aeb24e36,45,True,False,0.25125154304243785,m1-split-L-T-triangle-Float64_apple-m1_20261129_innerblas_c1_81590cc3.toml
 reuse-split-ComplexF64-L-N,passed,e7113b2afc7c3a691395fd2c02fbdae4263d5c96205589244985c0a3745b15d3,45,True,True,0.015608899458152045,m1-split-L-N-triangle-ComplexF64_apple-m1_20261129_innerblas_c1_2a7a9b59.toml
 reuse-split-Float64-R-N,passed,d9799a23aa57f67c888e12407c6e79e53c39429e3f58f9813bba004886a9ffec,45,True,True,0.021741467220453635,m1-split-R-N-triangle-Float64_apple-m1_20261129_innerblas_c1_b5d58827.toml
+reuse-split-Float64-R-T,passed,fc64722ed7efd2748ea0bdd2a073917b2a220b53c0f3f44eb10c1077f2628844,45,True,False,0.16642675845634855,m1-split-R-T-triangle-Float64_apple-m1_20261129_innerblas_c1_3c3f0a53.toml
