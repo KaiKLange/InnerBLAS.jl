@@ -1,0 +1,15 @@
+{
+  "sha256": "65662021b724dead622f85c3ed94e119e1f7f14189b1871c19c8f3da89bffd9b",
+  "source": "3340f1f90b852e965a57cfc48d952db5f41b2b80",
+  "command": [
+    "julia",
+    "--startup-file=no",
+    "--compiled-modules=existing",
+    "--project=bench",
+    "--threads=1",
+    "bench/budget.jl",
+    "--repeats=3",
+    "--image-threads=1",
+    "--out=records"
+  ]
+}

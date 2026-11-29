@@ -254,7 +254,7 @@ explicit algorithm or an explicit `Fast` choice.
   column tiles and image preferences against startup, retained code and warmed
   execution. Extend first-use probes to flag pairs, wrappers and full AD
   calls before expanding precompilation. Select target-specific budgets from
-  repeated comparable records.
+  repeated comparable records, using the [268 first-call measurements on the M1](../bench/results/2026-11-28_m1_compilation/README.md) as a baseline.
 - Measure first-use latency and image cost for complex compositions and
   noncontiguous matrix operands. Include the canonical drivers used by
   `gemm!`, `syrk!` and `gemmt!`. At orders 2–4, compare complex
@@ -296,7 +296,8 @@ explicit algorithm or an explicit `Fast` choice.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
 - Measure the limits of the acceptance rule for same-bits changes
-  (`bench/placement.jl`, `LIMITS`) on the M1 and on a second x86 CPU, where
+  (`bench/placement.jl`, `LIMITS`) on padded M1 images with repeated qualified
+  processes per image. The [unpadded M1 image](../bench/results/2026-11-28_m1_compilation/placement/README.md) has one qualified process. Repeat on a second x86 CPU, where
   `setarch -R` and huge pages have other equivalents, and extend its grid to
   Level 1 and Level 2 kernels and to views. The paddings shift the code by
   multiples of 16 bytes; compare with builds that differ by an unrelated
