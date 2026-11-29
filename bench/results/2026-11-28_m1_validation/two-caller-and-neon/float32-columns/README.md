@@ -13,7 +13,7 @@ Delaying packing reduced elapsed time by about 10% on the four calibrated shapes
 | 192 × 96 × 121 | 0.892 | Portable only |
 | 256 × 160 × 191 | 1.000 | Both |
 
-The two square cases immediately below order 192 qualified at 1.77% drift. The rectangular grid qualified at 4.16%. The batch at orders 127, 128, 129 and 160 passed its numerical and allocation checks but exceeded the 5% limit with 10.06% drift. Performance at order 128 therefore remains unresolved for the isolated threshold, even though the [complete measured profile](../four-policies/README.md) improved that case. All 72 rows passed their result and warm allocation checks. These timings apply to dense operands and a supplied workspace on this M1.
+The two square cases immediately below order 192 qualified at 1.77% drift. The rectangular grid qualified at 4.16%. The batch at orders 127, 128, 129 and 160 passed its numerical and allocation checks but exceeded the 5% limit with 10.06% drift. A [fresh lower-crossover comparison](lower/README.md) found a 12.6% reduction at order 128 with two callers and padded inputs. The dense comparisons at that order exceeded the calibration limit. All 72 rows passed their result and warm allocation checks. These timings apply to dense operands and a supplied workspace on this M1.
 
 The portable criterion requires at least 96 rows, six columns, twelve inner terms and `128^3` elementary products. The candidate requires `192^3` elementary products. The table reports the geometric mean over three ratios of the slowest caller's time using identical inputs in each pass.
 

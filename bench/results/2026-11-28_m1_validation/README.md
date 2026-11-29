@@ -72,4 +72,4 @@ for shard in 1:8
 end
 ```
 
-The [NEON profile sweep](profile96-sweep/shards.csv) records each completed shard after the ComplexF32 packing threshold changed in 43070462. Shards 1 through 3 passed all 118 items and 146,085 assertions. Their wall times were 69.5, 70.7 and 65.5 minutes. The table records each source revision. The test driver, arguments and host settings match the full baseline above. Run `python3 profile96-sweep/verify.py` here to verify the retained item names, totals and log hashes.
+The [NEON profile sweep](profile96-sweep/shards.csv) records each completed shard after the ComplexF32 packing threshold changed in 43070462. Shards 1 through 4 passed all 146 items and 178,586 assertions. Shard 4 passed 32,501 assertions in 69.6 minutes. The table records each source revision. The test driver, arguments and host settings match the full baseline above. Run `python3 profile96-sweep/verify.py` here to verify the retained item names, totals and log hashes.
