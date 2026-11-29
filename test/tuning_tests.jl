@@ -45,6 +45,14 @@
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
+    neon = IB.gemm_profile(ComplexF32, :neon).bysize
+    for n in (95, 96, 127, 128)
+        packed = 96 <= n < 128
+        @test IB.rank_k_driver_packs(neon, ComplexF32, IB.ConjTrans(), IB.NoTrans(), n, 5) == packed
+        @test !IB.rank_k_driver_packs(neon, ComplexF32, IB.ConjTrans(), IB.ConjTrans(), n, 5)
+        @test !IB.rank_k_driver_packs(neon, ComplexF32, IB.NoTrans(), IB.NoTrans(), n, 5)
+        @test (IB.syrk_workspace_size(ComplexF32, n, 5, neon) > 0) == packed
+    end
     # Every tile of the table is a valid tile for every type.
     for file in keys(IB.GEMM_TILES), T in (Float32, Float64, ComplexF32, ComplexF64)
         tiles = T <: Complex ? IB.GEMM_TILES[file].complex : IB.GEMM_TILES[file].real

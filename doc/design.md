@@ -1594,7 +1594,10 @@ limits extrapolation to tiny triangles with long reductions.
 `BySize` selects packing with `rank_k` or `rank_k_transposed`. Small
 transposed triangles below `rank_k_small_rows` use `rank_k_small`, which
 accounts for their one-vector column groups. The workspace query considers this
-threshold only within the same order range. Weighted and widened rank-k
+threshold only within the same order range. With sufficient workspace, the
+ComplexF32 NEON profile packs these panels at orders 96 through 127. The
+[Apple M1 measurements](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-shared/README.md)
+give the workspace cost per caller for five public products. Weighted and widened rank-k
 products retain the ordinary two thresholds because their fallback schedules
 differ: a weighted copy followed by GEMMT, or row panels that convert on load.
 Both-transposed GEMMT also retains `rank_k_transposed` because its unpacked
