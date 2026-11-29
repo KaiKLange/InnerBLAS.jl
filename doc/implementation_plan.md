@@ -64,7 +64,7 @@ explicit algorithm or an explicit `Fast` choice.
 ## Measurements still needed
 
 - Confirm the aligned workspace-copy crossovers of Fast transposed TRMV and
-  TRSV at neighboring orders, lower triangles and different input scales. The
+  TRSV on new inputs and scales. Extend the [lower Float32 comparison](../bench/results/2026-11-28_m1_short_norm/README.md) to the other types. The
   upper-triangle Float32 batches still lack accepted calibration. Extend the
   unchanged-precision widened Fast comparison beyond dotc, GEMV and GEMM.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
@@ -125,10 +125,10 @@ explicit algorithm or an explicit `Fast` choice.
   complex left TRMM, which keep the profile's tile for `op(A) = A`, against
   the default tiles.
 - Obtain independent accepted repeats of the short real IAMAX measurements.
-  Test the ordinary-input scalar NRM2 prototype through
-  the public entry checks on fresh inputs, including views and extreme scales,
-  and verify its rounding-depth bound before selecting it for any length.
-  [M1 short reductions](../bench/results/2026-11-28_m1_kernels/README.md)
+  Obtain an accepted Float32 session for the checked scalar NRM2 candidate.
+  Measure its scaled fallback cost and repeat the Float64 crossover on fresh
+  images and other CPUs before selecting it by length and layout.
+  [M1 checked norms and scalar bound](../bench/results/2026-11-28_m1_short_norm/README.md)
 - Measure on a Graviton whether LLVM lowers fixed-width masked loads and
   stores to SVE predicated instructions (`--codegen` and the native code of a
   masked GEMV and AXPY remainder), with masked edges on and off.
