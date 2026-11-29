@@ -70,7 +70,7 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  qualify two-caller Float32 GEMM at orders 32 and 64, triangular kernels and the remaining Level 3 grid. Isolate the packing threshold and tile contributions to the [order-128 normal/normal gain](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/four-policies/README.md). Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
+  qualify two-caller Float32 GEMM at orders 32 and 64, triangular kernels and the remaining Level 3 grid. Qualify the [isolated Float32 packing comparison](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/float32-columns/README.md) at order 128 and test the one-caller and padded cases. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
