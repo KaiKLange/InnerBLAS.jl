@@ -162,7 +162,7 @@ function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer,
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     bytes = product_workspace_size(:gemmt_workspace_size, T, n, n, k,
                                    alg isa BySize ? alg.packed : alg)
-    return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
+    return alg isa BySize && !rank_k_packs_some(alg, T, n, k) ? 0 : bytes
 end
 
 default_algorithm(::typeof(gemmt!), A::AbstractMatrix{T}, B::AbstractMatrix{T},

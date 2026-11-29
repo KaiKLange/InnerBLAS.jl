@@ -243,6 +243,14 @@ end
                       rank_k_transposed=t(typemax(Int), 0, 0, 0), rank_k_small=t(2, 0, 0, 0))
     @test IB.syrk_workspace_size(Float64, 2, 100, loose) > 0
     @test IB.syrk_workspace_size(Float64, 1, 100, loose) == 0
+    # Only the small transposed driver can pack with these thresholds.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        limit = IB.rank_k_small_rows(T)
+        for query in (IB.syrk_workspace_size, IB.gemmt_workspace_size)
+            @test query(T, limit - 1, 5, loose) > 0
+            @test query(T, limit, 5, loose) == 0
+        end
+    end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         d = IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0))
         e = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)

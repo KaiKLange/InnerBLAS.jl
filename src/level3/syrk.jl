@@ -110,8 +110,8 @@ The number of bytes of workspace that `syrk!` and `herk!` with the algorithm
 `gemm!` for an `n × n` product with inner dimension `k`,
 [`gemm_workspace_size`](@ref)`(T, n, n, k, alg)`, except that a
 [`BySize`](@ref) needs that of its packed algorithm for the products that
-reach one of its thresholds `rank_k`, `rank_k_transposed` and `rank_k_small`,
-and none for others.
+reach a packing threshold. The query includes `rank_k_small` only below the
+order limit of the small transposed driver for `T`.
 Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. The
 rules of `gemm_workspace_size` apply, with the checks of `syrk!`.
 """
@@ -121,7 +121,7 @@ function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
     check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
     bytes = product_workspace_size(:syrk_workspace_size, T, n, n, k,
                                    alg isa BySize ? alg.packed : alg)
-    return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
+    return alg isa BySize && !rank_k_packs_some(alg, T, n, k) ? 0 : bytes
 end
 
 # The transpose flag of a rank-k or rank-2k update: for a complex type the

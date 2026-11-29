@@ -78,9 +78,9 @@ end
     small = fb isa NoTrans && n < rank_k_small_rows(T)
     return packs(small ? alg.rank_k_small : alg.rank_k_transposed, n, n, k)
 end
-@inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
+@inline rank_k_packs_some(alg::BySize, ::Type{T}, n::Integer, k::Integer) where {T} =
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
-    packs(alg.rank_k_small, n, n, k)
+    (n < rank_k_small_rows(T) && packs(alg.rank_k_small, n, n, k))
 
 # Pack stored-A products at large power-of-two column strides once they
 # reach the conflict-size threshold. Unpacked tiles revisit many columns,
