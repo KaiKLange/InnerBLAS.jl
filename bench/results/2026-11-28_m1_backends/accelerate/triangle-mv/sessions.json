@@ -1,0 +1,42 @@
+[
+  {
+    "job": "accelerate-triangle-ComplexF32-dense-L",
+    "file": "m1-accelerate-triangle-mv_apple-m1_20261129_innerblas_c1_d0b8732f.toml",
+    "sha256": "6d2b17eb04aa0a1edbdea2f16a4f59699e828f637ea0417920a9607cc8d70bc8",
+    "source": "176f616939e56529227bf1f723c35289b74040c6",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-176f616/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_symv.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L"
+    ]
+  },
+  {
+    "job": "accelerate-triangle-Float64-padded-U",
+    "file": "m1-accelerate-triangle-mv_apple-m1_20261129_innerblas_c1_c7a69db7.toml",
+    "sha256": "5e409faa1b692ff24f2cd3bc0151a522c38442dc9bf9fc7857aac2583a2393ef",
+    "source": "176f616939e56529227bf1f723c35289b74040c6",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-176f616/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_symv.jl",
+      "1",
+      "padded",
+      "Float64",
+      "U"
+    ]
+  }
+]

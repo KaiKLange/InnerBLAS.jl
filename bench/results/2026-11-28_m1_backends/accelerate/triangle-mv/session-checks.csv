@@ -1,0 +1,3 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+accelerate-triangle-ComplexF32-dense-L,passed,6d2b17eb04aa0a1edbdea2f16a4f59699e828f637ea0417920a9607cc8d70bc8,90,True,True,0.03947202391789392,m1-accelerate-triangle-mv_apple-m1_20261129_innerblas_c1_d0b8732f.toml
+accelerate-triangle-Float64-padded-U,passed,5e409faa1b692ff24f2cd3bc0151a522c38442dc9bf9fc7857aac2583a2393ef,90,True,False,0.12211801484955055,m1-accelerate-triangle-mv_apple-m1_20261129_innerblas_c1_c7a69db7.toml
