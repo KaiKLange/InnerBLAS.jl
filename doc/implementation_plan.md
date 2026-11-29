@@ -70,16 +70,16 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  two-caller Level 3 and the missing Level 1 type/caller pairs. Extend Level 1
-  beyond 65,536 elements for the remaining kernels and caller counts. Repeat
+  two-caller Level 3 and the missing Level 1 type/caller pairs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
+  to two Float64 callers and the other three BLAS types. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
 - Isolate the real SYMV and TRMM choices identified by the M1 audit. Confirm the
   [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md) with
-  independent inputs and callers. Compare SYMV and TRMM with library backends by flag
-  and layout, and repeat isolated SYMV row-driver measurements with full
+  independent inputs and callers. Repeat the lower Float64 SYMV slowdown near order 31 with independent inputs,
+  obtain calibrated two-caller comparisons and extend SYMV and TRMM to other layouts, and repeat isolated SYMV row-driver measurements with full
   cache metadata before changing stores, tails or vector widths.
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
@@ -93,9 +93,8 @@ explicit algorithm or an explicit `Fast` choice.
   four-caller Float64 and complex cases, padded two-caller Float64 at order 255,
   and left-normal Float64 at order 384. Extend upper/unit/T/C view grids and
   measure the time and workspace tradeoff of forced packing with strided A.
-- Complete the M1 Cholesky comparisons for ComplexF32 with padded storage
-  and two callers, and for dense Float32 upper triangles with independent
-  repetitions. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
+- Obtain independent calibrated comparisons of dense Float32 upper Cholesky.
+  Repeat the dense two-caller and padded one-caller ComplexF32 measurements. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
 - Validate weighted row-shape tuning on additional training distributions,
   held-out shapes and CPUs before recommending it. Close the persistent
   triangle study's Float64 order-256 and ComplexF64 order-64 calibration gaps.

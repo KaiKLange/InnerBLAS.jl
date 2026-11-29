@@ -16,6 +16,8 @@ Each ratio divides four-column panel time by default panel time in three shuffle
 
 The upper triangle showed little difference at 31. At 511 the times of both variants were close across all five sessions. [Ratios for every measured order](paired-ratios.csv)
 
+The two-caller ComplexF32 follow-up covers both triangles with padded storage at six orders. [Measurements and calibration](two-callers/README.md)
+
 ## Tall Float64 LU
 
 For a matrix with five more rows than columns, public Fast/Reference time ratios on dense arrays were 1.168, 1.009, 0.960, 0.836 and 0.649 at 9, 13, 15, 17 and 25 columns. With three extra rows in the leading dimension they were 1.161, 1.009, 0.954, 0.827 and 0.656. Calibration drift was 3.85%. Pivot arrays and factor bits agreed, factor reconstruction passed, and calls allocated zero bytes. This run covers one family of tall inputs at one seed. [Session checks](session-checks.csv)
