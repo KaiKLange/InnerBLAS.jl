@@ -149,8 +149,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Fit stride thresholds on more leading dimensions and repeats, including
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
-  thresholds before testing new shapes around each crossover. Fit the
-  `:neon` family on the M1 and sweep `a_block_bytes`. On Zen 4 compare the
+  thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
+  on new public calls, including large outputs with short inner dimensions. Fit the other
+  three BLAS types on the M1 and compare `a_block_bytes` with the shipped budget. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Measure the register-tile column blocks of the GETRF panel in the lower
@@ -327,8 +328,8 @@ explicit algorithm or an explicit `Fast` choice.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation.
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
-  jobs. Test whether smaller Float32 row-panel load blocks improve whole unpacked
-  products at held-out shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
+  jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
+  with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
   for the other precisions and measure triangular tiles before setting stack-access limits. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
 - Add a persistent check of local documentation links outside Documenter.
@@ -358,7 +359,9 @@ explicit algorithm or an explicit `Fast` choice.
   refitted right thresholds, the orders and rows from which a right solve
   above order `kc` packs (`trsm_right_order`), and the condition on columns
   nearly a multiple of 4 KiB apart (`near_page_stride`), for `trsm!` and
-  for the real right `trmm!` (`trmm_near_packs`). Validate there also the
+  for the real right `trmm!` (`trmm_near_packs`). Extend the [M1 Float64 right-solve
+  comparison](../bench/results/2026-11-28_m1_drivers/README.md) to other types, triangle flags
+  and fresh shapes around orders 191 and 513. Validate there also the
   sizes of `TRMM_RIGHT_PACK` per type and the sizes from which a right
   `trmm!` packs when columns of `B` or of a transposed `A` are a multiple of
   4 KiB apart (`trmm_page_packs`, `trmm_a_page_packs`) or columns of `B` do
@@ -378,7 +381,8 @@ explicit algorithm or an explicit `Fast` choice.
   triangles of the inverses on fresh shapes around the measured crossovers.
   Seed and record the inputs and alternate the order in which tiles are timed.
 - Measure the QR blocked/unblocked crossover below the task workspace
-  threshold before changing the default.
+  threshold on fresh inputs around order 65, where the [M1 Float64 comparison](../bench/results/2026-11-28_m1_drivers/README.md)
+  found a slowdown on the first blocked square order.
 - Decide whether a target without hardware fused multiply-add gets a
   vectorized error-free emulation of the fused product for Float64, with the
   bits of the library routine, in place of one call of the software routine

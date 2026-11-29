@@ -1,0 +1,176 @@
+[
+  {
+    "job": "a-block-dense-Float32",
+    "file": "m1-a-block_apple-m1_20261128_innerblas_c2_d5466039.toml",
+    "sha256": "fa58dbf31d9fd7a8877b1a9701968bca7fc705fcd271c89b5ab14940f53a7b10",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=2",
+      "-e",
+      "include(\"bench/matrix_callers.jl\"); matrix_callers_main(ARGS; make_cases=T->[Case(GemmKernel(ta,'N',k),T,m,n;beta=0.5) for (m,n,k) in ((193,131,257),(383,63,511),(511,257,129)) for ta in ('N','T')], make_variants=T->[FocusVariant(string(bytes),IB.gemm_profile(T,:neon;a_block_bytes=bytes).packed,true) for bytes in (65536,131072,262144,524288)], suite=\"m1-a-block\")",
+      "2",
+      "dense",
+      "Float32"
+    ]
+  },
+  {
+    "job": "qr-crossover-Float64",
+    "file": "qr-crossover-Float64_apple-m1_20261128_innerblas_c1_c931fb8c.toml",
+    "sha256": "bc6c869ba2697c9d91e33061f3f2f09380707f421688219215296b08b8df9882",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "-e",
+      "include(\"bench/fast_policy.jl\"); T=getfield(Base,Symbol(ARGS[1])); v=FocusVariant[FocusVariant(\"unblocked\",IB.vectorized_geqrf(T),true),FocusVariant(\"blocked\",IB.blocked_geqrf(T),true),FocusVariant(\"fast\",IB.Fast(),true)]; variants_main([(Case(GeqrfKernel(),T,m,n),v) for (m,n) in ((31,31),(47,47),(63,63),(64,64),(65,65),(127,32),(255,24),(511,16))]; suite=\"qr-crossover-$(T)\",prewarm=true)",
+      "Float64"
+    ]
+  },
+  {
+    "job": "right-packing-trsm-Float64",
+    "file": "m1-right-packing-trsm-Float64_apple-m1_20261128_innerblas_c1_2ab8187d.toml",
+    "sha256": "a42a401a46c883e990270044868ea4b34af2a3cf1728d36009676f4d8289d0cc",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-trsv-blocks-caff229/right_packing.jl",
+      "trsm",
+      "Float64"
+    ]
+  },
+  {
+    "job": "row-gemm-Float32-dense-c1",
+    "file": "m1-row-gemm_apple-m1_20261128_innerblas_c1_85992b97.toml",
+    "sha256": "1f44b140b0890bc7fbe2be538a2e96ccbbe37130650343832b6a0bb395b6183c",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-gemm.jl",
+      "1",
+      "dense",
+      "Float32"
+    ]
+  },
+  {
+    "job": "row-gemm-Float32-dense-c2",
+    "file": "m1-row-gemm_apple-m1_20261128_innerblas_c2_bc728bef.toml",
+    "sha256": "a63ef78178262629512ba88e8a0440cbafac88560e79b97f56332cd8136adf35",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-gemm.jl",
+      "2",
+      "dense",
+      "Float32"
+    ]
+  },
+  {
+    "job": "row-gemm-Float32-padded-c1",
+    "file": "m1-row-gemm_apple-m1_20261128_innerblas_c1_9fe30622.toml",
+    "sha256": "2f8f32c888f6456b96aa4350f604db748054bf64523120af6cbadc6cb1a97746",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-gemm.jl",
+      "1",
+      "padded",
+      "Float32"
+    ]
+  },
+  {
+    "job": "row-gemm-Float32-padded-c2",
+    "file": "m1-row-gemm_apple-m1_20261128_innerblas_c2_fab46c26.toml",
+    "sha256": "2bee00331e05224d1125442d0d8187da931825632e061b87dc757ed9eb07034e",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/row-gemm.jl",
+      "2",
+      "padded",
+      "Float32"
+    ]
+  },
+  {
+    "job": "symv-cut-Float64-L",
+    "file": "m1-L-symv-cut-Float64_apple-m1_20261128_innerblas_c1_e013cf34.toml",
+    "sha256": "35cc63b11bef288a383fbf32a0921a82ed1e5dc6cb9dd66c39f5566cae86e44e",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-cut.jl",
+      "Float64",
+      "L"
+    ]
+  },
+  {
+    "job": "symv-cut-Float64-U",
+    "file": "m1-U-symv-cut-Float64_apple-m1_20261128_innerblas_c1_edb3e058.toml",
+    "sha256": "e95494bd46596a6cfe2a9e18a5a77bad08757ecf9ce87f3481a68e276bb3c91c",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-cut.jl",
+      "Float64",
+      "U"
+    ]
+  },
+  {
+    "job": "trsm-4-padded-Float64-N",
+    "file": "trsm-callers-N_apple-m1_20261128_innerblas_c4_d3c42f5f.toml",
+    "sha256": "838e5943ca2462c57308e3d71bf7d8f1bd6ba8cf398a69f5278cf4554a449880",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=4",
+      "bench/trsm_callers.jl",
+      "4",
+      "padded",
+      "Float64",
+      "N",
+      "--profile=neon"
+    ]
+  },
+  {
+    "job": "weighted-narrow-Float32",
+    "file": "m1-weighted-narrow-Float32_apple-m1_20261128_innerblas_c1_bb3adb17.toml",
+    "sha256": "436c3c7bb1ea8843b875efa5499e3dd2429b096f60fdea855df823543cb4cb32",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "--threads=1",
+      "REPO/doc/measurements/m1-plan-caff229/weighted.jl",
+      "narrow",
+      "Float32"
+    ]
+  }
+]
