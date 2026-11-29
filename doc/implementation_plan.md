@@ -56,7 +56,7 @@ explicit algorithm or an explicit `Fast` choice.
   strided-view integration cases for `trmv!`, `trmm!`, `symm!`, `potrf!`,
   `potrs!`, `trtri!`, `potri!` and batched kernels.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
-  to additional precisions, flags and scalar activity cases, and add full
+  and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
   weighted and inverse-congruence calls. Define
   scratch and tape lifetimes before promoting the forward-congruence prototype into an AD rule. Add independent directional
   derivatives and adjoint identities alongside composition checks.
@@ -375,8 +375,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Compare the timed GEMM tile and explicit wide-product profiles on Zen 4
   or Zen 5, an AVX-512 CPU with one FMA unit and an AVX2 CPU. Use
   `bench/plain_calls.jl grid` for GEMM and `bench/plain_kernels.jl` for
-  the other Level 3 kernels. Test whether an Apple M-series CPU benefits
-  from a different tile.
+  the other Level 3 kernels. Extend the [dense Float32 M1 tile comparison](../bench/results/2026-11-29_m1_float32_tiles/README.md) to the other BLAS types, padded operands and concurrent callers.
 - Validate explicit wide-product profiles for rectangular LU and QR and both
   triangles of the inverses on fresh shapes around the measured crossovers.
   Seed and record the inputs and alternate the order in which tiles are timed.
