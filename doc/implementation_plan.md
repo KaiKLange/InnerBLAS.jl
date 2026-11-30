@@ -70,10 +70,9 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  obtain calibrated absolute times for two-caller Float32 GEMM at orders 32 and 64
-  and for left TRMM and TRSM. Confirm the size of the order-64 transposed-left GEMM
-  advantage and resolve the order-512 solve. Complete the remaining Level 3 grid.
-  [Paired M1 timings and controls](../bench/results/2026-11-29_m1_two_caller_level3/README.md)
+  obtain calibrated absolute times for two-caller Float32 GEMM at orders 32
+  and 64 and left TRSM at orders 32 and 128. Complete the remaining Level 3
+  grid. [M1 backend comparisons and focused repeats](../bench/results/2026-11-30_m1_level3_confirmation/README.md)
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the

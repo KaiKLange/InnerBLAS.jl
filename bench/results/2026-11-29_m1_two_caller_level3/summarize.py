@@ -16,6 +16,9 @@ repo = next(p for p in root.parents if (p / "bench/study_statistics.py").is_file
 sys.path.insert(0, str(repo / "bench"))
 from study_statistics import ratio_interval
 
+ORIGINAL_PARENT = "8450a3701bb2c40e5cefc7c0ee5ecef8c92d983c"
+ORIGINAL_ORDER_SEEDS = {2039: 2053, 2063: 2069}
+
 def calibration_drift(before, after):
     assert before["calibration_complete"] and after["calibration_complete"]
     assert before["levels"] and before["levels"] == after["levels"]
@@ -38,22 +41,27 @@ def expected_cases(family):
     sizes = (32,128) if family == "triangular-small" else (256,512)
     return [(op, "LLNN", n) for n in sizes for op in ("trmm!","trsm!")]
 
-def check_session(session, observations):
+def check_session(session, observations, output=None, parent=ORIGINAL_PARENT, order_seeds=None,
+                  cases=expected_cases, driver=None):
+    output = root if output is None else output
+    order_seeds = ORIGINAL_ORDER_SEEDS if order_seeds is None else order_seeds
+    driver = root/"level3_pairs.jl" if driver is None else driver
     job = session["job"]
     seed = session["input_seed"]
     family = session["family"]
-    data = gzip.decompress((root / (job + ".toml.gz")).read_bytes())
+    data = gzip.decompress((output / (job + ".toml.gz")).read_bytes())
     assert hashlib.sha256(data).hexdigest() == session["sha256"]
     d = tomllib.loads(data.decode())
-    assert d["experiment_sha256"] == hashlib.sha256((root/"level3_pairs.jl").read_bytes()).hexdigest()
-    assert d["innerblas_commit"] == "8450a3701bb2c40e5cefc7c0ee5ecef8c92d983c"
+    assert d["experiment_sha256"] == hashlib.sha256(driver.read_bytes()).hexdigest()
+    assert d["innerblas_commit"] == parent
     assert d["complete"] and not d["source_changed"] and not d["innerblas_dirty"]
     assert d["suite"] == "m1-paired-fast-openblas-" + family
     assert d["manifest_hash"] == "aca6e7e8ad16ad0adab7198bd8059e3dd9effdd8f07fa8939ed4569053465cb0"
     assert d["cpu"] == d["image_target"] == "apple-m1" and d["image_threads"] == 1
     assert d["callers"] == d["settings"]["threads"] == 2 and d["backend_threads"] == 1
     assert "openblas" in d["backend_config"].lower() and d["julia"] == "1.13.0"
-    assert d["input_seed"] == seed and d["order_seed"] == {2039:2053, 2063:2069}[seed]
+    assert d["input_seed"] == seed and d["order_seed"] == order_seeds[seed]
+    assert session.get("order_seed", order_seeds[seed]) == order_seeds[seed]
     assert d["rounds"] == 12 and d["blocks"] == 30
     drift = calibration_drift(d["calibration_before"],d["calibration_after"])
     assert math.isclose(drift, d["calibration_drift"]) and d["disturbed"] == (drift > 0.05)
@@ -62,11 +70,11 @@ def check_session(session, observations):
     times = [datetime.fromisoformat(s["utc"]) for s in samples]
     assert times[0] <= datetime.fromisoformat(session["started"]) < datetime.fromisoformat(session["finished"]) <= times[-1]
     assert len(times) >= 3 and all(0 < (b-a).total_seconds() < 8 for a,b in zip(times,times[1:]))
-    expected = expected_cases(family)
+    expected = cases(family)
     rows = d["rows"]
-    assert len(rows) == 300
+    assert len(rows) == 60 * (len(expected) + 1)
     for i,(kernel, flags, n) in enumerate([*expected, expected[0]], 1):
-        control = i == 5
+        control = i == len(expected) + 1
         selected = [r for r in rows if r["pair"] == i]
         assert len(selected) == 60
         baseline, candidate, orders = [], [], []
@@ -106,11 +114,14 @@ def check_session(session, observations):
         yield [job,kernel,flags,n,int(control),*(f"{v:.6f}" for v in metrics), f"{statistics.median(ratios):.6f}",
                sum(v < 1 for v in ratios), sum(v == 1 for v in ratios)]
 
-def main():
-    sessions = json.loads((root/"sessions.json").read_text())
-    expected = {(f,s) for f in ("gemm","triangular-small","triangular-large") for s in (2039,2063)}
-    assert len(sessions) == 6 and {(s["family"],s["input_seed"]) for s in sessions} == expected
-    with (root/"power.csv").open() as f:
+def main(output=None, parent=ORIGINAL_PARENT, order_seeds=None, *,
+         families=("gemm","triangular-small","triangular-large"), cases=expected_cases, driver=None):
+    output = root if output is None else output
+    order_seeds = ORIGINAL_ORDER_SEEDS if order_seeds is None else order_seeds
+    sessions = json.loads((output/"sessions.json").read_text())
+    expected = {(f,s) for f in families for s in order_seeds}
+    assert len(sessions) == len(expected) and {(s["family"],s["input_seed"]) for s in sessions} == expected
+    with (output/"power.csv").open() as f:
         observations = list(csv.DictReader(f))
     assert {s["job"] for s in sessions} == {r["job"] for r in observations}
     writer = csv.writer(sys.stdout,lineterminator="\n")
@@ -118,6 +129,7 @@ def main():
                      "ab","ba","first_half","second_half","drift","min_timer_floors",
                      "median_paired_ratio","other_faster_blocks","tied_blocks"))
     for session in sessions:
-        writer.writerows(check_session(session,observations))
+        writer.writerows(check_session(session, observations, output=output, parent=parent,
+                                       order_seeds=order_seeds, cases=cases, driver=driver))
 if __name__ == "__main__":
     main()

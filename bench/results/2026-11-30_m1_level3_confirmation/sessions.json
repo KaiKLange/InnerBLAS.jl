@@ -1,0 +1,83 @@
+[
+  {
+    "job": "gemm-2657",
+    "family": "gemm",
+    "input_seed": 2657,
+    "order_seed": 2659,
+    "started": "2026-11-30T11:34:52.480214+00:00",
+    "finished": "2026-11-30T11:35:43.181186+00:00",
+    "sha256": "24483f3d8498e84937b681655f4cddeb93521252c96143449e6491ccb9f87392"
+  },
+  {
+    "job": "triangular-small-2657",
+    "family": "triangular-small",
+    "input_seed": 2657,
+    "order_seed": 2659,
+    "started": "2026-11-30T11:35:43.218390+00:00",
+    "finished": "2026-11-30T11:36:34.536126+00:00",
+    "sha256": "35e7f48413b83c377cc935f379205ec4b6f558d0801c441432810bda201ed881"
+  },
+  {
+    "job": "triangular-large-2657",
+    "family": "triangular-large",
+    "input_seed": 2657,
+    "order_seed": 2659,
+    "started": "2026-11-30T11:36:34.573164+00:00",
+    "finished": "2026-11-30T11:37:38.032642+00:00",
+    "sha256": "b989720e7c1878068b4a371cca25d5d6c788350ae1972c5945b1515e15a332e6"
+  },
+  {
+    "job": "gemm-2663",
+    "family": "gemm",
+    "input_seed": 2663,
+    "order_seed": 2671,
+    "started": "2026-11-30T11:37:38.072977+00:00",
+    "finished": "2026-11-30T11:38:27.362416+00:00",
+    "sha256": "eb1cb6db3017cd84134ed46bb1136e95f0462058c2efee0530e1c7a2639a7a96"
+  },
+  {
+    "job": "triangular-small-2663",
+    "family": "triangular-small",
+    "input_seed": 2663,
+    "order_seed": 2671,
+    "started": "2026-11-30T11:38:27.399783+00:00",
+    "finished": "2026-11-30T11:39:18.316060+00:00",
+    "sha256": "c9daafc98609fd322ff80babb649e7888ea59772371a1b60a9edddce9c5f02d5"
+  },
+  {
+    "job": "triangular-large-2663",
+    "family": "triangular-large",
+    "input_seed": 2663,
+    "order_seed": 2671,
+    "started": "2026-11-30T11:39:18.355534+00:00",
+    "finished": "2026-11-30T11:40:21.371695+00:00",
+    "sha256": "c23e856e891ef953d07dd6e78aaac9998d7641e3f8416b151a925cc24fd77db6"
+  },
+  {
+    "job": "gemm-2677",
+    "family": "gemm",
+    "input_seed": 2677,
+    "order_seed": 2683,
+    "started": "2026-11-30T11:40:21.406026+00:00",
+    "finished": "2026-11-30T11:41:10.826019+00:00",
+    "sha256": "9261baa7892b79221240c6cddade3e3f6908ce65fd4a018c01652f2ec72c0420"
+  },
+  {
+    "job": "triangular-small-2677",
+    "family": "triangular-small",
+    "input_seed": 2677,
+    "order_seed": 2683,
+    "started": "2026-11-30T11:41:10.869993+00:00",
+    "finished": "2026-11-30T11:42:01.835884+00:00",
+    "sha256": "3bb2d0b9686a554b585678e0b1ec18312c4901e6823ceed47bec883d16dc21e7"
+  },
+  {
+    "job": "triangular-large-2677",
+    "family": "triangular-large",
+    "input_seed": 2677,
+    "order_seed": 2683,
+    "started": "2026-11-30T11:42:01.875742+00:00",
+    "finished": "2026-11-30T11:43:04.721077+00:00",
+    "sha256": "51e2cd92ba773e307bf58faabdc0ff237da730b83c7e9587497b3d56cee66523"
+  }
+]
