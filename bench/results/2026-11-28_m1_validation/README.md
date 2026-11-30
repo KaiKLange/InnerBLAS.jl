@@ -72,4 +72,21 @@ for shard in 1:8
 end
 ```
 
-The [NEON profile sweep](profile96-sweep/shards.csv) records each completed shard after the ComplexF32 packing threshold changed in 43070462. Shards 1 through 5 passed all 186 items and 370,027 assertions. macOS recorded battery use during shard 4, so its 69.6-minute duration includes time on battery. Shard 5 passed 191,441 assertions in 101.8 minutes with AC power and Low Power Mode off at every sample. The test runner reported 40 memory-triggered worker restarts. This duration includes those restarts and compilation during interactive laptop use. The table records each source revision. The test driver, arguments and host settings match the full baseline above. Run `python3 profile96-sweep/verify.py` here to verify the retained item names, totals and log hashes.
+The [NEON profile sweep](profile96-sweep/shards.csv) passed all 312 items and 580,456 assertions across eight shards after the ComplexF32 packing threshold changed in `43070462`. The completed item names in each shard match the baseline inventory. The test, kernel and extension sources matched the profile revision for every shard. The table retains each checkout revision, its elapsed time and its log checksum.
+
+macOS recorded battery use during shard 4. Shard 5 ran during interactive laptop use. These elapsed times include test discovery, compilation and memory-triggered worker restarts. The final three shards ran serially on one M1 with forced bounds checks, one worker and two Julia threads.
+
+| Shard | Items | Assertions | Elapsed minutes | Memory-triggered worker restarts |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 38 | 46,818 | 69.5 | 38 |
+| 2 | 41 | 52,640 | 70.7 | 41 |
+| 3 | 39 | 46,627 | 65.5 | 39 |
+| 4 | 28 | 32,501 | 69.6 | 28 |
+| 5 | 40 | 191,441 | 101.8 | 40 |
+| 6 | 33 | 78,202 | 65.3 | 33 |
+| 7 | 47 | 56,015 | 103.3 | 47 |
+| 8 | 46 | 76,212 | 90.3 | 46 |
+
+The eight jobs occupied the machine for 10.60 hours in total. Shard 7 was longest at 103.3 minutes. The range across local runs was 65.3–103.3 minutes. Linux CI has its own memory limits, package-image costs and runner load.
+
+Run `python3 profile96-sweep/verify.py` here to verify the retained item names, assertion totals and log hashes.
