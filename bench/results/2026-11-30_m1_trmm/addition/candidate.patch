@@ -1,0 +1,72 @@
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -120,16 +120,21 @@
+                 pack_b!(Val(NR), NoTrans(), kernel_view(B, steps, jc:(jc + nb - 1)), b, 1, 1,
+                         kb, nb)
+             end
+-            negate_packed!(b, block_elements(BRows(), nb, NR, kb))
++            positive = T === Float32 && W == 16 && R == 1 && KU == 1 && lower && fa isa NoTrans
++            positive || negate_packed!(b, block_elements(BRows(), nb, NR, kb))
+             opA = fa isa NoTrans ? kernel_view(A, :, steps) : kernel_view(A, steps, :)
+             ic = qs
+             while ic <= qe
+                 mb = min(alg.mc, qe - ic + 1)
+                 pack_a!(Val(MR), fa, opA, a, ic, 1, mb, kb)
+-                trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU),
+-                                   TileProduct{false,false,false}(), kb, a, b,
+-                                   ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+-                                                       sizeof(T), ldb), mb, nb)
++                c = ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) * sizeof(T), ldb)
++                form = TileProduct{false,false,false}()
++                if positive
++                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b, c, mb, nb,
++                                       trmm_add_tile!)
++                else
++                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b, c, mb, nb)
++                end
+                 ic += mb
+             end
+         end
+@@ -246,7 +251,8 @@
+ # stride gives the broadcasts of a step constant offsets.
+ @inline function trmm_update_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                     form::TileProduct, kb::Int, a::Ptr{T}, b::Ptr{T},
+-                                    c::ColumnPanel{T}, mb::Int, nb::Int) where {W,R,NR,KU,T}
++                                    c::ColumnPanel{T}, mb::Int, nb::Int,
++                                    update!::U=trsm_tile_update!) where {W,R,NR,KU,T,U}
+     MR = R * W
+     α = tile_scalar(T, one(real(T)))
+     column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
+@@ -255,10 +261,31 @@
+         while ir <= mb
+             ap = micro_panel(a_layout(T), a, ir, MR, kb)
+             rows = min(MR, mb - ir + 1)
+-            trsm_tile_update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows, form)
++            update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows, form)
+             ir += MR
+         end
+     end
++    return nothing
++end
++
++# Start from the partial sum in B. Use positive packed factors for each FMA.
++@noinline function trmm_add_tile!(tile::RegisterTile{W,1,NR,1}, kb::Int, alpha, a, b,
++                                  c::ColumnPanel{Float32}, rows::Int, form) where {W,NR}
++    if rows == W
++        trmm_add_steps!(tile, kb, alpha, a, b, c, rows, form, nothing)
++    else
++        trmm_add_steps!(tile, kb, alpha, a, b, c, rows, form, rows)
++    end
++    return nothing
++end
++
++@inline function trmm_add_steps!(::RegisterTile{W,1,NR,1}, kb, alpha, a, b, c, rows, form,
++                                 active) where {W,NR}
++    accs = trsm_tile_start(Val(W), Val(1), Val(NR), alpha, c, active)
++    for p in 1:kb
++        accs = gemm_tile_step(Val(W), Val(1), Val(NR), form, accs, a, b, p, active)
++    end
++    trsm_tile_store!(Val(W), Val(1), Val(NR), c, accs, rows)
+     return nothing
+ end
+ 

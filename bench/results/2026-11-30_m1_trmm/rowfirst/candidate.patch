@@ -1,0 +1,44 @@
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -126,10 +126,13 @@
+             while ic <= qe
+                 mb = min(alg.mc, qe - ic + 1)
+                 pack_a!(Val(MR), fa, opA, a, ic, 1, mb, kb)
+-                trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU),
+-                                   TileProduct{false,false,false}(), kb, a, b,
+-                                   ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+-                                                       sizeof(T), ldb), mb, nb)
++                c = ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) * sizeof(T), ldb)
++                form = TileProduct{false,false,false}()
++                if T === Float32 && lower && fa isa NoTrans
++                    trmm_row_first_update!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b, c, mb, nb)
++                else
++                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b, c, mb, nb)
++                end
+                 ic += mb
+             end
+         end
+@@ -257,6 +260,23 @@
+             rows = min(MR, mb - ir + 1)
+             trsm_tile_update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows, form)
+             ir += MR
++        end
++    end
++    return nothing
++end
++
++# Reuse the packed A micro-panel across every column group before advancing its rows.
++@inline function trmm_row_first_update!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
++                                        form::TileProduct, kb::Int, a::Ptr{T}, b::Ptr{T},
++                                        c::ColumnPanel{T}, mb::Int, nb::Int) where {W,R,NR,KU,T}
++    MR = R * W
++    alpha = tile_scalar(T, one(real(T)))
++    for ir in 1:MR:mb
++        ap = micro_panel(a_layout(T), a, ir, MR, kb)
++        rows = min(MR, mb - ir + 1)
++        column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
++            bp = RowPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR)
++            trsm_tile_update!(tile, kb, alpha, ap, bp, panel_at(c, ir, jr), rows, form)
+         end
+     end
+     return nothing

@@ -1,0 +1,15 @@
+{
+  "study": "crossover",
+  "jobs": [
+    "c1-grid-dense-2293",
+    "c1-heldout-dense-2309",
+    "c1-grid-padded-2333",
+    "c1-heldout-padded-2341",
+    "c2-grid-dense-2293",
+    "c2-heldout-dense-2309",
+    "c2-grid-padded-2333",
+    "c2-heldout-padded-2341"
+  ],
+  "callers": 2,
+  "candidate_source": "d635e632fe06508333b608c2f143eea1c94f90a70a183009f26b966fb4e3c883"
+}

@@ -6,7 +6,7 @@ Current `Fast()` uses one 16-lane vector per column of the packed driver's diago
 
 ## Order-128 results
 
-The two time columns give the median across 30 blocks of the slower caller's median call time. The ratio and its interval use the log of each matched pair. A ratio below one favors the candidate.
+The two time columns give the median across 30 blocks. Each block reports the median of the slower caller's time in each round. The ratio and its interval use the log of each matched pair. A ratio below one favors the candidate.
 
 | Layout | Input seed | Fast (µs) | Candidate (µs) | Paired ratio (95% interval) | Candidate wins | Calibration drift |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
@@ -23,7 +23,7 @@ Each process also measured an unchanged copy compiled from source in the same wa
 
 On each timed shape, the candidate and control gave the same Float32 bits as the installed package for every output element before timing. All 1,200 timed arms passed the numerical checks on both callers and allocated zero bytes in warmed kernel calls. A separate bounds-checked run compared whole outputs with `Reference()` across 480 cases covering row and column tails, padded outputs, unit and stored diagonals, signed zero, infinities and NaNs. [Reference comparisons](check.jl)
 
-The result supports the narrower diagonal tile for this two-caller M1 workload. A portable selection also needs one-caller and other-CPU timings and the image and first-call cost of the additional tile specialization. The order-512 rectangular update is a separate open performance item. [Earlier TRMM stack samples](../profile/counts.csv)
+The [one-caller and native-image measurements](../../../2026-11-30_m1_trmm/README.md) report the cost of the extra specialization and compare rectangular updates at order 512. Choosing a portable profile still requires measurements on other CPUs. [Earlier TRMM stack samples](../profile/counts.csv)
 
 ## Reproduction
 

@@ -1,0 +1,44 @@
+trmm!: accuracy
+Test Summary: | Pass  Total     Time
+InnerBLAS     | 4608   4608  1m51.4s
+Test run: 2.3 min with 0 workers; peak resident memory: 1226 MiB
+
+trmm!: the bits of trmv! on each column or row
+Test Summary: |  Pass  Total     Time
+InnerBLAS     | 99768  99768  2m34.5s
+Test run: 3.1 min with 0 workers; peak resident memory: 1219 MiB
+
+trmm!: quick paths, mixed types and errors
+Test Summary: | Pass  Total     Time
+InnerBLAS     |  134    134  1m26.0s
+Test run: 1.9 min with 0 workers; peak resident memory: 1171 MiB
+
+trmm!: allocation, concurrent calls and depth
+Test Summary: | Pass  Total     Time
+InnerBLAS     |  184    184  2m33.2s
+Test run: 2.7 min with 0 workers; peak resident memory: 1592 MiB
+
+trmm!: BySize gives the bits of the default, and allocation
+Test Summary: | Pass  Total     Time
+InnerBLAS     | 3395   3395  4m02.9s
+Test run: 4.2 min with 0 workers; peak resident memory: 1784 MiB
+
+trmm!: packed and with a workspace, and allocation
+Test Summary: | Pass  Total     Time
+InnerBLAS     | 5574   5574  2m34.2s
+Test run: 2.7 min with 0 workers; peak resident memory: 1301 MiB
+
+Fast: TRMM flags, thresholds and layouts
+Test Summary: | Pass  Total     Time
+InnerBLAS     | 5040   5040  1m37.1s
+Test run: 2.1 min with 0 workers; peak resident memory: 1193 MiB
+
+Fast: the real transposed TRMM packing rule
+Test Summary: | Pass  Total   Time
+InnerBLAS     | 3484   3484  30.1s
+Test run: 1.0 min with 0 workers; peak resident memory: 1035 MiB
+
+trmm!: packed partial row blocks take the tile of fewer vectors
+Test Summary: | Pass  Total   Time
+InnerBLAS     | 3504   3504  39.8s
+Test run: 1.1 min with 0 workers; peak resident memory: 999 MiB

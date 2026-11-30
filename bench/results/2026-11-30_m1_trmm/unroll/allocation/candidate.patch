@@ -1,0 +1,18 @@
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -126,8 +126,13 @@
+             while ic <= qe
+                 mb = min(alg.mc, qe - ic + 1)
+                 pack_a!(Val(MR), fa, opA, a, ic, 1, mb, kb)
+-                trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU),
+-                                   TileProduct{false,false,false}(), kb, a, b,
++                # Keep the packed micro-panel dimensions and the diagonal tile fixed.
++                params = if T === Float32 && W == 16 && lower && fa isa NoTrans && KU == 1
++                    (Val(W), Val(R), Val(NR), Val(4))
++                else
++                    (Val(W), Val(R), Val(NR), Val(KU))
++                end
++                trmm_update_macro!(params..., TileProduct{false,false,false}(), kb, a, b,
+                                    ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+                                                        sizeof(T), ldb), mb, nb)
+                 ic += mb

@@ -1,0 +1,458 @@
+{
+  "parent": "be3e22b6143c76eb52b6f64f32482702a5f8c824",
+  "patch_sha256": "4d6a64e61fe8bc08eb26d64340b720ab5c182bbc0f67c6104cf1dd9587d96c95",
+  "probe_sha256": "0c3fa75394419713750fd8d29d77acb102f2306f09b26d68b6f359e01c2b0a51",
+  "warm_script_sha256": "fd42e22edf666fc006d9cc1bdd5ad43bb9194eb03d3c26c3062fdd086df702d2",
+  "builder_sha256": "253e09f2c00f36ddcb52ab91d6d072035d3642b6c8820afa7f690e7e06e278f6",
+  "validation_sha256": "1431bcf432c31b32b21c43365b519d8579fabf0b4c52e3b96479ce60384fd07a",
+  "builds": {
+    "1-parent": {
+      "variant": "parent",
+      "source_sha256": "c74aa6826269317c74552b6077d78dfacbbaff4c165bae23d6d216b84d851c18",
+      "image_sha256": "ce528722cfdb0631a4a46fe54168c8159c117054fb0a8c1b560dc1a03421a866",
+      "ji_bytes": 1976704,
+      "native_bytes": 483753200,
+      "build_seconds": 866.5559658329585,
+      "peak_rss_bytes": 1896742912,
+      "first_calls": [
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000401125,
+          "allocated": 0,
+          "load_seconds": 0.477640708,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000313958,
+          "allocated": 0,
+          "load_seconds": 0.478478875,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000298416,
+          "allocated": 0,
+          "load_seconds": 0.468236583,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000296959,
+          "allocated": 0,
+          "load_seconds": 0.469694833,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.0003045,
+          "allocated": 0,
+          "load_seconds": 0.500507542,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        }
+      ],
+      "validated_cases": 1974,
+      "outputs_sha256": "ebf523ca60efa985b55701b74e8bfa4020706111f9fd401f10eaebab0b6d7a0d",
+      "warm_runs": [
+        {
+          "file": "1-parent-warm-1-2273.toml",
+          "sha256": "15d66b5a1fe5ee23892fe7851f63601f20435713872b3c119d3a624a88e4072b",
+          "drift": 0.20206594312562154
+        },
+        {
+          "file": "1-parent-warm-2-2273.toml",
+          "sha256": "fd73b94a2c093319bf67706d00be3ec30fd63472f938e3200ef4aed992225727",
+          "drift": 0.17654929107416253
+        },
+        {
+          "file": "1-parent-warm-1-2281.toml",
+          "sha256": "cb61098b1164e1d7c0ef094545a696d9a84b9711c0d562fbc43fae55d719a82f",
+          "drift": 0.054399950279907544
+        },
+        {
+          "file": "1-parent-warm-2-2281.toml",
+          "sha256": "c067110a3a6bf13e427177788a4efabed40fcb34e4625f8eb0deb1127e3858f4",
+          "drift": 0.05336047035147422
+        }
+      ],
+      "started": "2026-11-30T09:00:12.678043+00:00",
+      "finished": "2026-11-30T09:17:41.381339+00:00"
+    },
+    "2-candidate": {
+      "variant": "candidate",
+      "source_sha256": "d635e632fe06508333b608c2f143eea1c94f90a70a183009f26b966fb4e3c883",
+      "image_sha256": "1deb736eca993e64dfea92c346c2416653ea69f5723c753e6fc6ac21c37903d7",
+      "ji_bytes": 1976937,
+      "native_bytes": 487095088,
+      "build_seconds": 710.9229762919713,
+      "peak_rss_bytes": 2833072128,
+      "first_calls": [
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000394459,
+          "allocated": 0,
+          "load_seconds": 0.467707584,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.0002785,
+          "allocated": 0,
+          "load_seconds": 0.468024333,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000279959,
+          "allocated": 0,
+          "load_seconds": 0.466945416,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000273542,
+          "allocated": 0,
+          "load_seconds": 0.525376125,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000314,
+          "allocated": 0,
+          "load_seconds": 0.549051625,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        }
+      ],
+      "validated_cases": 1974,
+      "outputs_sha256": "ebf523ca60efa985b55701b74e8bfa4020706111f9fd401f10eaebab0b6d7a0d",
+      "warm_runs": [
+        {
+          "file": "2-candidate-warm-1-2273.toml",
+          "sha256": "6514cb36d21726039c597c9b7ce7c2e414cd332eebe3e77e9893f2d426daa902",
+          "drift": 0.08019343584677555
+        },
+        {
+          "file": "2-candidate-warm-2-2273.toml",
+          "sha256": "1c824684c0830aaf9e29a34d0e9738069b08a673951f3830a5cca62857ce72ac",
+          "drift": 0.05272057718322573
+        },
+        {
+          "file": "2-candidate-warm-1-2281.toml",
+          "sha256": "c0214819b3313868463f74ddb2c557a7d4ebd9ad34027a3adcec60a32baf8dce",
+          "drift": 0.051818501123385846
+        },
+        {
+          "file": "2-candidate-warm-2-2281.toml",
+          "sha256": "812a3c7f3faa6ed2e1b8a2067103f05e538aa4c004114b0416dd83018603fcd2",
+          "drift": 0.032242830156276936
+        }
+      ],
+      "started": "2026-11-30T09:17:41.413166+00:00",
+      "finished": "2026-11-30T09:32:31.551761+00:00"
+    },
+    "3-candidate": {
+      "variant": "candidate",
+      "source_sha256": "d635e632fe06508333b608c2f143eea1c94f90a70a183009f26b966fb4e3c883",
+      "image_sha256": "68d1d8311311bdef3d8c7c0c64dbe5fda5b7e0521a026fa2c455be2af10761a1",
+      "ji_bytes": 1976937,
+      "native_bytes": 487094240,
+      "build_seconds": 716.9132496669772,
+      "peak_rss_bytes": 2942959616,
+      "first_calls": [
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000368875,
+          "allocated": 0,
+          "load_seconds": 0.467225292,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000272333,
+          "allocated": 0,
+          "load_seconds": 0.47079325,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000272042,
+          "allocated": 0,
+          "load_seconds": 0.468816125,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000319667,
+          "allocated": 0,
+          "load_seconds": 0.474774875,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.00028675,
+          "allocated": 0,
+          "load_seconds": 0.482466667,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        }
+      ],
+      "validated_cases": 1974,
+      "outputs_sha256": "ebf523ca60efa985b55701b74e8bfa4020706111f9fd401f10eaebab0b6d7a0d",
+      "warm_runs": [
+        {
+          "file": "3-candidate-warm-1-2273.toml",
+          "sha256": "0eb9bdab5fc8309de46e964eff20b8f0c6129248874257b4bdb7ef193923acdc",
+          "drift": 0.04439499304589709
+        },
+        {
+          "file": "3-candidate-warm-2-2273.toml",
+          "sha256": "f97d96b2696dd6673fa59aa52663e53498e6d731dfc43995fd0e987a8d4c2628",
+          "drift": 0.11711854864134619
+        },
+        {
+          "file": "3-candidate-warm-1-2281.toml",
+          "sha256": "e1101fbcef547a9975941dbdcc3c3181a13d88736c453b737910217388afd82c",
+          "drift": 0.10397179562635551
+        },
+        {
+          "file": "3-candidate-warm-2-2281.toml",
+          "sha256": "13c8a828b8a81b5620a448aefd9bedac133420524c6378ab2fadb0cbcb426125",
+          "drift": 0.14733669590185663
+        }
+      ],
+      "started": "2026-11-30T09:32:31.612654+00:00",
+      "finished": "2026-11-30T09:47:27.575355+00:00"
+    },
+    "4-parent": {
+      "variant": "parent",
+      "source_sha256": "c74aa6826269317c74552b6077d78dfacbbaff4c165bae23d6d216b84d851c18",
+      "image_sha256": "67f69b31bd0cd30f2117baff723c5ad7aded83580696bf8e3da5c11fa39fd382",
+      "ji_bytes": 1976704,
+      "native_bytes": 483757088,
+      "build_seconds": 695.8470415840275,
+      "peak_rss_bytes": 2852732928,
+      "first_calls": [
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000412334,
+          "allocated": 0,
+          "load_seconds": 0.485835458,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000315125,
+          "allocated": 0,
+          "load_seconds": 0.466824292,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000333666,
+          "allocated": 0,
+          "load_seconds": 0.471431208,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000298833,
+          "allocated": 0,
+          "load_seconds": 0.466170666,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        },
+        {
+          "image_target": "apple-m1",
+          "output_sha256": "9d3ae954327fc471121ca84aefde15b97bfe4a0ee962e1732eb4ec46a99d4d07",
+          "image_threads": 1,
+          "load_compile_seconds": 0.0,
+          "first_seconds": 0.000302125,
+          "allocated": 0,
+          "load_seconds": 0.468348709,
+          "first_compile_seconds": 0.0,
+          "cpu": "apple-m1",
+          "reference_bits": true,
+          "julia": "1.13.0",
+          "workspace_bytes": 151741,
+          "source_sha256": "0975b641128c960de33d4a9a89c17e5001b27c85bccb74948cbe1acd21a40a47"
+        }
+      ],
+      "validated_cases": 1974,
+      "outputs_sha256": "ebf523ca60efa985b55701b74e8bfa4020706111f9fd401f10eaebab0b6d7a0d",
+      "warm_runs": [
+        {
+          "file": "4-parent-warm-1-2273.toml",
+          "sha256": "5171015fcd6511aa63b29ad375232fddccae7b015c0993ce80c3eecd7244ac54",
+          "drift": 0.01028731000769082
+        },
+        {
+          "file": "4-parent-warm-2-2273.toml",
+          "sha256": "f41b10db691dd4132ae536b4be613930ca4b2ca7eaf95e8f57d4c444f7a322d3",
+          "drift": 0.047339306791215424
+        },
+        {
+          "file": "4-parent-warm-1-2281.toml",
+          "sha256": "78ab64bf85d225557a3a83f85a0798ed6dd3f7cb01b4e36480b11195a7f083e0",
+          "drift": 0.1483575933396393
+        },
+        {
+          "file": "4-parent-warm-2-2281.toml",
+          "sha256": "0c4d52ba51cfc6868bc9dc3e98c6244c6adc697cfea26c2e9974aa270d193f19",
+          "drift": 0.09324910788432203
+        }
+      ],
+      "started": "2026-11-30T09:47:27.606588+00:00",
+      "finished": "2026-11-30T10:02:05.198223+00:00"
+    }
+  }
+}

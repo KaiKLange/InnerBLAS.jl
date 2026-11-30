@@ -1,0 +1,11 @@
+{
+  "study": "public128",
+  "jobs": [
+    "dense-2609",
+    "padded-2609",
+    "dense-2621",
+    "padded-2621"
+  ],
+  "callers": 1,
+  "candidate_source": "d635e632fe06508333b608c2f143eea1c94f90a70a183009f26b966fb4e3c883"
+}

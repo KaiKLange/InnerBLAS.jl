@@ -1,0 +1,19 @@
+diff --git a/level3/trmm_packed.jl b/level3/trmm_packed.jl
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -137,8 +137,13 @@
+             trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, ps, pe, jc, nb,
+                               TRMM_DIAGONAL_ORDER)
+         else
+-            trmm_left_diagonal!(RegisterTile{W,R,NR,KU}(), lower, fa, unit, A, B, d, ps, kb,
+-                                jc, nb)
++            # Shorter row vectors reduce the number of masked steps on the diagonal.
++            tile = if T === Float32 && W == 16 && R == 1 && lower && fa isa NoTrans
++                RegisterTile{4,2,NR,KU}()
++            else
++                RegisterTile{W,R,NR,KU}()
++            end
++            trmm_left_diagonal!(tile, lower, fa, unit, A, B, d, ps, kb, jc, nb)
+         end
+     end
+     return nothing

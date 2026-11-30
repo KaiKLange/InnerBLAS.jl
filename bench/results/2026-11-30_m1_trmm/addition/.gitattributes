@@ -1,0 +1,2 @@
+# The final empty context line is part of the recorded unified diff.
+candidate.patch whitespace=-blank-at-eol,-blank-at-eof

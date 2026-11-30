@@ -1,0 +1,19 @@
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -134,10 +134,11 @@
+             end
+         end
+-        if kb > TRMM_DIAGONAL_ORDER
+-            trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, ps, pe, jc, nb,
+-                              TRMM_DIAGONAL_ORDER)
++        narrow = T === Float32 && W == 16 && R == 1 && lower && fa isa NoTrans
++        leaf_order = narrow ? 32 : TRMM_DIAGONAL_ORDER
++        if kb > leaf_order
++            trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, ps, pe, jc, nb, leaf_order)
+         else
+-            trmm_left_diagonal!(RegisterTile{W,R,NR,KU}(), lower, fa, unit, A, B, d, ps, kb,
+-                                jc, nb)
++            tile = narrow ? RegisterTile{4,2,NR,KU}() : RegisterTile{W,R,NR,KU}()
++            trmm_left_diagonal!(tile, lower, fa, unit, A, B, d, ps, kb, jc, nb)
+         end
+     end

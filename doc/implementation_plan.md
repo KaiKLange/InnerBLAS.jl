@@ -86,12 +86,11 @@ explicit algorithm or an explicit `Fast` choice.
   obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts. Repeat the [Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md) on other inputs and qualify the lower triangle.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
-- For left, lower Float32 TRMM, validate the narrower diagonal tile with one caller
-  and on x86. Measure its package-image and first-call cost before choosing a profile.
-  [Two-caller M1 diagonal tile results](../bench/results/2026-11-29_m1_two_caller_level3/drivers/diagonal-tile/README.md)
-  Test a change to the rectangular update at order 512. Locate the packing crossover
-  between orders 65 and 128 on held-out inputs with different right-hand-side counts.
-  [M1 driver timings and stack profiles](../bench/results/2026-11-29_m1_two_caller_level3/drivers/README.md)
+- Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
+  second AArch64 CPU before choosing a profile. Test the packing boundaries on
+  intermediate orders and RHS counts, including the seven-column reversals.
+  Profile the remaining gap to OpenBLAS at orders 128 and 512 on the built
+  candidate image. [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM

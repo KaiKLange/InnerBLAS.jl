@@ -1,0 +1,20 @@
+--- a/level3/trmm_packed.jl
++++ b/level3/trmm_packed.jl
+@@ -126,10 +126,13 @@
+             while ic <= qe
+                 mb = min(alg.mc, qe - ic + 1)
+                 pack_a!(Val(MR), fa, opA, a, ic, 1, mb, kb)
+-                trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU),
+-                                   TileProduct{false,false,false}(), kb, a, b,
+-                                   ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+-                                                       sizeof(T), ldb), mb, nb)
++                c = ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) * sizeof(T), ldb)
++                form = TileProduct{false,false,false}()
++                if T === Float32 && W == 16 && lower && fa isa NoTrans && KU == 1
++                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(4), form, kb, a, b, c, mb, nb)
++                else
++                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b, c, mb, nb)
++                end
+                 ic += mb
+             end
+         end

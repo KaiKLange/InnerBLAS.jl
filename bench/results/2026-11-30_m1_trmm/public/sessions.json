@@ -1,0 +1,42 @@
+[
+  {
+    "job": "c1-dense-2351",
+    "callers": 1,
+    "layout": "dense",
+    "seed": 2351,
+    "order_seed": 2357,
+    "started": "2026-11-30T10:25:23.270093+00:00",
+    "finished": "2026-11-30T10:26:31.110948+00:00",
+    "sha256": "c5126601f77ac8cd9e7b4ad0189d444d4e9425586e9c549b1cd4e7887e89950a"
+  },
+  {
+    "job": "c1-padded-2371",
+    "callers": 1,
+    "layout": "padded",
+    "seed": 2371,
+    "order_seed": 2377,
+    "started": "2026-11-30T10:26:31.147613+00:00",
+    "finished": "2026-11-30T10:27:40.559954+00:00",
+    "sha256": "13a9b1bface21eae59a4ad47d1b8c8796867fd1d09d80fbb82dd28324aa89250"
+  },
+  {
+    "job": "c2-dense-2351",
+    "callers": 2,
+    "layout": "dense",
+    "seed": 2351,
+    "order_seed": 2357,
+    "started": "2026-11-30T10:27:40.594499+00:00",
+    "finished": "2026-11-30T10:28:50.717479+00:00",
+    "sha256": "149d0767d35a24067e7d6df6e4afd9ce519005e3572aea17ffd2c813cbc5b482"
+  },
+  {
+    "job": "c2-padded-2371",
+    "callers": 2,
+    "layout": "padded",
+    "seed": 2371,
+    "order_seed": 2377,
+    "started": "2026-11-30T10:28:50.751098+00:00",
+    "finished": "2026-11-30T10:30:02.564853+00:00",
+    "sha256": "537d9edb3fef2e88a1cdb66cddac5ab461a5773b44ee70e2526b67fb076981bb"
+  }
+]
