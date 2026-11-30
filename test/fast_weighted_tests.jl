@@ -11,6 +11,7 @@
         expected = f(b[1:(end - 1)]..., wsr, IB.Reference())
         @test rounding_close(out, expected, args[1:(end - 1)])
         @test isequal(a[1:(end - 2)], args[1:(end - 2)])
+        return out
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         n in ((0:49)..., 65)
@@ -24,11 +25,10 @@
             B = randn(rng, T, tb == 'N' ? (k, n) : (n, k))
             compare_call(IB.gemmw!, ta, tb, 0.7, A, d, B, 0, C, ws)
         end
-        for f in (IB.syrkw!, IB.herkw!), uplo in ('U', 'L'),
+        for f in (T <: Real ? (IB.syrkw!,) : (IB.syrkw!, IB.herkw!)), uplo in ('U', 'L'),
             trans in ('N', f === IB.herkw! ? 'C' : 'T')
             A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
-            compare_call(f, uplo, trans, 0.7, A, d, 0, C, ws)
-            out = f(uplo, trans, 0.7, A, d, 0, copy(C), ws, IB.Fast())
+            out = compare_call(f, uplo, trans, 0.7, A, d, 0, C, ws)
             @test all((uplo == 'U' ? i <= j : i >= j) ? isfinite(out[i, j]) :
                       isnan(out[i, j]) for j in 1:n for i in 1:n)
             f === IB.herkw! && @test all(iszero, imag.(diag(out)))

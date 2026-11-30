@@ -345,7 +345,7 @@ explicit algorithm or an explicit `Fast` choice.
   against the 90-minute job limit.
 - Assess the remaining candidates from the [test review](history/2026-11-26_test_review.md).
   Review the real Hermitian cases in
-  weighted products, congruences, generalized eigenproblem reductions and the
+  congruences, generalized eigenproblem reductions and the
   rank-k tile and layout grids. Review the default tests of scripts for
   completed benchmark studies.
 - Choose the registration version and add citation metadata.

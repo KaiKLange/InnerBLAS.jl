@@ -8,6 +8,7 @@
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4701)
+    inner = zeros(UInt8, 1 << 22)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n, k) in ((1, 1, 1), (5, 7, 3),
                                                                        (40, 9, 30), (9, 40, 300))
         flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
@@ -16,9 +17,10 @@
         # blocks with the weighted elements, with the bits of the copy.
         z = IB.PackThreshold(0, 0, 0, 0)
         packing = IB.BySize(d0.unpacked, d0.packed, z, z, z)
-        for ta in flags, tb in flags, d in (test_randn(rng, real(T), k), test_randn(rng, T, k)),
+        for ta in flags, tb in flags, D in (T <: Complex ? (real(T), T) : (T,)),
             alg in (IB.Reference(), d0, d0.packed, packing)
 
+            d = test_randn(rng, D, k)
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
             B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
             C0 = test_randn(rng, T, m, n)
@@ -27,7 +29,6 @@
             opB = tb == 'N' ? B : tb == 'T' ? transpose(B) : adjoint(B)
             W = [IB.scale(d[p] isa Real ? real(T)(d[p]) : T(d[p]), T(opB[p, j]))
                  for p in 1:k, j in 1:n]
-            inner = zeros(UInt8, 1 << 22)
             expected = IB.gemm!(ta, 'N', T(0.5), A, W, T(-0.25), copy(C0), inner, alg)
             @test bits_equal(got, expected)
             alg === d0.packed &&
@@ -42,10 +43,11 @@ end
     rng = StableRNG(4702)
     triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
                          for i in axes(C, 1), j in axes(C, 2)]
+    inner = zeros(UInt8, 1 << 22)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (n, k) in ((1, 1), (7, 3), (33, 300)),
-        f in (IB.syrkw!, IB.herkw!), uplo in ('U', 'L')
+        f in (T <: Real ? (IB.syrkw!,) : (IB.syrkw!, IB.herkw!)), uplo in ('U', 'L')
 
-        herm = f === IB.herkw! && T <: Complex
+        herm = f === IB.herkw!
         d0 = IB.default_algorithm(IB.gemm!, T)
         z = IB.PackThreshold(0, 0, 0, 0)
         packing = IB.BySize(d0.unpacked, d0.packed, z, z, z, IB.TrsmThreshold(z),
@@ -60,7 +62,6 @@ end
             opA = trans == 'N' ? A : herm ? adjoint(A) : transpose(A)
             second = herm ? adjoint(opA) : transpose(opA)
             W = [IB.scale(real(T)(d[p]), T(second[p, j])) for p in 1:k, j in 1:n]
-            inner = zeros(UInt8, 1 << 22)
             ta = trans == 'N' ? 'N' : herm ? 'C' : 'T'
             expected = IB.gemmt!(uplo, ta, 'N', α, A, W, β, copy(C0), inner, alg)
             herm && for i in 1:n
@@ -82,6 +83,21 @@ end
             bound = product_bound(S, D, complex_factor(T, α, β), 2k + 4, T)
             @test error_ratio(triangle(got, uplo), triangle(exact, uplo),
                               triangle(bound, uplo) .+ (bound .== 0)) <= 1
+        end
+    end
+end
+
+@testitem "herkw!: real transpose flags and stored triangle" tags = [:products] begin
+    const IB = InnerBLAS
+    # Exact products let both reproducible and Fast calls use the same oracle.
+    for T in (Float16, Float32, Float64)
+        A = T[1 2; 3 4; 5 6]
+        d = T[2, -1, 1]
+        for alg in (IB.Reference(), IB.Fast()), trans in ('N', 'T', 'C')
+            operand = trans == 'N' ? permutedims(A) : A
+            ws = zeros(UInt8, IB.syrkw_workspace_size(T, 2, 3, alg))
+            C = T[NaN -17; NaN NaN]
+            @test IB.herkw!('L', trans, 1, operand, d, 0, C, ws, alg) == T[18 -17; 22 28]
         end
     end
 end
