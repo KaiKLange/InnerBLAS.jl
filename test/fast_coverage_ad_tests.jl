@@ -53,185 +53,73 @@
     end
 end
 
-@testitem "Fast coverage: widened gemmw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
+@testitem "Enzyme rules: complex symmetric reduction agrees with finite differences" tags = [:enzyme, :ad] begin
+    using EnzymeCore: Const, Duplicated, EnzymeRules
+    using LinearAlgebra
     const IB = InnerBLAS
-    rng = StableRNG(20261113)
+    X = ComplexF64[3 0; 0.1+0.2im 4]
+    L = ComplexF64[2 0; 0.5-0.2im 3]
+    dX = ComplexF64[1+im 0; -0.5im -2]
+    dL = ComplexF64[-0.5 0; 2im 1+im]
+    seed = ComplexF64[1-im 0; 2 -0.5im]
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.gemmw!, IB.gemmw_workspace_size, (2,2,2),
-                               ('N','N',0.7,A,d,U,0.2,C), T, alg, rng)
+    fw = EnzymeRules.FwdConfig{false,false,1,false,false}()
+    rv = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 7),false,false}()
+    f = Const(IB.sygst!)
+    # The independent dense formula uses the transpose even for complex factors.
+    function model(itype, A, F)
+        S = Matrix(Symmetric(A, :L))
+        return tril(itype == 1 ? (F \ S) / transpose(F) : transpose(F) * S * F)
+    end
+    h = cbrt(eps(Float64))
+    for itype in 1:3
+        ws = Const(zeros(UInt8, IB.hegst_workspace_size(ComplexF64, itype, 2, alg)))
+        a, b = Duplicated(copy(X), copy(seed)), Duplicated(copy(L), zero(L))
+        args = (Const(itype), Const('L'), a, b, ws, Const(alg))
+        aug = EnzymeRules.augmented_primal(rv, f, Const, args...)
+        EnzymeRules.reverse(rv, f, Const, aug.tape, args...)
+        # Perturb one operand at a time so an error in one cotangent cannot
+        # cancel an error in the other.
+        for (dx, dl) in ((dX, zero(L)), (zero(X), dL))
+            x, l = Duplicated(copy(X), copy(dx)), Duplicated(copy(L), copy(dl))
+            EnzymeRules.forward(fw, f, Const, Const(itype), Const('L'), x, l, ws, Const(alg))
+            plus = model(itype, X + h*dx, L + h*dl)
+            minus = model(itype, X - h*dx, L - h*dl)
+            tangent = (plus - minus) / (2h)
+            @test x.dval ≈ tangent rtol=1e-8
+            projected = real(dot(a.dval, dx) + dot(b.dval, dl))
+            @test projected ≈ real(dot(seed, tangent)) rtol=1e-8 atol=1e-9
+        end
     end
 end
 
-@testitem "Fast coverage: widened syrkw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
+@testitem "Enzyme rules: widened congruence cotangents retain the unit term" tags = [:enzyme, :ad] begin
+    using Enzyme, LinearAlgebra
     const IB = InnerBLAS
-    rng = StableRNG(20261113)
     alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.syrkw!, IB.syrkw_workspace_size, (2,2),
-                               ('U','N',0.7,A,d,0.2,C), T, alg, rng)
-    end
-end
 
-@testitem "Fast coverage: widened herkw derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
-    for T in (ComplexF64,)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.herkw!, IB.syrkw_workspace_size, (2,2),
-                               ('L','N',0.7,A,d,0.2,C), T, alg, rng)
-    end
-end
+    # The seed selects 8192² − 8193 × 8191 from U A Uᵀ. Rounding
+    # each product to Float32 loses the unit difference in any sum order.
+    split = IB.Split(alg)
+    A = ones(Float32, 1, 1)
+    U = reshape(Float32[8193, 8192, 8191], 3, 1)
+    C, dC = zeros(Float32, 3, 3), zeros(Float32, 3, 3)
+    dC[2, 2], dC[1, 3] = 1, -1
+    ws = zeros(UInt8, IB.sycong_workspace_size(Float32, 'N', 1, 3, split))
+    grads = only(autodiff(Reverse, IB.sycong!, Const, Const('U'), Const('N'), Const('U'),
+                          Active(1f0), Const(A), Const(U), Const(0f0),
+                          Duplicated(C, dC), Const(ws), Const(split)))
+    @test grads[4] == 1f0
 
-@testitem "Fast coverage: widened gemm3 derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.gemm3!, IB.gemm3_workspace_size, ('L',2,2,2,2),
-                               ('L','N','N',0.7,U,A,copy(U),0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened sycong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.sycong!, IB.sycong_workspace_size, ('T',2,2),
-                               ('U','T','U',0.7,A,U,0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened hecong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
-    for T in (ComplexF64,)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.hecong!, IB.sycong_workspace_size, ('C',2,2),
-                               ('L','C','L',0.7,A,U,0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened sy2cong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.sy2cong!, IB.sy2cong_workspace_size, ('T',2,2),
-                               ('U','T','U',0.7,A,U,copy(U),0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened he2cong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
-    for T in (ComplexF64,)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.he2cong!, IB.sy2cong_workspace_size, ('C',2,2),
-                               ('L','C','L',0.7,A,U,copy(U),0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened pocong derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        d = real(T)[2, 3]
-        check_fast_composition(IB.pocong!, IB.pocong_workspace_size, (2,2),
-                               ('L','L',0.7,A,U,0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened Split derivatives" tags = [:enzyme, :ad] setup = [FastCoverageAD] begin
-    using StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Split(IB.Widened{Float64}(IB.Fast()))
-    for T in (Float64, ComplexF64)
-        A = T[3 0.1; 0.1 4]
-        U = T[1 2; 3 4]
-        C = T[0.2 0.1; 0.3 0.4]
-        check_fast_composition(IB.sycong!, IB.sycong_workspace_size, ('T',2,2),
-                               ('U','T','U',0.7,A,U,0.2,C), T, alg, rng)
-    end
-end
-
-@testitem "Fast coverage: widened sygst derivatives" tags = [:enzyme, :ad] begin
-    using Enzyme, EnzymeTestUtils, StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    for T in (Float64, ComplexF64), itype in 1:3
-        A = T[3 0.1; 0.1 4]
-        reduction = (X,F) -> IB.sygst!(itype,'L',X,F,
-            zeros(UInt8,IB.hegst_workspace_size(T,itype,2,alg)),alg)
-        test_forward(reduction,Duplicated,(copy(A),Duplicated),(copy(A),Duplicated);rng)
-        test_reverse(reduction,Duplicated,(copy(A),Duplicated),(copy(A),Duplicated);rng)
-    end
-end
-
-@testitem "Fast coverage: widened hegst derivatives" tags = [:enzyme, :ad] begin
-    using Enzyme, EnzymeTestUtils, StableRNGs
-    const IB = InnerBLAS
-    rng = StableRNG(20261113)
-    alg = IB.Widened{Float64}(IB.Fast())
-    # On real arrays a Hermitian kernel is the symmetric one, which has its item.
-    for T in (ComplexF64,), itype in 1:3
-        A = T[3 0.1; 0.1 4]
-        reduction = (X,F) -> IB.hegst!(itype,'L',X,F,
-            zeros(UInt8,IB.hegst_workspace_size(T,itype,2,alg)),alg)
-        test_forward(reduction,Duplicated,(copy(A),Duplicated),(copy(A),Duplicated);rng)
-        test_reverse(reduction,Duplicated,(copy(A),Duplicated),(copy(A),Duplicated);rng)
-    end
+    # For Y = Lᵀ X L the last diagonal of the cotangent L G Lᵀ sums G's
+    # diagonal because the last row of L is all ones.
+    L = tril(ones(Float32, 3, 3))
+    X = Matrix{Float32}(I, 3, 3)
+    dX = Matrix(Diagonal(Float32[2^26, 1, -2^26]))
+    ws = zeros(UInt8, IB.hegst_workspace_size(Float32, 2, 3, alg))
+    autodiff(Reverse, IB.sygst!, Const, Const(2), Const('L'), Duplicated(X, dX),
+             Const(L), Const(ws), Const(alg))
+    @test dX[3, 3] == 1f0
 end
 
 @testitem "Fast coverage: wrapper QR derivatives" tags = [:enzyme, :ad] begin

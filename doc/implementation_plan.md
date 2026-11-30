@@ -344,9 +344,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure the current bounds-checked image build on a 16 GB CI runner
   against the 90-minute job limit.
 - Decide on the candidates that the
-  [test review](history/2026-11-26_test_review.md) left: the Enzyme item of
-  strided views through direct rule calls (980 s), the widened derivative
-  items on arrays that are not widened (900 s), three storage types of one
+  [test review](history/2026-11-26_test_review.md) left: three storage types of one
   forwarding rule in the widened compositions (600 to 800 s), two of the
   four element types of the Level 3 allocation items under `:sweep` (up to
   2000 s), the Hermitian kernels on real element types in the grids outside
