@@ -18,8 +18,8 @@ explicit algorithm or an explicit `Fast` choice.
   and Enzyme domains complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
   result. The [November 28 run](history/ci_runtime_observations.md) records
   completed items, worker restarts and the interruption points. Measure each weekly shard on hosted Linux, including package-image
-  construction, against the 90-minute job limit. The [complete M1 sweep](../bench/results/2026-11-28_m1_validation/README.md)
-  took 40 to 71 minutes per shard with an existing test environment.
+  construction, against the 90-minute job limit. The [M1 sweep after the NEON profile change](../bench/results/2026-11-28_m1_validation/README.md)
+  took 65–103 minutes per shard.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change. Profile the expensive AD items before changing shard sizes.
 - Extend independent process selection to rank-k and stride sweep items where
@@ -70,7 +70,11 @@ explicit algorithm or an explicit `Fast` choice.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
 - Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  qualify two-caller Float32 GEMM at orders 32 and 64, triangular kernels and the remaining Level 3 grid. Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
+  obtain calibrated absolute times for two-caller Float32 GEMM at orders 32 and 64
+  and for left TRMM and TRSM. Confirm the size of the order-64 transposed-left GEMM
+  advantage and resolve the order-512 solve. Complete the remaining Level 3 grid.
+  [Paired M1 timings and controls](../bench/results/2026-11-29_m1_two_caller_level3/README.md)
+  Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
@@ -82,6 +86,10 @@ explicit algorithm or an explicit `Fast` choice.
   obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts. Repeat the [Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md) on other inputs and qualify the lower triangle.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
+- For two-caller left, lower Float32 TRMM, test a change to the diagonal tiles at
+  order 128 and the rectangular update at 512. Locate the packing crossover between
+  orders 65 and 128 on held-out inputs with different right-hand-side counts.
+  [M1 driver timings and stack profiles](../bench/results/2026-11-29_m1_two_caller_level3/drivers/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
