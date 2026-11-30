@@ -183,3 +183,9 @@ The default widened composition and pullback grid covers Float32 and
 ComplexF32. A Float16 triple product checks cancellation and the final
 store in the default suite. The weekly Float16 grid checks workspace sizes,
 short buffers, allocation and pullbacks on the full set of shapes.
+
+The rank-k and rank-2k accuracy items compare each real update with BLAS
+and higher precision once. They check both public error-bound queries on
+those inputs. The bitwise tests exercise both real entry points against
+the defining products. Complex symmetric and Hermitian updates each keep
+their own numerical comparisons because they use different transposes.

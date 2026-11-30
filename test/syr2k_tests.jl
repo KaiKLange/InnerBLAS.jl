@@ -67,47 +67,52 @@ end
     assert_fp_environment()
     rng = StableRNG(161)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
-        alg in rank_k_algorithms(T)
+    # Both public kernels use the symmetric update on real arrays. The bits
+    # item checks both entry points against the same product.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        herm in (T <: Complex ? (false, true) : (false,)), alg in rank_k_algorithms(T)
 
-        letters = T <: Complex ? (herm ? ('N', 'C') : ('N', 'T')) : ('N', 'T')
+        letters = herm ? ('N', 'C') : ('N', 'T')
         for (n, k) in vcat([(0, 3), (1, 1), (7, 5), (16, 9), (25, 40)],
                            collect(zip(random_sizes(rng, 2, 1, 60),
                                        random_sizes(rng, 2, 1, 300)))),
             uplo in ('U', 'L'), trans in letters
 
             α, β = rand(rng, rank_k_scalars(T, herm))
-            herm && T <: Complex && (α = T(α) * T(1, -0.5))
+            herm && (α = T(α) * T(1, -0.5))
             A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
             B = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
             C0 = test_randn(rng, T, n, n)
-            herm && T <: Complex && foreach(i -> (C0[i, i] = real(C0[i, i])), 1:n)
+            herm && foreach(i -> (C0[i, i] = real(C0[i, i])), 1:n)
             Cin = iszero(β) ? fill(T(NaN), n, n) : copy(C0)
             ws = zeros(UInt8, IB.gemmt_workspace_size(T, n, k, alg))
             C = rank_2k!(herm, uplo, trans, α, A, B, β, Cin, ws, alg)
-            h = herm && T <: Complex
-            op(M) = trans == 'N' ? M : (h ? adjoint(M) : transpose(M))
-            tr(M) = h ? adjoint(M) : transpose(M)
+            op(M) = trans == 'N' ? M : (herm ? adjoint(M) : transpose(M))
+            tr(M) = herm ? adjoint(M) : transpose(M)
             Ar, Br = op(to_reference(A)), op(to_reference(B))
             αr = to_reference(α)
-            exact = αr .* (Ar * tr(Br)) .+ (h ? conj(αr) : αr) .* (Br * tr(Ar)) .+
+            exact = αr .* (Ar * tr(Br)) .+ (herm ? conj(αr) : αr) .* (Br * tr(Ar)) .+
                     (iszero(β) ? 0 : to_reference(β) .* to_reference(C0))
             S = abs(αr) .* (abs.(Ar) * transpose(abs.(Br)) .+ abs.(Br) * transpose(abs.(Ar)))
             iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(C0)))
             f = herm ? IB.her2k! : IB.syr2k!
             D = IB.rounding_depth(f, alg, T, n, k)
             μ = IB.underflow_weight(f, alg, T, α, n, k)
+            if T <: Real
+                @test IB.rounding_depth(IB.her2k!, alg, T, n, k) == D
+                @test IB.underflow_weight(IB.her2k!, alg, T, α, n, k) == μ
+            end
             bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
             rows(j) = uplo == 'U' ? (1:j) : (j:n)
             for j in 1:n, i in rows(j)
-                e = h && i == j ? real(exact[i, j]) : exact[i, j]
+                e = herm && i == j ? real(exact[i, j]) : exact[i, j]
                 @test record!(worst, (T, herm, trans, alg),
                               error_ratio(C[i, j], e, bound[i, j])) <= 1
             end
             if n > 0 && k > 0
                 L = iszero(β) ? zeros(T, n, n) : copy(C0)
-                h ? BLAS.her2k!(uplo, trans, T(α), A, B, real(T)(β), L) :
-                BLAS.syr2k!(uplo, trans == 'C' ? 'T' : trans, T(α), A, B, T(β), L)
+                herm ? BLAS.her2k!(uplo, trans, T(α), A, B, real(T)(β), L) :
+                BLAS.syr2k!(uplo, trans, T(α), A, B, T(β), L)
                 lb = library_bound(S, D, 2k, T)
                 for j in 1:n, i in rows(j)
                     @test record!(worst, (T, herm, trans, alg, :BLAS),
