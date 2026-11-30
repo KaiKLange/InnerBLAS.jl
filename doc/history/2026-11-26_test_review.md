@@ -189,3 +189,33 @@ and higher precision once. They check both public error-bound queries on
 those inputs. The bitwise tests exercise both real entry points against
 the defining products. Complex symmetric and Hermitian updates each keep
 their own numerical comparisons because they use different transposes.
+
+### Level 3 allocation checks
+
+Seven test items cover 160 distinct allocation signatures across ten kernels.
+The default suite checks Float32 and ComplexF64. The weekly sweep checks
+Float64 and ComplexF32. Comparing the kernel and argument types before and
+after the split gave 80 signatures in each tier, with no overlap or omissions.
+All 260 other assertions in these items still run in the default suite.
+
+| Selection | Passing assertions | Test run (minutes) | Peak process memory (MiB) |
+|:--|--:|--:|--:|
+| Default at `4c1be452` | 420 | 19.7 | 2,495 |
+| Revised default | 340 | 8.8 | 1,829 |
+| Revised weekly sweep | 80 | 6.3 | 1,478 |
+
+Each row is one run of seven items in a fresh process on an Apple M1 with
+Julia 1.13.0, two Julia threads, one BLAS thread, zero test workers and bounds
+checks on. The default selection saved 10.9 minutes in this comparison.
+The times include test discovery and compilation. Full-suite and CI times
+depend on which specializations earlier items have compiled and on runner load.
+
+To repeat with the test dependencies active, run the first command at each
+revision and the second at the revision containing the split.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --check-bounds=yes -t2 \
+    test/runtests.jl '^(gemm|gemmt|symm|syrk|syr2k|trmm|trsm)![^:]*: allocation'
+julia --startup-file=no --compiled-modules=existing --check-bounds=yes -t2 \
+    test/runtests.jl --sweep --tag=allocation ': Float64 and ComplexF32 allocation checks$'
+```

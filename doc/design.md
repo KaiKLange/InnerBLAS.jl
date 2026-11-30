@@ -817,6 +817,13 @@ Allocation checks cover all four BLAS types, reversed vectors and GER views,
 and the product and triangular-solve algorithms selected by each register-file
 profile. `geru!` has its own public-entry check.
 
+The default Level 3 allocation grid checks Float32 and ComplexF64 for GEMM,
+GEMMT, SYMM/HEMM, SYRK/HERK, SYR2K/HER2K, TRMM and TRSM. These two types
+exercise real and complex arithmetic and both component precisions. The
+weekly sweep checks the same call forms for Float64 and ComplexF32. Both
+tiers carry the `:allocation` tag. Concurrency and rounding-depth checks in
+the same test items run in the default suite.
+
 Direct GEMM tile checks compare full, edge and lane-masked calls with the
 reference tile, including column, row-block and split-complex input panels,
 both broadcast and output layouts, multiple row vectors, and `KU` in `1:8`.

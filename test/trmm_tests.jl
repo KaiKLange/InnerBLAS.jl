@@ -225,22 +225,12 @@ end
           Matrix(B') * transpose(UnitUpperTriangular(A))
 end
 
-@testitem "trmm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, Level3AllocationCases, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2704)
+    check_trmm_allocations(DEFAULT_ALLOCATION_TYPES)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M,
-                                  typeof(IB.default_algorithm(IB.trmm!, T))))
-        # A real scalar of a complex type is a signature of its own.
-        T <: Complex &&
-            @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M,
-                                      typeof(IB.default_algorithm(IB.trmm!, T))))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Reference))
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, Ms,
-                                  typeof(IB.default_algorithm(IB.trmm!, T))))
         m, n = 40, 30
         A, B = trmm_operands(rng, T, 'R', 'L', 'N', m, n)
         α = T <: Complex ? T(0.3, -1.1) : T(0.7)
@@ -259,6 +249,10 @@ end
           IB.default_algorithm(IB.trmv!, zeros(Float64, 2, 2), zeros(Float64, 2))
     @test IB.default_algorithm(IB.trmm!, zeros(Float16, 2, 2), zeros(Float16, 2, 2)) ===
           IB.Reference()
+end
+
+@testitem "trmm!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :structured, :allocation] setup = [Level3AllocationCases] begin
+    check_trmm_allocations(SWEEP_ALLOCATION_TYPES)
 end
 
 @testitem "trmm!: BySize gives the bits of the default, and allocation" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin

@@ -344,8 +344,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure the current bounds-checked image build on a 16 GB CI runner
   against the 90-minute job limit.
 - Assess the remaining candidates from the [test review](history/2026-11-26_test_review.md).
-  Measure the effect of moving two of the four Level 3 allocation-test
-  element types to the weekly sweep. Review the real Hermitian cases in
+  Review the real Hermitian cases in
   weighted products, congruences, generalized eigenproblem reductions and the
   rank-k tile and layout grids. Review the default tests of scripts for
   completed benchmark studies.

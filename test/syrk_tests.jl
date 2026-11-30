@@ -291,28 +291,9 @@ end
     @test IB.syrk!('U', 'N', 1, [1 2; 3 4], 0, zeros(Int, 2, 2)) == [5 11; 0 25]
 end
 
-@testitem "syrk!, herk!: allocation and depth" tags = [:products, :allocation] setup = [TestUtils] begin
+@testitem "syrk!, herk!: allocation and depth" tags = [:products, :allocation] setup = [Level3AllocationCases] begin
     const IB = InnerBLAS
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        R = real(T)
-        # Real scalars of a complex type are a signature of their own.
-        T <: Complex &&
-            @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M,
-                                      typeof(IB.default_algorithm(IB.syrk!, T))))
-        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M,
-                                  typeof(IB.default_algorithm(IB.syrk!, T))))
-        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M,
-                                  typeof(IB.default_algorithm(IB.herk!, T))))
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, Ms,
-                                  typeof(IB.default_algorithm(IB.syrk!, T))))
-        Ws = Vector{UInt8}
-        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M, Ws))
-        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M, Ws))
-        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M, Ws,
-                                  IB.Packed{8,1,6,1}))
-    end
+    check_syrk_allocations(DEFAULT_ALLOCATION_TYPES)
     # The depth of gemm! with inner dimension k and the same algorithm.
     alg = IB.default_algorithm(IB.syrk!, zeros(0, 0), zeros(0, 0))
     @test IB.rounding_depth(IB.syrk!, alg, Float64, 5, 300) ==
@@ -320,6 +301,10 @@ end
     @test IB.rounding_depth(IB.herk!, IB.Reference(), ComplexF64, 5, 7) == 16
     @test IB.underflow_weight(IB.syrk!, IB.Reference(), Float64, 0.5, 5, 7) ==
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
+end
+
+@testitem "syrk!, herk!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :products, :allocation] setup = [Level3AllocationCases] begin
+    check_syrk_allocations(SWEEP_ALLOCATION_TYPES)
 end
 
 @testitem "syrk!, herk!: every tuning candidate tile and row block" tags = [:sweep, :products] setup = [

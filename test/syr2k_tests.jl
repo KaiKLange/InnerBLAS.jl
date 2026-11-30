@@ -202,20 +202,9 @@ end
     @test C == fill(2.0, 3, 3)
 end
 
-@testitem "syr2k!, her2k!: allocation and depth" tags = [:other, :allocation] setup = [TestUtils] begin
+@testitem "syr2k!, her2k!: allocation and depth" tags = [:other, :allocation] setup = [Level3AllocationCases] begin
     const IB = InnerBLAS
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        R = real(T)
-        @test isempty(allocations(IB.syr2k!, Char, Char, T, M, M, T, M,
-                                  typeof(IB.default_algorithm(IB.syr2k!, T))))
-        @test isempty(allocations(IB.her2k!, Char, Char, T, M, M, R, M,
-                                  typeof(IB.default_algorithm(IB.her2k!, T))))
-        Ws = Vector{UInt8}
-        @test isempty(allocations(IB.syr2k!, Char, Char, R, M, M, R, M, Ws))
-        @test isempty(allocations(IB.her2k!, Char, Char, T, M, M, R, M, Ws,
-                                  IB.Packed{8,1,6,1}))
-    end
+    check_syr2k_allocations(DEFAULT_ALLOCATION_TYPES)
     # The depth of gemm! plus the store of the second call once per block,
     # and twice the weight of gemm!.
     alg = IB.default_algorithm(IB.syr2k!, zeros(0, 0), zeros(0, 0), zeros(0, 0))
@@ -227,4 +216,8 @@ end
           IB.rounding_depth(IB.gemm!, IB.Reference(), Float64, 5, 5, 0)
     @test IB.underflow_weight(IB.syr2k!, IB.Reference(), Float64, 0.5, 5, 7) >=
           2 * IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
+end
+
+@testitem "syr2k!, her2k!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :other, :allocation] setup = [Level3AllocationCases] begin
+    check_syr2k_allocations(SWEEP_ALLOCATION_TYPES)
 end

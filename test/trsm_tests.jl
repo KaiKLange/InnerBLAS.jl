@@ -558,28 +558,9 @@ end
     end
 end
 
-@testitem "trsm!: allocation and depth" tags = [:structured, :allocation] setup = [TestUtils] begin
+@testitem "trsm!: allocation and depth" tags = [:structured, :allocation] setup = [Level3AllocationCases] begin
     const IB = InnerBLAS
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        R = real(T)
-        # A real scalar of a complex type is a signature of its own.
-        T <: Complex &&
-            @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M,
-                                      typeof(IB.default_algorithm(IB.trsm!, T))))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
-                                  typeof(IB.default_algorithm(IB.trsm!, T))))
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms,
-                                  typeof(IB.default_algorithm(IB.trsm!, T))))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
-                                  IB.Unpacked{4,2,3,1,4}))
-        Ws = Vector{UInt8}
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M, Ws))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, Ms, Ws))
-        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, Ws,
-                                  IB.Packed{8,1,6,1}))
-    end
+    check_trsm_allocations(DEFAULT_ALLOCATION_TYPES)
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 0) == 0
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7) == 8
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), ComplexF64, 7) == 18
@@ -587,6 +568,10 @@ end
     @test IB.underflow_weight(IB.trsm!, IB.Reference(), ComplexF64, 0.5, 7) >= sqrt(2) * 14
     @test_throws ArgumentError IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, -1)
     @test_throws ArgumentError IB.underflow_weight(IB.trsm!, IB.Reference(), Float64, 1.0im, 3)
+end
+
+@testitem "trsm!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :structured, :allocation] setup = [Level3AllocationCases] begin
+    check_trsm_allocations(SWEEP_ALLOCATION_TYPES)
 end
 
 @testitem "trsm!: packed remainder groups preserve panel strides" tags = [:structured] setup = [TestUtils, TrsmCases] begin

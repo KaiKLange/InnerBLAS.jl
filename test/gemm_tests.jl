@@ -352,31 +352,20 @@ end
     @test IB.gemm!('T', 'N', 1.0, Bg, I2, 0.0, zeros(BigFloat, 2, 2)) == transpose(Bg)
 end
 
-@testitem "gemm!: allocation and concurrent calls" tags = [:products, :allocation] setup = [TestUtils] begin
-    using LinearAlgebra, Random, StableRNGs
+@testitem "gemm!: allocation and concurrent calls" tags = [:products, :allocation] setup = [TestUtils, Level3AllocationCases] begin
+    using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        R = real(T)
-        # A call with an algorithm or a workspace allocates nothing; the call
-        # without either can take the workspace of the task.
-        D = typeof(IB.default_algorithm(IB.gemm!, T))
-        V = Vector{UInt8}
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, D))
-        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, V))
-        @test isempty(allocations(IB.gemm!, Char, Char, R, Ms, M, R, M, D))
-        @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Float64, Ms,
-                                  IB.Reference))
-        @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, D))
-        @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M, V))
-    end
+    check_gemm_allocations(DEFAULT_ALLOCATION_TYPES)
     rng = StableRNG(104)
     A = test_randn(rng, Float64, 40, 30)
     B = test_randn(rng, Float64, 25, 30)
     call(out) = IB.gemm!('N', 'T', 0.5, A, B, 0.0, out)
     @test concurrent_results_match(call, () -> fill(NaN, 40, 25), (A, B))
+end
+
+@testitem "gemm!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :products, :allocation] setup = [Level3AllocationCases] begin
+    check_gemm_allocations(SWEEP_ALLOCATION_TYPES)
 end
 
 @testitem "gemm!: depth and underflow weight" tags = [:products] begin

@@ -303,26 +303,16 @@ end
 end
 
 @testitem "symm!, hemm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [
-    TestUtils, SymmCases,
+    TestUtils, SymmCases, Level3AllocationCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2805)
+    check_symm_allocations(DEFAULT_ALLOCATION_TYPES)
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.symm!, IB.hemm!)
         # hemm! of a real type is symm! after the first line of its entry,
         # which the contract items check (test/contract_tests.jl).
         f === IB.hemm! && T <: Real && continue
-        M, Ws = Matrix{T}, Vector{UInt8}
-        @test isempty(allocations(f, Char, Char, T, M, M, T, M,
-                                  typeof(IB.default_algorithm(f, T))))
-        @test isempty(allocations(f, Char, Char, real(T), M, M, real(T), M, Ws))
-        @test isempty(allocations(f, Char, Char, T, M, M, T, M, IB.Reference))
-        default = IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
-        @test isempty(allocations(f, Char, Char, T, M, M, T, M, Ws, typeof(default.packed)))
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(f, Char, Char, T, Ms, M, T, M, Ws))
-        @test isempty(allocations(f, Char, Char, T, Ms, M, T, M,
-                                  typeof(IB.default_algorithm(f, T))))
         m, n = 70, 50
         A = symmetric_matrix(rng, T, 'L', m)
         B, C0 = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
@@ -341,4 +331,8 @@ end
     end
     @test IB.default_algorithm(IB.hemm!, zeros(Float16, 2, 2), zeros(Float16, 2, 2),
                                zeros(Float16, 2, 2)) === IB.Reference()
+end
+
+@testitem "symm!, hemm!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :structured, :allocation] setup = [Level3AllocationCases] begin
+    check_symm_allocations(SWEEP_ALLOCATION_TYPES)
 end

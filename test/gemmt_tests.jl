@@ -179,29 +179,17 @@ end
     @test IB.gemmt_workspace_size(Float64, 100, 100) == IB.syrk_workspace_size(Float64, 100, 100)
 end
 
-@testitem "gemmt!: allocation and depth" tags = [:products, :allocation] setup = [TestUtils] begin
+@testitem "gemmt!: allocation and depth" tags = [:products, :allocation] setup = [Level3AllocationCases] begin
     const IB = InnerBLAS
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M = Matrix{T}
-        R = real(T)
-        # Real scalars of a complex type are a signature of their own.
-        T <: Complex &&
-            @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M,
-                                      typeof(IB.default_algorithm(IB.gemmt!, T))))
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M,
-                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
-        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, Ms,
-                                  typeof(IB.default_algorithm(IB.gemmt!, T))))
-        Ws = Vector{UInt8}
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M, Ws))
-        @test isempty(allocations(IB.gemmt!, Char, Char, Char, R, M, M, R, M, Ws,
-                                  IB.Packed{8,1,6,1}))
-    end
+    check_gemmt_allocations(DEFAULT_ALLOCATION_TYPES)
     # The depth and the weight of gemm! with inner dimension k.
     alg = IB.default_algorithm(IB.gemmt!, zeros(0, 0), zeros(0, 0), zeros(0, 0))
     @test IB.rounding_depth(IB.gemmt!, alg, Float64, 5, 300) ==
           IB.rounding_depth(IB.gemm!, alg.packed, Float64, 5, 5, 300)
     @test IB.underflow_weight(IB.gemmt!, IB.Reference(), Float64, 0.5, 5, 7) ==
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
+end
+
+@testitem "gemmt!: Float64 and ComplexF32 allocation checks" tags = [:sweep, :products, :allocation] setup = [Level3AllocationCases] begin
+    check_gemmt_allocations(SWEEP_ALLOCATION_TYPES)
 end
