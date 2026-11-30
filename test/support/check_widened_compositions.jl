@@ -45,13 +45,14 @@ function check_widened_compositions(::Type{T}) where {T}
             n == 3 && u == 'U' && itype == 1 &&
                 @test isempty(allocations(f, Int, Char, Matrix{T}, Matrix{T}, Vector{UInt8}, typeof(alg)))
         end
-        for inner in (alg, ref)
-            split = IB.Split(inner)
-            ws = zeros(UInt8, IB.sycong_workspace_size(T, 'T', n, n, split))
-            got = IB.sycong!(u,'T',u,0.7,A,U,0,copy(C),ws,split)
-            expected = IB.sycong!(u,'T',u,0.7,A,U,0,copy(C),ws,IB.Split(ref))
-            @test isequal(got, expected)
-        end
+        split = IB.Split(alg)
+        expected_split = IB.Split(ref)
+        bytes = IB.sycong_workspace_size(T, 'T', n, n, split)
+        @test bytes == IB.sycong_workspace_size(S, 'T', n, n, expected_split)
+        ws = zeros(UInt8, bytes)
+        got = IB.sycong!(u, 'T', u, 0.7, A, U, 0, copy(C), ws, split)
+        expected = IB.sycong!(u, 'T', u, 0.7, A, U, 0, copy(C), ws, expected_split)
+        @test isequal(got, expected)
         for (f,q,dims,args) in Any[
             (IB.gemm_pullback_a!,IB.gemm_pullback_workspace_size,(n,n,n),('N','N',0.7,B,A,0,copy(C))),
             (IB.gemm_pullback_b!,IB.gemm_pullback_workspace_size,(n,n,n),('N','N',0.7,A,B,0,copy(C))),

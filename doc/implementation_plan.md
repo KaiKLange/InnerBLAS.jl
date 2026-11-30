@@ -343,13 +343,11 @@ explicit algorithm or an explicit `Fast` choice.
   The manual Docs workflow already builds and deploys the site.
 - Measure the current bounds-checked image build on a 16 GB CI runner
   against the 90-minute job limit.
-- Decide on the candidates that the
-  [test review](history/2026-11-26_test_review.md) left: three storage types of one
-  forwarding rule in the widened compositions (600 to 800 s), two of the
-  four element types of the Level 3 allocation items under `:sweep` (up to
-  2000 s), the Hermitian kernels on real element types in the grids outside
-  `symm_tests.jl`, and the tests of the scripts of finished studies under
-  `bench/` (9 minutes).
+- Assess the remaining candidates from the [test review](history/2026-11-26_test_review.md).
+  Measure the effect of moving two of the four Level 3 allocation-test
+  element types to the weekly sweep. Check for repeated Hermitian cases on
+  real inputs outside `symm_tests.jl` and review the default tests of scripts
+  for completed benchmark studies.
 - Choose the registration version and add citation metadata.
 
 ## Defaults before publication

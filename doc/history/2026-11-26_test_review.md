@@ -100,9 +100,9 @@ One code path twice:
   entry. The bits item and the allocation item of `symm_tests.jl` run it for
   complex types only.
 
-## Candidates left
+## Candidates at the time of the review
 
-These trade coverage or need a restructuring, and are not removed.
+The review left the following cases for separate measurement.
 
 | Candidate | Time |
 |:--|--:|
@@ -150,3 +150,36 @@ Level 3 files; the Level 1 files other than `dot`, `axpy` and `vectorized`;
 `float16`, `integer`, `simd`, `syr`, `layout`, `read_safety`,
 `exceptional_products` and `tuning`; two thirds of `pullback_tests.jl`; the
 sweep items.
+
+## M1 follow-up, 30 November
+
+The strided Enzyme item checks 11 cases in forward and reverse mode. It
+still differentiates every strided call through Enzyme. Ten mutating
+cases use a direct rule call for the dense comparison. Both layouts
+differentiate the scalar dot product through its caller, which stores the
+result. All 162 checks of values, derivatives and padding passed.
+
+On an M1 with Julia 1.13.0, two Julia threads, one BLAS thread and bounds
+checks on, the item took 592.8 seconds at `b9bf2808`. It took 485.2 and
+806.4 seconds in two fresh processes after the change. Both revised runs
+allocated 68.594 GB over the life of the item, down from 81.123 GB. Peak
+process memory went from 1,829 MiB to 1,717 and 1,784 MiB. The timings
+leave the wall-clock saving unresolved. To repeat the comparison with the
+test dependencies active, run the following command from the package root
+at each revision.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --check-bounds=yes -t2 \
+    test/runtests.jl '^Enzyme rules: strided views agree with contiguous arrays$'
+```
+
+The widened composition derivative tests use Float32 inputs to distinguish
+a Float64 product or sum from a Float32 one. Complex symmetric reduction
+has a separate finite-difference check for the matrix and the triangular
+factor in all three problem types. The per-kernel finite-difference tests
+cover the native product and congruence derivatives.
+
+The default widened composition and pullback grid covers Float32 and
+ComplexF32. A Float16 triple product checks cancellation and the final
+store in the default suite. The weekly Float16 grid checks workspace sizes,
+short buffers, allocation and pullbacks on the full set of shapes.

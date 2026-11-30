@@ -1,4 +1,16 @@
-@testitem "Fast coverage: widened compositions and pullbacks, and allocation, Float16" tags = [:other, :allocation] setup = [TestUtils] begin
+@testitem "Widened Fast triple product retains the unit term in Float16 storage" tags = [:other] begin
+    const IB = InnerBLAS
+    alg = IB.Widened{Float64}(IB.Fast())
+    # The first product sums 2^26 + 1 - 2^26 before the final Float16 store.
+    V = reshape(Float16[4096, 1, -4096], 1, 3)
+    A = reshape(Float16[16384, 1, 16384], 3, 1)
+    U, C = ones(Float16, 1, 1), fill(Float16(NaN), 1, 1)
+    ws = zeros(UInt8, IB.gemm3_workspace_size(Float16, 'L', 1, 3, 1, 1, alg))
+    IB.gemm3!('L', 'N', 'N', 1, V, A, U, 0, C, ws, alg)
+    @test only(C) == 1
+end
+
+@testitem "Fast coverage: widened compositions and pullbacks, and allocation, Float16" tags = [:other, :allocation, :sweep] setup = [TestUtils] begin
     include("support/check_widened_compositions.jl")
     check_widened_compositions(Float16)
 end
