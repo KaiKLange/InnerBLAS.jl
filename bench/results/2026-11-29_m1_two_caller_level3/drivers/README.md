@@ -32,7 +32,7 @@ Two further Julia processes sampled the dense Fast path. Each of two application
 | 256 | 55.6–56.5% | 38.8–39.7% | 2.7–3.0% | 1.7–2.1% |
 | 512 | 35.2–36.6% | 58.5–59.9% | 3.8% | 1.0–1.1% |
 
-At order 128, the diagonal tile groups are the first place to test a kernel change. At order 512 the rectangular update is the larger target. These shares describe the InnerBLAS call alone. Estimating a speedup requires timing an implementation. Each distribution contains 3,449–3,610 retained stacks. Frames outside the four named groups account for at most 0.9%. [Profile sample counts](profile/counts.csv)
+At order 128, shortening the vectors in the diagonal tiles reduced the full call time by 36.6% in a calibrated dense run. [Diagonal tile comparison](diagonal-tile/README.md) At order 512 the rectangular update is the larger target. These shares describe the InnerBLAS call alone. Estimating a speedup requires timing an implementation. Each distribution contains 3,449–3,610 retained stacks. Frames outside the four named groups account for at most 0.9%. [Profile sample counts](profile/counts.csv)
 
 ## Reproduction
 

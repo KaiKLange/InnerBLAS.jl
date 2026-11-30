@@ -86,9 +86,11 @@ explicit algorithm or an explicit `Fast` choice.
   obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts. Repeat the [Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md) on other inputs and qualify the lower triangle.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
-- For two-caller left, lower Float32 TRMM, test a change to the diagonal tiles at
-  order 128 and the rectangular update at 512. Locate the packing crossover between
-  orders 65 and 128 on held-out inputs with different right-hand-side counts.
+- For left, lower Float32 TRMM, validate the narrower diagonal tile with one caller
+  and on x86. Measure its package-image and first-call cost before choosing a profile.
+  [Two-caller M1 diagonal tile results](../bench/results/2026-11-29_m1_two_caller_level3/drivers/diagonal-tile/README.md)
+  Test a change to the rectangular update at order 512. Locate the packing crossover
+  between orders 65 and 128 on held-out inputs with different right-hand-side counts.
   [M1 driver timings and stack profiles](../bench/results/2026-11-29_m1_two_caller_level3/drivers/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
