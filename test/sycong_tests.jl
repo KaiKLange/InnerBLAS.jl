@@ -5,8 +5,10 @@
 
 @testsetup module CongruenceCases
 using InnerBLAS, LinearAlgebra
-export dense_symmetric, triangle_of
+export dense_symmetric, triangle_of, congruence_kernels
 const IB = InnerBLAS
+# Both entries use the symmetric arithmetic when the compute type is real.
+congruence_kernels(T) = T <: Real ? (IB.sycong!,) : (IB.sycong!, IB.hecong!)
 # The dense matrix of the stored triangle of A.
 function dense_symmetric(A, uplo, herm)
     m = size(A, 1)
@@ -21,19 +23,45 @@ triangle_of(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(
                         for i in axes(C, 1), j in axes(C, 2)]
 end
 
+@testitem "real Hermitian congruences: stored triangle and transpose flags" tags = [:compositions] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64)
+        A = T[2 1; NaN 4]
+        U = T[1 2; 0 1; -1 0]
+        V = T[2 0; 1 1; 0 -1]
+        dense = T[2 1; 1 4]
+        single = U * dense * transpose(U)
+        pair = U * dense * transpose(V) + V * dense * transpose(U)
+        for trans in ('N', 'T', 'C')
+            X, Y = trans == 'N' ? (U, V) : (permutedims(U), permutedims(V))
+            for alg in (IB.Reference(), IB.Split(IB.Reference()), IB.Fast())
+                ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, 2, 3, alg))
+                out = IB.hecong!('L', trans, 'U', 1, A, X, 0, fill(T(-17), 3, 3), ws, alg)
+                @test all(out[i, j] == (i >= j ? single[i, j] : -17) for i in 1:3, j in 1:3)
+            end
+            for alg in (IB.Reference(), IB.Fast())
+                ws = zeros(UInt8, IB.sy2cong_workspace_size(T, trans, 2, 3, alg))
+                out = IB.he2cong!('L', trans, 'U', 1, A, X, Y, 0, fill(T(-17), 3, 3), ws, alg)
+                @test all(out[i, j] == (i >= j ? pair[i, j] : -17) for i in 1:3, j in 1:3)
+            end
+        end
+    end
+end
+
 @testitem "sycong!, hecong!: the bits of symm! followed by gemmt!" tags = [:compositions] setup = [
     TestUtils, CongruenceCases,
 ] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4601)
+    inner = zeros(UInt8, 1 << 22)
     # C of order 300 takes two panels (`CONGRUENCE_PANEL`).
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
                                                                     (9, 40), (70, 33),
                                                                     (20, 300)),
-        f in (IB.sycong!, IB.hecong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+        f in congruence_kernels(T), uploA in ('U', 'L'), uploC in ('U', 'L')
 
-        herm = f === IB.hecong! && T <: Complex
+        herm = f === IB.hecong!
         d = IB.default_algorithm(IB.gemm!, T)
         for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d)
             A = test_randn(rng, T, m, m)
@@ -44,7 +72,6 @@ end
             got = f(uploC, trans, uploA, α, A, U, β, copy(C0), ws, alg)
             # The composition on the whole of Y, with the workspaces of the
             # two kernels.
-            inner = zeros(UInt8, 1 << 22)
             product = herm ? IB.hemm! : IB.symm!
             t = herm ? 'C' : 'T'
             if trans == 'N'
@@ -76,9 +103,8 @@ end
     # composes from m = 9. Every case must give the bits of symm! or hemm!
     # followed by gemmt!. Strided views take the default algorithm only,
     # which bounds the number of compiled compositions.
-    function composition(f, uploC, uploA, α, A, U, β, C, alg)
-        herm = f === IB.hecong! && eltype(A) <: Complex
-        inner = zeros(UInt8, 1 << 20)
+    function composition(f, uploC, uploA, α, A, U, β, C, alg, inner)
+        herm = f === IB.hecong!
         n, m = size(U)
         Y = (herm ? IB.hemm! : IB.symm!)('R', uploA, 1, A, U, 0, zeros(eltype(A), n, m), inner,
                                           alg)
@@ -88,13 +114,14 @@ end
         end
         return C
     end
+    inner = zeros(UInt8, 1 << 20)
     orders = (1, 2, 3, 4, 5, 7, 8, 9, 13, 16, 17, 24, 31, 33, 48, 64, 65)
     routes = Set{Symbol}()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         d = IB.default_algorithm(IB.gemm!, T)
         algs = (d, d.unpacked, typeof(d.packed)(d.packed.mc, 8, d.packed.nc))
-        for m in orders, n in orders, f in (IB.sycong!, IB.hecong!)
-            herm = f === IB.hecong! && T <: Complex
+        for m in orders, n in orders, f in congruence_kernels(T)
+            herm = f === IB.hecong!
             for (k, alg) in enumerate(algs)
                 # The other algorithms on a sample of the shapes.
                 k > 1 && (m + n) % 3 != 0 && continue
@@ -114,7 +141,7 @@ end
                     C0 = iszero(β) ? fill(T(NaN), n, n) : test_randn(rng, T, n, n)
                     ws = zeros(UInt8, IB.sycong_workspace_size(T, 'N', m, n, alg))
                     got = f(uploC, 'N', uploA, α, A, U, β, copy(C0), ws, alg)
-                    expected = composition(f, uploC, uploA, α, A, U, β, copy(C0), alg)
+                    expected = composition(f, uploC, uploA, α, A, U, β, copy(C0), alg, inner)
                     @test bits_equal(triangle_of(got, uploC), triangle_of(expected, uploC))
                     # The other triangle is not written.
                     other = [uploC == 'U' ? i > j : i < j for i in 1:n, j in 1:n]
@@ -142,10 +169,9 @@ end
     rng = StableRNG(4602)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((3, 4), (30, 17), (64, 64)),
-        f in (IB.sycong!, IB.hecong!), trans in ('N', 'C'), uplo in ('U', 'L')
+        f in congruence_kernels(T), trans in ('N', f === IB.hecong! ? 'C' : 'T'), uplo in ('U', 'L')
 
-        herm = f === IB.hecong! && T <: Complex
-        T <: Complex && !herm && trans == 'C' && continue
+        herm = f === IB.hecong!
         alg = IB.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
         A = test_randn(rng, T, m, m)
         U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
@@ -330,9 +356,9 @@ end
     rng = StableRNG(4604)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
                                                                     (9, 40)),
-        f in (IB.sy2cong!, IB.he2cong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+        f in (T <: Real ? (IB.sy2cong!,) : (IB.sy2cong!, IB.he2cong!)), uploA in ('U', 'L'), uploC in ('U', 'L')
 
-        herm = f === IB.he2cong! && T <: Complex
+        herm = f === IB.he2cong!
         d = IB.default_algorithm(IB.gemm!, T)
         for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d)
             A = test_randn(rng, T, m, m)
@@ -395,12 +421,13 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(4605)
+    inner_ws = zeros(UInt8, 1 << 22)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
                                                                     (9, 40), (70, 33)),
-        f in (IB.sycong!, IB.hecong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+        f in congruence_kernels(T), uploA in ('U', 'L'), uploC in ('U', 'L')
 
-        herm = f === IB.hecong! && T <: Complex
+        herm = f === IB.hecong!
         d = IB.default_algorithm(IB.gemm!, T)
         for trans in ('N', herm ? 'C' : 'T'), inner in (IB.Reference(), d, IB.Fast())
             alg = IB.Split(inner)
@@ -417,7 +444,6 @@ end
                   for i in 1:m, j in 1:m]
             p = inner isa IB.Reference ? inner : IB.default_algorithm(IB.trmm!, T)
             Y = copy(U)
-            inner_ws = zeros(UInt8, 1 << 22)
             if trans == 'N'
                 IB.trmm!('R', uploA, 'N', 'N', 1, H, Y, p)
                 expected = (herm ? IB.her2k! : IB.syr2k!)(uploC, 'N', α, Y, U, β, copy(C0),

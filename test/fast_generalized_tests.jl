@@ -1,4 +1,4 @@
-@testitem "Fast generalized reductions: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils] begin
+@testitem "Fast generalized reductions: contracts and allocation" tags = [:other, :allocation] setup = [TestUtils, GeneralizedCases] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261111)
@@ -6,7 +6,7 @@
     # of the sums.
     wsr = zeros(UInt8, 1 << 22)
     for T in (Float16, Float32, Float64, ComplexF32, ComplexF64),
-        n in ((0:49)..., 65), itype in 1:3, uplo in ('U', 'L'), f in (IB.sygst!, IB.hegst!)
+        n in ((0:49)..., 65), itype in 1:3, uplo in ('U', 'L'), f in reductions(T)
         A = randn(rng, T, n, n)
         B = randn(rng, T, n, n) ./ T(max(n, 1))
         for j in 1:n, i in 1:n
@@ -50,7 +50,7 @@
 end
 
 @testitem "Fast generalized reductions: the blocked reduction from HEGST_FAST_ORDER" tags = [:other] setup = [
-    TestUtils,
+    TestUtils, GeneralizedCases,
 ] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
@@ -58,7 +58,7 @@ end
     @test IB.HEGST_FAST_ORDER == 96 && IB.HEGST_FAST_BLOCK == 64
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         n in (IB.HEGST_FAST_ORDER - 1, IB.HEGST_FAST_ORDER, 131), itype in 1:3,
-        uplo in ('U', 'L'), f in (IB.sygst!, IB.hegst!)
+        uplo in ('U', 'L'), f in reductions(T)
 
         G = randn(rng, T, n, n)
         B = Matrix(cholesky(Hermitian(G * G' / n + I)).factors)

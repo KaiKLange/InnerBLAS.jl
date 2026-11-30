@@ -14,10 +14,11 @@
         A = first(arg for arg in args if arg isa AbstractMatrix)
         @test rounding_close(stored(x), stored(y), 2 * size(A, 1))
         @test isequal(a[1:(end - 2)], args[1:(end - 2)])
+        return x
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
-        n in ((0:49)..., 65, 257), herm in (false, true), transposed in (false, true),
-        ua in ('U', 'L'), uc in ('U', 'L')
+        n in ((0:49)..., 65, 257), herm in (T <: Real ? (false,) : (false, true)),
+        transposed in (false, true), ua in ('U', 'L'), uc in ('U', 'L')
         m = n > 49 ? 7 : n
         trans = transposed ? (herm ? 'C' : 'T') : 'N'
         A = randn(rng, T, m, m)
@@ -31,9 +32,8 @@
                              IB.sycong_workspace_size(T, trans, m, n),
                              IB.sy2cong_workspace_size(T, trans, m, n, IB.Fast())))
         f, g = herm ? (IB.hecong!, IB.he2cong!) : (IB.sycong!, IB.sy2cong!)
-        compare_call(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
+        out = compare_call(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
         compare_call(g, uc, trans, ua, 0.7, A, U, V, 0, C, ws)
-        out = f(uc, trans, ua, 0.7, A, U, 0, copy(C), ws, IB.Fast())
         @test all((uc == 'U' ? i <= j : i >= j) ? isfinite(out[i, j]) :
                   isnan(out[i, j]) for j in 1:n for i in 1:n)
         herm && @test all(iszero, imag.(diag(out)))
@@ -270,9 +270,9 @@ function small_route_cases(rng, types, h)
              (15, 2), (17, 1), (33, 2), (16, 4)]
     routes = Set{Any}()
     for T in types, (m, n) in vcat(square, apart),
-        f in (IB.sycong!, IB.hecong!)
+        f in (T <: Real ? (IB.sycong!,) : (IB.sycong!, IB.hecong!))
 
-        herm = f === IB.hecong! && T <: Complex
+        herm = f === IB.hecong!
         uplos = isodd(m + n) ? (('U', 'U'), ('L', 'L')) : (('U', 'L'), ('L', 'U'))
         for trans in ('N', herm ? 'C' : 'T'), (ua, uc) in uplos
             left = trans != 'N'
@@ -352,10 +352,10 @@ function small_route_accuracy(rng, types, h)
     worst = h.WorstRatios()
     for T in types,
         (m, n) in ((3, 3), (2, 3), (9, 12), (64, 16), (24, 24), (40, 40), (48, 3)),
-        f in (IB.sycong!, IB.hecong!), trans in ('N', 'C'), uplo in ('U', 'L')
+        f in (T <: Real ? (IB.sycong!,) : (IB.sycong!, IB.hecong!)),
+        trans in ('N', f === IB.hecong! ? 'C' : 'T'), uplo in ('U', 'L')
 
-        herm = f === IB.hecong! && T <: Complex
-        T <: Complex && !herm && trans == 'C' && continue
+        herm = f === IB.hecong!
         A = h.test_randn(rng, T, m, m)
         U = trans == 'N' ? h.test_randn(rng, T, n, m) : h.test_randn(rng, T, m, n)
         C0 = h.test_randn(rng, T, n, n)
