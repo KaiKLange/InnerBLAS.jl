@@ -35,16 +35,17 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Shared policy resolution and derivatives
 
-- Measure first-call compilation with integer scalars on the extended plain
-  entry points, including calls with workspace. Investigate the residual
+- Extend the [M1 integer-scalar first-call comparison](../bench/results/2026-12-01_m1_review/README.md)
+  beyond AXPY, SYR and weighted GEMM. Isolate the roughly 460 ms cold cost of
+  the measured workspace-taking weighted product. Investigate the residual
   first-call cost of workspace-free plain GEMM on x86. Extend shared operand
   access and algorithm-support checks to compositions and their derivatives,
   with mixed storage types and inactive operands.
 - Evaluate one structured matrix–vector product with a diagonal correction
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.
-- Extend Enzyme boundary coverage to mixed active and inactive inputs and
-  other shadow types on strided arrays.
+- Extend mixed-activity batched-shadow coverage from strided GEMV to structured
+  matrix products and factor solves.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
   weighted and inverse-congruence calls. Define
@@ -56,11 +57,17 @@ explicit algorithm or an explicit `Fast` choice.
 
 - Locate the type-, stride- and triangle-dependent break-even points for
   transposed TRMV and TRSV between the measured orders, especially where the
-  copy's gain changes sign. Repeat single-seed results on new inputs before
-  selecting an aligned copy in Fast. [M1 structured-kernel comparisons](../bench/results/2026-11-30_m1_structured_followup/README.md). Extend the
-  unchanged-precision widened Fast comparison beyond dotc, GEMV and GEMM.
+  copy's gain changes sign. Confirm the single-seed aligned-copy crossovers on
+  new inputs, negative vector strides and a second architecture.
+  [M1 structured-kernel comparisons](../bench/results/2026-11-30_m1_structured_followup/README.md)
+- Qualify independent unchanged-precision ASUM, NRM2, AXPBY and SYMV/HEMV
+  comparisons on AC power. Measure the remaining mixed and strided inputs.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
+- Confirm the [small dense SYMM/HEMM task-workspace thresholds](../bench/results/2026-12-01_m1_review/README.md)
+  with calibrated native-scalar trials, especially complex SYMM and right
+  Float32. Check rectangles, stepped operands and another architecture before
+  extending the lower thresholds.
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -69,7 +76,10 @@ explicit algorithm or an explicit `Fast` choice.
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
-- Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
+- Repeat the [M1 packed and unpacked batch GEMV comparison](../bench/results/2026-12-01_m1_review/README.md)
+  on Xeon and with more than one caller. Check rectangular batches and other
+  BLAS types before selecting packing from the transpose flag and batch width.
+  Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers. Quantify setup and tail costs for real
   SYMV around order 31 where the fused schedule and Fast differ. Repeat the
   [Accelerate Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md)
@@ -77,8 +87,8 @@ explicit algorithm or an explicit `Fast` choice.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
-  second AArch64 CPU before choosing a profile. Confirm the packing reversal
-  around 136 rows on new padded inputs before fitting a thin-product rule. For dense squares,
+  second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
+  counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
   prioritize diagonal arithmetic at order 128 and rectangular updates at 512.
   [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,

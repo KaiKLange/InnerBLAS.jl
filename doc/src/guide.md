@@ -404,8 +404,11 @@ reflector coefficients.
 
 Forward rules propagate tangents. Reverse rules use the pullbacks above
 and include active scalars. For a constant triangle they compute only the
-right-hand-side cotangent. For `herk!`, scalar tangents must be real before conversion.
-Their cotangents are real even for complex scalars with zero imaginary part.
+right-hand-side cotangent. Hermitian scalar tangents follow the primal scalar roles: both scales in
+`herk!`, `herkw!`, `hecong!` and `pocong!`, and only `β` in `her2k!` and
+`he2cong!`, must be real before conversion. Their cotangents have zero
+imaginary part. Widened forward rules accumulate the contributions to an
+output tangent in compute precision before storing it in the shadow.
 Triple-product rules apply the product rule with matrix products,
 diagonal weighting and triangular solves. They retain diagonal vectors and
 triangular factors as structured data and share repeated factor snapshots
@@ -578,7 +581,9 @@ the calling task when the arrays share one BLAS element type and the call
 uses `Fast` or omits the algorithm. The usual threshold is
 `TASK_WORKSPACE_WORK` elementary products. For `syrk!`, `herk!`, `syr2k!`,
 `her2k!` and `gemmt!` the threshold is eight times as large, counting
-`n*n*k` products. A task allocates the vector on first use and grows it
+`n*n*k` products. Dense square symmetric and Hermitian products have lower,
+side- and type-dependent orders for unprofiled Fast, listed in the
+[Fast policy reference](fast_policy.md). A task allocates the vector on first use and grows it
 when it needs more bytes. Give each caller a workspace of sufficient size
 to avoid those allocations. Compositions with a non-bits compute type such
 as `BigFloat` still allocate typed intermediates. See [Element types](@ref).
@@ -777,9 +782,14 @@ shapes, layouts and caller counts that matter to the application.
 ### Widened Fast policy
 
 `Widened{F}(Fast())` chooses the compute type before selecting a schedule.
-Supported vector and matrix paths compute in that type; other supported calls
-use the widened reference. It does not add widening to scalar `rotg`, primal
-factorizations or inverses, factor solves and their pullbacks, or QR pullbacks.
+When widening preserves the storage type, homogeneous BLAS ASUM, NRM2, SYMV
+and HEMV use ordinary Fast. ComplexF32 and ComplexF64 dot products do the
+same. SYMV and HEMV accept the zero-length buffer used by widened Reference
+and can use the native buffer returned by `symv_workspace_size`. Other
+supported vector and matrix paths select their widened implementation or
+widened Reference. Widening is unsupported for scalar `rotg`, primal
+factorizations and inverses, factor solves and their pullbacks, and QR
+pullbacks.
 
 Workspace may hold compute-type copies of operands or intermediates. Stores
 convert to the output's storage type. A triangular solve rounds each solved
@@ -996,8 +1006,8 @@ determine the results. The compositions that keep an intermediate in their
 workspace, the congruences, the weighted and cross-basis products, the
 reductions of the generalized eigenproblem and most pullbacks, allocate
 arrays for it instead when the compute type is not a bits type, since the
-workspace holds bytes. The public workspace argument and query remain
-the same.
+workspace holds bytes. These typed intermediates add zero bytes to the
+product and product-pullback workspace queries.
 
 The ForwardDiff extension propagates the partials of dual numbers in the
 order of the reference loops. A dual scalar whose partials the compute type

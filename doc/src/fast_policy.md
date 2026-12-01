@@ -78,6 +78,12 @@ those steps.
 The QR pullback requires `primal_workspace=true` or `false` to match the primal
 call and requires factors and cotangents of one element type.
 
+For dense square SYMM and HEMM with unprofiled Fast, warm task scratch can pay
+for expanding the stored triangle below the general Level 3 work threshold.
+The minimum order is 16 on the left. On the right it is 24 for Float32, 48 for
+ComplexF32 and 16 for Float64 and ComplexF64. Rectangular operands, views and
+explicit profiles follow the general task-workspace threshold.
+
 ## Vector and matrix-vector routes
 
 Eligible unit-stride reductions can peel a head up to the next 64-byte boundary.
@@ -96,7 +102,7 @@ floating-point environment; a copy at another address can give different bits.
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
 | SYMV and HEMV | Above the orders of `FAST_SYMV_DEFAULT_ORDERS` (Float32 64 upper and 80 lower, Float64 24, ComplexF32 64, ComplexF64 16), with unit-stride A and x, a compatible output for beta zero, a workspace or, without one, a stack buffer of at most 64 KiB (`SYMV_STACK_BYTES`) holds accumulators while two stored columns feed fused updates and dot products. Smaller orders keep the default. |
 | Transposed TRSV | Above the order `TRSV_FAST_ORDER` (36, ComplexF32 48), eligible calls solve blocks of `TRSV_FAST_BLOCK` unknowns (Float32 16, or 8 with eight lanes, Float64 8, ComplexF32 32, ComplexF64 8) and update preceding contributions through GEMV. |
-| Transposed TRMV and TRSV | Float32 and ComplexF32 use eight lanes below orders 256 and 128 respectively. Eligible larger TRMV calls can peel their column heads. |
+| Transposed TRMV and TRSV | For Float32 and ComplexF32, a transposed multiply uses eight lanes below order 256 and a transposed solve uses eight lanes below order 128 when the default has sixteen lanes. With workspace and a unit-row-stride matrix, Fast copies a strided vector for transposed solves from order 95 and for transposed Float64 and Float32 multiplies from orders 193 and 511. Eligible larger TRMV calls can peel their column heads. |
 
 The fused SYMV/HEMV and blocked TRSV reduction orders depend on vector width
 and group or block size. Other inputs retain their ordinary fallback.
@@ -202,7 +208,11 @@ default intermediate. The dimensional query covers the selected route.
 
 [`Widened`](@ref)`{F}(Fast())` computes in `promote_type(F, T)`, preserving the
 storage-rounding rules of the selected widened algorithm. Widths count compute
-lanes. Supported dot products and GEMV use compute-type SIMD parameters;
+lanes. When the compute and storage types coincide, complex BLAS dot products
+use native Fast. ASUM, NRM2 and homogeneous BLAS SYMV/HEMV also use native
+Fast at unchanged precision. For SYMV/HEMV the query covers native scratch;
+a workspace shorter than that size selects the
+workspace-free native path. Other supported dot products and GEMV use compute-type SIMD parameters;
 mixed or generic operands use the widened reference. Widened GEMV batches use
 the same supported kernel selection per column.
 

@@ -540,7 +540,12 @@ not alias another argument unless the kernel documents it. The caller enforces
 this condition between arguments. Within a writable array, `check_written`
 uses `shares_elements` to reject repeated storage before computation.
 Examples include a zero-step range, duplicate integer indices, and a
-transpose or permutation of a view with repeated rows. A nested view may
+transpose or permutation of a view with repeated rows. Monotone integer
+indices need one scan. Unsorted vectors of at least 64 machine-integer indices use a 4 KiB bitmap
+per call. Each pass checks one occupied range of 32,768 values and finds the
+start of the next range. A shuffled permutation fitting one range takes
+linear time and no heap scratch. Widely spaced indices can need one pass per
+value. A nested view may
 select distinct elements from a parent that repeats them. When ranges and
 axis mappings leave that case ambiguous, the check compares the storage
 locations of the selected elements. Reinterpreting those elements at the same
@@ -2282,7 +2287,7 @@ with `'N'` the reference order, the bits depend on `nb` only, and the default
 is `Blocked` with `DEFAULT_FACTORIZATION_NB` and the defaults of GEMM, TRSM
 and TRMM, with the same bits with and without a workspace. The query
 `trtri_workspace_size` includes the packed blocks of the products by TRMM,
-which a call takes when its workspace holds them, with the same bits. The
+and a supplied workspace must cover that query. Packing preserves the result bits. The
 bound is that of the theory, chapter "Factorizations, inverses and solves":
 the left residual `X A - I` at the depth `max(Dy, 2)` for a real and `Dy + 6`
 for a complex type, `Dy` that of the TRMV of order `n - 1`, and for a block
@@ -2603,14 +2608,14 @@ the following rules.
    precompiled for the forms of `gemm!` in the workload (about 133 MB of the
    image).
    Other kernels accept a tuned profile explicitly.
-   The selections of such a call are stated once, in `src/plain.jl`: its
-   algorithm (`plain_algorithm`), the rule of the workspace of the task
-   (`takes_task_workspace(f, alg, T, dims)`, with the elementary products
-   and the workspace query of each kernel), which the entry points with
-   flags, the triangular wrappers, the `Fast` driver of `gemm!` and the QR
-   rule of the Enzyme extension call, and the conversion of its scalars
-   (`plain_scalar`). Plain entry points convert machine scalars for BLAS array
-   types before calling the checked method, including calls with a workspace.
+   The plain entry points share three decisions in `src/plain.jl`.
+   `plain_algorithm` selects the policy. `takes_task_workspace` compares the
+   kernel's work with its threshold. Its array overload also recognizes dense
+   square SYMM and HEMM calls with unprofiled Fast, whose lower thresholds
+   depend on the operand side and element type. The flag methods, triangular
+   wrappers, Fast GEMM driver and Enzyme QR rule use the same workspace rules.
+   `plain_scalar` converts machine scalars for BLAS array types before the
+   checked method, including calls with workspace.
    A real-only scalar role validates the imaginary part in its original
    precision. A rotation's cosine and the two scalars of a Hermitian rank-k
    update are examples. For `axpy_dot!` the update uses the types of `x` and

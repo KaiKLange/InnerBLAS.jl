@@ -406,8 +406,8 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the correctness and allocation suite on Linux with the current Julia release
-and four threads. Fourteen parallel jobs cover the seven test domains, with
-a 90-minute limit per job. The `other` domain uses four shards, `structured`
+and four threads. Sixteen parallel jobs cover the seven test domains, with
+a 90-minute limit per job. The `other` domain uses six shards, `structured`
 and `enzyme` use three each, and `products`, `compositions`, `contracts` and
 `enzyme_factorizations` use one each. The test name determines its shard.
 To reproduce one selection locally, pass, for example,
@@ -415,12 +415,15 @@ To reproduce one selection locally, pass, for example,
 `Pkg.test`. Documentation-only changes skip the push and pull-request suite.
 Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
-configuration uses the same complementary groups, so every default test item runs once;
+configuration uses the same domain shards as a push, so every default test item runs once per configuration;
 the metadata test checks that every item has exactly one domain tag.
 `--group=products` selects a domain and `--tag=allocation` selects an
 independent property. AD items carry `:ad`, including those outside the
 `Enzyme rules` naming convention.
 Native-code quality items are excluded and run explicitly as described in section 1.6.
+Weekly and manual runs also compare the reproducible kernel output digests
+from x86-64 and AArch64 Linux on Julia 1.13.0. Both artifacts must identify
+the same source and contain the same nonempty set of cases and output hashes.
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
