@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "run.jl"))
 end
 
-@testitem "harness: timing policies and summaries" tags = [:other] setup = [TimingHarness] begin
+@testitem "harness: timing policies and summaries" tags = [:other, :allocation] setup = [TimingHarness] begin
     using Random, StableRNGs
     const H = TimingHarness
     if H.HARNESS_SOURCE_STATE === nothing
@@ -41,7 +41,7 @@ end
     end
 end
 
-@testitem "harness: run-case checks and failed records" tags = [:other] setup = [Harness, TimingHarness] begin
+@testitem "harness: run-case checks and failed records" tags = [:other, :allocation] setup = [Harness, TimingHarness] begin
     const H = TimingHarness
     machine = H.Machine(Harness.synthetic_calibration())
     opts = merge(H.DEFAULTS, Dict("quick" => true))

@@ -22,7 +22,7 @@ function synthetic_calibration()
 end
 end
 
-@testitem "harness: InnerBLAS backend modes" tags = [:other] setup = [RentedHarness] begin
+@testitem "harness: InnerBLAS backend modes" tags = [:other, :allocation] setup = [RentedHarness] begin
     const H = RentedHarness
     const IB = InnerBLAS
     @test H.backend_name(H.InnerBLASBackend()) == "innerblas"
@@ -98,7 +98,7 @@ end
     @test H.backend_version(H.ArmPLBackend()) == "unknown"
 end
 
-@testitem "harness: composition cases" tags = [:other] setup = [RentedHarness] begin
+@testitem "harness: composition cases" tags = [:other, :allocation] setup = [RentedHarness] begin
     const H = RentedHarness
     machine = H.Machine(H.synthetic_calibration())
     opts = merge(H.DEFAULTS, Dict("quick" => true))

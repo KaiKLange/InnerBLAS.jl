@@ -219,3 +219,24 @@ julia --startup-file=no --compiled-modules=existing --check-bounds=yes -t2 \
 julia --startup-file=no --compiled-modules=existing --check-bounds=yes -t2 \
     test/runtests.jl --sweep --tag=allocation ': Float64 and ComplexF32 allocation checks$'
 ```
+
+### Real symmetric and Hermitian cases
+
+The weighted rank-k grid at `b2751bdc` repeated 96 real higher-precision
+products through the Hermitian entry. The Fast size grid also repeated 612
+real comparisons. The revised tests check real arithmetic through the
+symmetric entry and test all three real Hermitian transpose flags against
+an exact rectangular example with a sentinel in the opposite triangle.
+Complex cases still check conjugation and the real output diagonal.
+
+The small-order congruence grid runs 1,916 fewer real composition
+comparisons. Exact real cases cover single and paired Hermitian congruences.
+The Fast generalized reductions use the same real and complex entry points as
+the LAPACK grid. The rank-k tile sweep exercises the shared real driver once
+per tile. The packed layout test restores each output view in place, so the
+packed call writes to that view's original storage.
+
+The default benchmark tests retain calibration, output restoration, corrupt
+output detection, concurrency and profile preparation. Five grids of prototype
+and study variants run weekly with their original cases. The allocation jobs
+also select harness items that inspect allocation counts from actual trials.

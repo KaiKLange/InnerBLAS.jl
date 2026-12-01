@@ -431,6 +431,13 @@ of each shard from the logs of a run. The test runner prints the duration and th
 test process, which includes compiling the test code and kernel
 specializations outside the package image.
 
+The weekly sweep includes the cross-batch norm prototype, Level 2 lane
+reductions and fused rank updates, and the four-type grids in the Level 2 and
+Fast study scripts. Run these items locally with `test_args=["--sweep", "^harness:"]`.
+The default suite covers benchmark input restoration, detection of corrupted
+outputs, calibration and reporting. Both tiers tag checks of measured
+allocations with `:allocation`.
+
 GEMM/TRSM profile and candidate sweeps have separate items for each element
 type and algorithm, and each solve side. A candidate item is named by the parameters of
 its algorithm, as in `gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4`

@@ -373,7 +373,7 @@ end
         Harness.Case(Harness.ComposedKernel(5), Float64, 16, 3), rng)
 end
 
-@testitem "harness: concurrent timing checks every worker" tags = [:other] setup = [Harness] begin
+@testitem "harness: concurrent timing checks every worker" tags = [:other, :allocation] setup = [Harness] begin
     using .Harness, Random, StableRNGs
     c = Harness.Case(Harness.DotKernel(true), Float64, 0, 8)
     make = () -> Harness.make_operands(c, StableRNG(17))

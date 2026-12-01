@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__, "..", "bench", "level2_study.jl"))
 end
 
-@testitem "harness: Level 2 lane reductions respect triangles and zero beta" tags = [:other] setup = [Level2StudyHarness] begin
+@testitem "harness: Level 2 lane reductions respect triangles and zero beta" tags = [:sweep, :other] setup = [Level2StudyHarness] begin
     using Random
     const H = Level2StudyHarness
     const IB = InnerBLAS
@@ -23,7 +23,7 @@ end
     end
 end
 
-@testitem "harness: Level 2 triangular vectors validate flags, strides and corrupted results" tags = [:other] setup = [Harness] begin
+@testitem "harness: Level 2 triangular vectors validate flags, strides and corrupted results" tags = [:other, :allocation] setup = [Harness] begin
     using Random, LinearAlgebra
     const H = Harness
     BLAS.set_num_threads(1)
@@ -50,7 +50,7 @@ end
     end
 end
 
-@testitem "harness: Level 2 fused rank updates preserve rounded intermediates and triangle" tags = [:other] setup = [Level2StudyHarness] begin
+@testitem "harness: Level 2 fused rank updates preserve rounded intermediates and triangle" tags = [:sweep, :other] setup = [Level2StudyHarness] begin
     using Random
     const H = Level2StudyHarness
     const IB = InnerBLAS
@@ -72,7 +72,7 @@ end
     end
 end
 
-@testitem "harness: Level 2 study variants validate restored outputs and allocate nothing" tags = [:other, :allocation] setup = [Level2StudyHarness] begin
+@testitem "harness: Level 2 study variants validate restored outputs and allocate nothing" tags = [:sweep, :other, :allocation] setup = [Level2StudyHarness] begin
     const H = Level2StudyHarness
     for T in (Float32,Float64,ComplexF32,ComplexF64)
         groups = (H.gemv_trials(T;shapes=((7,3),)),

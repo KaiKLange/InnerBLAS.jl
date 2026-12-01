@@ -54,7 +54,7 @@ end
     @test_throws ArgumentError H.sweep_profile(Float64, "sse2")
 end
 
-@testitem "harness: GEMM cache sweep checks conjugation, blocks and private scratch" tags = [:other] setup = [GemmCacheSweepHarness] begin
+@testitem "harness: GEMM cache sweep checks conjugation, blocks and private scratch" tags = [:other, :allocation] setup = [GemmCacheSweepHarness] begin
     const H = GemmCacheSweepHarness
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         base = InnerBLAS.gemm_profile(T, :default).bysize

@@ -2,7 +2,7 @@
 include(joinpath(@__DIR__,"..","bench","audit_followup.jl"))
 end
 
-@testitem "harness: audit followups validate layouts and restore outputs" tags = [:other] setup=[AuditFollowup] begin
+@testitem "harness: audit followups validate layouts and restore outputs" tags = [:other, :allocation] setup=[AuditFollowup] begin
     const H=AuditFollowup
     H.BLAS.set_num_threads(1)
     for T in (Float64,ComplexF32)
@@ -20,7 +20,7 @@ end
     end
 end
 
-@testitem "harness: audit batch boundaries restore valid outputs" tags = [:other] setup = [AuditFollowup] begin
+@testitem "harness: audit batch boundaries restore valid outputs" tags = [:other, :allocation] setup = [AuditFollowup] begin
     const H = AuditFollowup
     pairs = H.audit_batches(Float32)
     @test length(pairs) == 24
@@ -31,7 +31,7 @@ end
     end
 end
 
-@testitem "harness: audit routes accept an explicit cutoff" tags = [:other] setup = [AuditFollowup] begin
+@testitem "harness: audit routes accept an explicit cutoff" tags = [:other, :allocation] setup = [AuditFollowup] begin
     const H = AuditFollowup
     policy = H.IB.Fast(gemm_dots_max=16)
     pairs = H.audit_routes(ComplexF32; shapes=((7,5,256),(16,17,513)),
