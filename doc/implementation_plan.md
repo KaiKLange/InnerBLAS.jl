@@ -15,8 +15,7 @@ explicit algorithm or an explicit `Fast` choice.
   blocks. The two-entry finite complex counterexample rules out a general
   dimension-only stability guarantee for the current reflector. A scaled
   construction would need an explicit algorithm and independent bounds.
-- Verify that the new push and pull-request shards for the other, structured
-  and Enzyme domains complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
+- Verify that the six other-domain shards complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
   result. The [November 28 run](history/ci_runtime_observations.md) records
   completed items, worker restarts and the interruption points. Measure each weekly shard on hosted Linux, including package-image
   construction, against the 90-minute job limit. The [M1 sweep after the NEON profile change](../bench/results/2026-11-28_m1_validation/README.md)

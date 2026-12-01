@@ -67,3 +67,16 @@ items passed on M1 with forced bounds checks.
 The unfinished items have no duration from this run. The data establishes
 which domains exceeded the limit. Choosing a new shard count also requires
 an estimate for the unexecuted items and the repeated startup cost per runner.
+
+## December 1 push
+
+[Hosted Linux run on `55774b30`](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/46661824486)
+completed all three structured and all three Enzyme shards within 90 minutes.
+Other shards 3 and 4 timed out. The generic-x86 runner stopped during
+precompilation and produced no arithmetic result.
+
+The four other-domain logs contain 395 item durations in seconds. Reassigning
+those names with the existing hash to six shards gives about 36, 43, 39,
+30, 39 and 35 minutes of measured work. Five shards place 74 minutes on one
+runner before startup, worker restarts or unfinished items. Six shards still
+need a hosted run to establish their wall times.

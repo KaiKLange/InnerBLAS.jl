@@ -56,9 +56,7 @@ shard = TestSelection.parse_shard(isempty(shard_values) ? nothing :
 worker_args = filter(startswith("--workers="), ARGS)
 nworkers = isempty(worker_args) ? 0 : parse(Int, last(split(last(worker_args), '=')))
 nworkers >= 0 || throw(ArgumentError("--workers must be nonnegative, got $nworkers"))
-patterns = filter(a -> a ∉ ("--codegen", "--sweep") &&
-                      !any(p -> startswith(a, p),
-                           ("--workers=", "--group=", "--tag=", "--shard=")), ARGS)
+patterns = TestSelection.name_patterns(ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
 check_bounds = Base.JLOptions().check_bounds
 worker_init = quote

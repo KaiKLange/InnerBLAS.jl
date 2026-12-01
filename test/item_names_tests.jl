@@ -35,14 +35,15 @@
         end
     end
     workflow = read(joinpath(@__DIR__, "..", ".github", "workflows", "CI.yml"), String)
-    # Weekly jobs list each domain once. Push jobs list each shard of a
-    # domain once so that no test is omitted or run twice.
+    # Push and weekly jobs consume the same complete partition.
+    @test count("domain: &domain-shards", workflow) == 1
+    @test count("domain: *domain-shards", workflow) == 1
+    @test count(raw"--group=${{ matrix.domain.group }} --shard=${{ matrix.domain.shard }}", workflow) == 2
     push_shards = Dict(domain => Tuple{Int,Int}[] for domain in TestSelection.DOMAINS)
     for entry in eachmatch(r"- \{group: (\w+), shard: \"(\d+/\d+)\"\}", workflow)
         push!(push_shards[Symbol(entry[1])], TestSelection.parse_shard(entry[2]))
     end
     for domain in TestSelection.DOMAINS
-        @test count("          - $domain\n", workflow) == 1
         shards = sort(push_shards[domain])
         n = length(shards)
         @test n > 0 && shards == [(i, n) for i in 1:n]
@@ -64,6 +65,8 @@
         @test sum(counts) == 400 && all(>(400 ÷ (3n)), counts)
     end
     @test TestSelection.in_shard("any name", nothing)
+    @test TestSelection.name_patterns(["--sweep", "--shard=2/3", "^gemv"]) == ["^gemv"]
+    @test_throws ArgumentError TestSelection.name_patterns(["--sweeps"])
     @test TestSelection.parse_shard(nothing) === nothing
     @test TestSelection.parse_shard("3/12") == (3, 12)
     for bad in ("0/3", "4/3", "3", "a/b", "1/0", "-1/3")

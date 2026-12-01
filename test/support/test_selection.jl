@@ -2,6 +2,19 @@ module TestSelection
 const DOMAINS = (:products, :structured, :compositions, :enzyme_factorizations,
                  :enzyme, :contracts, :other)
 
+function name_patterns(args)
+    patterns = String[]
+    for arg in args
+        if !startswith(arg, "--")
+            push!(patterns, arg)
+        elseif arg ∉ ("--codegen", "--sweep") &&
+               !any(startswith(arg, prefix) for prefix in ("--workers=", "--group=", "--tag=", "--shard="))
+            throw(ArgumentError("unknown test option: $arg"))
+        end
+    end
+    return patterns
+end
+
 function selected(tags, tier, domain, required)
     # Tiers are exclusive: selecting sweeps or codegen never silently adds
     # the default suite. Domain and required-tag filters then narrow that tier.
