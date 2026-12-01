@@ -60,9 +60,10 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements still needed
 
-- Confirm the aligned workspace-copy crossovers of Fast transposed TRMV and
-  TRSV on new inputs and scales. Extend the [lower Float32 comparison](../bench/results/2026-11-28_m1_short_norm/README.md) to the other types. The
-  upper-triangle Float32 batches still lack accepted calibration. Extend the
+- Locate the type-, stride- and triangle-dependent break-even points for
+  transposed TRMV and TRSV between the measured orders, especially where the
+  copy's gain changes sign. Repeat single-seed results on new inputs before
+  selecting an aligned copy in Fast. [M1 structured-kernel comparisons](../bench/results/2026-11-30_m1_structured_followup/README.md). Extend the
   unchanged-precision widened Fast comparison beyond dotc, GEMV and GEMM.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
@@ -74,16 +75,16 @@ explicit algorithm or an explicit `Fast` choice.
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
-- Isolate the real SYMV and TRMM choices identified by the M1 audit. Confirm the
-  [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md) with
-  independent inputs and callers. Repeat the lower Float64 SYMV slowdown near order 31 with independent inputs,
-  obtain a calibrated two-caller Float32 pair and extend SYMV and TRMM to other layouts. Repeat the [Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md) on other inputs and qualify the lower triangle.
+- Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
+  with independent inputs and callers. Quantify setup and tail costs for real
+  SYMV around order 31 where the fused schedule and Fast differ. Repeat the
+  [Accelerate Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md)
+  on other inputs and qualify the lower triangle.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
-  second AArch64 CPU before choosing a profile. Test padded seven-column
-  inputs at the [intermediate M1 orders](../bench/results/2026-11-30_m1_product_followup/README.md)
-  and adjacent RHS counts before fitting a packing rule. For dense squares,
+  second AArch64 CPU before choosing a profile. Confirm the packing reversal
+  around 136 rows on new padded inputs before fitting a thin-product rule. For dense squares,
   prioritize diagonal arithmetic at order 128 and rectangular updates at 512.
   [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
@@ -152,8 +153,10 @@ explicit algorithm or an explicit `Fast` choice.
 - Fit stride thresholds on more leading dimensions and repeats, including
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
-  thresholds before testing new shapes around each crossover. Verify the [Float32 NEON fit](../bench/results/2026-11-28_m1_neon_fit/README.md)
-  with calibrated public calls on the [held-out shapes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/README.md), including large outputs with short inner dimensions. Repeat the [dense Float64 normal/normal comparison](../bench/results/2026-11-28_m1_neon_fit/other-types/double-public/README.md) with fresh inputs, padding and concurrent callers. Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Test narrower GEMM rules that avoid the [observed cutoff regressions](../bench/results/2026-11-28_m1_neon_fit/other-types/complex-public/README.md). On Zen 4 compare the
+  thresholds before testing new shapes around each crossover. Check the
+  two-caller Float64 NN gains on another image and isolate the Float32 TN
+  dependence on inner dimension before changing the shipped NEON thresholds.
+  Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Measure the register-tile column blocks of the GETRF panel in the lower

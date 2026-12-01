@@ -7,6 +7,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 structured kernels, November 30](2026-11-30_m1_structured_followup/README.md) | Padded Float32 TRMM, order-31 SYMV, aligned strided triangular operations and held-out NEON GEMM profiles |
 | [M1 matrix products and QR, November 30](2026-11-30_m1_product_followup/README.md) | Two-caller Float32 GEMM and TRSM, built TRMM candidate profiles and thin packing, and Float64 QR around 65 reflectors |
 | [M1 indexed views and Fast dispatch, November 28](2026-11-28_m1_indexed_views.md) | Allocation-free descending indices, stride-two triangular operands and Float64 dot products |
 | [Package image size, November 26](2026-11-26_image_size.md) | What the package image of `e2157bf` holds on a Xeon W-2145, its build time and memory by partitions, compression and debug level, its loading, the element types of the workload, first calls outside it, and Julia 1.14.0-beta1 |
