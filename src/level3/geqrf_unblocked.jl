@@ -319,7 +319,7 @@ crossover [`DEFAULT_QR_CROSSOVER`](@ref), below which the panel factors the
 trailing matrix. Its bits are
 those of that composition, which differ from the reference and from the
 default; a call with it needs a workspace of `geqrf_workspace_size(T, m, n,
-blocked_geqrf(T))` bytes, without which the reference runs. The reference
+blocked_geqrf(T))` bytes. The reference
 for other element types.
 """
 function blocked_geqrf(::Type{T}) where {T}

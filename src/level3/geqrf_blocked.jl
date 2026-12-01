@@ -29,11 +29,10 @@
 # The bits are those of this composition with the stated inner algorithms;
 # with reference inner kernels, those of the reference kernels composed in
 # this order. The columns beyond min(m, n) take steps 2 and 3 of the last
-# block only. Without a workspace the reference runs.
+# block only.
 
 function geqrf_kernel!(alg::Blocked, A::AbstractMatrix, tau::AbstractVector, m::Int, n::Int,
-                       ws::Union{Workspace,Nothing})
-    ws === nothing && return geqrf_reference!(A, tau, m, n)
+                       ws::Workspace)
     T = eltype(A)
     nb = alg.nb
     k = min(m, n)

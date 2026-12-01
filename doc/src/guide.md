@@ -430,8 +430,7 @@ through a widened reference composition. Matrix-product and triangular rules
 adapt the selected algorithm to their pullbacks; vector rules use default
 kernels or the explicit precision policy. QR reverse reconstructs the selected
 `Unblocked` or `Blocked` schedule, including workspace availability and the
-Fast crossover: a `Blocked` call without a workspace runs, and is
-differentiated as, the reference.
+Fast crossover. Explicit blocked QR requires a workspace in both primal and differentiated calls.
 
 - The QR forward rule differentiates the signed column norm using scaled
   products and forms the reflector coefficient tangent without squaring

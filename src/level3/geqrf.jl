@@ -52,7 +52,7 @@ using `solve` and GEMM using `update`. Its workspace holds the reflector
 factor and intermediate products. The block association changes the bits.
 For `n <= m`, one block gives the panel's bits. For `n > m`, columns beyond
 `m` still receive a block application and can differ even with one block.
-Without a workspace, explicit Blocked uses Reference.
+An explicit `Blocked` algorithm requires a workspace, including when the panel fits within the crossover.
 
 [`blocked_geqrf`](@ref)`(T)` selects `DEFAULT_QR_NB`, a vectorized panel
 and `DEFAULT_QR_CROSSOVER`. When at most `crossover` reflectors remain, the
@@ -106,6 +106,7 @@ function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Union{Worksp
     eltype(tau) === T || throw_tau_type(T, eltype(tau))
     alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, A)
+    ws === nothing && alg isa Blocked && throw_factorization_workspace(:geqrf!, alg)
     ws === nothing || check_workspace(:geqrf!, ws, geqrf_workspace_size(T, m, n, alg))
     k == 0 && return (A, tau)
     geqrf_kernel!(alg, A, tau, m, n, ws)

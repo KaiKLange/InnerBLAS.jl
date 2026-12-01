@@ -46,13 +46,7 @@ function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
     return dτ
 end
 
-# The algorithm of geqrf_pullback! for the call's algorithm: the call's
-# Reference, Unblocked or Blocked algorithm, and the default otherwise. A
-# Blocked call without a workspace runs the reference, and so does its
-# pullback. A call without an algorithm runs `Fast()`, and `Fast` runs the
-# blocked QR with a workspace, its own or that of the task
-# (`takes_task_workspace`), and the default otherwise: the pullback follows
-# the same selection.
+# Reverse QR uses the primal schedule, including the workspace choice for Fast.
 function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) where {T}
     alg = derivative_algorithm(IB.plain_algorithm(IB.geqrf!), rest)
     ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
@@ -60,7 +54,6 @@ function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) w
         blocked = ws !== nothing || IB.takes_task_workspace(IB.geqrf!, alg, T, (m, n))
         return blocked ? IB.fast_qr_blocked(T, alg, m, n) : IB.default_geqrf(T)
     end
-    alg isa IB.Blocked && ws === nothing && return IB.Reference()
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
 

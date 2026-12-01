@@ -2243,8 +2243,8 @@ reflector as a separate term, the `larft` of LAPACK, and applies the
 block to the columns to its right by `trmm!` with `solve` and `gemm!` with
 `update` on views, the `larfb` of LAPACK, with the factor and the
 products in the workspace; its bits are those of the composition with
-the stated inner algorithms. Without a workspace the blocked form runs the
-reference, so it is an explicit choice and not the default:
+the stated inner algorithms. Explicit blocked QR requires a caller-supplied workspace.
+
 `blocked_geqrf(T)` gives blocks of `DEFAULT_QR_NB = 32` columns with the
 vectorized panel and the crossover `DEFAULT_QR_CROSSOVER = 64`, LAPACK's
 `nx`: once at most 64 reflectors remain, the panel factors the whole

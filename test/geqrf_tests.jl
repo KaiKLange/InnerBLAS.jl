@@ -864,6 +864,8 @@ end
             @test err isa ArgumentError && occursin("geqrf_workspace_size", err.msg)
         end
         B = copy(A)
+        @test_throws ArgumentError IB.geqrf!(B, tau, blocked)
+        @test all(iszero, tau) && bits_equal(B, A)
         @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bbytes - 1), nocross)
         @test bits_equal(B, A)
         # Errors before any write.
