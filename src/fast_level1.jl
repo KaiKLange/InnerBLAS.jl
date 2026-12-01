@@ -18,12 +18,18 @@ inputs, `asum` also uses this loop with four accumulators from
 algorithm; on other operands it runs `Vectorized{W,U}()` with its bits.
 
 Each accumulator takes at most `k = ⌈n/(U W)⌉` vectors, so the depth is that
-of `Vectorized{W,U}` without its tail term, `W` or `2W - 1`, and no larger.
+of the lane accumulations and their reduction tree. The query also covers
+the serial tail of the vectorized fallback.
 A masked lane of every operand is zero, so no product of an infinite element
 with zero enters, and `axpy_dot!` zeroes the masked lanes of the updated `y`
 before they enter and stores only the lanes of its elements.
 """
-struct Masked{W,U} <: Algorithm end
+struct Masked{W,U} <: Algorithm
+    function Masked{W,U}() where {W,U}
+        Vectorized{W,U}()
+        return new{W,U}()
+    end
+end
 
 @inline loop_algorithm(::Masked{W,U}) where {W,U} = Vectorized{W,U}()
 # The kernels with a method for `Masked`; another kernel raises the error of
@@ -62,7 +68,12 @@ complex product enter, as in the split form. The split form takes one
 shuffle per vector of each operand and its accumulators chain two fused
 multiply-adds per product; this form takes one shuffle per vector of `y`.
 """
-struct Interleaved{W,U} <: Algorithm end
+struct Interleaved{W,U} <: Algorithm
+    function Interleaved{W,U}() where {W,U}
+        Vectorized{W,U}()
+        return new{W,U}()
+    end
+end
 
 function check_algorithm(kernel::Symbol, alg::Interleaved, arrays::AbstractArray...)
     kernel in (:dot, :dotu, :dotc) || throw_algorithm(kernel, alg)
@@ -196,7 +207,7 @@ function rounding_depth(f::DotKernel, ::Masked{W,U}, ::Type{T},
     n == 0 && return 0
     k = cld(Int(n), U * W)
     trees = (U == 1 ? 0 : ceil(Int, log2(U))) + trailing_zeros(W) + 1
-    return T <: Complex ? 2k + trees : k + trees
+    return max(T <: Complex ? 2k + trees : k + trees, rounding_depth(f, Vectorized{W,U}(), T, n))
 end
 underflow_weight(f::DotKernel, ::Union{Masked,Interleaved}, ::Type{T},
                  n::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, n)
@@ -227,13 +238,13 @@ end
     return acc + abs(rget_partial(lay, V, x, j, n - j + 1))
 end
 
-function rounding_depth(::typeof(asum), ::Masked{W,U}, ::Type{T},
+function rounding_depth(f::typeof(asum), ::Masked{W,U}, ::Type{T},
                         n::Integer) where {W,U,T<:Number}
     check_dims(n)
     n == 0 && return 0
     k = cld(Int(n), U * W)
     trees = (U == 1 ? 0 : ceil(Int, log2(U))) + trailing_zeros(W) + 1
-    return T <: Complex ? k + trees + 1 : k + trees
+    return max(T <: Complex ? k + trees + 1 : k + trees, rounding_depth(f, Vectorized{W,U}(), T, n))
 end
 underflow_weight(f::typeof(asum), ::Masked, ::Type{T}, n::Integer) where {T<:Number} =
     underflow_weight(f, Reference(), T, n)

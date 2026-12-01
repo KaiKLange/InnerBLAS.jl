@@ -260,3 +260,32 @@ end
         end
     end
 end
+
+@testitem "internal loop algorithms reject unsupported kernel roles" tags = [:contracts] begin
+    const IB = InnerBLAS
+    for alg in (IB.Masked, IB.Interleaved, IB.Peeled, IB.BlockedTrsv, IB.FusedSymv)
+        @test_throws ArgumentError alg{3,1}()
+        @test_throws ArgumentError alg{4,0}()
+    end
+    x = ones(4)
+    A = ones(4, 4)
+    for (alg, allowed) in ((IB.BlockedTrsv{4,1}(), (:trsv!,)),
+                           (IB.FusedSymv{4,2}(), (:symv!,)),
+                           (IB.Masked{4,1}(), ()),
+                           (IB.Interleaved{4,1}(), ()),
+                           (IB.Peeled{4,1}(), (:gemv!, :trmv!)))
+        for (kernel, run) in ((:trsv!, () -> IB.trsv!('L','T','U',A,copy(x),alg)),
+                              (:trmv!, () -> IB.trmv!('L','T','U',A,copy(x),alg)),
+                              (:symv!, () -> IB.symv!('L',1,A,x,0,copy(x),alg)),
+                              (:gemv!, () -> IB.gemv!('N',1,A,x,0,copy(x),alg)),
+                              (:gemv_batch!, () -> IB.gemv_batch!('N',1,A,A,0,copy(A),alg)))
+            if kernel in allowed
+                @test all(isfinite, run())
+            else
+                @test_throws ArgumentError run()
+            end
+        end
+    end
+    @test_throws ArgumentError IB.rounding_depth(IB.dot, IB.FusedSymv{4,2}(), Float64, 4)
+    @test_throws ArgumentError IB.underflow_weight(IB.dot, IB.BlockedTrsv{4,1}(), Float64, 4)
+end

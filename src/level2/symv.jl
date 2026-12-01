@@ -82,7 +82,7 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, A::Abs
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(kernel, A, x, y)
     n = check_symv_dims(kernel, A, x, y)
-    check_algorithm(kernel, loop_algorithm(alg), A, x, y)
+    check_algorithm(kernel, alg, A, x, y)
     T = compute_type(alg, A, x, y)
     check_result_type(kernel, T, y)
     αT = convert_scalar(kernel, :α, T, α)
@@ -129,7 +129,7 @@ accumulators when `y` cannot, and 0 for the reference kernel. The rules of
 """
 function symv_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_workspace_dims(:symv_workspace_size, n, n)
-    check_algorithm(:symv!, loop_algorithm(alg), NoElements{T}())
+    check_algorithm(:symv!, alg, NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0
     n <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:symv_workspace_size, n, n)
     return Int(n) * sizeof(T) + 63

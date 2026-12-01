@@ -8,7 +8,7 @@
     const IB = InnerBLAS
     queries = (:default_algorithm, :default_width, :narrow_width, :rounding_depth,
                :underflow_weight, :storage_roundings, :gemv_workspace_size,
-               :gemm_workspace_size, :gemm_profile,
+               :gemv_batch_workspace_size, :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
                :trmm_workspace_size, :trsv_workspace_size,
                :symv_workspace_size, :syr_workspace_size, :potrf_workspace_size, :getrf_workspace_size, :trtri_workspace_size, :potri_workspace_size, :potrs_workspace_size,
@@ -611,6 +611,7 @@ end
 end
 
 @testitem "contracts: indexed outputs detect duplicates without allocation" tags = [:contracts, :allocation] begin
+    using Random, StableRNGs
     const IB = InnerBLAS
     function check_indices(indices)
         y = view(zeros(length(indices)), indices)
@@ -627,5 +628,65 @@ end
     for indices in ([1, 2, 3, 4], [4, 3, 2, 1], [3, 1, 4, 2], [4, 3, 3, 1],
                     [4, 1, 3, 4], [1 4; 2 3], [1 4; 2 1])
         check_indices(indices)
+    end
+    indices = randperm(StableRNG(1832), 70_000)
+    check_indices(indices)
+    indices[end] = first(indices)
+    check_indices(indices)
+    extreme = repeat([typemax(Int), typemin(Int)], 40)
+    @test IB.repeats_index(extreme)
+
+    indices32 = Int32.(randperm(StableRNG(1833), 8192))
+    @test !IB.repeats_index(indices32)
+    indices32[1] = last(indices32)
+    @test IB.repeats_index(indices32)
+
+end
+
+@testitem "contracts: algorithm families accept or explicitly reject each kernel" tags = [:contracts, :sweep] setup = [
+    KernelContracts, TestUtils,
+] begin
+    using InteractiveUtils: subtypes
+    const IB = InnerBLAS
+    pin_tuned_profiles!()
+    T = Float64
+    gemm = IB.default_algorithm(IB.gemm!, T)
+    inverse = IB.default_algorithm(IB.potri!, zeros(T, 0, 0))
+    algorithms = (IB.Reference(), IB.Fast(), IB.Tuned(), IB.Widened{T}(IB.Reference()),
+                  IB.Checked(), IB.Saturating(), IB.Vectorized{4,1}(), IB.Streaming{4,1}(64),
+                  IB.Nrm2Sequential{4,1}(), gemm, gemm.packed, gemm.unpacked,
+                  IB.Sided(gemm, gemm), IB.Split(gemm), IB.vectorized_geqrf(T), inverse,
+                  IB.Masked{4,1}(), IB.Interleaved{4,1}(), IB.Peeled{4,1}(),
+                  IB.BlockedTrsv{4,1}(), IB.FusedSymv{4,2}(),
+                  IB.TransposedLauum(inverse), IB.UnblockedInverse(inverse))
+    families = Set(t for t in subtypes(IB.Algorithm) if parentmodule(t) === IB)
+    @test Set(Base.typename(typeof(a)).wrapper for a in algorithms) == families
+    agrees(x, y) = isequal(x, y)
+    agrees(x::Number, y::Number) = x ≈ y
+    agrees(x::AbstractArray, y::AbstractArray) = x ≈ y
+    agrees(x::Tuple, y::Tuple) = length(x) == length(y) && all(map(agrees, x, y))
+    agrees(x::IB.SumOfSquares, y::IB.SumOfSquares) = IB.nrm2(x) ≈ IB.nrm2(y)
+    ws = KernelContracts.scratch()
+    for c in CONTRACTS
+        original = c.arrays(T)
+        oracle = deepcopy(original)
+        result = call(c, oracle)
+        @testset "$(c.name) $(nameof(typeof(alg)))" for alg in algorithms
+            a = deepcopy(original)
+            # A workspace lets a supported packed or blocked method execute.
+            # Unsupported combinations must report the error before writing.
+            try
+                got = if c.workspace === nothing
+                    call(c, a, alg)
+                else
+                    call_ws(c, a, ws, alg)
+                end
+                @test agrees(got, result)
+                @test agrees(values(a), values(oracle))
+            catch e
+                @test e isa ArgumentError
+                @test isequal(a, original)
+            end
+        end
     end
 end

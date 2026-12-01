@@ -91,10 +91,9 @@ end
 
 The sums of squares of `x` from which `nrm2(x, alg)` forms the norm: the
 accumulators of the kernel before its last step, so that `nrm2(sumsq(x,
-alg))` gives the bits of `nrm2(x, alg)`, with `depth` equal to the depth
-that `nrm2` uses, [`rounding_depth`](@ref)`(nrm2, alg, T, length(x))` for
-the element type `T` of `x`, and zero for an empty `x`, whose sums are
-zero. The checks and the errors are those of `nrm2`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
+alg))` gives the bits of `nrm2(x, alg)`, with `depth` for the schedule actually used.
+[`rounding_depth`](@ref) bounds the possible schedules for the array type and
+length. An empty input has zero sums and zero depth. The checks and the errors are those of `nrm2`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(sumsq, x)`](@ref default_algorithm), the default of
 `nrm2`.
 

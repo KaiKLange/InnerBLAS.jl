@@ -1,17 +1,13 @@
 # The kernel of `trsv!` with `op(A)` transposed and `Fast`: blocks of
 # columns with the inner products of `gemv!`.
 #
-# The default `trsv!` with `op(A)` transposed gives every unknown the terms of
-# its row of `op(A)` one at a time in the order of the reference kernel
-# (src/level2/trsv_vectorized.jl), which the columns of the stored matrix
-# only reach transposed in registers. `BlockedTrsv{W,U}` takes the unknowns
-# by blocks of `TRSV_FAST_BLOCK`: the terms of the unknowns solved before
-# a block enter its right-hand side by one `gemv!` with `op(A)`, `α = -1`
-# and `β = 1`, whose inner products run in the lanes of the columns of the
-# stored matrix (src/level2/gemv/dot.jl), and the diagonal block is then
-# solved by the default kernel. A forward solve (lower `op(A)`) takes the
-# blocks from the first; a backward one from the last. The order of the sums
-# differs from the default, so the bits depend on `W` and the block size.
+# The default transposed solve accumulates each row in reference order.
+# BlockedTrsv solves TRSV_FAST_BLOCK unknowns at a time. Before solving a
+# diagonal block, a GEMV subtracts the contributions of all previously
+# solved blocks from its right-hand side. The forward solve visits blocks
+# in ascending order and the backward solve visits them in descending order.
+# GEMV groups products into lanes, so the bits depend on the vector width
+# and block size.
 #
 # It runs for unit-stride BLAS operands above the type-specific TRSV_FAST_ORDER.
 
@@ -24,11 +20,18 @@ for a BLAS element type (src/level2/trsv_blocked.jl): blocks of
 `gemv!` with `Vectorized{W,U}`, the diagonal block by the default kernel.
 Internal; it needs no workspace.
 """
-struct BlockedTrsv{W,U} <: Algorithm end
+struct BlockedTrsv{W,U} <: Algorithm
+    function BlockedTrsv{W,U}() where {W,U}
+        Vectorized{W,U}()
+        return new{W,U}()
+    end
+end
 
 @inline loop_algorithm(::BlockedTrsv{W,U}) where {W,U} = Vectorized{W,U}()
-check_algorithm(kernel::Symbol, ::BlockedTrsv{W,U}, arrays::AbstractArray...) where {W,U} =
-    check_algorithm(kernel, Vectorized{W,U}(), arrays...)
+function check_algorithm(kernel::Symbol, alg::BlockedTrsv, arrays::AbstractArray...)
+    kernel === :trsv! || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 
 """
     TRSV_FAST_BLOCK = (Float32=(wide=16, narrow=8), Float64=8, ComplexF32=32,

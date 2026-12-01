@@ -161,7 +161,7 @@ arrays of element type `T` raises their `ArgumentError`.
 function trsv_workspace_size(::Type{T}, n::Integer,
                              alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_workspace_dims(:trsv_workspace_size, n, 1)
-    check_triangular_algorithm(:trsv!, alg, NoElements{T}())
+    check_triangular_algorithm(alg isa Peeled ? :trmv! : :trsv!, alg, NoElements{T}())
     alg isa Union{WidenedTriangular,Vectorized} || return 0
     bytes = alg isa WidenedTriangular ? sizeof(widened(alg, T)) : sizeof(T)
     n <= (typemax(Int) - 63) ÷ bytes || throw_workspace_dims(:trsv_workspace_size, n, 1)

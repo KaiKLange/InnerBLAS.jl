@@ -61,6 +61,10 @@ check_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray..
     check_reference_elements(alg, arrays...)
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
+function check_algorithm(kernel::Symbol, alg::Streaming, arrays::AbstractArray...)
+    kernel in (:copy!, :fill!, :gemv!, :gemv_batch!, :symv!, :hemv!) || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 function check_algorithm(kernel::Symbol, alg::WidenedVectorized, arrays::AbstractArray...)
     (kernel in WIDENED_VECTORIZED_KERNELS &&
      (alg.inner isa Vectorized || kernel in (:gemv!, :gemv_batch!))) ||
@@ -412,6 +416,9 @@ function repeats_index(indices::AbstractArray)
             previous, current = indices[i - 1], indices[i]
             current == previous && return true
             if (current < previous) != descending
+                if indices isa AbstractVector{<:Base.BitInteger} && length(indices) >= 64
+                    return repeats_in_windows(indices)
+                end
                 break
             end
             i == lastindex(indices) && return false
@@ -421,6 +428,41 @@ function repeats_index(indices::AbstractArray)
         indices[i] == indices[j] && return true
     end
     return false
+end
+
+# Track 32,768 distinct index values per pass. A dense permutation fits in
+# one or a few windows. Jump to the next occupied window for sparse indices.
+# The scratch belongs to this call, so views can share an index vector.
+@noinline function repeats_in_windows(indices::AbstractVector{T}) where {T<:Base.BitInteger}
+    words = 512
+    buffer = Ref{NTuple{512,UInt64}}()
+    first_value = minimum(indices)
+    GC.@preserve buffer begin
+        bitmap = Ptr{UInt64}(pointer_from_objref(buffer))
+        while true
+            for i in 1:words
+                unsafe_store!(bitmap, zero(UInt64), i)
+            end
+            next_value = typemax(T)
+            more = false
+            for x in indices
+                x < first_value && continue
+                distance = unsigned(x - first_value)
+                if distance < 64words
+                    i = Int(distance >> 6) + 1
+                    bit = UInt64(1) << (distance & 63)
+                    old = unsafe_load(bitmap, i)
+                    old & bit != 0 && return true
+                    unsafe_store!(bitmap, old | bit, i)
+                else
+                    more = true
+                    next_value = min(next_value, x)
+                end
+            end
+            more || return false
+            first_value = next_value
+        end
+    end
 end
 
 # A reshape mixes the original axes. Resolve the selected linear indices

@@ -32,7 +32,7 @@ For example
 that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`. QR, factor-solve,
 three-matrix product and congruence queries also raise an `ArgumentError` if the depth exceeds `typemax(Int)`.
 """
-function rounding_depth end
+rounding_depth(f, alg::Algorithm, T::Type, dims...) = throw_algorithm(nameof(f), alg)
 
 """
     underflow_weight(kernel, alg::Algorithm, T::Type, scalars..., dims...) -> Real
@@ -57,7 +57,7 @@ kernel rejects raises the kernel's `ArgumentError`. A weight that is not
 an integer is returned as a `Float64` upper bound: each operation is rounded
 to nearest and then increased by one unit in the last place.
 """
-function underflow_weight end
+underflow_weight(f, alg::Algorithm, T::Type, args...) = throw_algorithm(nameof(f), alg)
 
 # Upper bounds in Float64. `up` returns a value at least `a` for `a >= 0`; the
 # arguments of `mul_up` and `add_up` must already be upper bounds, and the

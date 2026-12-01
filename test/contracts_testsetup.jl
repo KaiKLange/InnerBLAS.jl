@@ -183,7 +183,7 @@ const CONTRACTS = Contract[
     Contract(:gemv_batch!, T -> (A=mat4(T), X=[vec4(T) -vec4(T)], Y=[-vec4(T) vec4(T)]),
              (a, s) -> ('N', s[1], a.A, a.X, s[2], a.Y), 2,
              :Y, IB.Vectorized,
-             (T, alg...) -> IB.gemv_workspace_size(T, 4, 4, alg...), false),
+             (T, alg...) -> IB.gemv_batch_workspace_size(T, 4, 4, 2, alg...), false),
     Contract(:nrm2_batch!, T -> (r=zeros(real(T), 2), X=[vec4(T) -vec4(T)]),
              (a, s) -> (a.r, a.X), 0,
              :r, IB.Vectorized),

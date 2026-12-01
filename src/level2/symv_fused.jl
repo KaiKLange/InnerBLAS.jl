@@ -37,7 +37,17 @@ elements and for a vector accumulator of the products of the column with
 `x` (src/level2/symv_fused.jl). Internal; the workspace query is that of
 `Vectorized{W}`.
 """
-struct FusedSymv{W,C} <: Algorithm end
+struct FusedSymv{W,C} <: Algorithm
+    function FusedSymv{W,C}() where {W,C}
+        Vectorized{W,C}()
+        return new{W,C}()
+    end
+end
+
+function check_algorithm(kernel::Symbol, alg::FusedSymv, arrays::AbstractArray...)
+    kernel in (:symv!, :hemv!) || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, arrays...)
+end
 
 @inline loop_algorithm(::FusedSymv{W}) where {W} = Vectorized{W,1}()
 

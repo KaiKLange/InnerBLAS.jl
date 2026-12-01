@@ -38,13 +38,18 @@ a masked lane of both operands is zero, so no product of an infinite element
 with zero enters, and the rounding depth exceeds that of `Vectorized` by at
 most two, within the bounds that the queries of `Fast` give.
 """
-struct Peeled{W,U} <: Algorithm end
+struct Peeled{W,U} <: Algorithm
+    function Peeled{W,U}() where {W,U}
+        Vectorized{W,U}()
+        return new{W,U}()
+    end
+end
 
 @inline loop_algorithm(::Peeled{W,U}) where {W,U} = Vectorized{W,U}()
 # The kernels with a method for `Peeled`; another kernel raises the error of
 # an unsupported algorithm.
 const PEELED_KERNELS = (:dot, :dotu, :dotc, :asum, :nrm2, :sumsq, :axpy_dot!, :gemv!,
-                        :trmv!, :trsv!)
+                        :trmv!)
 function check_algorithm(kernel::Symbol, alg::Peeled, arrays::AbstractArray...)
     kernel in PEELED_KERNELS || throw_algorithm(kernel, alg)
     return check_vectorized(kernel, arrays...)

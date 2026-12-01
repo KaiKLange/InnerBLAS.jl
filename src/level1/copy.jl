@@ -20,7 +20,7 @@ function copy!(y::AbstractVector, x::AbstractVector,
     check_arrays(:copy!, y, x)
     check_written(:copy!, y)
     n = check_lengths(:copy!, x, y)
-    check_algorithm(:copy!, loop_algorithm(alg), y, x)
+    check_algorithm(:copy!, alg, y, x)
     check_output_type(:copy!, compute_type(x, y), y)
     n == 0 && return y
     copy_kernel!(alg, layout(x, y), y, x, n)
@@ -79,7 +79,7 @@ end
 function fill_checked!(x::AbstractVector, a::Number, alg::Algorithm)
     check_arrays(:fill!, x)
     check_written(:fill!, x)
-    check_algorithm(:fill!, loop_algorithm(alg), x)
+    check_algorithm(:fill!, alg, x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))
     n = vector_length(x)

@@ -89,7 +89,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
                        alg::Algorithm)
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
-    check_algorithm(:gemv!, loop_algorithm(alg), A, x, y)
+    check_algorithm(:gemv!, alg, A, x, y)
     T = compute_type(alg, A, x, y)
     check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
@@ -124,7 +124,7 @@ count exceeds `typemax(Int)`.
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
                              alg::Algorithm=plain_algorithm()) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:gemv_workspace_size, m, n)
-    check_algorithm(:gemv!, loop_algorithm(alg), NoElements{T}())
+    check_algorithm(:gemv!, alg, NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0
     m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:gemv_workspace_size, m, n)
     return Int(m) * sizeof(T) + 63
