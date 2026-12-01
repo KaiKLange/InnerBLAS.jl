@@ -66,10 +66,8 @@ explicit algorithm or an explicit `Fast` choice.
   unchanged-precision widened Fast comparison beyond dotc, GEMV and GEMM.
   [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
 
-- Close the [M1 comparison gaps](../bench/results/2026-11-07_m1_simplification/README.md):
-  obtain calibrated absolute times for two-caller Float32 GEMM at orders 32
-  and 64 and left TRSM at orders 32 and 128. Complete the remaining Level 3
-  grid. [M1 backend comparisons and focused repeats](../bench/results/2026-11-30_m1_level3_confirmation/README.md)
+- Complete the remaining Level 3 shapes and layouts beyond the
+  [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
   to the other three BLAS types and repeat the [two-caller Float64 reductions](../bench/results/2026-11-28_m1_float64_comparisons/paired-long/README.md) on new dense inputs, qualify stride two and cover the modifying kernels. Repeat
   the long real norm comparisons that exceeded the drift limit, keeping the
@@ -83,10 +81,11 @@ explicit algorithm or an explicit `Fast` choice.
   Repeat isolated SYMV row-driver measurements with full cache metadata before changing
   stores, tails or vector widths.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
-  second AArch64 CPU before choosing a profile. Test the packing boundaries on
-  intermediate orders and RHS counts, including the seven-column reversals.
-  Profile the remaining gap to OpenBLAS at orders 128 and 512 on the built
-  candidate image. [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)
+  second AArch64 CPU before choosing a profile. Test padded seven-column
+  inputs at the [intermediate M1 orders](../bench/results/2026-11-30_m1_product_followup/README.md)
+  and adjacent RHS counts before fitting a packing rule. For dense squares,
+  prioritize diagonal arithmetic at order 128 and rectangular updates at 512.
+  [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)
 - Re-measure profile tiles, row blocks and packing thresholds on current code,
   a second x86 CPU and a second AArch64 CPU, with `bench/fit_thresholds.jl` and
   `bench/tune_gemm.jl --profile=measured`. Validate cache-sensitive TRSM
@@ -372,9 +371,10 @@ explicit algorithm or an explicit `Fast` choice.
 - Validate explicit wide-product profiles for rectangular LU and QR and both
   triangles of the inverses on fresh shapes around the measured crossovers.
   Seed and record the inputs and alternate the order in which tiles are timed.
-- Measure the QR blocked/unblocked crossover below the task workspace
-  threshold on fresh inputs around order 65, where the [M1 Float64 comparison](../bench/results/2026-11-28_m1_drivers/README.md)
-  found a slowdown on the first blocked square order.
+- Find the first sustained Float64 QR blocking gain above 68 reflectors on
+  square, tall and wide inputs. Validate a candidate crossover on held-out
+  shapes and padded matrices before changing the Fast policy.
+  [M1 measurements around 65 reflectors](../bench/results/2026-11-30_m1_product_followup/README.md)
 - Decide whether a target without hardware fused multiply-add gets a
   vectorized error-free emulation of the fused product for Float64, with the
   bits of the library routine, in place of one call of the software routine
