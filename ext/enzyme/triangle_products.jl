@@ -12,16 +12,7 @@ end
 # times itself, and β times the real part on a Hermitian diagonal.
 function scale_triangle_cotangent!(::Type{T}, β::Number, C̄::AbstractMatrix, lower::Bool,
                                    herm::Bool) where {T}
-    b = conj(convert(T, β))
-    n = size(C̄, 1)
-    for j in 1:n, i in triangle_rows(lower, j, n)
-        if herm && i == j
-            C̄[i, i] = real(b) * real(C̄[i, i])
-        else
-            C̄[i, j] = IB.exact_zero(b) ? zero(T) : IB.scale(b, convert(T, C̄[i, j]))
-        end
-    end
-    return C̄
+    return scale_triangle!(T, C̄, conj(β), lower, herm)
 end
 # The cotangents of A and B of α op1(A) op2(B) + α₂ op1(B) op2(A) on a
 # triangle, with Ct the cotangent of the triangle as a dense matrix: the
@@ -57,7 +48,9 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
     u, a, b = uplo.val, tA.val, tB.val
     lower = is_lower(u)
     if C isa Dup
-        dC = C.dval
+        precision = precision_algorithm(rest)
+        Tc = IB.compute_type(precision, value(A), value(B), C.val)
+        dC = tangent_buffer(precision, Tc, C.dval, value(β))
         Cold = β isa Dup ? copy(C.val) : nothing
         s = value(β)
         if A isa Dup
@@ -72,7 +65,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
             IB.gemmt!(u, a, b, α.dval, value(A), value(B), s, dC, precision_policy(rest)...)
             s = one(s)
         end
-        s === value(β) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
+        !(A isa Dup) && !(B isa Dup) && !(α isa Dup) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
         if β isa Dup
             n = size(dC, 1)
             T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
@@ -80,6 +73,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
                 dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, Cold[i, j])
             end
         end
+        dC === C.dval || store_triangle!(C.dval, dC, lower)
     end
     primal_call() do
         IB.gemmt!(u, a, b, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
@@ -133,7 +127,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemmt!)}, dret, tap
     B isa Dup &&
         pull_into!(B̄ -> IB.gemm_pullback_b!(a, b, value(α), Av, Ct, one(real(T)), B̄, ws, alg),
                    T, B.dval)
-    scale_triangle_cotangent!(T, value(β), C̄, lower, false)
+    scale_triangle_cotangent!(T, IB.product_scalar(:gemmt!, :β, T, value(β)), C̄, lower, false)
     return (nothing, nothing, nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 
@@ -146,30 +140,35 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
             u, t = uplo.val, trans.val
             lower = is_lower(u)
             if C isa Dup
-                dC = C.dval
-                Cold = β isa Dup ? copy(C.val) : nothing
-                s = value(β)
+                alg = precision_algorithm(rest)
+                T = IB.compute_type(alg, value(A), value(B), C.val)
+                a = IB.product_scalar($(QuoteNode(f)), :α, T, value(α))
+                s = IB.product_scalar($(QuoteNode(f)), :β, T, value(β))
+                da = α isa Dup ? IB.product_scalar($(QuoteNode(f)), :α, T, α.dval) : zero(a)
+                db = β isa Dup ? IB.product_scalar($(QuoteNode(f)), :β, T, β.dval) : zero(s)
+                dC = tangent_buffer(alg, T, C.dval, s)
                 if A isa Dup
-                    IB.$f(u, t, value(α), A.dval, value(B), s, dC, precision_policy(rest)...)
+                    IB.$f(u, t, a, A.dval, value(B), s, dC, precision_policy(rest)...)
                     s = one(s)
                 end
                 if B isa Dup
-                    IB.$f(u, t, value(α), value(A), B.dval, s, dC, precision_policy(rest)...)
+                    IB.$f(u, t, a, value(A), B.dval, s, dC, precision_policy(rest)...)
                     s = one(s)
                 end
-                if α isa Dup
-                    IB.$f(u, t, α.dval, value(A), value(B), s, dC, precision_policy(rest)...)
-                    s = one(s)
+                if !IB.exact_zero(da) || !(A isa Dup || B isa Dup)
+                    IB.$f(u, t, da, value(A), value(B), s, dC, precision_policy(rest)...)
                 end
-                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
-                if β isa Dup
+                if !IB.exact_zero(db)
                     n = size(dC, 1)
-                    T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
                     for j in 1:n, i in triangle_rows(lower, j, n)
-                        c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
-                        dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
+                        if $herm && i == j
+                            dC[i, i] = real(dC[i, i]) + db * convert(real(T), real(C.val[i, i]))
+                        else
+                            dC[i, j] += IB.scale(db, convert(T, C.val[i, j]))
+                        end
                     end
                 end
+                dC === C.dval || store_triangle!(C.dval, dC, lower)
             end
             primal_call() do
                 IB.$f(u, t, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
@@ -217,13 +216,16 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
                 g = hc ? inner(P1, Ct) + conj(inner(P2, Ct)) : inner(P1, Ct) + inner(P2, Ct)
                 dα = scalar_cotangent(α.val, g)
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
+            if β isa Active
+                g = triangle_inner(Cold, C̄, lower, hc, T)
+                dβ = scalar_cotangent(β.val, $herm ? real(g) : g)
+            end
             alg = isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, Av, Bv, Ct) :
                   precision_algorithm(rest)
             rank_2k_cotangents!(f1, f2, αv, α₂, Av, Bv, Ct,
                                 A isa Dup ? A.dval : nothing,
                                 B isa Dup ? B.dval : nothing, alg)
-            scale_triangle_cotangent!(T, value(β), C̄, lower, hc)
+            scale_triangle_cotangent!(T, IB.product_scalar($(QuoteNode(f)), :β, T, value(β)), C̄, lower, hc)
             return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                     map(_ -> nothing, rest)...)
         end

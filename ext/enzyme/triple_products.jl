@@ -316,27 +316,30 @@ end
 
 # The tangent of the region of C: Σ (dsᵢ Pᵢ + sᵢ dPᵢ) + dβ C₀ + β dC₀, before
 # the call writes C.
-function triple_tangent!(region::Region, chains, α, β, C, alg=IB.Reference())
+function triple_tangent!(kernel, region::Region, chains, α, β, C, alg=IB.Reference())
     C isa Dup || return nothing
     T = IB.widened(alg, chain_type(chains, C))
+    a = IB.product_scalar(kernel, :α, T, value(α))
+    b = IB.product_scalar(kernel, :β, T, value(β))
+    da = α isa Dup ? IB.product_scalar(kernel, :α, T, α.dval) : zero(a)
+    db = β isa Dup ? IB.product_scalar(kernel, :β, T, β.dval) : zero(b)
     vals = chain_values(T, chains)
     out = zeros(T, size(C.val))
     for (c, (kind, fs)) in enumerate(chains)
-        P = α isa Dup ? chain_product(vals[c], fs) : nothing
+        P = !IB.exact_zero(da) ? chain_product(vals[c], fs) : nothing
         dP = chain_tangent(T, vals[c], fs, P)
-        dP === nothing || (out .+= chain_scalar(kind, value(α)) .* dP)
-        α isa Dup && (out .+= chain_scalar(kind, α.dval) .* P)
+        dP === nothing || IB.exact_zero(a) || (out .+= chain_scalar(kind, a) .* dP)
+        P === nothing || (out .+= chain_scalar(kind, da) .* P)
     end
-    b = value(β)
     IB.exact_zero(b) || (out .+= b .* region_matrix(T, region, C.dval))
-    β isa Dup && (out .+= β.dval .* region_matrix(T, region, C.val))
+    IB.exact_zero(db) || (out .+= db .* region_matrix(T, region, C.val))
     store_region!(C.dval, region, out)
     return nothing
 end
 
 # The cotangents of a triple product from that of the region of C, with the
 # saved factors and the C before the call that the forward pass saved.
-function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C, alg=IB.Reference())
+function triple_cotangents!(kernel, region::Region, chains, vals, Cold, α, β, C, alg=IB.Reference())
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
     C isa Dup || return (dα, dβ)
@@ -349,14 +352,18 @@ function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C, alg=I
             P = products[c]
             g += kind === :alpha ? inner(P, Ḡ) : inner(Ḡ, P)
         end
-        dα = scalar_cotangent(α.val, g)
+        dα = scalar_cotangent(α.val, IB.scalar_role(kernel, :α, T) <: Real ? real(g) : g)
     end
-    β isa Active && (dβ = scalar_cotangent(β.val, inner(region_matrix(T, region, Cold), Ḡ)))
+    if β isa Active
+        g = inner(region_matrix(T, region, Cold), Ḡ)
+        dβ = scalar_cotangent(β.val, IB.scalar_role(kernel, :β, T) <: Real ? real(g) : g)
+    end
+    a = IB.product_scalar(kernel, :α, T, value(α))
     for (c, (kind, fs)) in enumerate(chains)
-        chain_pullback!(vals[c], fs, conj(chain_scalar(kind, value(α))) .* Ḡ,
+        chain_pullback!(vals[c], fs, conj(chain_scalar(kind, a)) .* Ḡ,
                         products === nothing ? nothing : products[c])
     end
-    b = value(β)
+    b = IB.product_scalar(kernel, :β, T, value(β))
     if region.full
         b̄ = conj(convert(T, b))
         C.dval .= IB.exact_zero(b̄) ? zero(T) : b̄ .* C.dval
@@ -434,7 +441,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
-            triple_tangent!(region, chains, α, β, C, precision_algorithm(args))
+            triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, precision_algorithm(args))
             primal_call(() -> IB.$f(map(value, args)...))
             return forward_return(config, C)
         end
@@ -459,7 +466,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
-            dα, dβ = triple_cotangents!(region, chains, vals, Cold, α, β, C, precision_algorithm(args))
+            dα, dβ = triple_cotangents!($(QuoteNode(f)), region, chains, vals, Cold, α, β, C, precision_algorithm(args))
             return ntuple(i -> i == $nflags + 1 ? dα : i == $nflags + 2 + $narrays ? dβ : nothing,
                           Val(length(args)))
         end

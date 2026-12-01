@@ -9,11 +9,12 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                                      rest::Annotation...)
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, value(A), value(B),
                                                             C.val), rest)
+            alg isa IB.Widened && (alg = precision_algorithm(rest))
             sd, u = side.val, uplo.val
             if C isa Dup
-                dC = C.dval
-                Cold = β isa Dup ? copy(C.val) : nothing
                 T = IB.compute_type(alg, value(A), value(B), C.val)
+                dC = tangent_buffer(alg, T, C.dval, value(β))
+                Cold = β isa Dup ? copy(C.val) : nothing
                 ws = tangent_workspace(alg, () -> IB.symm_workspace_size(T, sd, size(dC)..., alg))
                 # dC = β dC + α (dM B + M dB) + dα M B + dβ C, dM the matrix of the
                 # triangle of dA.
@@ -30,12 +31,13 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                     IB.$f(sd, u, α.dval, value(A), value(B), s, dC, ws..., alg)
                     s = one(s)
                 end
-                s === value(β) &&
+                !(A isa Dup) && !(B isa Dup) && !(α isa Dup) &&
                     IB.$f(sd, u, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
                 if β isa Dup
                     scalar_tangent!(IB.$f, (value(A), value(B), C.val), rest,
                                     β.dval, Cold, dC)
                 end
+                store_tangent!(C.dval, dC)
             end
             primal_call() do
                 IB.$f(sd, u, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)

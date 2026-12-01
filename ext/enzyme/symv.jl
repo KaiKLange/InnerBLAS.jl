@@ -53,7 +53,9 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                      y::Annotation{<:AbstractVector}, rest::Annotation...)
             u = uplo.val
             if y isa Dup
-                dy = y.dval
+                precision = precision_algorithm(rest)
+                Tc = IB.compute_type(precision, value(A), value(x), y.val)
+                dy = tangent_buffer(precision, Tc, y.dval, value(β))
                 yold = β isa Dup ? copy(y.val) : nothing
                 s = value(β)
                 if A isa Dup
@@ -68,9 +70,10 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                     IB.$f(u, α.dval, value(A), value(x), s, dy, precision_policy(rest)...)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy, precision_policy(rest)...)
+                !(A isa Dup) && !(x isa Dup) && !(α isa Dup) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy, precision_policy(rest)...)
                 T = IB.compute_type(precision_algorithm(rest), value(A), value(x), y.val)
                 β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
+                store_tangent!(y.dval, dy)
             end
             primal_call() do
                 IB.$f(u, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
@@ -140,13 +143,17 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             u = uplo.val
             if A isa Dup
+                precision = precision_algorithm(rest)
+                Tc = IB.compute_type(precision, value(x), A.val)
+                dA = tangent_buffer(precision, Tc, A.dval, 1)
                 # dA += α (dx op(x) + x op(dx)) + dα x op(x) on the triangle.
-                x isa Dup && IB.$fr2(u, value(α), x.dval, value(x), A.dval, precision_policy(rest)...)
-                α isa Dup && IB.$fr(u, α.dval, value(x), A.dval, precision_policy(rest)...)
+                x isa Dup && IB.$fr2(u, value(α), x.dval, value(x), dA, precision_policy(rest)...)
+                α isa Dup && IB.$fr(u, α.dval, value(x), dA, precision_policy(rest)...)
                 if $herm
                     T = IB.compute_type(precision_algorithm(rest), value(x), A.val)
-                    zero_update(α, T) || real_diagonal!(A.dval)
+                    zero_update(α, T) || real_diagonal!(dA)
                 end
+                dA === A.dval || store_triangle!(A.dval, dA, is_lower(u))
             end
             primal_call(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
             return forward_return(config, A)
@@ -202,13 +209,17 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             u = uplo.val
             if A isa Dup
-                x isa Dup && IB.$fr2(u, value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
-                y isa Dup && IB.$fr2(u, value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
-                α isa Dup && IB.$fr2(u, α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
+                precision = precision_algorithm(rest)
+                Tc = IB.compute_type(precision, value(x), value(y), A.val)
+                dA = tangent_buffer(precision, Tc, A.dval, 1)
+                x isa Dup && IB.$fr2(u, value(α), x.dval, value(y), dA, precision_policy(rest)...)
+                y isa Dup && IB.$fr2(u, value(α), value(x), y.dval, dA, precision_policy(rest)...)
+                α isa Dup && IB.$fr2(u, α.dval, value(x), value(y), dA, precision_policy(rest)...)
                 if $herm
                     T = IB.compute_type(precision_algorithm(rest), value(x), value(y), A.val)
-                    zero_update(α, T) || real_diagonal!(A.dval)
+                    zero_update(α, T) || real_diagonal!(dA)
                 end
+                dA === A.dval || store_triangle!(A.dval, dA, is_lower(u))
             end
             primal_call() do
                 IB.$fr2(u, value(α), value(x), value(y), A.val, map(value, rest)...)

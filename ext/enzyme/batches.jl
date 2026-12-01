@@ -6,10 +6,10 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv_batch!)}, ::Ty
                              trans::Const{<:AbstractChar}, α, A, X, β,
                              Y::Annotation{<:AbstractMatrix}, rest::Annotation...)
     t = trans.val
-    _, tangent_alg = pullback_algorithm(IB.gemv_batch!, (value(A), value(X), Y.val), rest)
+    T, tangent_alg = pullback_algorithm(IB.gemv_batch!, (value(A), value(X), Y.val), rest)
     policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
     if Y isa Dup
-        dY = Y.dval
+        dY = tangent_buffer(tangent_alg, T, Y.dval, value(β))
         Yold = β isa Dup ? copy(Y.val) : nothing
         s = value(β)
         if A isa Dup
@@ -24,11 +24,12 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv_batch!)}, ::Ty
             IB.gemv_batch!(t, α.dval, value(A), value(X), s, dY, policy...)
             s = one(s)
         end
-        s === value(β) && IB.gemv_batch!(t, zero(value(α)), value(A), value(X), s, dY, policy...)
+        !(A isa Dup) && !(X isa Dup) && !(α isa Dup) && IB.gemv_batch!(t, zero(value(α)), value(A), value(X), s, dY, policy...)
         if β isa Dup
             scalar_tangent!(IB.gemv_batch!, (value(A), value(X), Y.val), rest,
                             β.dval, Yold, dY)
         end
+        store_tangent!(Y.dval, dY)
     end
     primal_call() do
         IB.gemv_batch!(t, value(α), value(A), value(X), value(β), Y.val, map(value, rest)...)
@@ -91,9 +92,13 @@ for (f, conj_y) in ((:ger_batch!, false), (:gerc_batch!, true))
                                      Y, A::Annotation{<:AbstractArray{<:Any,3}},
                                      rest::Annotation...)
             if A isa Dup
-                X isa Dup && IB.$f(value(α), X.dval, value(Y), A.dval, precision_policy(rest)...)
-                Y isa Dup && IB.$f(value(α), value(X), Y.dval, A.dval, precision_policy(rest)...)
-                α isa Dup && IB.$f(α.dval, value(X), value(Y), A.dval, precision_policy(rest)...)
+                precision = precision_algorithm(rest)
+                Tc = IB.compute_type(precision, value(X), value(Y), A.val)
+                dA = tangent_buffer(precision, Tc, A.dval, 1)
+                X isa Dup && IB.$f(value(α), X.dval, value(Y), dA, precision_policy(rest)...)
+                Y isa Dup && IB.$f(value(α), value(X), Y.dval, dA, precision_policy(rest)...)
+                α isa Dup && IB.$f(α.dval, value(X), value(Y), dA, precision_policy(rest)...)
+                store_tangent!(A.dval, dA)
             end
             primal_call() do
                 IB.$f(value(α), value(X), value(Y), A.val, map(value, rest)...)

@@ -137,9 +137,13 @@ end
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.axpy!)}, ::Type, α, x,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     if y isa Dup
+        precision = precision_algorithm(rest)
+        Tc = IB.compute_type(precision, value(x), y.val)
+        dy = tangent_buffer(precision, Tc, y.dval, 1)
         # dy += dα x + α dx.
-        x isa Dup && IB.axpy!(value(α), x.dval, y.dval, precision_policy(rest)...)
-        α isa Dup && IB.axpy!(α.dval, value(x), y.dval, precision_policy(rest)...)
+        x isa Dup && IB.axpy!(value(α), x.dval, dy, precision_policy(rest)...)
+        α isa Dup && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
+        store_tangent!(y.dval, dy)
     end
     primal_call(() -> IB.axpy!(value(α), value(x), y.val, map(value, rest)...))
     return forward_return(config, y)
@@ -172,8 +176,12 @@ end
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.axpy_dot!)}, ::Type, α, x,
                              y::Annotation{<:AbstractVector}, z, rest::Annotation...)
     if y isa Dup
-        x isa Dup && IB.axpy!(value(α), x.dval, y.dval, precision_policy(rest)...)
-        α isa Dup && IB.axpy!(α.dval, value(x), y.dval, precision_policy(rest)...)
+        precision = precision_algorithm(rest)
+        Tc = IB.compute_type(precision, value(x), y.val)
+        dy = tangent_buffer(precision, Tc, y.dval, 1)
+        x isa Dup && IB.axpy!(value(α), x.dval, dy, precision_policy(rest)...)
+        α isa Dup && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
+        store_tangent!(y.dval, dy)
     end
     r = primal_call() do
         IB.axpy_dot!(value(α), value(x), y.val, value(z), map(value, rest)...)
@@ -221,15 +229,18 @@ end
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.axpby!)}, ::Type, α, x, β,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     if y isa Dup
+        precision = precision_algorithm(rest)
+        Tc = IB.compute_type(precision, value(x), y.val)
+        dy = tangent_buffer(precision, Tc, y.dval, value(β))
         # dy = β dy + dβ y + α dx + dα x, the terms of y in the compute type
         # of the primal.
         yold = β isa Dup ? copy(y.val) : nothing
-        dy = y.dval
         T = primal_type(IB.axpby!, (value(x), y.val), rest)
         IB.scal!(value(β), dy, compute_policy(T, rest, dy)...)
         β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
         x isa Dup && IB.axpy!(value(α), x.dval, dy, precision_policy(rest)...)
         α isa Dup && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
+        store_tangent!(y.dval, dy)
     end
     primal_call(() -> IB.axpby!(value(α), value(x), value(β), y.val, map(value, rest)...))
     return forward_return(config, y)
@@ -270,10 +281,14 @@ end
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.scal!)}, ::Type, α,
                              x::Annotation{<:AbstractVector}, rest::Annotation...)
     if x isa Dup
+        precision = precision_algorithm(rest)
+        Tc = IB.compute_type(precision, x.val)
+        dx = tangent_buffer(precision, Tc, x.dval, value(α))
         # dx = α dx + dα x.
         α isa Dup && (xold = copy(x.val))
-        IB.scal!(value(α), x.dval, precision_policy(rest)...)
-        α isa Dup && IB.axpy!(α.dval, xold, x.dval, precision_policy(rest)...)
+        IB.scal!(value(α), dx, precision_policy(rest)...)
+        α isa Dup && IB.axpy!(α.dval, xold, dx, precision_policy(rest)...)
+        store_tangent!(x.dval, dx)
     end
     primal_call(() -> IB.scal!(value(α), x.val, map(value, rest)...))
     return forward_return(config, x)

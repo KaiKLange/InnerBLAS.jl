@@ -30,10 +30,10 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             u, t = uplo.val, trans.val
             lower = u == 'L' || u == 'l'
             if C isa Dup
-                dC = C.dval
+                Tc = IB.compute_type(alg, value(A), C.val)
+                dC = tangent_buffer(alg, Tc, C.dval, value(β))
                 n = size(dC, 1)
                 k = size(value(A), t == 'N' || t == 'n' ? 2 : 1)
-                Tc = IB.compute_type(alg, value(A), C.val)
                 # One workspace for the rank-2k and the rank-k tangents.
                 ws = tangent_workspace(alg, () -> max(IB.gemmt_workspace_size(Tc, n, k, alg),
                                                       IB.syrk_workspace_size(Tc, n, k, alg)))
@@ -65,6 +65,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                         end
                     end
                 end
+                dC === C.dval || store_triangle!(C.dval, dC, lower)
             end
             primal_call() do
                 IB.$f(u, t, value(α), value(A), value(β), C.val, map(value, rest)...)

@@ -90,7 +90,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,
             IB.gemv!(t, α.dval, value(A), value(x), s, dy, policy...)
             s = one(s)
         end
-        s === value(β) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
+        !(A isa Dup) && !(x isa Dup) && !(α isa Dup) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
         β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
         store_tangent!(y.dval, dy)
     end
@@ -177,10 +177,14 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
         function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type, α, x,
                                      y, A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             if A isa Dup
+                precision = precision_algorithm(rest)
+                Tc = IB.compute_type(precision, value(x), value(y), A.val)
+                dA = tangent_buffer(precision, Tc, A.dval, 1)
                 # dA += dα x op(y) + α dx op(y) + α x op(dy).
-                x isa Dup && IB.$f(value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
-                y isa Dup && IB.$f(value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
-                α isa Dup && IB.$f(α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
+                x isa Dup && IB.$f(value(α), x.dval, value(y), dA, precision_policy(rest)...)
+                y isa Dup && IB.$f(value(α), value(x), y.dval, dA, precision_policy(rest)...)
+                α isa Dup && IB.$f(α.dval, value(x), value(y), dA, precision_policy(rest)...)
+                store_tangent!(A.dval, dA)
             end
             primal_call() do
                 IB.$f(value(α), value(x), value(y), A.val, map(value, rest)...)
@@ -254,10 +258,12 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
                                   x.val, dx, policy)
                 else
                     # dx = op(A) dx + op(dA) x, with the x before the call.
-                    IB.trmv!(u, t, d, value(A), dx, policy...)
+                    work = tangent_buffer(tangent_alg, T, dx, 1)
+                    IB.trmv!(u, t, d, value(A), work, policy...)
                     A isa Dup &&
-                        (dx .+= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
-                                         convert(Vector{T}, xold), policy...))
+                        (work .+= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
+                                          convert(Vector{T}, xold), policy...))
+                    store_tangent!(dx, work)
                 end
             end
             return forward_return(config, x)

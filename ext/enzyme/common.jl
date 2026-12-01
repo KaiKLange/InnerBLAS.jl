@@ -185,7 +185,7 @@ function store_triangle!(D::AbstractMatrix, W::AbstractMatrix, lower::Bool, unit
     n = size(D, 1)
     for j in 1:n, i in triangle_rows(lower, j, n)
         unit && i == j && continue
-        D[i, j] = W[i, j]
+        D[i, j] = IB.store_value(eltype(D), W[i, j])
     end
     return D
 end

@@ -140,3 +140,89 @@ end
     @test grads[5] === 11.0 + 0im
     @test last(args).dval == ComplexF32[0 0; -1 0]
 end
+
+@testitem "Enzyme Hermitian product scalar projections and inactive output" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Active, Const, Duplicated
+    const IB = InnerBLAS
+    A = ComplexF32[2 im; -im 3]
+    M = ComplexF32[1 im; 2 3]
+    C = ComplexF32[1 im; 5 1]
+    G = ComplexF32[2 1; -7 4]
+    alg = IB.Reference()
+    cfg = EnzymeRules.FwdConfig{true,true,1,false,false}()
+    for (f, flags, arrays, ws, real_alpha) in (
+        (IB.her2k!, ('U','N'), (A,M), (), false),
+        (IB.herkw!, ('U','N'), (A,Float32[2,3]), (IB.syrkw_workspace_size(ComplexF32,2,2,alg),), true),
+        (IB.hecong!, ('U','N','U'), (A,M), (IB.sycong_workspace_size(ComplexF32,'N',2,2,alg),), true),
+        (IB.he2cong!, ('U','N','U'), (A,M,M), (IB.sy2cong_workspace_size(ComplexF32,'N',2,2,alg),), false),
+        (IB.pocong!, ('U','U'), (A,M), (IB.pocong_workspace_size(ComplexF32,2,2,alg),), true))
+        tail = (map(n -> Const(zeros(UInt8, n)), ws)..., Const(alg))
+        args(a,b,c) = (map(Const,flags)..., a, map(Const,arrays)..., b, c, tail...)
+        out = Duplicated(copy(C), copy(G))
+        invalid = args(Const(1), Duplicated(0.0+0im, complex(0.0, 2.0^-180)), out)
+        @test_throws ArgumentError EnzymeRules.forward(cfg, Const(f), typeof(out), invalid...)
+        @test out.val == C && out.dval == G
+        out.dval[1,1] = NaN
+        EnzymeRules.forward(cfg, Const(f), typeof(out), args(Const(1), Const(2.0^-180), out)...)
+        @test out.dval == ComplexF32[0 0; -7 0]
+        for seed in (G, ComplexF32[Inf 1; -7 NaN])
+            out = Duplicated(copy(C), copy(seed))
+            active = args(Active(1.0+0im), Active(0.0+0im), out)
+            rev = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 1+length(active)),false,false}()
+            tape = EnzymeRules.augmented_primal(rev, Const(f), Const, active...).tape
+            grads = EnzymeRules.reverse(rev, Const(f), Const, tape, active...)
+            if seed === G
+                real_alpha && @test isreal(grads[length(flags)+1])
+                @test grads[length(flags)+length(arrays)+2] === 6.0+0im
+            end
+            @test out.dval == ComplexF32[0 0; -7 0]
+        end
+    end
+end
+
+@testitem "Enzyme strided GEMV with a constant matrix and two shadow directions" tags = [:enzyme, :ad] setup = [StridedDerivativeCases] begin
+    using Enzyme, StableRNGs
+    rng = StableRNG(5347)
+    pad = StridedDerivativeCases.padded
+    A, x, y = pad(randn(rng, 5, 3)), pad(randn(rng, 3)), pad(randn(rng, 5))
+    dx = ntuple(_ -> pad(randn(rng, 3)), 2)
+    dy = ntuple(_ -> pad(randn(rng, 5)), 2)
+    ref = A*x - 0.5y
+    directions = map((v,w) -> A*v - 0.5w, dx, dy)
+    product!(a,v,w) = (InnerBLAS.gemv!('N', 1.0, a, v, -0.5, w); nothing)
+    autodiff(Forward, Const(product!), Const, Const(A), BatchDuplicated(x, dx), BatchDuplicated(y, dy))
+    @test y ≈ ref
+    @test all(map(≈, dy, directions))
+    @test all(StridedDerivativeCases.intact, (A,x,y,dx...,dy...))
+
+    # Reverse mode accumulates into the old x shadows and scales each output seed.
+    seeds = map(copy, dy)
+    xbar = map((v,g) -> v + A'*g, dx, seeds)
+    autodiff(Reverse, Const(product!), Const, Const(A), BatchDuplicated(x, dx), BatchDuplicated(y, dy))
+    @test all(map(≈, dx, xbar))
+    @test all(map((v,g) -> v ≈ -0.5g, dy, seeds))
+    @test all(StridedDerivativeCases.intact, (A,x,y,dx...,dy...))
+end
+
+@testitem "widened forward rules round the completed shadow" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    const IB = InnerBLAS
+    cfg = EnzymeRules.FwdConfig{true,true,1,false,false}()
+    # The first tangent contribution exceeds the Float32 significand by one bit.
+    a = Float32(2^24)
+    p = Const(IB.Widened{Float64}(IB.Reference()))
+    out = Duplicated(Float32[0], Float32[1])
+    EnzymeRules.forward(cfg, Const(IB.axpy!), typeof(out), Duplicated(1f0,-1f0),
+                        Duplicated([a],[a]), out, p)
+    @test out.dval == Float32[1]
+    M = fill(a, 1, 1)
+    B = fill(1f0, 1, 1)
+    for (f, flags) in ((IB.symm!, ('L','U')), (IB.gemmt!, ('U','N','N')),
+                       (IB.gemv_batch!, ('N',)))
+        C = Duplicated(zeros(Float32,1,1),ones(Float32,1,1))
+        EnzymeRules.forward(cfg, Const(f), typeof(C), map(Const,flags)...,
+                            Duplicated(1f0,-1f0), Duplicated(M,copy(M)), Const(B),
+                            Const(1f0), C, p)
+        @test only(C.dval) == 1f0
+    end
+end
