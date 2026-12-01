@@ -29,7 +29,8 @@ with finite input and norm. A large finite column can also overflow
 `beta-alpha` even when the norm fits and the exact reflector entries are small. For
 example, the Float16 column `[24576, 32768]` gives `beta = -40960`, but
 `beta-alpha = -65536` rounds to `-Inf`.
-Accuracy bounds require finite factors. QR's
+Even finite factors can lose a whole complex tail if the denominator of the
+complex reciprocal overflows. QR's
 `rounding_depth` and `underflow_weight` are empirical test budgets, not
 proved bounds for every panel and block schedule.
 

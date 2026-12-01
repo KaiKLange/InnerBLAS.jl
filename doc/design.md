@@ -2216,9 +2216,13 @@ reconstruction and orthogonality bounds for reference and unblocked panels.
 The sufficient conditions constrain the magnitudes and signs of successive
 nonidentity pivots in exact QR. An exact active column with a real head
 and zero tail contributes no error, including when the pivot is zero.
-The conditions cover at most 65 rows in a full panel. For one
-reflector the bounds also apply to longer columns with at most 64 nonzero
-tail entries.
+Full-panel bounds cover up to 65 rows and allow an uncertain head sign at the
+last active real pivot. For a single reflector, the binary32 and binary64
+bounds cover up to 1024 nonzero tail entries with comparable component
+magnitudes. The theory gives the allowed exponents, including cases that use
+the small and large norm accumulators. It also bounds a compact block update
+relative to the product of its stored reflectors, including tiled updates
+that store once per inner block.
 
 For any schedule with finite stored factors, let `h_j = v_jᴴ v_j`,
 `δ_j = abs(abs2(τ_j) * h_j - 2real(τ_j)) * h_j`, `P = prod(1 + δ_j)`
@@ -2228,6 +2232,9 @@ and `d = P - 1`. The Gram defect satisfies `‖QᴴQ - I‖_F <= d`. For
 checks the stored factors, reconstruction and Gram defect with exact rational
 arithmetic. Separate regression budgets check the size of the errors.
 Tiny columns can overflow the reciprocal used to construct a reflector.
+A large complex column can have finite factors and a zero stored tail when
+the internal denominator of the reciprocal overflows. Its reconstruction
+error can exceed half the column norm.
 The blocked form,
 `Blocked(nb, update, solve, panel)`, factors the panel of each block with
 the algorithm `panel`, forms the triangular factor of the block's

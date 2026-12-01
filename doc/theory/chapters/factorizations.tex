@@ -466,6 +466,20 @@ propagation of underflow errors. General Householder stability results
 \cite[chapter 19]{higham2002} do not by themselves establish these exact
 constants for every supported schedule.
 
+A two-entry complex column rules out the empirical dimension-only budget
+as a general stability guarantee even when every stored factor is finite.
+Set $s=2^{e_{\max}}$ and $a=(1.5s\,i,s)^\T$. The norm
+$\sqrt{3.25}\,s$ fits in the storage format. The larger component of
+$D=\alpha-\hat\beta$ is close to $\sqrt{3.25}\,s$. The denominator
+in Smith's reciprocal rounds to infinity, since its magnitude before
+rounding is close to $(\sqrt{3.25}+2.25/\sqrt{3.25})s>3s$.
+Both components of the reciprocal become zero. The coefficient and
+diagonal remain finite but the stored reflector tail is zero. Its exact
+reconstruction has absolute error at least $s$, or more than half the
+input norm. This applies to binary16, binary32 and binary64. Use the
+range-checked bounds below for advance guarantees, or the certificate
+in \cref{eq:qr-residual-certificate} for individual finite results.
+
 \subsection{A priori bounds for one real column}
 \label{sec:qr-one-real-column}
 
@@ -706,6 +720,48 @@ tail update uses the same component products and FMAs as scalar
 scaling. With one column the panel has no trailing update, so the
 reconstruction and orthogonality conclusions follow unchanged.
 
+\paragraph{Longer columns and power-of-two scales.}
+For binary32 and binary64 the one-column conclusions also hold with up to
+1024 nonzero tail entries. In binary32 take $|e|\le40$ or $e=\pm80$;
+in binary64 take $|e|\le400$ or $e=\pm600$. Keep the component limits
+$[s/2,2s]$ and use the number of active tail entries for $q$.
+These hypotheses cover small, medium and large norm accumulators.
+
+In the central exponent interval all nonzero squares are normal and at
+most $2048$ real squares contribute. Every partial sum is below
+$8192s^2(1+u)^{2048}<8194s^2$, below even the SIMD lane transfer threshold
+($2^{117}$ or $2^{1013}$). At either outer exponent all nonzero components
+are in the same small or large accumulator. Its power-of-two multiplier
+is $2^{75}$ or $2^{-76}$ in binary32 and $2^{537}$ or $2^{-538}$ in
+binary64. Applying the same partial-sum bound at the scaled exponent
+shows that every nonzero square is normal and no transfer occurs.
+Undoing the scale after the square root is exact. The reduction-tree
+argument therefore gives the original $g$, now below $0.001$.
+
+For real binary64 \code{hypot}, the two nonzero magnitudes are between
+$0.49s$ and $65s$, so the small-operand shortcut cannot apply. At
+$e=\pm600$ Julia rescales both arguments by $2^{\mp563}$ before the
+compensated calculation. At the resulting scale $s'$ (also $s'=s$ in the
+central range), the operands and initial root lie on the
+$s'2^{-56}$ grid. Quadratic terms, including nonzero cancellation
+remainders, are normal on the $s'^2 2^{-112}$ grid. The correction divided
+by twice the root stays normal when nonzero, and the squares and sums fit
+in range. Thus the same $140u$ estimate applies. Binary32's widened
+two-argument calculation stays in the normal binary64 range throughout.
+
+For a complex column the three-argument norm scales inputs between
+$0.49s$ and $91s$ when nonzero. The scaled squares are normal, the
+rounded denominator satisfies $|D|<96s$, and $|\re D|>0.48s$.
+The smaller nonzero component ratio in the Smith reciprocal exceeds
+$0.0049$; the fused denominator is below $137s$. Both nonzero quotients
+are normal. The lower bound on $|S||x_i|$ in the tail product becomes
+$(1-6u)/192$. With $\etamin/(2u)\le2^{-126}$ this still gives the
+$4u$ multiplication estimate. In the real case both the reciprocal and
+its nonzero scaled tail entries are normal on the same range. These are
+the only range-dependent steps in the one-column reconstruction and
+orthogonality proofs. In particular they do not assume that unscaled
+input squares fit in storage precision.
+
 \subsection{Applying one real reflector to trailing columns}
 \label{sec:qr-real-trailing}
 
@@ -929,6 +985,119 @@ The product estimate in \cref{eq:qr-orthogonality-certificate} then
 gives the Frobenius bound $P-1$.
 Finally $\norm{\hat Q}_2\le\sqrt P\le P$ and
 $\norm{R_{:,c}}_2=\norm{A_{:,c}}_2$, which gives the reconstruction bound.
+
+\paragraph{An uncertain final real pivot.}
+For binary32 and binary64 a nonzero, comparable tail also permits an
+arbitrarily small real head in the one-column proof. Keep
+$|\alpha|\le2s$ and the tail component hypotheses. The tail keeps
+$|\alpha-\hat\beta|\ge0.49s$ even at $\alpha=\pm0$. In binary32,
+squaring a storage-format head in binary64 is exact, even for the least
+subnormal. For binary64, if Julia's separated-operand shortcut returns
+the larger operand $A$, the discarded contribution changes the norm by
+at most $u A$ since $\sqrt{1+r^2}-1\le r^2/2$. Otherwise the smaller
+operand exceeds $2^{-27}A$. In the central exponent range or after the
+outer-range rescaling, the quadratic grid in the compensation proof can
+therefore be taken as $s'^2 2^{-164}$ and all nonzero terms remain normal.
+At an outer exponent a tiny head can also trigger rescaling by Julia's
+small-operand test; this occurs only on the small-input side, where both
+rescaled operands fit the same grid. The reconstruction proof uses the
+opposite signs of the computed diagonal and the actual head, whatever
+the sign bit of that head. The $6u$ and $D$ estimates still apply.
+
+In a real reference or unblocked panel the last nonidentity step need
+not have a predictable head sign. Suppose all prior steps passed the
+panel checks, and the input allowances at this step certify a nonzero
+tail in the original component range, $|b_1|\le2s$ and the original
+update range. Let $U_c$ bound the norm of the exact active part of
+column $c$, and $W_c=U_c+e_c$. No later reflector may act on these
+columns (a real one-row identity is harmless). Write $P_0,K_0$ for the
+two products from the preceding steps, with $K_0$ including the
+subtraction of one. For the pivot set $L_j=6uW_j$. For each trailing
+column set
+\[
+ L_c=(1+D)(E W_c+B)+D W_c .
+\]
+Its reconstruction error is at most
+$P_0(e_c+L_c)+K_0\norm{A_{:,c}}_2$, and the Gram bound is
+$P_0(1+D)-1$. Indeed, undoing the last update with its own stored
+reflector recovers the column just before this step to within $L_c$,
+by the one-column and local update estimates. Earlier stored rows pass
+through unchanged. Before the step that column was within $e_c$ of the
+exact partial reduction; applying the preceding reflectors costs at most
+$P_0$ in norm and their difference from the exact product at most $K_0$.
+This estimates the requested reconstruction even if the two possible
+signs would produce widely separated entries of $R$.
+
+\subsection{Error in applying a compact block}
+\label{sec:qr-compact-bound}
+
+The following recurrence bounds the formation of the triangular factor as
+well as the update. Its inputs can be upper bounds on the stored panel
+and on each incoming column. For example, the one-column bounds give
+$|v_i|\le1.5$ and $|\tau_i|<3$ for every reflector satisfying their
+hypotheses. No comparison with an exact QR pivot sign is needed.
+Use the storage precision for all inner kernels. The recurrence covers
+reference and vectorized transposed matrix--vector products, reference and
+vectorized triangular products, and reference, unpacked and packed GEMM,
+including their size-based selection. It can grow rapidly with block width.
+
+Represent each real component by a pair $X=(a_x,e_x)$ bounding its exact
+magnitude and the absolute error of its computed value. An exact input has
+$e_x=0$. Use the componentwise maximum to combine bounds on separate
+entries. For $k$ products added to an initial value $Z$, put $l=k$ for
+real arithmetic and $l=2k$ for complex arithmetic. With $D=l+2$, set
+\[
+ \begin{split}
+ a&=a_z+l a_x a_y,\quad
+ b=e_z+l(a_x e_y+a_y e_x+e_x e_y),\\
+ F_k(X,Y,Z)&=(a, b+\gamma_D(a+b)+(2l+2)(1+\gamma_D)\etamin).
+ \end{split}
+\]
+Write $M_k(X,Y)=F_k(X,Y,(0,0))$. A zero-length product contributes
+exactly zero. Assume $Du<1$, and check at each step that the sum of the
+two output bounds is below the largest finite number. Each real component
+sums at most $l$ signed real products and the initial term. Substitution
+of the computed operands contributes $b$. A path includes at most one
+product, the sum with the other terms, and the final addition of the
+initial term. The $D$ roundings and at most $2l+2$ local absolute errors
+therefore give the stated bound, whether the initial term is added first
+or last. The bound on absolute sums also covers intermediate values.
+Sign changes, conjugation, unit coefficients and transposition are exact.
+Vector lanes and inner blocks change the addition tree. After pruning
+exact zero additions, each addition joins distinct contributions. There
+are at most $l$ additions including the initial term, even when each
+inner block stores into the destination, since the GEMM scalars used in
+the block application are real $+1$ or $-1$.
+
+Let $v$ bound all entries of the unit lower trapezoid, $t$ the
+coefficients, $c$ one column of the trailing matrix, $m$ the panel height
+and $k$ its width. Start the triangular factor bound at $T=t$. For
+$i=2,\ldots,k$, form
+\[
+ h=F_1(t,M_{m-i}(v,v),M_1(t,v)),\qquad
+ T\gets\max(T,M_{i-1}(T,h)).
+\]
+The two terms of $h$ account for the implicit leading one and for the
+tail of column $i$. A zero coefficient produces an exact zero column.
+Next set
+\[
+ W=F_{m-k}(c,v,M_k(c,v)),\quad W'=M_k(W,T),\qquad
+ Z=F_k(v,W',c).
+\]
+The first expression bounds the top unit triangle and bottom rectangle
+of $C^\Hm V$. The second accounts for the right triangular product.
+The last covers both parts of $C-V(W')^\Hm$, including the top triangle
+where the code forms the product before subtracting.
+
+In exact arithmetic the triangular recurrence appends
+$-\tau_i T_{i-1}V_{i-1}^\Hm v_i$ and $\tau_i$ to $T$.
+Expanding the rank-one product therefore gives
+$I-VTV^\Hm=H_1\cdots H_k$ by induction. If $e_Z$ is the second
+component of $Z$, the computed trailing column differs from
+$H_k^\Hm\cdots H_1^\Hm c$ by at most $\sqrt{m}\,e_Z$ in real arithmetic
+or $\sqrt{2m}\,e_Z$ in complex arithmetic. This is a local application
+bound relative to the stored reflectors. Full reconstruction additionally
+requires a construction bound on the reflectors of each panel.
 
 \subsection{A posteriori bounds for the stored factors}
 

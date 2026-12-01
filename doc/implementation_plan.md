@@ -9,11 +9,12 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Correctness and validation
 
-- Extend the [a priori QR panel bounds](theory/chapters/factorizations.tex)
-  to compact block updates, inputs outside the medium range, and columns with
-  more than 64 active tail entries. Relax the separation conditions for
-  uncertain pivots and prove or replace the empirical dimension-only budgets. A change
-  to reproducible reflector arithmetic requires an explicit algorithm.
+- Extend the [QR bounds](theory/chapters/factorizations.tex) to complete
+  multi-block factorizations with uncertain interior pivots and to columns
+  with mixed extreme scales. Find tighter usable bounds for wide compact
+  blocks. The two-entry finite complex counterexample rules out a general
+  dimension-only stability guarantee for the current reflector. A scaled
+  construction would need an explicit algorithm and independent bounds.
 - Verify that the new push and pull-request shards for the other, structured
   and Enzyme domains complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
   result. The [November 28 run](history/ci_runtime_observations.md) records

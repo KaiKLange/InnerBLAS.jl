@@ -1036,3 +1036,138 @@ end
     end
     @test checked == Set(types)
 end
+
+@testitem "geqrf!: long columns in all three norm ranges" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    for R in (Float32, Float64), T in (R, Complex{R})
+        S = T <: Real ? Rational{BigInt} : Complex{Rational{BigInt}}
+        central, outer = R === Float32 ? (40, 80) : (400, 600)
+        for (q, e) in ((65, -central), (127, central), (513, -outer), (1024, outer)),
+            alg in (IB.Reference(), IB.vectorized_geqrf(T))
+            parts = (R(-0.5), prevfloat(R(1)), R(1.5), R(2))
+            component(i) = ldexp(parts[mod1(i, 4)], e)
+            A = reshape([T <: Real ? component(i) : complex(component(i), component(i+1))
+                         for i in 1:(q+1)], :, 1)
+            F, taus = IB.geqrf!(copy(A), zeros(T, 1), alg)
+            beta, tau = S(F[1]), S(only(taus))
+            v = [one(S); S.(F[2:end])]
+            # Q*R and the rank-one Gram defect need only linear storage.
+            a = S.(vec(A))
+            error = (-beta*tau) .* v - a
+            error[1] += beta
+            vv = sum(abs2, v)
+            bounds = qr_column_bounds(T, q+1)
+            g = bounds.diagonal
+            @test isreal(beta) && (1-g)^2 * sum(abs2, a) <= abs2(beta) <= (1+g)^2 * sum(abs2, a)
+            @test sum(abs2, error) <= bounds.reconstruction^2 * sum(abs2, a)
+            @test abs(abs2(tau)*vv - 2real(tau))*vv <= bounds.defect
+        end
+    end
+end
+
+@testitem "geqrf!: compact block error against the exact reflector product" tags = [:structured] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(6343)
+    # Pairs bound one real component and its absolute error. This evaluates
+    # the recurrence in the QR analysis without rounding the bound downward.
+    function bound(T, m, k, v, t, c)
+        R = real(T)
+        u = Rational{BigInt}(eps(R))/2
+        eta = Rational{BigInt}(nextfloat(zero(R)))
+        function accumulate(n, x, y, z=(0, 0))
+            n == 0 && return z
+            l = (T <: Real ? 1 : 2)*n
+            gamma = (l+2)*u / (1-(l+2)*u)
+            a = z[1] + l*x[1]*y[1]
+            b = z[2] + l*(x[1]*y[2] + x[2]*y[1] + x[2]*y[2])
+            e = b + gamma*(a+b) + (2l+2)*(1+gamma)*eta
+            @assert a+e < floatmax(R)
+            return (a, e)
+        end
+        factor = t
+        for i in 2:k
+            h = accumulate(1, t, accumulate(m-i, v, v), accumulate(1, t, v))
+            factor = max.(factor, accumulate(i-1, factor, h))
+        end
+        W = accumulate(m-k, c, v, accumulate(k, c, v))
+        return last(accumulate(k, v, accumulate(k, W, factor), c))
+    end
+    for T in (Float32, ComplexF64), m in (3, 7)
+        k = 3
+        S = T <: Real ? Rational{BigInt} : Complex{Rational{BigInt}}
+        ref = IB.Reference()
+        panel, tau = IB.geqrf!(randn(rng, T, m, k), zeros(T, k), ref)
+        tau[2] = 0  # An identity reflector inside a nontrivial block.
+        C = randn(rng, T, m, 2)
+        V = tril(S.(panel), -1) + Matrix{S}(I, m, k)
+        exact = S.(C)
+        for i in 1:k
+            v = V[:, i]
+            exact -= conj(S(tau[i]))*v*(v'*exact)
+        end
+        component(X) = max(maximum(abs, real.(X)), maximum(abs, imag.(X)))
+        d = IB.blocked_geqrf(T)
+        # kc = 2 forces several stores in a three-term update.
+        packed = IB.Packed{2, 1, 2, 1}(4, 2, 4)
+        for alg in (IB.Blocked(k, ref, ref, ref), IB.Blocked(k, packed, d.solve, d.panel))
+            A = hcat(panel, C)
+            factor = zeros(T, k, k)
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, alg.update))
+            IB.reflector_factor!(factor, panel, tau, k, m, alg)
+            IB.apply_block!(A, 1, k, m, k+2, factor, zeros(T, 2, k), ws, alg)
+            for j in axes(C, 2)
+                e = bound(T, m, k, (component(V), 0), (component(S.(tau)), 0), (component(S.(C[:, j])), 0))
+                @test component(S.(A[:, k+j]) - exact[:, j]) <= e
+            end
+        end
+    end
+end
+
+@testitem "geqrf!: reconstruction with an uncertain final pivot sign" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64)
+        # The first exact reflector sends (3, 4, 1) to (-5, 0, 1).
+        # Perturbing either entry changes the sign of the next head.
+        for y in (prevfloat(T(4)), T(4), nextfloat(T(4)))
+            A = T[3 3 1; 4 y 0; 0 1 1]
+            u = Rational{BigInt}(eps(T))/2
+            first = qr_column_bounds(T, 3)
+            g, D1 = first.diagonal, first.defect
+            V = (1+u)^2/((1-u)*(1-g))-1
+            J1 = (21//10)*(g/(1-g)+(2u+u^2)*(1+1/(1-g))) + 6V
+            E1, B1 = qr_update_bounds(T, 3)
+            # Both trailing columns have norm below six at the first step.
+            e = 6*(J1+E1)+B1
+            @test e < 1//4
+            D2 = qr_column_bounds(T, 2).defect
+            E2, B2 = qr_update_bounds(T, 2)
+            # The active parts after the exact first step have norm below two.
+            W = 2+e
+            L = (6u*W, (1+D2)*(E2*W+B2)+D2*W)
+            for alg in (IB.Reference(), IB.vectorized_geqrf(T))
+                F, tau = IB.geqrf!(copy(A), zeros(T, 3), alg)
+                cert = qr_certificate(A, F, tau)
+                @test cert.orthogonality2 <= ((1+D1)*(1+D2)-1)^2
+                for j in 2:3
+                    @test cert.residual2[j] <= ((1+D1)*(e+L[j-1])+6J1)^2
+                end
+            end
+        end
+    end
+end
+
+@testitem "geqrf!: finite complex factors can lose a whole tail" tags = [:structured] setup = [GeqrfCases] begin
+    const IB = InnerBLAS
+    for R in (Float16, Float32, Float64)
+        T = Complex{R}
+        s = ldexp(one(R), exponent(floatmax(R)))
+        A = reshape(T[complex(zero(R), R(1.5)*s), s], 2, 1)
+        F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+        @test all(isfinite, F) && all(isfinite, tau)
+        @test iszero(F[2])
+        c = qr_certificate(A, F, tau)
+        @test only(c.residual2) >= Rational{BigInt}(s)^2
+        @test c.orthogonality2 > 1//16
+    end
+end

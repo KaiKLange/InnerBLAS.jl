@@ -1084,7 +1084,11 @@ application choices.
 
 The arithmetic kernels expose error parameters for a given algorithm,
 element type and dimensions. Consult the kernel's docstring for the scope
-of the bound. For example, QR reports empirical test budgets.
+of the bound. For widened arithmetic use the compute precision for unit roundoff and
+account separately for rounding to output storage. QR reports empirical
+test budgets. Even when all factors are finite, a complex reflector can
+lose its tail at large magnitudes. The QR analysis gives range-dependent
+bounds and an exact check on stored factors.
 
 - `rounding_depth(kernel, alg, T, dims...)`: the depth `D`, the largest
   number of roundings on a path from an exact term to an output element;
