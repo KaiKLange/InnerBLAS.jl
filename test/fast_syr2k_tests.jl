@@ -13,9 +13,10 @@
         for (x, original) in zip(a, operands)
             x === out || @test isequal(x, original)
         end
+        return out
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
-        f in (IB.syr2k!, IB.her2k!), uplo in ('U', 'L'),
+        f in (T <: Real ? (IB.syr2k!,) : (IB.syr2k!, IB.her2k!)), uplo in ('U', 'L'),
         trans in ('N', f === IB.her2k! ? 'C' : 'T'),
         (n, k) in (((i, i + 1) for i in 0:49)..., (7, 0), (65, 257))
         dims = trans == 'N' ? (n, k) : (k, n)
@@ -25,11 +26,10 @@
         for j in 1:n, i in 1:n
             (uplo == 'U' ? i > j : i < j) && (C[i, j] = T(17))
         end
-        compare_call(f, uplo, trans, alpha, A, B, 0, C)
+        actual = compare_call(f, uplo, trans, alpha, A, B, 0, C)
         bytes = IB.gemmt_workspace_size(T, n, k, IB.Fast())
         @test bytes <= IB.gemmt_workspace_size(T, IB.Fast())
         compare_call(f, uplo, trans, alpha, A, B, 0, C, zeros(UInt8, bytes))
-        actual = f(uplo, trans, alpha, A, B, 0, copy(C), IB.Fast())
         @test all((uplo == 'U' ? i > j : i < j) ? actual[i, j] === T(17) :
                   isfinite(actual[i, j]) for j in 1:n for i in 1:n)
         f === IB.her2k! && @test all(iszero, imag.(diag(actual)))

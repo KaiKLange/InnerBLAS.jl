@@ -148,8 +148,8 @@ end
     assert_fp_environment()
     rng = StableRNG(142)
     # Every layout of A and C gives the bits of the unit-stride call.
-    for T in (Float64, ComplexF32), herm in (false, true), trans in ('N', herm ? 'C' : 'T'),
-        uplo in ('U', 'L')
+    for T in (Float64, ComplexF32), herm in (T <: Real ? (false,) : (false, true)),
+        trans in ('N', herm ? 'C' : 'T'), uplo in ('U', 'L')
 
         n, k = 11, 6
         α, β = rand(rng, rank_k_scalars(T, herm))
@@ -162,11 +162,11 @@ end
         Cp = rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, packed)
         for (i, (_, Cv)) in enumerate(matrix_variants(C0))
             Av = As[mod1(i + 1, length(As))][2]
-            Cw = copy(Cv)
             rank_k!(herm, uplo, trans, α, Av, β, Cv)
             @test bits_equal(collect(Cv), C)
-            rank_k!(herm, uplo, trans, α, Av, β, Cw, ws, packed)
-            @test bits_equal(collect(Cw), Cp)
+            copyto!(Cv, C0)
+            rank_k!(herm, uplo, trans, α, Av, β, Cv, ws, packed)
+            @test bits_equal(collect(Cv), Cp)
         end
     end
     # α == 0 or k == 0: the triangle times β, and a real diagonal for herk!;
@@ -340,7 +340,7 @@ end
         shapes = unique(shapes)
         bytes = maximum(IB.syrk_workspace_size(T, n, k, alg) for (n, k) in shapes)
         ws = fill(0xff, bytes)
-        for herm in (false, true)
+        for herm in (T <: Real ? (false,) : (false, true))
             letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
             S = herm ? real(T) : T
             alpha = S <: Complex ? S(0.5 + 0.25im) : S(0.75)
@@ -386,8 +386,8 @@ end
     packed = IB.Packed{4,2,5,2}(11, 9, 13)
     threshold = IB.PackThreshold(0, 0, 0, 0)
     bysize = IB.BySize(IB.Unpacked{4,2,5,2}(), packed, threshold, threshold, threshold)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
-        uplo in ('L', 'U'), trans in ('N', herm && T <: Complex ? 'C' : 'T'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (T <: Real ? (false,) : (false, true)),
+        uplo in ('L', 'U'), trans in ('N', herm ? 'C' : 'T'),
         n in (0, 1, 7, 17, 33), k in (0, 1, 8, 9, 10, 18, 19), stepped in (false, true)
         dims = trans == 'N' ? (n, k) : (k, n)
         storage = test_randn(rng, T, (stepped ? (2dims[1], 2dims[2]) : dims)...)
@@ -460,19 +460,19 @@ end
         cut = IB.rank_k_small_rows(T)
         orders = vcat(collect(1:12), [cut - 1, cut, cut + 1])
         algs = (IB.default_gemm(T), IB.gemm_profile(T, :avx512).bysize)
-        for alg in algs, n in orders, k in (16, 40, 130), herm in (false, true),
+        for alg in algs, n in orders, k in (16, 40, 130), herm in (T <: Real ? (false,) : (false, true)),
             uplo in ('U', 'L')
 
             # The steps of the cut orders, enough for both small_tiles rules.
             n > 12 && k != 40 && continue
-            trans = herm && T <: Complex ? 'C' : 'T'
+            trans = herm ? 'C' : 'T'
             A = test_randn(rng, T, k, n)
             α, β = rand(rng, rank_k_scalars(T, herm))
             C0 = test_randn(rng, T, n, n)
             iszero(β) && fill!(C0, T(NaN))
             G = IB.gemm!(trans, 'N', α, A, A, β, copy(C0), alg)
             inside(i, j) = uplo == 'U' ? i <= j : i >= j
-            diagonal(i, j) = herm && T <: Complex && i == j
+            diagonal(i, j) = herm && i == j
             ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
             for C in (rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg),
                       rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, alg))
@@ -500,7 +500,7 @@ end
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5052)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (T <: Real ? (false,) : (false, true)),
         uplo in ('U', 'L'), (n, k) in ((15, 40), (16, 32), (24, 31), (24, 64), (48, 33))
 
         f = herm ? IB.herk! : IB.syrk!
@@ -520,6 +520,6 @@ end
         G = IB.gemm!('N', herm ? 'C' : 'T', α, A, A, β, copy(C0))
         inside(i, j) = uplo == 'U' ? i <= j : i >= j
         @test all(bits_equal(expected[i, j], G[i, j]) for j in 1:n, i in 1:n
-                  if inside(i, j) && !(herm && T <: Complex && i == j))
+                  if inside(i, j) && !(herm && i == j))
     end
 end

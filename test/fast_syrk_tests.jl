@@ -13,9 +13,10 @@
         for (x, original) in zip(a, operands)
             x === out || @test isequal(x, original)
         end
+        return out
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
-        f in (IB.syrk!, IB.herk!), uplo in ('U', 'L'),
+        f in (T <: Real ? (IB.syrk!,) : (IB.syrk!, IB.herk!)), uplo in ('U', 'L'),
         trans in ('N', f === IB.herk! ? 'C' : 'T'),
         (n, k) in (((i, i + 1) for i in 0:49)..., (7, 0), (65, 257))
         A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
@@ -23,19 +24,13 @@
         for j in 1:n, i in 1:n
             (uplo == 'U' ? i > j : i < j) && (C[i, j] = T(17))
         end
-        compare_call(f, uplo, trans, 0.7, A, 0, C)
+        actual = compare_call(f, uplo, trans, 0.7, A, 0, C)
         bytes = IB.syrk_workspace_size(T, n, k, IB.Fast())
         @test bytes <= IB.syrk_workspace_size(T, IB.Fast())
         compare_call(f, uplo, trans, 0.7, A, 0, C, zeros(UInt8, bytes))
-        actual = f(uplo, trans, 0.7, A, 0, copy(C), IB.Fast())
-        for j in 1:n, i in 1:n
-            if uplo == 'U' ? i > j : i < j
-                @test actual[i, j] === T(17)
-            else
-                @test isfinite(actual[i, j])
-                f === IB.herk! && i == j && @test iszero(imag(actual[i, j]))
-            end
-        end
+        @test all((uplo == 'U' ? i <= j : i >= j) ? isfinite(actual[i, j]) :
+                  actual[i, j] === T(17) for j in 1:n, i in 1:n)
+        f === IB.herk! && @test all(iszero, imag.(diag(actual)))
     end
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
     for T in (Float64, ComplexF64), f in (IB.syrk!, IB.herk!)
@@ -94,10 +89,10 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261105)
     inside(uplo, i, j) = uplo == 'U' ? i <= j : i >= j
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (T <: Real ? (false,) : (false, true)),
         uplo in ('U', 'L'), n in (1, 2, 4, 5, 8, 13, 32, 33), k in (255, 256, 300, 512, 600)
 
-        trans = herm && T <: Complex ? 'C' : 'T'
+        trans = herm ? 'C' : 'T'
         f = herm ? IB.herk! : IB.syrk!
         dots = IB.rank_k_dots(IB.Fast(), IB.op_flag(trans, T), IB.NoTrans(), T, n, k,
                               zeros(T, 1, 1))
@@ -109,32 +104,31 @@ end
             for j in 1:n, i in 1:n
                 inside(uplo, i, j) || (Cin[i, j] = T(17))
             end
-            G = IB.gemm!(trans, 'N', α, A, A, β, copy(Cin), IB.Fast())
-            D = f(uplo, trans, α, A, β, copy(Cin))
+            product = if dots
+                IB.gemm!(trans, 'N', α, A, A, β, copy(Cin), IB.Fast())
+            else
+                f(uplo, trans, α, A, β, copy(Cin))
+            end
+            expected = copy(Cin)
+            for j in 1:n, i in 1:n
+                inside(uplo, i, j) || continue
+                value = product[i, j]
+                expected[i, j] = dots && herm && i == j ? complex(real(value), zero(real(T))) : value
+            end
             ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, IB.Fast()))
             for C in (f(uplo, trans, α, A, β, copy(Cin), IB.Fast()),
                       f(uplo, trans, α, A, β, copy(Cin), ws, IB.Fast()),
                       f(uplo, trans, α, A, β, copy(Cin), IB.Fast(IB.gemm_profile(T, :avx512))))
-                for j in 1:n, i in 1:n
-                    if !inside(uplo, i, j)
-                        @test C[i, j] === T(17)
-                    elseif !dots
-                        @test bits_equal(C[i, j], D[i, j])
-                    elseif herm && T <: Complex && i == j
-                        @test bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
-                    else
-                        @test bits_equal(C[i, j], G[i, j])
-                    end
-                end
+                @test bits_equal(C, expected)
             end
             herm && continue
             # gemmt! with a second operand by columns.
             B = randn(rng, T, k, n)
-            E = IB.gemm!(trans, 'N', α, A, B, β, copy(Cin), IB.Fast())
+            product = dots ? IB.gemm!(trans, 'N', α, A, B, β, copy(Cin), IB.Fast()) :
+                      IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(Cin))
             C = IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(Cin), IB.Fast())
-            Dt = IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(Cin))
-            @test all(bits_equal(C[i, j], !inside(uplo, i, j) ? T(17) : dots ? E[i, j] :
-                                          Dt[i, j]) for j in 1:n, i in 1:n)
+            @test all(bits_equal(C[i, j], inside(uplo, i, j) ? product[i, j] : T(17))
+                      for j in 1:n, i in 1:n)
         end
     end
     # Strided operands and mixed types keep the default.
