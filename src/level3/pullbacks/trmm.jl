@@ -138,9 +138,10 @@ function trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
     left = side_flag(side)
     (m >= 0 && n >= 0) || throw_workspace_dims(:trmm_pullback_workspace_size, m, n)
     check_product_pullback_algorithm(:trmm_pullback!, alg, NoElements{T}())
-    bytes = gemmt_workspace_size(T, left ? m : n, left ? n : m, alg)
-    p = pullback_product_algorithm(alg, T)
-    p isa WidenedTriangular && (bytes = max(bytes, trmm_workspace_size(T, side, m, n, p)))
+    S = widened(alg, T)
+    bytes = gemmt_workspace_size(S, left ? m : n, left ? n : m, alg)
+    p = pullback_product_algorithm(alg, S)
+    p isa WidenedTriangular && (bytes = max(bytes, trmm_workspace_size(S, side, m, n, p)))
     return bytes
 end
 

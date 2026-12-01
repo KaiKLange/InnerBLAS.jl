@@ -63,8 +63,14 @@ function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::Abstract
     return syr2k!(uplo, trans, a, A, B, b, C, plain_algorithm(syr2k!, A, B, C))
 end
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:syr2k!, :α, α, A, B, C)
+    b = plain_scalar(:syr2k!, :β, β, A, B, C)
+    return syr2k!(uplo, trans, a, A, B, b, C, ws, plain_algorithm(syr2k!, A, B, C))
+end
+function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(syr2k!, A, B, C))
+                alg::Algorithm)
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
                     rank_k_flag(:syr2k!, Val(false), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)
@@ -91,8 +97,14 @@ function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::Abstract
     return her2k!(uplo, trans, a, A, B, b, C, plain_algorithm(her2k!, A, B, C))
 end
 function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:her2k!, :α, α, A, B, C)
+    b = plain_scalar(:her2k!, :β, β, A, B, C)
+    return her2k!(uplo, trans, a, A, B, b, C, ws, plain_algorithm(her2k!, A, B, C))
+end
+function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(her2k!, A, B, C))
+                alg::Algorithm)
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),
                     rank_k_flag(:her2k!, Val(true), trans, promote_type(eltype(A), eltype(B))),
                     α, A, B, β, C, ws, alg)
@@ -113,7 +125,7 @@ function rank_2k_entry(kernel::Symbol, herm::Val, fa::OpFlag, α::Number, A::Abs
     T = alg === nothing ? compute_type(A, B, C) : compute_type(alg, A, B, C)
     check_result_type(kernel, T, C, :C)
     αT = convert_scalar(kernel, :α, T, α)
-    βT = convert_scalar(kernel, :β, herm === Val(true) ? real(T) : T, β)
+    βT = product_scalar(kernel, :β, T, β, herm)
     return (n, k, T, αT, βT)
 end
 
@@ -194,8 +206,9 @@ end
 function underflow_weight(f::Rank2kKernel, alg::Algorithm, ::Type{T}, α::Number, n::Integer,
                           k::Integer) where {T<:Number}
     check_dims(n, k)
-    αT = convert_scalar(f === her2k! ? :her2k! : :syr2k!, :α, T, α)
-    μ = underflow_weight(gemm!, rank_k_depth_algorithm(alg), T, αT, n, n, k)
+    S = widened(alg, T)
+    αT = convert_scalar(nameof(f), :α, S, α)
+    μ = underflow_weight(gemm!, rank_k_depth_algorithm(alg), S, αT, n, n, k)
     return add_up(Float64(μ), Float64(μ))
 end
 product_store_blocks(alg::Widened, k::Integer) = storage_blocks(alg.inner, k)

@@ -28,16 +28,28 @@ with [`Vectorized`](@ref) every layout gives the bits of the reference
 kernel. With operands of one element type, a unit-stride `A` is loaded and
 stored by vectors whatever the strides of `x` and `y`.
 """
+function ger!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix)
+    a = plain_scalar(:ger!, :α, α, x, y, A)
+    return ger!(a, x, y, A, plain_algorithm(ger!, x, y, A))
+end
 function ger!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=plain_algorithm(ger!, x, y, A))
+              alg::Algorithm)
     ger_checked!(:ger!, Val(false), α, x, y, A, alg)
     return A
 end
+function geru!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix)
+    a = plain_scalar(:geru!, :α, α, x, y, A)
+    return geru!(a, x, y, A, plain_algorithm(geru!, x, y, A))
+end
 geru!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-      alg::Algorithm=plain_algorithm(geru!, x, y, A)) =
+      alg::Algorithm) =
     (ger_checked!(:geru!, Val(false), α, x, y, A, alg); A)
+function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix)
+    a = plain_scalar(:gerc!, :α, α, x, y, A)
+    return gerc!(a, x, y, A, plain_algorithm(ger!, x, y, A))
+end
 function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-               alg::Algorithm=plain_algorithm(ger!, x, y, A))
+               alg::Algorithm)
     ger_checked!(:gerc!, Val(eltype(y) <: Complex), α, x, y, A, alg)
     return A
 end

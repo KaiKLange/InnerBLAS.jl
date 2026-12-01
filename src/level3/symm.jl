@@ -61,8 +61,14 @@ function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
     return symm!(side, uplo, a, A, B, b, C, plain_algorithm(symm!, A, B, C))
 end
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:symm!, :α, α, A, B, C)
+    b = plain_scalar(:symm!, :β, β, A, B, C)
+    return symm!(side, uplo, a, A, B, b, C, ws, plain_algorithm(symm!, A, B, C))
+end
+function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(symm!, A, B, C))
+               alg::Algorithm)
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end
@@ -84,8 +90,14 @@ function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
     return hemm!(side, uplo, a, A, B, b, C, plain_algorithm(hemm!, A, B, C))
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:hemm!, :α, α, A, B, C)
+    b = plain_scalar(:hemm!, :β, β, A, B, C)
+    return hemm!(side, uplo, a, A, B, b, C, ws, plain_algorithm(hemm!, A, B, C))
+end
+function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(hemm!, A, B, C))
+               alg::Algorithm)
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
                          ws, alg)
 end

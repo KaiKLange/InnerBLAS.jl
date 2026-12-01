@@ -26,8 +26,12 @@ Reference, so the default matches separate default axpy! and dotc calls.
 Raises the dimension, element-type, scalar-conversion, and output-type errors
 of axpy! and dotc.
 """
+function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector)
+    a = plain_scalar(:axpy_dot!, :α, α, x, y)
+    return axpy_dot!(a, x, y, z, plain_algorithm(axpy_dot!, x, y, z))
+end
 function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector,
-                   alg::Algorithm=plain_algorithm(axpy_dot!, x, y, z))
+                   alg::Algorithm)
     check_arrays(:axpy_dot!, x, y, z)
     n = check_lengths(:axpy_dot!, x, y)
     check_lengths(:axpy_dot!, y, z)

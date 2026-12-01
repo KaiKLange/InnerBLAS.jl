@@ -201,10 +201,11 @@ function symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
     left = side_flag(side)
     (m >= 0 && n >= 0) || throw_workspace_dims(:symm_pullback_workspace_size, m, n)
     check_product_pullback_algorithm(:symm_pullback_a!, alg, NoElements{T}())
+    S = widened(alg, T)
     k, inner = left ? (m, n) : (n, m)
-    kernels = max(gemm_workspace_size(T, k, k, inner, alg),
-                  symm_workspace_size(T, side, m, n, alg))
-    total = max(bytes_product(k, k, sizeof(T)), bytes_product(m, n, sizeof(T))) + 63 + kernels
+    kernels = max(gemm_workspace_size(S, k, k, inner, alg),
+                  symm_workspace_size(S, side, m, n, alg))
+    total = max(bytes_product(k, k, sizeof(S)), bytes_product(m, n, sizeof(S))) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:symm_pullback_workspace_size, m, n)
     return Int(total)
 end

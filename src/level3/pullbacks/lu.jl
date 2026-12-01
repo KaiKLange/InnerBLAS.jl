@@ -162,16 +162,17 @@ getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
 function getrf_pullback_bytes(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     check_pullback_algorithm(:getrf_pullback!, alg, NoElements{T}())
+    S = widened(alg, T)
     (m <= typemax(Int) && n <= typemax(Int)) ||
         throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     k = min(Int(m), Int(n))
     br, bc = m >= n ? (Int(m) - k, Int(n)) : (Int(m), Int(n) - k)
-    kernels = max(trsm_workspace_size(T, 'L', k, k, alg), trsm_workspace_size(T, 'R', k, k, alg),
-                  trsm_workspace_size(T, m >= n ? 'R' : 'L', br, bc, alg),
-                  gemm_workspace_size(T, k, k, m >= n ? br : bc, alg),
-                  pullback_trmm_workspace_size(T, 'R', 'C', k, k, alg),
-                  pullback_trmm_workspace_size(T, 'L', 'C', k, k, alg))
-    total = 2 * (bytes_product(k, k, sizeof(T)) + 63) + (bytes_product(br, bc, sizeof(T)) + 63) + kernels
+    kernels = max(trsm_workspace_size(S, 'L', k, k, alg), trsm_workspace_size(S, 'R', k, k, alg),
+                  trsm_workspace_size(S, m >= n ? 'R' : 'L', br, bc, alg),
+                  gemm_workspace_size(S, k, k, m >= n ? br : bc, alg),
+                  pullback_trmm_workspace_size(S, 'R', 'C', k, k, alg),
+                  pullback_trmm_workspace_size(S, 'L', 'C', k, k, alg))
+    total = 2 * (bytes_product(k, k, sizeof(S)) + 63) + (bytes_product(br, bc, sizeof(S)) + 63) + kernels
     total <= typemax(Int) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     return Int(total)
 end

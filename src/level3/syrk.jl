@@ -71,8 +71,14 @@ function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
     return syrk!(uplo, trans, a, A, b, C, plain_algorithm(syrk!, A, C))
 end
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:syrk!, :α, α, A, C)
+    b = plain_scalar(:syrk!, :β, β, A, C)
+    return syrk!(uplo, trans, a, A, b, C, ws, plain_algorithm(syrk!, A, C))
+end
+function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(syrk!, A, C))
+               alg::Algorithm)
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, ws, alg)
 end
@@ -96,8 +102,14 @@ function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
     return herk!(uplo, trans, a, A, b, C, plain_algorithm(herk!, A, C))
 end
 function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:herk!, :α, α, A, C)
+    b = plain_scalar(:herk!, :β, β, A, C)
+    return herk!(uplo, trans, a, A, b, C, ws, plain_algorithm(herk!, A, C))
+end
+function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(herk!, A, C))
+               alg::Algorithm)
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, ws, alg)
 end
@@ -154,9 +166,8 @@ function rank_k_entry(kernel::Symbol, herm::Val, fa::OpFlag, α::Number, A::Abst
     alg === nothing || check_rank_k_algorithm(kernel, alg, A, C)
     T = alg === nothing ? compute_type(A, C) : compute_type(alg, A, C)
     check_result_type(kernel, T, C, :C)
-    S = herm === Val(true) ? real(T) : T
-    αT = convert_scalar(kernel, :α, S, α)
-    βT = convert_scalar(kernel, :β, S, β)
+    αT = product_scalar(kernel, :α, T, α, herm)
+    βT = product_scalar(kernel, :β, T, β, herm)
     return (n, k, T, αT, βT)
 end
 
@@ -256,8 +267,9 @@ end
 function underflow_weight(f::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm,
                           ::Type{T}, α::Number, n::Integer, k::Integer) where {T<:Number}
     check_dims(n, k)
-    αT = convert_scalar(f === herk! ? :herk! : :syrk!, :α, f === herk! ? real(T) : T, α)
-    return underflow_weight(gemm!, rank_k_depth_algorithm(alg), T, αT, n, n, k)
+    S = widened(alg, T)
+    αT = product_scalar(nameof(f), :α, S, α)
+    return underflow_weight(gemm!, rank_k_depth_algorithm(alg), S, αT, n, n, k)
 end
 # The blocks of BySize are those of its packed algorithm; the others take the
 # whole of k.

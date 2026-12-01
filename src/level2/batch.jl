@@ -22,14 +22,23 @@ default_algorithm).
 Raises the errors of `ger!`, with a `DimensionMismatch` unless the sizes
 and the batch counts fit.
 """
+function ger_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix, A::AbstractArray{<:Any,3})
+    a = plain_scalar(:ger_batch!, :α, α, X, Y, A)
+    return ger_batch!(a, X, Y, A, plain_algorithm(ger_batch!, X, Y, A))
+end
 function ger_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix, A::AbstractArray{<:Any,3},
-                    alg::Algorithm=plain_algorithm(ger_batch!, X, Y, A))
+                    alg::Algorithm)
     ger_batch_checked!(:ger_batch!, Val(false), α, X, Y, A, alg)
     return A
 end
 function gerc_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix,
+                     A::AbstractArray{<:Any,3})
+    a = plain_scalar(:gerc_batch!, :α, α, X, Y, A)
+    return gerc_batch!(a, X, Y, A, plain_algorithm(gerc_batch!, X, Y, A))
+end
+function gerc_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix,
                      A::AbstractArray{<:Any,3},
-                     alg::Algorithm=plain_algorithm(gerc_batch!, X, Y, A))
+                     alg::Algorithm)
     ger_batch_checked!(:gerc_batch!, Val(eltype(Y) <: Complex), α, X, Y, A, alg)
     return A
 end
@@ -144,13 +153,25 @@ Raises the errors of `gemv!`, with a `DimensionMismatch` unless the sizes
 and the column counts fit.
 """
 function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                     β::Number, Y::AbstractMatrix)
+    a = plain_scalar(:gemv_batch!, :α, α, A, X, Y)
+    b = plain_scalar(:gemv_batch!, :β, β, A, X, Y)
+    return gemv_batch!(trans, a, A, X, b, Y, plain_algorithm(gemv_batch!, A, X, Y))
+end
+function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
                      β::Number, Y::AbstractMatrix,
-                     alg::Algorithm=plain_algorithm(gemv_batch!, A, X, Y))
+                     alg::Algorithm)
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, nothing, alg)
 end
 function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                     β::Number, Y::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:gemv_batch!, :α, α, A, X, Y)
+    b = plain_scalar(:gemv_batch!, :β, β, A, X, Y)
+    return gemv_batch!(trans, a, A, X, b, Y, ws, plain_algorithm(gemv_batch!, A, X, Y))
+end
+function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
                      β::Number, Y::AbstractMatrix, ws::Workspace,
-                     alg::Algorithm=plain_algorithm(gemv_batch!, A, X, Y))
+                     alg::Algorithm)
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, ws, alg)
 end
 

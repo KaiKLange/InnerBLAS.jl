@@ -36,8 +36,16 @@ that the call allocates, since the byte workspace holds bits types only.
 """
 function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
                 V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
+                C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:gemm3!, :α, α, V, A, U, C)
+    b = plain_scalar(:gemm3!, :β, β, V, A, U, C)
+    return gemm3!(order, transV, transU, a, V, A, U, b, C, ws,
+                  plain_algorithm(gemm3!, V, A, U, C))
+end
+function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
+                V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
                 C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(gemm3!, V, A, U, C))
+                alg::Algorithm)
     alg = reference_precision(alg)
     left = order_flag(order)
     check_arrays(:gemm3!, V, A, U, C)

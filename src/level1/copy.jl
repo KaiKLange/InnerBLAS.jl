@@ -66,7 +66,11 @@ raises the error of `convert` before anything is written. A call without `alg` r
 a unit-stride x of at least 16 MiB. Cache behavior is target-dependent; see
 [`Streaming`](@ref).
 """
-function fill!(x::AbstractVector, a::Number, alg::Algorithm=plain_algorithm(fill!, x))
+function fill!(x::AbstractVector, a::Number)
+    aT = plain_scalar(:fill!, :a, a, x)
+    return fill!(x, aT, plain_algorithm(fill!, x))
+end
+function fill!(x::AbstractVector, a::Number, alg::Algorithm)
     fill_checked!(x, a, alg)
     return x
 end

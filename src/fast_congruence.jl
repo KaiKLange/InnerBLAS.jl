@@ -139,9 +139,8 @@ function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, a
                           C::AbstractMatrix{T}, ws::Workspace, inner::Algorithm,
                           route::Symbol, left::Bool, m::Int, n::Int,
                           trmm::Algorithm=triangular_product_algorithm(inner, T)) where {T}
-    S = herm === Val(true) ? real(T) : T
-    αT = convert_scalar(kernel, :α, S, alpha)
-    βT = convert_scalar(kernel, :β, S, beta)
+    αT = product_scalar(kernel, :α, T, alpha, herm)
+    βT = product_scalar(kernel, :β, T, beta, herm)
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
     if m == 0 || exact_zero(αT)

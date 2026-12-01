@@ -34,7 +34,7 @@ and must not alias the arrays. `alg` is an algorithm of `symm!`:
 `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
-invalid flag, a complex `α` of `herk_pullback!`, an algorithm that the
+invalid flag, an `α` with a nonzero imaginary part for `herk_pullback!`, an algorithm that the
 kernels do not accept and a workspace of fewer bytes than the query, and
 the errors of `symm!` and `hemm!`.
 
@@ -73,8 +73,7 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     T = compute_type(alg, A, C̄, Ā)
     check_result_type(kernel, T, Ā, :Ā)
     h = herm === Val(true) || T <: Real
-    herm === Val(true) && T <: Complex && α isa Complex && throw_herk_pullback_alpha(kernel)
-    αT = convert_scalar(kernel, :α, h ? real(T) : T, α)
+    αT = product_scalar(kernel, :α, T, α, herm)
     βT = convert_scalar(kernel, :β, T, β)
     check_workspace(kernel, ws, syrk_pullback_workspace_size(T, n, k, alg))
     (n == 0 || k == 0) && return Ā
@@ -122,8 +121,9 @@ function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
     (n >= 0 && k >= 0) ||
         throw_named_workspace_dims(:syrk_pullback_workspace_size, :n => n, :k => k)
     check_product_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
-    kernels = max(symm_workspace_size(T, 'L', n, k, alg), symm_workspace_size(T, 'R', k, n, alg))
-    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
+    S = widened(alg, T)
+    kernels = max(symm_workspace_size(S, 'L', n, k, alg), symm_workspace_size(S, 'R', k, n, alg))
+    total = bytes_product(n, n, sizeof(S)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:syrk_pullback_workspace_size, :n => n, :k => k)
     return Int(total)
@@ -134,8 +134,6 @@ end
                             "$(sc[1]) × $(sc[2]), Ā has size $(sg[1]) × $(sg[2]); C̄ must be " *
                             "square of the rows of op(A), and Ā of the size of A, " *
                             "$(sa[1]) × $(sa[2])"))
-@noinline throw_herk_pullback_alpha(kernel::Symbol) =
-    throw(ArgumentError("$kernel: α must be real for a complex type"))
 
 default_algorithm(::RankKPullbackKernel, ::AbstractMatrix, ::AbstractMatrix,
                   ::AbstractMatrix) = Reference()

@@ -39,7 +39,14 @@ that the call allocates, since the byte workspace holds bits types only.
 """
 function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=plain_algorithm(gemmw!, A, d, B, C))
+                ws::Workspace)
+    a = plain_scalar(:gemmw!, :α, α, A, d, B, C)
+    b = plain_scalar(:gemmw!, :β, β, A, d, B, C)
+    return gemmw!(transA, transB, a, A, d, B, b, C, ws, plain_algorithm(gemmw!, A, d, B, C))
+end
+function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     check_arrays(:gemmw!, A, d, B, C)
     fa = op_flag(transA, eltype(A))
@@ -117,14 +124,26 @@ arithmetic allocates on every operation, keeps the intermediate in an array
 that the call allocates, since the byte workspace holds bits types only.
 """
 function syrkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:syrkw!, :α, α, A, d, C)
+    b = plain_scalar(:syrkw!, :β, β, A, d, C)
+    return syrkw!(uplo, trans, a, A, d, b, C, ws, plain_algorithm(syrkw!, A, d, C))
+end
+function syrkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(syrkw!, A, d, C))
+                alg::Algorithm)
     return weighted_rank_k!(:syrkw!, Val(false), uplo_flag(uplo), trans, α, A, d, β, C, ws,
                             alg)
 end
 function herkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:herkw!, :α, α, A, d, C)
+    b = plain_scalar(:herkw!, :β, β, A, d, C)
+    return herkw!(uplo, trans, a, A, d, b, C, ws, plain_algorithm(herkw!, A, d, C))
+end
+function herkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
-                alg::Algorithm=plain_algorithm(herkw!, A, d, C))
+                alg::Algorithm)
     return weighted_rank_k!(:herkw!, Val(true), uplo_flag(uplo), trans, α, A, d, β, C, ws,
                             alg)
 end
@@ -146,9 +165,8 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     check_weight_type(kernel, alg, T, A, d)
     check_weights(kernel, T, d)
     check_result_type(kernel, T, C, :C)
-    S = herm === Val(true) ? real(T) : T
-    αT = convert_scalar(kernel, :α, S, α)
-    βT = convert_scalar(kernel, :β, S, β)
+    αT = product_scalar(kernel, :α, T, α, herm)
+    βT = product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
@@ -294,7 +312,8 @@ boundary, and after it the workspace of `gemm!` for `m × n` with inner
 dimension `k` (`gemm_workspace_size`), or of `gemmt!` for order `n` and
 inner dimension `k` (`gemmt_workspace_size`); for `Packed`, which forms no
 copy, the workspace of `gemm!` or `gemmt!` alone. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default
-algorithm for arrays of element type `T`. Negative dimensions, a byte count
+algorithm for arrays of element type `T`. With a widened reference algorithm, passing the common storage type sizes
+the intermediate in the promoted compute type. Negative dimensions, a byte count
 above `typemax(Int)` and an algorithm that the kernel rejects raise an
 `ArgumentError`.
 """
@@ -303,8 +322,9 @@ function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
     (m >= 0 && n >= 0 && k >= 0) ||
         throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
-    alg isa Packed && return gemm_workspace_size(T, m, n, k, alg)
-    total = bytes_product(k, n, sizeof(T)) + 63 + gemm_workspace_size(T, m, n, k, alg)
+    S = widened(alg, T)
+    alg isa Packed && return gemm_workspace_size(S, m, n, k, alg)
+    total = bytes_product(k, n, sizeof(S)) + 63 + gemm_workspace_size(S, m, n, k, alg)
     total <= typemax(Int) ||
         throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     return Int(total)
@@ -314,8 +334,9 @@ function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
     (n >= 0 && k >= 0) ||
         throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
-    alg isa Packed && return gemmt_workspace_size(T, n, k, alg)
-    total = bytes_product(k, n, sizeof(T)) + 63 + gemmt_workspace_size(T, n, k, alg)
+    S = widened(alg, T)
+    alg isa Packed && return gemmt_workspace_size(S, n, k, alg)
+    total = bytes_product(k, n, sizeof(S)) + 63 + gemmt_workspace_size(S, n, k, alg)
     total <= typemax(Int) ||
         throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     return Int(total)

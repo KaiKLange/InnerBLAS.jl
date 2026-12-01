@@ -80,7 +80,13 @@ function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
 end
 function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=plain_algorithm(trmm!, A, B))
+               ws::Workspace)
+    a = plain_scalar(:trmm!, :α, α, A, B)
+    return trmm!(side, uplo, transA, diag, a, A, B, ws, plain_algorithm(trmm!, A, B))
+end
+function trmm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm)
     upper = uplo_flag(uplo) isa Upper
     return trmm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
                          α, A, B, ws, alg)

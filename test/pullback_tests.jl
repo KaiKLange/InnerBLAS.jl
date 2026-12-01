@@ -1561,3 +1561,78 @@ end
         end
     end
 end
+
+@testitem "Hermitian scalar roles agree across public calls and queries" tags = [:contracts] begin
+    using LinearAlgebra: Hermitian
+    const IB = InnerBLAS
+    A = ComplexF32[1 2im; 3 4]
+    invalid = ComplexF64(1, 2.0^-180)
+    for alg in (IB.Reference(), IB.Fast(), IB.Widened{Float64}(IB.Reference()))
+        ws = zeros(UInt8, max(IB.syrk_workspace_size(ComplexF32, 2, 2, alg),
+                              IB.gemmt_workspace_size(ComplexF32, 2, 2, alg)))
+        for extra in ((), (ws,), (alg,), (ws, alg))
+            C = fill(ComplexF32(-11), 2, 2)
+            for (a, b) in ((invalid, 0), (1, invalid))
+                @test_throws ArgumentError IB.herk!('U', 'N', a, A, b, C, extra...)
+                @test all(==(-11), C)
+            end
+            @test_throws ArgumentError IB.her2k!('L', 'N', 1, A, A, invalid, C, extra...)
+            @test all(==(-11), C)
+        end
+        @test_throws ArgumentError IB.underflow_weight(IB.herk!, alg, ComplexF32, invalid, 2, 2)
+        pws = zeros(UInt8, IB.syrk_pullback_workspace_size(ComplexF32, 2, 2, alg))
+        G = similar(A)
+        for a in (1, 1 + 0im)
+            IB.herk_pullback!('U', 'N', a, A, ones(ComplexF32, 2, 2), 0, G, pws, alg)
+            @test G == ComplexF32[2 1; 1 2] * A
+        end
+    end
+    # A complex scalar can lose its imaginary part when narrowed to Float32.
+    # Exercise both flags and the wrapper that chooses the Hermitian operation.
+    C = fill(ComplexF32(-11), 2, 2)
+    x = ones(ComplexF32, 2)
+    ws = zeros(UInt8, IB.sycong_workspace_size(ComplexF32, 'C', 2, 2))
+    @test_throws ArgumentError IB.her!('L', invalid, x, C)
+    @test_throws ArgumentError IB.herkw!('U', 'N', invalid, A, ones(Float32, 2), 0, C, ws)
+    @test_throws ArgumentError IB.hecong!('U', 'C', 'L', 1, A, A, invalid, C, ws)
+    @test_throws ArgumentError IB.congruence!(1, Hermitian(A), A, invalid, Hermitian(C), ws)
+    @test all(==(-11), C)
+    alg = IB.Widened{Float64}(IB.Reference())
+    for f in (IB.herk!, IB.syrk!, IB.her2k!, IB.syr2k!, IB.gemm!, IB.gemv!)
+        dims = f === IB.gemm! ? (2, 2, 2) : (2, 2)
+        mu = IB.underflow_weight(f, alg, ComplexF32, 1e39, dims...)
+        @test isfinite(mu) && mu == IB.underflow_weight(f, IB.Reference(), ComplexF64, 1e39, dims...)
+    end
+end
+
+@testitem "Widened workspace queries count compute-precision intermediates" tags = [:contracts] begin
+    const IB = InnerBLAS
+    for (storage, compute) in ((Float32, Float64), (ComplexF32, ComplexF64))
+        alg = IB.Widened{Float64}(IB.Reference())
+        for (query, dims) in ((IB.gemmw_workspace_size, (3, 5, 7)),
+                              (IB.syrkw_workspace_size, (3, 7)),
+                              (IB.gemm_pullback_workspace_size, (3, 5, 7)),
+                              (IB.symm_pullback_workspace_size, ('R', 3, 5)),
+                              (IB.trmm_pullback_workspace_size, ('L', 3, 5)),
+                              (IB.syrk_pullback_workspace_size, (3, 7)),
+                              (IB.potrf_pullback_workspace_size, (5,)),
+                              (IB.getrf_pullback_workspace_size, (5, 3)),
+                              (IB.trtri_pullback_workspace_size, (5,)),
+                              (IB.potri_pullback_workspace_size, (5,)))
+            @test query(storage, dims..., alg) == query(compute, dims..., alg)
+        end
+        A, B, C = ones(storage, 3, 7), ones(storage, 7, 5), zeros(storage, 3, 5)
+        w = ones(Float32, 7)
+        ws = zeros(UInt8, IB.gemmw_workspace_size(storage, 3, 5, 7, alg))
+        IB.gemmw!('N', 'N', 1, A, w, B, 0, C, ws, alg)
+        @test all(==(7), C)
+
+        # At an identity factor, the Cholesky pullback halves the diagonal
+        # and carries the strict lower triangle through unchanged.
+        F = storage[1 0; 0 1]
+        G = storage[2 9; 3 4]
+        ws = zeros(UInt8, IB.potrf_pullback_workspace_size(storage, 2, alg))
+        IB.potrf_pullback!('L', F, G, ws, alg)
+        @test G == storage[1 9; 3 2]
+    end
+end

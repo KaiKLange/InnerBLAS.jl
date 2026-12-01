@@ -23,9 +23,8 @@ function tuned_congruence_entry(kernel::Symbol, herm::Val, trans::AbstractChar, 
     T = compute_type(A, U, C)
     alg isa Split && check_split_type(kernel, T)
     check_result_type(kernel, T, C, :C)
-    S = herm === Val(true) ? real(T) : T
-    convert_scalar(kernel, :α, S, α)
-    convert_scalar(kernel, :β, S, β)
+    product_scalar(kernel, :α, T, α, herm)
+    product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, 0)
     return nothing
 end

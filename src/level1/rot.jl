@@ -23,8 +23,13 @@ when `T` is real, and for an `x` or `y` that cannot hold values of `T`
 one for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(rot!, x, y)`](@ref default_algorithm).
 """
+function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number)
+    cT = plain_scalar(:rot!, :c, c, x, y)
+    sT = plain_scalar(:rot!, :s, s, x, y)
+    return rot!(x, y, cT, sT, plain_algorithm(rot!, x, y))
+end
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
-              alg::Algorithm=plain_algorithm(rot!, x, y))
+              alg::Algorithm)
     rot_checked!(x, y, c, s, alg)
     return (x, y)
 end

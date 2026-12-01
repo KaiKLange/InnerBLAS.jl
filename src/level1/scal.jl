@@ -17,7 +17,11 @@ types that are not concrete, and for a complex `α` with a nonzero imaginary par
 when `x` is real. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(scal!, x)`](@ref default_algorithm).
 """
-function scal!(α::Number, x::AbstractVector, alg::Algorithm=plain_algorithm(scal!, x))
+function scal!(α::Number, x::AbstractVector)
+    a = plain_scalar(:scal!, :α, α, x)
+    return scal!(a, x, plain_algorithm(scal!, x))
+end
+function scal!(α::Number, x::AbstractVector, alg::Algorithm)
     scal_checked!(α, x, alg)
     return x
 end

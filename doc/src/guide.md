@@ -108,7 +108,9 @@ are not read.
 types of its array arguments. A real scalar converts to `real(T)` and stays
 real; a complex scalar converts to `T`. A complex scalar with a nonzero
 imaginary part is rejected for real data, and so is a complex result for a
-real output. Arrays need concrete element types and one-based axes.
+real output. A real-only scalar, such as β in a Hermitian rank update, must
+have zero imaginary part before conversion, even on ComplexF32 arrays.
+Arrays need concrete element types and one-based axes.
 
 **Aliasing.** Arrays that a kernel only reads may share memory with each
 other, wholly or in part, and give the bits of separate copies, except that

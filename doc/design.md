@@ -2606,14 +2606,12 @@ the following rules.
    and the workspace query of each kernel), which the entry points with
    flags, the triangular wrappers, the `Fast` driver of `gemm!` and the QR
    rule of the Enzyme extension call, and the conversion of its scalars
-   (`plain_scalar`). The entry points of `gemm!`, `gemv!`, `symv!`, `hemv!`,
-   `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`
-   and `trmm!` without an algorithm convert an integer or floating-point
-   scalar of the machine to the compute type before the checked entry
-   point, when that type is a BLAS type. The value is the one the checked
-   entry point computes with, and a call with integer scalars then compiles
-   its small entry method only (6 to 17 ms on a Xeon W-2145 in place of 28
-   to 193 ms).
+   (`plain_scalar`). Plain entry points convert machine scalars for BLAS array
+   types before calling the checked method, including calls with a workspace.
+   A real-only scalar role validates the imaginary part in its original
+   precision. A rotation's cosine and the two scalars of a Hermitian rank-k
+   update are examples. For `axpy_dot!` the update uses the types of `x` and
+   `y`; `z` enters the subsequent dot product.
    A minor release may change the schedule that a default algorithm selects,
    and with it the default bits, when measurements favor another schedule;
    the release notes state the change. An explicit algorithm with stated

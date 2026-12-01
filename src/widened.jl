@@ -83,10 +83,10 @@ for f in (dot, dotc, dotu, asum, nrm2, axpy!, axpby!, scal!, rot!, gemv!, ger!, 
           gemm!, trsv!, trmv!, trsm!, trmm!)
     @eval rounding_depth(f::typeof($f), alg::Widened, ::Type{T},
                          dims::Integer...) where {T<:Number} =
-        rounding_depth(f, alg.inner, T, dims...)
+        rounding_depth(f, alg.inner, widened(alg, T), dims...)
     f === asum && continue
     @eval underflow_weight(f::typeof($f), alg::Widened, ::Type{T},
-                           args...) where {T<:Number} = underflow_weight(f, alg.inner, T, args...)
+                           args...) where {T<:Number} = underflow_weight(f, alg.inner, widened(alg, T), args...)
 end
 
 """

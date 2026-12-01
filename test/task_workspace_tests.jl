@@ -214,6 +214,13 @@ end
     for a in (1 // 2, big(1), big(0.5), π)
         @test ps(a, A64) === a
     end
+    # The dot operand has an independent promotion after the update to y.
+    x = Float32[2, 3]
+    y = zeros(Float32, 2)
+    @test_throws ArgumentError IB.axpy_dot!(complex(1.0, 2.0^-180), x, y, ComplexF64[1, 2])
+    @test iszero(y)
+    @test IB.axpy_dot!(2, x, y, ComplexF64[1, 2]) == 16
+    @test y == [4, 6]
     @test ps(2, adjoint(A64), A64) === 2.0
     # The calls give the bits of the calls with the converted scalars.
     rng = StableRNG(20261117)

@@ -178,7 +178,8 @@ boundary for the transposed output, and after it the largest workspace of
 `gemm!` (`gemm_workspace_size`) for the four shapes of the calls, an output
 of `m × k` or `k × m` with inner dimension `n` and one of `k × n` or `n × k`
 with inner dimension `m`. `alg` defaults to the default algorithm for
-arrays of element type `T`. Negative dimensions, a byte count above
+arrays of element type `T`. With a widened algorithm, the query accepts the common storage type and
+counts intermediate elements in the compute precision. Negative dimensions, a byte count above
 `typemax(Int)` and an algorithm that the kernels reject raise an
 `ArgumentError`.
 """
@@ -186,10 +187,11 @@ function gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Inte
                                       alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_pullback_workspace_dims(m, n, k)
     check_gemm_pullback_algorithm(:gemm_pullback_a!, alg, NoElements{T}())
-    inner = max(gemm_workspace_size(T, m, k, n, alg), gemm_workspace_size(T, k, m, n, alg),
-                gemm_workspace_size(T, k, n, m, alg), gemm_workspace_size(T, n, k, m, alg))
+    S = widened(alg, T)
+    inner = max(gemm_workspace_size(S, m, k, n, alg), gemm_workspace_size(S, k, m, n, alg),
+                gemm_workspace_size(S, k, n, m, alg), gemm_workspace_size(S, n, k, m, alg))
     total = Int128(inner)
-    T <: Complex && (total += bytes_product(max(m, n), k, sizeof(T)) + 63)
+    S <: Complex && (total += bytes_product(max(m, n), k, sizeof(S)) + 63)
     total <= typemax(Int) || throw_gemm_pullback_workspace_dims(m, n, k)
     return Int(total)
 end

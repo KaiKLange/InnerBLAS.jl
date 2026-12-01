@@ -42,8 +42,14 @@ function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVec
     return symv!(uplo, a, A, x, b, y, plain_algorithm(symv!, A, x, y))
 end
 function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
+               β::Number, y::AbstractVector, ws::Workspace)
+    a = plain_scalar(:symv!, :α, α, A, x, y)
+    b = plain_scalar(:symv!, :β, β, A, x, y)
+    return symv!(uplo, a, A, x, b, y, ws, plain_algorithm(symv!, A, x, y))
+end
+function symv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=plain_algorithm(symv!, A, x, y))
+               alg::Algorithm)
     return symv_checked!(:symv!, Val(false), uplo_flag(uplo), α, A, x, β, y, ws, alg)
 end
 function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
@@ -56,8 +62,14 @@ function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVec
     return hemv!(uplo, a, A, x, b, y, plain_algorithm(hemv!, A, x, y))
 end
 function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
+               β::Number, y::AbstractVector, ws::Workspace)
+    a = plain_scalar(:hemv!, :α, α, A, x, y)
+    b = plain_scalar(:hemv!, :β, β, A, x, y)
+    return hemv!(uplo, a, A, x, b, y, ws, plain_algorithm(hemv!, A, x, y))
+end
+function hemv!(uplo::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=plain_algorithm(hemv!, A, x, y))
+               alg::Algorithm)
     return symv_checked!(:hemv!, Val(true), uplo_flag(uplo), α, A, x, β, y, ws, alg)
 end
 

@@ -110,8 +110,9 @@ potri_pullback_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemm
 function potri_pullback_bytes(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:potri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:potri_pullback!, alg, NoElements{T}())
-    kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
-    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
+    S = widened(alg, T)
+    kernels = max(trsm_workspace_size(S, 'L', n, n, alg), trsm_workspace_size(S, 'R', n, n, alg))
+    total = bytes_product(n, n, sizeof(S)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:potri_pullback_workspace_size, :n => n)
     return Int(total)

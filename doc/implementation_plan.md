@@ -36,17 +36,11 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Shared policy resolution and derivatives
 
-- Extend shared policy resolution beyond the existing GEMM/SYMM and TRSM role
-  helpers. Resolve compute type, scalar kinds, algorithm support and operand
-  access consistently in execution, workspace queries, accuracy queries and
-  derivatives. Verify that type-only queries bound array-dependent choices.
-  The entry points with a workspace and the level 1, rank-one and
-  composition entry points without an algorithm pass their scalars
-  unconverted (`plain_scalar` serves the others), so their first call with
-  integer scalars compiles the checked entry point (5 to 17 ms). The first
-  call of `gemm!` without an algorithm and without a workspace with integer
-  scalars also compiles its entry point (7 to 11 ms on the Xeon W-2145,
-  against 0.3 to 2.2 ms with scalars of the element type).
+- Measure first-call compilation with integer scalars on the extended plain
+  entry points, including calls with workspace. Investigate the residual
+  first-call cost of workspace-free plain GEMM on x86. Extend shared operand
+  access and algorithm-support checks to compositions and their derivatives,
+  with mixed storage types and inactive operands.
 - Evaluate one structured matrix–vector product with a diagonal correction
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.

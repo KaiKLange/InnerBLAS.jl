@@ -17,8 +17,12 @@ part when `T` is real, and for a `y` that cannot hold values of `T`
 `y` for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
 """
+function axpy!(α::Number, x::AbstractVector, y::AbstractVector)
+    a = plain_scalar(:axpy!, :α, α, x, y)
+    return axpy!(a, x, y, plain_algorithm(axpy!, x, y))
+end
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
-               alg::Algorithm=plain_algorithm(axpy!, x, y))
+               alg::Algorithm)
     check_arrays(:axpy!, x, y)
     n = check_lengths(:axpy!, x, y)
     check_algorithm(:axpy!, alg, x, y)

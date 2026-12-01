@@ -50,8 +50,14 @@ function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVe
     return gemv!(trans, a, A, x, b, y, plain_algorithm(gemv!, A, x, y))
 end
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
+               β::Number, y::AbstractVector, ws::Workspace)
+    a = plain_scalar(:gemv!, :α, α, A, x, y)
+    b = plain_scalar(:gemv!, :β, β, A, x, y)
+    return gemv!(trans, a, A, x, b, y, ws, plain_algorithm(gemv!, A, x, y))
+end
+function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector, ws::Workspace,
-               alg::Algorithm=plain_algorithm(gemv!, A, x, y))
+               alg::Algorithm)
     return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, ws, alg)
 end
 
@@ -66,8 +72,14 @@ function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
     return gemv!(a, opA, x, b, y, plain_algorithm(gemv!, opA, x, y))
 end
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
+               y::AbstractVector, ws::Workspace)
+    a = plain_scalar(:gemv!, :α, α, opA, x, y)
+    b = plain_scalar(:gemv!, :β, β, opA, x, y)
+    return gemv!(a, opA, x, b, y, ws, plain_algorithm(gemv!, opA, x, y))
+end
+function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
                y::AbstractVector, ws::Workspace,
-               alg::Algorithm=plain_algorithm(gemv!, opA, x, y))
+               alg::Algorithm)
     flag, A = unwrap_op(opA)
     return gemv_checked!(flag, α, A, x, β, y, ws, alg)
 end

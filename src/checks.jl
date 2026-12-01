@@ -250,6 +250,27 @@ function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) wher
     return convert(T, store_value(T, a))
 end
 
+# A Hermitian update keeps its diagonal real. In paired updates the second
+# product uses conj(α), so only β has to be real. The pullback's β scales
+# the input cotangent, which may be complex.
+@inline function scalar_role(kernel::Symbol, name::Symbol, ::Type{T}) where {T}
+    if kernel in (:herk!, :herkw!, :hecong!, :pocong!) ||
+       (kernel in (:her2k!, :he2cong!) && name === :β) ||
+       (kernel in (:her!, :herk_pullback!) && name === :α) ||
+       (kernel === :rot! && name === :c)
+        return real(T)
+    end
+    return T
+end
+
+@inline product_scalar(kernel::Symbol, name::Symbol, T::Type, value::Number) =
+    convert_scalar(kernel, name, scalar_role(kernel, name, T), value)
+
+# Shared symmetric/Hermitian drivers carry the real-only role in their flag.
+# Using that flag keeps each scalar concrete through the packed kernels.
+@inline product_scalar(kernel::Symbol, name::Symbol, T::Type, value::Number, real_only::Val) =
+    convert_scalar(kernel, name, real_only === Val(true) ? real(T) : T, value)
+
 @noinline throw_dropped_components(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =
     throw(ArgumentError("$kernel: $name = $a has components that the compute type $T " *
                         "cannot hold"))

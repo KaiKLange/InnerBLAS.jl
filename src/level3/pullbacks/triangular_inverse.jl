@@ -95,9 +95,10 @@ trtri_pullback_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemm
 function trtri_pullback_bytes(::Type{T}, n::Integer, alg::Algorithm) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:trtri_pullback!, alg, NoElements{T}())
-    kernels = max(pullback_trmm_workspace_size(T, 'L', 'C', n, n, alg),
-                  pullback_trmm_workspace_size(T, 'R', 'C', n, n, alg))
-    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
+    S = widened(alg, T)
+    kernels = max(pullback_trmm_workspace_size(S, 'L', 'C', n, n, alg),
+                  pullback_trmm_workspace_size(S, 'R', 'C', n, n, alg))
+    total = bytes_product(n, n, sizeof(S)) + 63 + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     return Int(total)

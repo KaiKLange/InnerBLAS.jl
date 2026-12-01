@@ -40,23 +40,41 @@ not alias `x` or `A`, lets `Vectorized` copy a strided `x` of the element
 type of a unit-stride `A` of a BLAS type into it once, with the same bits:
 without it, each column loads the strided elements of its rows again.
 """
+function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix)
+    a = plain_scalar(:syr!, :α, α, x, A)
+    return syr!(uplo, a, x, A, plain_algorithm(syr!, x, A))
+end
 function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=plain_algorithm(syr!, x, A))
+              alg::Algorithm)
     syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, nothing, alg)
     return A
 end
 function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              ws::Workspace, alg::Algorithm=plain_algorithm(syr!, x, A))
+              ws::Workspace)
+    a = plain_scalar(:syr!, :α, α, x, A)
+    return syr!(uplo, a, x, A, ws, plain_algorithm(syr!, x, A))
+end
+function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
+              ws::Workspace, alg::Algorithm)
     syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
+function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix)
+    a = plain_scalar(:her!, :α, α, x, A)
+    return her!(uplo, a, x, A, plain_algorithm(her!, x, A))
+end
 function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              alg::Algorithm=plain_algorithm(her!, x, A))
+              alg::Algorithm)
     syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, nothing, alg)
     return A
 end
 function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
-              ws::Workspace, alg::Algorithm=plain_algorithm(her!, x, A))
+              ws::Workspace)
+    a = plain_scalar(:her!, :α, α, x, A)
+    return her!(uplo, a, x, A, ws, plain_algorithm(her!, x, A))
+end
+function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
+              ws::Workspace, alg::Algorithm)
     syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
@@ -94,24 +112,44 @@ The quick paths, errors, algorithms and workspace are those of
 differ; the workspace holds a copy of each strided vector operand.
 """
 function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
-               A::AbstractMatrix, alg::Algorithm=plain_algorithm(syr2!, x, y, A))
+               A::AbstractMatrix)
+    a = plain_scalar(:syr2!, :α, α, x, y, A)
+    return syr2!(uplo, a, x, y, A, plain_algorithm(syr2!, x, y, A))
+end
+function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, alg::Algorithm)
     syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, nothing, alg)
     return A
 end
 function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:syr2!, :α, α, x, y, A)
+    return syr2!(uplo, a, x, y, A, ws, plain_algorithm(syr2!, x, y, A))
+end
+function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(syr2!, x, y, A))
+               alg::Algorithm)
     syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
 function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
-               A::AbstractMatrix, alg::Algorithm=plain_algorithm(her2!, x, y, A))
+               A::AbstractMatrix)
+    a = plain_scalar(:her2!, :α, α, x, y, A)
+    return her2!(uplo, a, x, y, A, plain_algorithm(her2!, x, y, A))
+end
+function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, alg::Algorithm)
     syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, nothing, alg)
     return A
 end
 function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:her2!, :α, α, x, y, A)
+    return her2!(uplo, a, x, y, A, ws, plain_algorithm(her2!, x, y, A))
+end
+function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, ws::Workspace,
-               alg::Algorithm=plain_algorithm(her2!, x, y, A))
+               alg::Algorithm)
     syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
@@ -178,7 +216,7 @@ function syr_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::Abst
     check_algorithm(kernel, alg, x, A)
     T = compute_type(alg, x, A)
     check_result_type(kernel, T, A, :A)
-    αT = convert_scalar(kernel, :α, herm === Val(true) ? real(T) : T, α)
+    αT = product_scalar(kernel, :α, T, α, herm)
     ws === nothing || check_workspace(kernel, ws, syr_workspace_size(T, n, alg))
     (n == 0 || exact_zero(αT)) && return nothing
     h = T <: Real ? Val(false) : herm

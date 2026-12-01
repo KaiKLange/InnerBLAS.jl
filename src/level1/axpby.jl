@@ -23,8 +23,13 @@ that cannot hold values of `T` (`check_result_type`): a real `y` for a complex
 `T`, or an integer or rational `y` for floating-point data. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 [`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
 """
+function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector)
+    a = plain_scalar(:axpby!, :α, α, x, y)
+    b = plain_scalar(:axpby!, :β, β, x, y)
+    return axpby!(a, x, b, y, plain_algorithm(axpby!, x, y))
+end
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
-                alg::Algorithm=plain_algorithm(axpby!, x, y))
+                alg::Algorithm)
     axpby_checked!(α, x, β, y, alg)
     return y
 end

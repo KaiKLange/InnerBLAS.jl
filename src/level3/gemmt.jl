@@ -61,7 +61,14 @@ function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, 
 end
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Algorithm=plain_algorithm(gemmt!, A, B, C))
+                ws::Workspace)
+    a = plain_scalar(:gemmt!, :α, α, A, B, C)
+    b = plain_scalar(:gemmt!, :β, β, A, B, C)
+    return gemmt!(uplo, transA, transB, a, A, B, b, C, ws, plain_algorithm(gemmt!, A, B, C))
+end
+function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
+                A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace, alg::Algorithm)
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, ws, alg)
 end
 

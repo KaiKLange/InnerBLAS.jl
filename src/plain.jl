@@ -12,27 +12,19 @@
 const PLAIN_FAST = Fast()
 plain_algorithm(args...) = PLAIN_FAST
 
-# The scalars that convert to a BLAS type without an error.
+# A plain call with machine scalars can reuse the checked method compiled for
+# the arrays' BLAS type. Keep a complex value in a real-only role untouched
+# until validation: its imaginary part may vanish when rounded to storage.
 const MachineReal = Union{Bool,Base.BitInteger,Base.IEEEFloat}
 const MachineScalar = Union{MachineReal,Complex{<:MachineReal}}
 
-# `plain_scalar(kernel, name, a, arrays...)`: the scalar `a` of a call of
-# `kernel` without an algorithm on `arrays`, converted as the checked entry
-# point converts it (`convert_scalar`) when the compute type of the arrays is
-# a BLAS type and `a` is an integer or a floating-point number of the machine
-# or a complex number of them; `a` itself otherwise, which includes a complex
-# `a` for a real compute type, whose check stays in the entry point. The
-# conversion cannot raise an error and gives the value that the entry point
-# computes with, so the results are those of the call with `a`. The entry
-# point then runs with scalars of the compute type, and a call with integer
-# scalars, as `gemm!(1, A, B, 0, C)`, takes the compiled code of the call
-# with floating-point scalars: its first call compiles the small entry
-# method only.
 @inline plain_scalar(::Symbol, ::Symbol, a::Number, arrays::AbstractArray...) = a
 @inline function plain_scalar(kernel::Symbol, name::Symbol, a::MachineScalar,
                               arrays::AbstractArray...)
     T = compute_type(arrays...)
-    (is_blas_type(T) && (a isa Real || T <: Complex)) || return a
+    is_blas_type(T) || return a
+    T = scalar_role(kernel, name, T)
+    (a isa Real || T <: Complex) || return a
     return convert_scalar(kernel, name, T, a)
 end
 

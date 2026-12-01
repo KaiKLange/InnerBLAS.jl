@@ -106,8 +106,12 @@ unit-diagonal convention as in [`trsv!`](@ref)`(A, x)`. Arithmetic,
 workspace requirements and aliasing follow the flag form of [`trsm!`](@ref)
 on the underlying matrix.
 """
+function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix)
+    a = plain_scalar(:trsm!, :α, α, A, B)
+    return trsm!(side, a, A, B, plain_algorithm(trsm!, A, B))
+end
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               alg::Algorithm=plain_algorithm(trsm!, A, B))
+               alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     # The workspace of the task, as in the flag form.
     if alg isa Fast
@@ -118,7 +122,12 @@ function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::Abstract
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=plain_algorithm(trsm!, A, B))
+               ws::Workspace)
+    a = plain_scalar(:trsm!, :α, α, A, B)
+    return trsm!(side, a, A, B, ws, plain_algorithm(trsm!, A, B))
+end
+function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
 end
@@ -132,8 +141,12 @@ unit-diagonal convention as in [`trsv!`](@ref)`(A, x)`. Arithmetic,
 workspace requirements and aliasing follow the flag form of [`trmm!`](@ref)
 on the underlying matrix.
 """
+function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix)
+    a = plain_scalar(:trmm!, :α, α, A, B)
+    return trmm!(side, a, A, B, plain_algorithm(trmm!, A, B))
+end
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               alg::Algorithm=plain_algorithm(trmm!, A, B))
+               alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     # The workspace of the task, as in the flag form.
     if alg isa Fast
@@ -144,7 +157,12 @@ function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::Abstract
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
-               ws::Workspace, alg::Algorithm=plain_algorithm(trmm!, A, B))
+               ws::Workspace)
+    a = plain_scalar(:trmm!, :α, α, A, B)
+    return trmm!(side, a, A, B, ws, plain_algorithm(trmm!, A, B))
+end
+function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
 end

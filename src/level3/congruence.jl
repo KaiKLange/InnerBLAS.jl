@@ -67,13 +67,27 @@ algorithms, invalid scalar or output types, or a short workspace.
 """
 function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
-                 ws::Workspace, alg::Algorithm=plain_algorithm(sycong!, A, U, C))
+                 ws::Workspace)
+    a = plain_scalar(:sycong!, :α, α, A, U, C)
+    b = plain_scalar(:sycong!, :β, β, A, U, C)
+    return sycong!(uploC, trans, uploA, a, A, U, b, C, ws, plain_algorithm(sycong!, A, U, C))
+end
+function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                 A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
+                 ws::Workspace, alg::Algorithm)
     return congruence_update!(:sycong!, Val(false), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
 function hecong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
-                 ws::Workspace, alg::Algorithm=plain_algorithm(hecong!, A, U, C))
+                 ws::Workspace)
+    a = plain_scalar(:hecong!, :α, α, A, U, C)
+    b = plain_scalar(:hecong!, :β, β, A, U, C)
+    return hecong!(uploC, trans, uploA, a, A, U, b, C, ws, plain_algorithm(hecong!, A, U, C))
+end
+function hecong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                 A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
+                 ws::Workspace, alg::Algorithm)
     return congruence_update!(:hecong!, Val(true), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
@@ -107,9 +121,14 @@ when a complex `C` is of the other kind than `A`, and the errors of the flag
 form.
 """
 function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Number,
+                     C::SymmetricWrapper, ws::Workspace)
+    f, basis, trans = congruence_form(A, U, C)
+    f(C.uplo, trans, A.uplo, α, parent(A), basis, β, parent(C), ws)
+    return C
+end
+function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Number,
                      C::SymmetricWrapper, ws::Workspace,
-                     alg::Algorithm=plain_algorithm(sycong!, parent(A), unwrap_basis(U),
-                                                      parent(C)))
+                     alg::Algorithm)
     f, basis, trans = congruence_form(A, U, C)
     f(C.uplo, trans, A.uplo, α, parent(A), basis, β, parent(C), ws, alg)
     return C
@@ -131,8 +150,6 @@ congruence_basis(U::Transpose, ::Val{false}) = (parent(U), 'N')
 congruence_basis(U::Adjoint, ::Val{true}) = (parent(U), 'N')
 congruence_basis(U::Transpose{<:Real}, ::Val{true}) = (parent(U), 'N')
 congruence_basis(U::Adjoint{<:Real}, ::Val{false}) = (parent(U), 'N')
-unwrap_basis(U::AbstractMatrix) = U
-unwrap_basis(U::Union{Transpose,Adjoint}) = parent(U)
 
 @noinline throw_congruence_kind(herm::Bool) =
     throw(ArgumentError("congruence!: C must be " * (herm ? "Hermitian" : "Symmetric") *
@@ -167,9 +184,8 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     T = compute_type(alg, A, U, C)
     alg isa Split && check_split_type(kernel, T)
     check_result_type(kernel, T, C, :C)
-    S = herm === Val(true) ? real(T) : T
-    αT = convert_scalar(kernel, :α, S, α)
-    βT = convert_scalar(kernel, :β, S, β)
+    αT = product_scalar(kernel, :α, T, α, herm)
+    βT = product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
@@ -567,8 +583,14 @@ arithmetic allocates on every operation, keeps the intermediate in an array
 that the call allocates, since the byte workspace holds bits types only.
 """
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
+                 U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:pocong!, :α, α, F, U, C)
+    b = plain_scalar(:pocong!, :β, β, F, U, C)
+    return pocong!(uploC, uploF, a, F, U, b, C, ws, plain_algorithm(pocong!, F, U, C))
+end
+function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
                  U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
-                 alg::Algorithm=plain_algorithm(pocong!, F, U, C))
+                 alg::Algorithm)
     alg = reference_precision(alg)
     lowerC = uplo_flag(uploC) isa Lower
     lowerF = uplo_flag(uploF) isa Lower
@@ -578,8 +600,8 @@ function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::Abstra
     T = compute_type(alg, F, U, C)
     solve_supported(T) || throw_solve_type(:pocong!, T)
     check_result_type(:pocong!, T, C, :C)
-    αT = convert_scalar(:pocong!, :α, real(T), α)
-    βT = convert_scalar(:pocong!, :β, real(T), β)
+    αT = product_scalar(:pocong!, :α, T, α)
+    βT = product_scalar(:pocong!, :β, T, β)
     check_workspace(:pocong!, ws, pocong_workspace_size(T, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : Val(true)
@@ -670,15 +692,31 @@ Raises the errors of `sycong!`, with a `DimensionMismatch` unless `U` and
 """
 function sy2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                   A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
+                  C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:sy2cong!, :α, α, A, U, V, C)
+    b = plain_scalar(:sy2cong!, :β, β, A, U, V, C)
+    return sy2cong!(uploC, trans, uploA, a, A, U, V, b, C, ws,
+                    plain_algorithm(sy2cong!, A, U, V, C))
+end
+function sy2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                  A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
                   C::AbstractMatrix, ws::Workspace,
-                  alg::Algorithm=plain_algorithm(sy2cong!, A, U, V, C))
+                  alg::Algorithm)
     return paired_congruence!(:sy2cong!, Val(false), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
 end
 function he2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                   A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
+                  C::AbstractMatrix, ws::Workspace)
+    a = plain_scalar(:he2cong!, :α, α, A, U, V, C)
+    b = plain_scalar(:he2cong!, :β, β, A, U, V, C)
+    return he2cong!(uploC, trans, uploA, a, A, U, V, b, C, ws,
+                    plain_algorithm(he2cong!, A, U, V, C))
+end
+function he2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                  A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
                   C::AbstractMatrix, ws::Workspace,
-                  alg::Algorithm=plain_algorithm(he2cong!, A, U, V, C))
+                  alg::Algorithm)
     return paired_congruence!(:he2cong!, Val(true), uplo_flag(uploC), trans,
                               uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
 end
@@ -700,7 +738,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     T = compute_type(alg, A, U, V, C)
     check_result_type(kernel, T, C, :C)
     αT = convert_scalar(kernel, :α, T, α)
-    βT = convert_scalar(kernel, :β, herm === Val(true) ? real(T) : T, β)
+    βT = product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, sy2cong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
