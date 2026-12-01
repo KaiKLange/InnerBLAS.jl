@@ -1,0 +1,175 @@
+# Apple M1 product, indexed-view and first-call measurements
+
+## Padded Float32 TRMM
+
+The table gives packed time divided by unpacked time for left, lower,
+non-transposed TRMM. Each range covers two independent input seeds at each
+of one and two simultaneous Julia callers. Each caller used one BLAS thread.
+Both arms used the narrow diagonal tile from the [November 30 M1
+study](../2026-11-30_m1_trmm/README.md). Each input passed the numerical
+check, both arms gave identical bits, and each timed kernel allocated zero
+bytes.
+
+| Order | 6 right-hand sides | 7 right-hand sides | 8 right-hand sides |
+|---:|---:|---:|---:|
+| 112 | 0.678–0.694 | 0.815–0.820 | 0.768–0.784 |
+| 128 | 0.688–0.694 | 0.803–0.811 | 0.770–0.778 |
+| 132 | 0.894–0.910 | 1.007–1.011 | 0.956–0.965 |
+| 135 | 0.972–1.005 | 1.062–1.066 | 1.008–1.042 |
+| 136 | 0.911–0.922 | 1.017–1.024 | 0.963–0.974 |
+| 137 | 0.971–0.976 | 1.059–1.066 | 1.008–1.043 |
+| 140 | 0.932–0.947 | 1.030–1.070 | 0.979–0.985 |
+| 144 | 0.690–0.711 | 0.870–0.875 | 0.824–0.850 |
+
+At seven right-hand sides, packing saves 18–19% at order 112, costs 1.7–2.4%
+at 136 and saves 12–13% at 144. The direction changes with both dimensions.
+At order 136 six and eight right-hand sides favor packing. These observations
+rule out a single minimum order for this region on the candidate tile.
+
+Four of ten sessions met the power and 5% calibration-drift criteria.
+Each case has 30 adjacent, order-balanced timing blocks. The same-arm control
+ratios in qualifying sessions were 0.992–1.005, and the shortest timed batch
+was 37.5 times the clock threshold. The case table retains the paired 95%
+intervals, timing floors and disturbed sessions. Ratios refer to the recorded
+inputs, compiler and candidate. They do not establish a portable default.
+
+## First call with integer and native scalars
+
+Each cell is the median elapsed time in milliseconds from three fresh Julia
+processes. The process loaded InnerBLAS and prepared the arrays and workspace
+before timing the first public call. The baseline is `e02cdb99`; `e447ef96`
+added scalar conversion at the plain entry points. The array type is Float64.
+Native scalars are Float64, and integer scalars are Int64. Weighted GEMM uses
+a caller-owned workspace. The trial order was shuffled within each repetition.
+
+| Operation | Integer, before | Integer, after | Native, before | Native, after |
+|---|---:|---:|---:|---:|
+| AXPY, length 16 | 3.84 | 2.79 | 0.12 | 0.13 |
+| SYR, order 16 | 6.27 | 4.89 | 0.44 | 0.19 |
+| Weighted GEMM, order 16 | 462.56 | 459.57 | 462.72 | 460.95 |
+
+Integer AXPY and SYR had lower median first-call times after the change.
+One baseline integer AXPY took 43.4 ms. The weighted GEMM ranges overlap for
+both scalar types. Compilation accounts for nearly its entire first-call time.
+All 36 numerical checks passed and every warm call recorded zero compilation
+time. These are first calls inside an initialized process. Package loading and
+image construction are outside the timer. With three repetitions, the absolute
+times and ranges are more informative than a precise percentage improvement.
+[Individual call and compilation times](latency.csv)
+
+## Float32 batched GEMV workspace
+
+Each arm used the same Fast GEMM route, inputs and output allocation. The
+column-sized workspace ran unpacked. The larger workspace came from
+`gemv_batch_workspace_size(Float32, n, n, b)` and enabled packing. Both arms
+produced identical bits, passed the independent matrix-product check and
+allocated zero bytes. Each range contains the median packed/unpacked time
+from each of two independently seeded, power-stable sessions with calibration
+drift under 5%. Two additional sessions exceeded the drift limit.
+
+| Order | Right-hand sides | No transpose | Transpose |
+|---:|---:|---:|---:|
+| 512 | 8 | 1.758–1.762 | 1.000–1.006 |
+| 512 | 16 | 1.392–1.447 | 0.775–0.776 |
+| 768 | 8 | 1.592–1.648 | 1.000–1.002 |
+| 768 | 16 | 1.438–1.446 | 0.774–0.777 |
+
+For these dense squares, packing helped transposed batches with 16 columns.
+The smaller workspace was faster on every non-transposed batch. At eight
+columns the transposed times were close enough that these runs give little
+reason to prefer either workspace. With four columns, the GEMM driver at these
+orders uses no packing scratch, so the batch query returns the column size.
+The results cover one Julia caller on this M1. [All batch sessions](batch.csv)
+
+## Indexed output views
+
+A public `axpy!` into a shuffled view checks for repeated indices on every
+call. At length 30,000, median call time fell from 216.54 ms on `23d21f6d` to
+0.0583 ms on `07896d10`. At 1,000 and 10,000 indices the corresponding
+medians fell from 0.244 and 24.05 ms to 0.00158 and 0.0164 ms. Both revisions
+allocated zero bytes, computed the expected output, and rejected a duplicate
+inserted after timing. Each revision used seven warm calls on the same seeded
+permutation in one AC-powered process. The index values here span a dense
+range. Widely separated values can require additional passes through the
+index vector. [Individual size results](indexed.csv)
+
+## Small dense SYMM and HEMM
+
+Two exploratory sessions on `55774b30` compared a plain call with warm
+task scratch for dense squares of orders 2, 4, 8, 16, 24, 32, 48 and 63.
+Real cases used SYMM and complex cases used HEMM, with an upper stored
+triangle on either side. Each arm passed a dense matrix-product check.
+The ranges below give borrowed/plain median time ratios over the tested
+orders at or above the selected minimum, across the two seeds.
+
+| Storage | Left minimum | Left ratio | Right minimum | Right ratio |
+|---|---:|---:|---:|---:|
+| Float32 | 16 | 0.304–0.484 | 24 | 0.781–0.924 |
+| Float64 | 16 | 0.476–0.622 | 16 | 0.685–0.866 |
+| ComplexF32 | 16 | 0.514–0.709 | 48 | 0.743–0.809 |
+| ComplexF64 | 16 | 0.598–0.766 | 16 | 0.590–0.789 |
+
+These sessions used integer scalars and did not record calibration drift or
+continuous power state. Their same-arm median ratios ranged from 0.984 to
+1.016. The borrowing benchmark wrapper reported 32 bytes. Direct public
+calls with native scalars on the revised tree used zero bytes after warm-up
+at orders 16, 32, 63 and 64 for left Float32 SYMM and ComplexF64 HEMM.
+The crossover evidence is preliminary, especially for right Float32. The
+calibrated `small` study covers native scalars and complex SYMM as well.
+[Exploratory case results](small-pilot.csv)
+
+## Unchanged-precision comparisons
+
+The `unchanged` study compares `Widened{real(T)}(Fast())` on revision
+`55774b30` with ordinary Fast on the same inputs in each of the four BLAS
+types. It covers ASUM, NRM2 and AXPBY at lengths 1,023 and 8,192, and real
+SYMV or complex HEMV at orders 64 and 193. An attempted session crossed
+from AC to battery and Low Power Mode, and its calibration drift reached
+38%. It provides no qualified speed estimate. The reproduction command
+below runs the comparison on fresh inputs and records the power samples.
+
+## Reproduction
+
+Use Julia 1.13.0 on Apple M1, Python 3.11 or later and the pinned benchmark
+environment. Set `JULIA_IMAGE_THREADS=1`, `JULIA_NUM_PRECOMPILE_TASKS=1` and
+`OPENBLAS_NUM_THREADS=1`. Set `JULIA_DEPOT_PATH` to a depot with the benchmark
+dependencies. Each command runs one Julia process at a time on AC power with
+Low Power Mode off. The first-call comparison builds separate native package
+images for the two local Git revisions. The TRMM comparison uses the native
+candidate checkout and depot from the [narrow diagonal tile study](../2026-11-30_m1_trmm/README.md).
+
+From this directory, with `scratch` outside the repository:
+
+```sh
+python3 run.py trmm "$julia_bin" "$scratch" --candidate "$candidate" --candidate-depot "$candidate_depot"
+python3 run.py latency "$julia_bin" "$scratch"
+python3 verify.py trmm "$scratch/trmm" --rebuilt-image
+python3 verify.py latency "$scratch/latency"
+python3 run.py batch "$julia_bin" "$scratch"
+python3 run.py indexed "$julia_bin" "$scratch" --candidate-revision 07896d10
+python3 verify.py batch "$scratch/batch"
+python3 verify.py indexed "$scratch/indexed"
+# Independent comparisons for small products and unchanged-precision widening
+python3 run.py small "$julia_bin" "$scratch"
+python3 run.py unchanged "$julia_bin" "$scratch"
+python3 verify.py small "$scratch/small"
+python3 verify.py unchanged "$scratch/unchanged"
+```
+
+The [raw records](records.tar.gz) contain the individual trials and the power
+samples from the monitored sessions. To reproduce the CSV files from those
+records, extract the archive and invoke each verifier on its study directory:
+
+```sh
+mkdir -p "$scratch/archived"
+tar -xzf records.tar.gz -C "$scratch/archived"
+for study in trmm latency batch indexed small-pilot; do
+    python3 verify.py "$study" "$scratch/archived/$study" > "$scratch/$study.csv"
+    cmp "$study.csv" "$scratch/$study.csv"
+done
+```
+
+To verify the archived TRMM records, omit `--rebuilt-image` to check the
+original native image digest. The verifier checks the candidate source,
+harness revision, manifest, script, calibration, power, timing order,
+allocation checks and numerical results. [Per-session TRMM comparisons](trmm.csv)
