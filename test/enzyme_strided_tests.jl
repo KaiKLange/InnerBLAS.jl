@@ -226,3 +226,48 @@ end
         @test only(C.dval) == 1f0
     end
 end
+
+@testitem "Enzyme strided SYMM with a constant triangle and two shadow directions" tags = [:enzyme, :ad] setup = [StridedDerivativeCases] begin
+    using Enzyme, LinearAlgebra, StableRNGs
+    rng = StableRNG(20261201)
+    pad = StridedDerivativeCases.padded
+    A, B, C = pad(randn(rng, 3, 3)), pad(randn(rng, 4, 3)), pad(randn(rng, 4, 3))
+    S = Matrix(Symmetric(A, :L))
+    initial = map(copy, (A, B, C))
+    dB, dC = ntuple(_ -> pad(randn(rng, 4, 3)), 2), ntuple(_ -> pad(randn(rng, 4, 3)), 2)
+    directions = map((v,w) -> 0.75v*S - 0.25w, dB, dC)
+    product!(a,b,c) = (InnerBLAS.symm!('R', 'L', 0.75, a, b, -0.25, c); nothing)
+    autodiff(Forward, Const(product!), Const, Const(A), BatchDuplicated(B, dB), BatchDuplicated(C, dC))
+    @test C ≈ 0.75B*S - 0.25initial[3]
+    @test all(map(≈, dC, directions))
+    copyto!(C, initial[3])
+    seeds = map(copy, dC)
+    bars = map((v,g) -> v + 0.75g*S', dB, seeds)
+    autodiff(Reverse, Const(product!), Const, Const(A), BatchDuplicated(B, dB), BatchDuplicated(C, dC))
+    @test all(map(≈, dB, bars))
+    @test all(map((v,g) -> v ≈ -0.25g, dC, seeds))
+    @test A == initial[1] && B == initial[2]
+    @test all(StridedDerivativeCases.intact, (A,B,C,dB...,dC...))
+end
+
+@testitem "Enzyme strided POTRS with a constant factor and two shadow directions" tags = [:enzyme_factorizations, :ad] setup = [StridedDerivativeCases] begin
+    using Enzyme, LinearAlgebra, StableRNGs
+    rng = StableRNG(20261202)
+    pad = StridedDerivativeCases.padded
+    U = triu(randn(rng, 4, 4)) + 4I
+    H = U'*U
+    A, B = pad(Matrix(U)), pad(randn(rng, 4, 2))
+    initial = copy(B)
+    dB = ntuple(_ -> pad(randn(rng, 4, 2)), 2)
+    directions = map(v -> H \ v, dB)
+    solve!(a,b) = (InnerBLAS.potrs!('U', a, b); nothing)
+    autodiff(Forward, Const(solve!), Const, Const(A), BatchDuplicated(B, dB))
+    @test B ≈ H \ initial
+    @test all(map(≈, dB, directions))
+    copyto!(B, initial)
+    bars = map(g -> H' \ g, dB)
+    autodiff(Reverse, Const(solve!), Const, Const(A), BatchDuplicated(B, dB))
+    @test all(map(≈, dB, bars))
+    @test A == U
+    @test all(StridedDerivativeCases.intact, (A,B,dB...))
+end
