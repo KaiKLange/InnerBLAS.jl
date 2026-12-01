@@ -85,6 +85,9 @@ def warm(records, study):
     scripts = Path(__file__).resolve().parent
     paths = sorted(records.glob(study+"-*.toml.gz"))
     assert len(paths) >= 2
+    revision = ("23d21f6dfaeb990cb5ad67cd67cb5f67ed8178bb" if study == "batch" else
+                "55774b30ba1732b2837d52dcb89728ccbccfb70c")
+    qualified_seeds = set()
     for path in paths:
         prefix = path.name.removesuffix(".toml.gz")
         seed = int(prefix.rsplit("-",1)[1])
@@ -98,18 +101,23 @@ def warm(records, study):
             samples = list(csv.DictReader(source))
         assert len(samples) >= 2
         steady = all(r["ac"] == r["low_power_mode_off"] == "1" for r in samples)
-        assert d["revision"].startswith("23d21f6d" if study == "batch" else "55774b30")
+        assert d["revision"] == revision
         assert d["cpu"] == "apple-m1" and d["julia"] == "1.13.0"
+        qualified = steady and drift <= .05
+        if qualified:
+            qualified_seeds.add(seed)
         seen = set()
         for r in d["rows"]:
             assert r["seed"] == seed and len(r["ratios"]) == len(r["controls"]) == 24
             key = tuple(r[k] for k in keys)
             assert key not in seen and all(math.isfinite(x) and x > 0 for x in r["controls"]+r["ratios"])
             seen.add(key)
+            assert r["allocations"] == [0,0]
             if study == "batch":
-                assert r["sizes"][0] < r["sizes"][1] and r["allocations"] == [0,0]
-            out.writerow([seed,int(steady and drift<=.05),100*drift,*key,*r["allocations"],median(r["ratios"]),median(r["controls"])])
+                assert r["sizes"][0] < r["sizes"][1]
+            out.writerow([seed,int(qualified),100*drift,*key,*r["allocations"],median(r["ratios"]),median(r["controls"])])
         assert seen == grid
+    assert len(qualified_seeds) >= 2, f"{study} needs two independently qualified seeds"
 
 
 def small_pilot(records):

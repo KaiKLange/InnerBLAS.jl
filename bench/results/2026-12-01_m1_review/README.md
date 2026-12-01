@@ -95,38 +95,67 @@ index vector. [Individual size results](indexed.csv)
 
 ## Small dense SYMM and HEMM
 
-Two exploratory sessions on `55774b30` compared a plain call with warm
-task scratch for dense squares of orders 2, 4, 8, 16, 24, 32, 48 and 63.
-Real cases used SYMM and complex cases used HEMM, with an upper stored
-triangle on either side. Each arm passed a dense matrix-product check.
-The ranges below give borrowed/plain median time ratios over the tested
-orders at or above the selected minimum, across the two seeds.
+Warm task scratch reduced the time for every tested square at or above
+the current minimum for its side and storage type. Both arms used native
+real scalars, the upper stored triangle, and the same input and output
+arrays. The plain arm used the workspace-free policy on revision
+`55774b30`. The other arm borrowed already allocated task scratch.
+Both SYMM and HEMM ran for all four types at orders 2, 4, 8, 16, 24, 32,
+48 and 63. Ratios are borrowed time divided by plain time. Each range
+covers both kernels and both qualifying seeds.
 
-| Storage | Left minimum | Left ratio | Right minimum | Right ratio |
-|---|---:|---:|---:|---:|
-| Float32 | 16 | 0.304–0.484 | 24 | 0.781–0.924 |
-| Float64 | 16 | 0.476–0.622 | 16 | 0.685–0.866 |
-| ComplexF32 | 16 | 0.514–0.709 | 48 | 0.743–0.809 |
-| ComplexF64 | 16 | 0.598–0.766 | 16 | 0.590–0.789 |
+| Storage | Left minimum | At left minimum | Left, minimum through 63 | Right minimum | At right minimum | Right, minimum through 63 |
+|---|---:|---:|---:|---:|---:|---:|
+| Float32 | 16 | 0.332–0.404 | 0.295–0.486 | 24 | 0.702–0.864 | 0.702–0.904 |
+| Float64 | 16 | 0.451–0.547 | 0.438–0.552 | 16 | 0.660–0.877 | 0.601–0.877 |
+| ComplexF32 | 16 | 0.638–0.690 | 0.498–0.722 | 48 | 0.697–0.700 | 0.697–0.778 |
+| ComplexF64 | 16 | 0.727–0.738 | 0.592–0.738 | 16 | 0.712–0.737 | 0.589–0.758 |
 
-These sessions used integer scalars and did not record calibration drift or
-continuous power state. Their same-arm median ratios ranged from 0.984 to
-1.016. The borrowing benchmark wrapper reported 32 bytes. Direct public
-calls with native scalars on the revised tree used zero bytes after warm-up
-at orders 16, 32, 63 and 64 for left Float32 SYMM and ComplexF64 HEMM.
-The crossover evidence is preliminary, especially for right Float32. The
-calibrated `small` study covers native scalars and complex SYMM as well.
-[Exploratory case results](small-pilot.csv)
+Two of four AC sessions met the 5% calibration limit, with drift of
+2.1% and 4.8%. Same-arm control medians ranged from 0.978 to 1.012.
+Both arms passed the dense product oracle and allocated zero bytes in
+every qualifying case. Each measurement starts with warm scratch. The
+cost of creating or growing the task buffer falls outside these times.
+The measured grid supports the current cutoffs for these dense upper-triangle
+inputs. Orders between grid points, lower triangles, rectangular shapes and
+other machines need separate measurements. [Calibrated cases](small.csv)
+
+The earlier integer-scalar pilot used real SYMM and complex HEMM. Its
+borrowing wrapper reported 32 bytes and did not record calibration drift
+or continuous power state. [Pilot cases](small-pilot.csv)
 
 ## Unchanged-precision comparisons
 
-The `unchanged` study compares `Widened{real(T)}(Fast())` on revision
-`55774b30` with ordinary Fast on the same inputs in each of the four BLAS
-types. It covers ASUM, NRM2 and AXPBY at lengths 1,023 and 8,192, and real
-SYMV or complex HEMV at orders 64 and 193. An attempted session crossed
-from AC to battery and Low Power Mode, and its calibration drift reached
-38%. It provides no qualified speed estimate. The reproduction command
-below runs the comparison on fresh inputs and records the power samples.
+When `promote_type(F,T) == T`, ordinary Fast and `Widened{F}(Fast())`
+compute in the same precision. This study compares the native Fast schedule
+with the former widened fallback on revision `55774b30`, using identical
+seeded values and separate outputs. The table gives native time divided by
+fallback time. Each range spans the two tested sizes and both qualifying
+seeds. ASUM, NRM2 and AXPBY used lengths 1,023 and 8,192. Matrix-vector
+products used orders 64 and 193, an upper triangle, and zero output scale.
+AXPBY also used zero output scale.
+
+| Storage | ASUM | NRM2 | AXPBY | Real SYMV or complex HEMV |
+|---|---:|---:|---:|---:|
+| Float32 | 0.044–0.058 | 0.051–0.057 | 0.938–1.016 | 0.050–0.203 |
+| Float64 | 0.086–0.103 | 0.127–0.128 | 0.956–1.043 | 0.109–0.142 |
+| ComplexF32 | 0.043–0.048 | 0.050–0.053 | 0.968–1.025 | 0.094–0.269 |
+| ComplexF64 | 0.085–0.091 | 0.128–0.128 | 0.933–1.034 | 0.156–0.260 |
+
+Native Fast was faster for both reductions and for every matrix-vector
+case. AXPBY depended on type and size. At length 8,192, native Float32 AXPBY
+was faster on both seeds, while the Float64 comparison changed direction.
+These results support the native reduction and matrix-vector routes and
+give no general reason to switch AXPBY. Two of six AC sessions qualified,
+with calibration drift of 2.0% and 2.3%. The same-arm control medians ranged
+from 0.996 to 1.012. All qualifying calls passed their numerical oracle
+and allocated zero bytes. [Calibrated cases](unchanged.csv)
+
+Each session used Julia 1.13.0 and one BLAS thread on Apple M1. The harness
+checked the clean kernel revision before and after timing. The package-image
+target was recorded as `unknown`. Each case has 24 order-balanced paired
+blocks and a same-arm control. The CSVs include sessions above the 5% drift
+limit so the selection can be reproduced.
 
 ## Reproduction
 
@@ -163,7 +192,7 @@ records, extract the archive and invoke each verifier on its study directory:
 ```sh
 mkdir -p "$scratch/archived"
 tar -xzf records.tar.gz -C "$scratch/archived"
-for study in trmm latency batch indexed small-pilot; do
+for study in trmm latency batch indexed small-pilot small unchanged; do
     python3 verify.py "$study" "$scratch/archived/$study" > "$scratch/$study.csv"
     cmp "$study.csv" "$scratch/$study.csv"
 done

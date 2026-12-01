@@ -60,14 +60,10 @@ explicit algorithm or an explicit `Fast` choice.
   copy's gain changes sign. Confirm the single-seed aligned-copy crossovers on
   new inputs, negative vector strides and a second architecture.
   [M1 structured-kernel comparisons](../bench/results/2026-11-30_m1_structured_followup/README.md)
-- Qualify independent unchanged-precision ASUM, NRM2, AXPBY and SYMV/HEMV
-  comparisons on AC power. Measure the remaining mixed and strided inputs.
-  [M1 workspace and widening measurements](../bench/results/2026-11-28_m1_kernels/README.md)
-
-- Confirm the [small dense SYMM/HEMM task-workspace thresholds](../bench/results/2026-12-01_m1_review/README.md)
-  with calibrated native-scalar trials, especially complex SYMM and right
-  Float32. Check rectangles, stepped operands and another architecture before
-  extending the lower thresholds.
+- Extend the [M1 unchanged-precision comparisons](../bench/results/2026-12-01_m1_review/README.md#unchanged-precision-comparisons)
+  to mixed and strided inputs and nonzero output scales for AXPBY and SYMV/HEMV.
+- Test lower triangles, rectangles, stepped operands and a second architecture
+  before extending the [small SYMM/HEMM workspace cutoffs](../bench/results/2026-12-01_m1_review/README.md#small-dense-symm-and-hemm).
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
