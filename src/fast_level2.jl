@@ -52,6 +52,20 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     n = check_triangular_dims(kernel, A, x)
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
+    if ws !== nothing && !(flag isa NoTrans) && A isa StridedMatrix{T} &&
+       x isa StridedVector{T} && is_blas_type(T) && stride(A, 1) == 1 &&
+       stride(x, 1) != 1 && fast_copy_order(f, T, n)
+        # A contiguous vector also admits the blocked transposed solve.
+        check_result_type(kernel, T, x, :x)
+        GC.@preserve ws begin
+            offset = aligned_offset(UInt(pointer(ws)), 64)
+            tmp = view(workspace_matrix(T, ws, offset, n, 1), :, 1)
+            copyto!(tmp, x)
+            triangular_checked!(f, upper, flag, unit, A, tmp, nothing, alg)
+            copyto!(x, tmp)
+        end
+        return x
+    end
     d = default_algorithm(f, A, x)
     narrow = fast_narrow(f, d, flag, n)
     f === trsv! &&
@@ -60,6 +74,10 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     return triangular_checked!(f, upper, flag, unit, A, x, ws,
                                fast_peeled(d, peel_size(f, d, flag, A)))
 end
+
+# Orders with a measured gain from copying a strided vector on the M1.
+fast_copy_order(::typeof(trsv!), T, n) = n >= 95
+fast_copy_order(::typeof(trmv!), T, n) = (T === Float64 && n >= 193) || (T === Float32 && n >= 511)
 
 """
     FAST_NARROW_ORDERS = (trmv = 256, trsv = 128)

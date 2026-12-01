@@ -11,6 +11,8 @@ function fast_widened_dot(f::DotKernel, alg::Widened{F,<:Fast}, x::AbstractVecto
                           y::AbstractVector) where {F}
     check_arrays(nameof(f), x, y)
     S = dot_result_type(alg, x, y)
+    # The native complex Fast path uses interleaved lanes for homogeneous operands.
+    S <: Union{ComplexF32,ComplexF64} && eltype(x) === eltype(y) === S && return alg.inner
     inner = vectorized_supported(S, x, y) ? default_algorithm(f, S) : Reference()
     return Widened{F}(inner)
 end
@@ -233,7 +235,13 @@ end
 # These families support widening through their reference arithmetic.
 # Resolve before validation so execution and type-only queries use one policy.
 fast_reference(::Widened{F,<:Fast}) where {F} = Widened{F}(Reference())
-for f in (:asum, :iamax, :nrm2, :sumsq)
+native_precision(alg::Widened, ::Type{T}) where {T} = is_blas_type(T) && widened(alg, T) === T
+for f in (:asum, :nrm2)
+    @eval function $f(x::AbstractVector{T}, alg::Widened{F,<:Fast}) where {T,F}
+        return $f(x, native_precision(alg, T) ? alg.inner : fast_reference(alg))
+    end
+end
+for f in (:iamax, :sumsq)
     @eval $f(x::AbstractVector, alg::Widened{F,<:Fast}) where {F} =
         $f(x, fast_reference(alg))
 end
@@ -283,17 +291,32 @@ nrm2_batch!(r::AbstractVector, X::AbstractMatrix, alg::Widened{F,<:Fast}) where 
 function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, a::Number,
                        A::AbstractMatrix, x::AbstractVector, b::Number, y::AbstractVector,
                        ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
+    T = eltype(A)
+    if eltype(x) === eltype(y) === T && native_precision(alg, T)
+        # Older callers can supply a zero-length workspace for widened Reference.
+        # With native Fast this is equivalent to omitting the optional buffer.
+        if ws !== nothing && length(ws) < symv_workspace_size(T, length(x), alg.inner)
+            check_workspace(kernel, ws, 0)
+            ws = nothing
+        end
+        return symv_checked!(kernel, herm, uplo, a, A, x, b, y, ws, alg.inner)
+    end
     return symv_checked!(kernel, herm, uplo, a, A, x, b, y, ws, fast_reference(alg))
 end
 symv_workspace_size(::Type{T}, n::Integer, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat} =
-    symv_workspace_size(T, n, fast_reference(alg))
-for f in (:asum, :nrm2, :axpy!, :axpby!, :scal!, :rot!)
+    symv_workspace_size(T, n, native_precision(alg, T) ? alg.inner : fast_reference(alg))
+for f in (:axpy!, :axpby!, :scal!, :rot!)
     @eval rounding_depth(f::typeof($f), alg::Widened{F,<:Fast}, ::Type{T},
                          n::Integer) where {F<:AbstractFloat,T<:Number} =
         rounding_depth(f, fast_reference(alg), widened(alg, T), n)
 end
-for (fs, args) in (((:nrm2, :asum), :(n::Integer)),
-                    ((:axpy!, :scal!), :(a::Number, n::Integer)),
+# The type in a bound can be the storage type or the resolved compute type.
+# Fast's reduction bounds already include the reference schedule.
+for f in (:asum, :nrm2), query in (:rounding_depth, :underflow_weight)
+    @eval $query(f::typeof($f), alg::Widened{F,<:Fast}, ::Type{T}, n::Integer) where
+        {F<:AbstractFloat,T<:Number} = $query(f, alg.inner, widened(alg, T), n)
+end
+for (fs, args) in (((:axpy!, :scal!), :(a::Number, n::Integer)),
                     ((:axpby!, :rot!), :(a::Number, b::Number, n::Integer)),
                     ((:ger!, :geru!, :gerc!), :(a::Number, m::Integer, n::Integer)))
     params = args.head === :tuple ? args.args : [args]
@@ -441,7 +464,7 @@ rounding_depth(f::GeneralizedKernel, alg::Widened{F,<:Fast}, ::Type{T},
 
 rounding_depth(f::SymvKernel, alg::Widened{F,<:Fast}, ::Type{T},
                n::Integer) where {F<:AbstractFloat,T<:Number} =
-    rounding_depth(f, fast_reference(alg), widened(alg, T), n)
+    rounding_depth(f, alg.inner, widened(alg, T), n)
 underflow_weight(f::SymvKernel, alg::Widened{F,<:Fast}, ::Type{T}, a::Number,
                  n::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, fast_reference(alg), widened(alg, T), a, n)

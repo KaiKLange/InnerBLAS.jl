@@ -309,3 +309,25 @@ end
                                   typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast transposed triangular calls with a workspace and strided vector" tags = [:other, :allocation] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(7342)
+    function check(f, A, x, ws)
+        f('U', 'C', 'N', A, x, ws, IB.Fast())
+        return @allocated f('U', 'C', 'N', A, x, ws, IB.Fast())
+    end
+    for (f, T, n) in ((IB.trsv!, ComplexF64, 95), (IB.trmv!, Float64, 193))
+        A = Matrix{T}(I, n, n) + triu(randn(rng, T, n, n), 1) / n
+        parent_x = randn(rng, T, 2n)
+        x = view(parent_x, (2n):-2:2)
+        unused = parent_x[1:2:end]
+        op = adjoint(UpperTriangular(A))
+        expected = f === IB.trsv! ? op \ (op \ x) : op * (op * x)
+        ws = zeros(UInt8, IB.trsv_workspace_size(T, n, IB.Fast()))
+        @test check(f, A, x, ws) == 0
+        @test x ≈ expected
+        @test parent_x[1:2:end] == unused
+    end
+end

@@ -9,7 +9,7 @@
         x, y = T.(randn(rng, n)), T.(randn(rng, n))
         T <: Complex && (x .+= T(im) .* T.(randn(rng, n)))
         inner = T === BFloat16 && F === Float64 ? IB.Reference() : IB.default_algorithm(f, S)
-        concrete = IB.Widened{F}(inner)
+        concrete = T <: Complex && S === T ? alg.inner : IB.Widened{F}(inner)
         for (a, b) in ((x, y), (view(x, 1:2:n), view(y, 1:2:n)))
             got = f(a, b, alg)
             @test got isa S
@@ -56,5 +56,43 @@ end
         test_forward(f, Duplicated, (a, Duplicated), (b, Duplicated), (alg, Const); rng)
         test_reverse(f, Active, (a, Duplicated), (b, Duplicated), (alg, Const); rng)
         @test ForwardDiff.gradient(v -> f(v, Float64.(y), alg), Float64.(x)) == Float64.(y)
+    end
+end
+
+@testitem "unchanged precision uses native Fast for vector reductions and symmetric products" tags = [:other, :allocation] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(6131)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        native = IB.Fast()
+        alg = IB.Widened{real(T)}(native)
+        x = randn(rng, T, 1023)
+        for f in (IB.asum, IB.nrm2)
+            @test f(x, alg) === f(x, native)
+            @test IB.rounding_depth(f, alg, T, length(x)) >= IB.rounding_depth(f, native, T, length(x))
+            @test IB.underflow_weight(f, alg, T, length(x)) >= IB.underflow_weight(f, native, T, length(x))
+            @test isempty(allocations(f, typeof(x), typeof(alg)))
+        end
+        n = 67
+        A = randn(rng, T, n, n)
+        v = x[1:n]
+        y = zeros(T, n)
+        bytes = IB.symv_workspace_size(T, n, alg)
+        @test bytes == IB.symv_workspace_size(T, n, native)
+        for f in (IB.symv!, IB.hemv!)
+            @test IB.rounding_depth(f, alg, T, n) >= IB.rounding_depth(f, native, T, n)
+            for ws in (UInt8[], zeros(UInt8, bytes)), beta in (0, 1)
+                # Keep the output address fixed across Fast calls.
+                fill!(y, 1)
+                if isempty(ws)
+                    f('U', 1, A, v, beta, y, native)
+                else
+                    f('U', 1, A, v, beta, y, ws, native)
+                end
+                expected = copy(y)
+                fill!(y, 1)
+                @test isequal(f('U', 1, A, v, beta, y, ws, alg), expected)
+            end
+        end
     end
 end
