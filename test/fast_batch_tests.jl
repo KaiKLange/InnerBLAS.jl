@@ -86,8 +86,8 @@ end
                     n <= IB.GEMV_BATCH_GEMM_INNER ||
                     m * n * sizeof(T) >= IB.batch_gemm_bytes(T))
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
-        bytes = max(IB.gemv_workspace_size(T, m, n, alg),
-                    IB.gemm_workspace_size(T, m, b, n, g))
+        bytes = IB.gemv_batch_workspace_size(T, m, n, b, alg)
+        selected && @test bytes >= IB.gemm_workspace_size(T, m, b, n, g)
         for w in ((), (zeros(UInt8, bytes),))
             expected = selected ? IB.gemm!(trans, 'N', 0.7, A, X, beta, copy(Y), w..., g) :
                        IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w...,
@@ -140,8 +140,7 @@ end
         gemm = IB.batch_gemm(IB.default_gemv(T), T, flag, b) && n >= r && n <= 2m &&
                m <= 2n && small
         g = IB.default_algorithm(IB.gemm!, A, X, Y)
-        ws = zeros(UInt8, max(IB.gemv_workspace_size(T, m, n, IB.Fast()),
-                              IB.gemm_workspace_size(T, m, b, n, g)))
+        ws = zeros(UInt8, IB.gemv_batch_workspace_size(T, m, n, b))
         for w in ((), (ws,))
             out = IB.gemv_batch!(trans, α, A, X, β, copy(Y), w..., IB.Fast())
             expected = gemm ? IB.gemm!(trans, 'N', α, A, X, β, copy(Y), w..., g) :
@@ -196,8 +195,7 @@ end
         for k in (m - 1, m)
             A, X, Y = test_randn(rng, T, k, k), test_randn(rng, T, k, 4), test_randn(rng, T, k, 4)
             g = IB.default_algorithm(IB.gemm!, A, X, Y)
-            ws = zeros(UInt8, max(IB.gemv_workspace_size(T, k, k, IB.Fast()),
-                                  IB.gemm_workspace_size(T, k, 4, k, g)))
+            ws = zeros(UInt8, IB.gemv_batch_workspace_size(T, k, k, 4))
             for w in ((), (ws,))
                 out = IB.gemv_batch!(trans, 0.7, A, X, -0.3, copy(Y), w..., IB.Fast())
                 expected = k == m ? IB.gemm!(trans, 'N', 0.7, A, X, -0.3, copy(Y), w..., g) :

@@ -195,9 +195,7 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     d = default_algorithm(gemv_batch!, A, X, Y)
     # A product adds α times the sum of each block of the inner dimension, so
     # an infinite α would turn the zero sum of a block into NaN.
-    if batch_gemm(d, T, flag, b) && m >= alg.gemv_batch_rows &&
-       n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
-       batch_gemm_size(flag, T, m, n) && isfinite(alpha)
+    if batch_gemm_eligible(d, alg, T, flag, m, n, b) && isfinite(alpha)
         # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
         # workspace that it accepts and runs unpacked otherwise, with the same
         # bits (src/level3/gemm/bysize.jl).
@@ -239,12 +237,31 @@ const GEMV_BATCH_GEMM_BYTES = (real=2^20, complex=3 * 2^19)
 @inline batch_gemm_bytes(::Type{T}) where {T} =
     T <: Complex ? GEMV_BATCH_GEMM_BYTES.complex : GEMV_BATCH_GEMM_BYTES.real
 @inline batch_gemm_short(::NoTrans, ::Type{T}, m::Int, n::Int) where {T} =
-    m * sizeof(T) < GEMV_BATCH_GEMM_N_BYTES
+    m <= (GEMV_BATCH_GEMM_N_BYTES - 1) ÷ sizeof(T)
 @inline batch_gemm_short(::OpFlag, ::Type, m::Int, n::Int) = n <= GEMV_BATCH_GEMM_INNER
 @inline batch_gemm_size(flag::OpFlag, ::Type{T}, m::Int, n::Int) where {T} =
-    batch_gemm_short(flag, T, m, n) || m * n * sizeof(T) >= batch_gemm_bytes(T)
+    batch_gemm_short(flag, T, m, n) || widemul(m, n) >= cld(batch_gemm_bytes(T), sizeof(T))
 @inline batch_gemm(::Vectorized, ::Type{T}, ::OpFlag, b::Int) where {T<:Real} =
     b >= GEMV_BATCH_GEMM_COLUMNS
 @inline batch_gemm(::Vectorized, ::Type{ComplexF32}, ::Union{Trans,ConjTrans}, b::Int) =
     b >= GEMV_BATCH_GEMM_COLUMNS
 @inline batch_gemm(::Algorithm, ::Type, ::OpFlag, ::Int) = false
+
+@inline function batch_gemm_eligible(d, alg, T, flag, m, n, b)
+    return batch_gemm(d, T, flag, b) && m >= alg.gemv_batch_rows &&
+           n >= GEMV_BATCH_GEMM_ROWS && cld(n, 2) <= m && cld(m, 2) <= n &&
+           batch_gemm_size(flag, T, m, n)
+end
+
+function gemv_batch_workspace_size(::Type{T}, m::Integer, n::Integer, b::Integer,
+                                   alg::Fast) where {T}
+    check_batch_workspace_dims(m, n, b)
+    column = gemv_workspace_size(T, m, n, alg)
+    d = default_algorithm(gemv_batch!, T)
+    # The query has no transpose argument. Cover either operand orientation.
+    if any(flag -> batch_gemm_eligible(d, alg, T, flag, Int(m), Int(n), Int(b)),
+           (NoTrans(), Trans()))
+        return max(column, gemm_workspace_size(T, m, b, n, default_algorithm(gemm!, T)))
+    end
+    return column
+end

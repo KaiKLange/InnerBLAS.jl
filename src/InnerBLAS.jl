@@ -52,7 +52,7 @@ public task_workspace, TASK_WORKSPACE_WORK
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, syr_workspace_size, symv!, hemv!, symv_workspace_size
-public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
+public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, gemv_batch_workspace_size, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public sycong!, hecong!, congruence!, sycong_workspace_size, pocong!, pocong_workspace_size
 public sy2cong!, he2cong!, sy2cong_workspace_size

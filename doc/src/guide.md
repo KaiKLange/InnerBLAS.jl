@@ -599,6 +599,7 @@ or the default tile. An explicit algorithm bypasses this tile choice.
 | Kernels | Query |
 | --- | --- |
 | `gemv!` | `gemv_workspace_size(T, m, n[, alg])` |
+| `gemv_batch!` | `gemv_batch_workspace_size(T, m, n, b[, alg])` |
 | `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])` |
 | `trsv!`, `trmv!` | `trsv_workspace_size(T, n[, alg])` |
 | `syr!`, `her!`, `syr2!`, `her2!` | `syr_workspace_size(T, n[, alg])` |

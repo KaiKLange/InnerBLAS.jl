@@ -11,6 +11,7 @@ problems on the calling thread. Workspace queries are shared where listed.
 ```@docs
 gemv!
 gemv_workspace_size
+gemv_batch_workspace_size
 ger!
 geru!
 gerc!

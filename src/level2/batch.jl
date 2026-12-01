@@ -144,7 +144,7 @@ vector of `A` once for both, except that `'N'` takes single columns where
 `gemv!` takes its column form. The bits are those of the single calls.
 
 With [`Fast`](@ref), eligible shared-matrix batches run as one GEMM, using
-packing only when the supplied workspace is large enough. This route can
+packing when the workspace sized by [`gemv_batch_workspace_size`](@ref) permits it. This route can
 change the accumulation order. The policy's `gemv_batch_rows` field, matrix
 shape, type, size, and finite-alpha checks determine eligibility; see
 [Fast policy](@ref fast-policy). GEMV's Fast accuracy queries cover both routes.
@@ -175,6 +175,25 @@ function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::Abst
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, ws, alg)
 end
 
+"""
+    gemv_batch_workspace_size(T, m, n, b[, alg]) -> Int
+
+Workspace in bytes for `gemv_batch!` with an `m × n` matrix after transposition
+and `b` right-hand sides. Includes optional GEMM packing space when Fast can
+select that route for either orientation. The smaller `gemv_workspace_size`
+remains sufficient for column operations or an unpacked batch.
+"""
+function gemv_batch_workspace_size(::Type{T}, m::Integer, n::Integer, b::Integer,
+                                   alg::Algorithm=plain_algorithm()) where {T}
+    check_batch_workspace_dims(m, n, b)
+    return gemv_workspace_size(T, m, n, alg)
+end
+
+function check_batch_workspace_dims(m, n, b)
+    all(x -> 0 <= x <= typemax(Int), (m, n, b)) ||
+        throw_named_workspace_dims(:gemv_batch_workspace_size, :m => m, :n => n, :b => b)
+end
+
 # The dimensions of op(A) and the number of columns, checked against X and Y.
 function check_gemv_batch_dims(flag::OpFlag, A::AbstractMatrix, X::AbstractMatrix,
                                Y::AbstractMatrix)
@@ -190,7 +209,7 @@ function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::Abs
                              alg::Algorithm)
     check_arrays(:gemv_batch!, A, X, Y)
     m, n, b = check_gemv_batch_dims(flag, A, X, Y)
-    check_algorithm(:gemv_batch!, loop_algorithm(alg), A, X, Y)
+    check_algorithm(:gemv_batch!, alg, A, X, Y)
     T = compute_type(alg, A, X, Y)
     check_result_type(:gemv_batch!, T, Y)
     αT = convert_scalar(:gemv_batch!, :α, T, α)
