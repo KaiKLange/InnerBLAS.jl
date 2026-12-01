@@ -2558,6 +2558,9 @@ common precision and capability helpers in `common.jl`. Enzyme rules are
 grouped in `ext/enzyme/`; their `common.jl` resolves primal compute types,
 derivative precision, scalar tangents and return values. The extension entry
 file loads these families and the wrapper and batch-direction adapters.
+The strided Enzyme tests check directional derivatives against dense finite
+differences. Reverse mode uses the same direction in an adjoint identity.
+Unused entries of the primal and shadow parents must retain their values.
 
 Triple-product rules retain diagonal weights and inverse triangular factors
 as structured operands. Weighting uses the primal weighted-copy primitive;

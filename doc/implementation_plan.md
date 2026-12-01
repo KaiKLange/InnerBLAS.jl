@@ -44,14 +44,14 @@ explicit algorithm or an explicit `Fast` choice.
 - Evaluate one structured matrix–vector product with a diagonal correction
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.
-- Extend Enzyme boundary coverage for shadow types and inactive inputs. Add
-  strided-view integration cases for `symm!`, `potrf!`,
-  `potrs!`, `trtri!`, `potri!` and batched kernels.
+- Extend Enzyme boundary coverage to mixed active and inactive inputs and
+  other shadow types on strided arrays.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
   weighted and inverse-congruence calls. Define
-  scratch and tape lifetimes before promoting the forward-congruence prototype into an AD rule. Add independent directional
-  derivatives and adjoint identities alongside composition checks.
+  scratch and tape lifetimes before using the buffered forward-congruence
+  prototype in the existing rule. Check its directional derivatives and
+  adjoint identities against independent oracles.
 
 ## Measurements still needed
 

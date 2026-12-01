@@ -363,8 +363,7 @@ algorithms of `geqrf!`: with `Blocked`, it reverses the blocks with
 `gemm!` and `trmm!` on the columns to their right, which puts most of
 the work at large orders in `gemm!`.
 
-The cotangents of the scalars are compositions of these kernels, with the
-arrays taken as vectors of their elements:
+Scalar cotangents use these kernels with the arrays viewed as vectors:
 
 - For `gemm!`, that of `α` is `dotc(P, C̄)` with `P = op(A)*op(B)`,
   computed by `gemm!` into a matrix; that of `β` is `dotc(C₀, C̄)` with `C₀`
@@ -380,8 +379,7 @@ The `β` of a pullback scales the cotangent that it accumulates into and is
 not the `β` of the forward call. Dual numbers of ForwardDiff give forward
 mode through the reference kernels (see Element types).
 
-Loading Enzyme, or EnzymeCore alone, loads a package extension with Enzyme
-rules for the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
+Loading Enzyme or EnzymeCore enables differentiation of the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
 `axpy!`, `axpby!`, `axpy_dot!`, `scal!`, `copy!`, `swap!`, `fill!`, `rot!`;
 `iamax` is inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
@@ -393,23 +391,21 @@ matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `pocong!`, `sygst!`, `hegst!`) and the factorizations (`potrf!`,
 `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!`, `geqrf!`), in
 their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
-`trmv!`, `trsm!` and `trmm!`. The rules differentiate each mathematical
-operation through supported kernels, rather than asking Enzyme to
-differentiate low-level SIMD code.
+`trmv!`, `trsm!` and `trmm!`. The `congruence!` wrapper uses the rule
+for its symmetric or Hermitian flag form. The rules use the package’s arithmetic kernels.
 
-`sumsq` and packed-operand calls have no rules. Differentiate a norm through
-`nrm2`, and products through their ordinary matrix forms. A differentiated
-packed-operand call raises `ArgumentError`. Scalar `rotg` is differentiated by
-Enzyme without a custom rule. The Enzyme rule for `asum` uses the sign of each
+Use `nrm2` to differentiate norms and ordinary matrices to differentiate
+products. `sumsq` has no rule. Packed operands raise `ArgumentError` under
+differentiation. Enzyme differentiates scalar `rotg` directly. The Enzyme rule for `asum` uses the sign of each
 real component and assigns zero derivative at zero. ForwardDiff follows its
 `abs` rule, which gives derivative +1 at positive zero for a unit tangent. The Cholesky and LU rules preserve the integer status
 returned with the factors. The QR rule returns the factor array and the
 reflector coefficients.
 
-Forward rules compute tangents with kernels; reverse rules compute cotangents
-with the pullbacks above, including active scalar contributions. When the
-triangle is constant, triangular rules compute only the right-hand-side
-cotangent. The `congruence!` wrapper uses the rule for its symmetric or Hermitian flag form.
+Forward rules propagate tangents. Reverse rules use the pullbacks above
+and include active scalars. For a constant triangle they compute only the
+right-hand-side cotangent. For `herk!`, scalar tangents must be real before conversion.
+Their cotangents are real even for complex scalars with zero imaginary part.
 Triple-product rules apply the product rule with matrix products,
 diagonal weighting and triangular solves. They retain diagonal vectors and
 triangular factors as structured data and share repeated factor snapshots

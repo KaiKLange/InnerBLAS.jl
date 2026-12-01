@@ -31,7 +31,6 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             lower = u == 'L' || u == 'l'
             if C isa Dup
                 dC = C.dval
-                Cold = β isa Dup ? copy(C.val) : nothing
                 n = size(dC, 1)
                 k = size(value(A), t == 'N' || t == 'n' ? 2 : 1)
                 Tc = IB.compute_type(alg, value(A), C.val)
@@ -40,22 +39,30 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                                                       IB.syrk_workspace_size(Tc, n, k, alg)))
                 # On the triangle: dC = β dC + α (op(dA) op(A)ᵀ + op(A) op(dA)ᵀ)
                 # + dα op(A) op(A)ᵀ + dβ C, with adjoints for herk!.
-                s = value(β)
+                s = IB.product_scalar($(QuoteNode(f)), :β, Tc, value(β))
+                a = IB.product_scalar($(QuoteNode(f)), :α, Tc, value(α))
+                da = α isa Dup ? IB.product_scalar($(QuoteNode(f)), :α, Tc, α.dval) : nothing
+                db = β isa Dup ? IB.product_scalar($(QuoteNode(f)), :β, Tc, β.dval) : nothing
+                Cold = β isa Dup && !IB.exact_zero(db) ? copy(C.val) : nothing
                 if A isa Dup
-                    IB.$f2(u, t, value(α), A.dval, value(A), s, dC, ws..., alg)
+                    IB.$f2(u, t, a, A.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
                 if α isa Dup
-                    IB.$f(u, t, α.dval, value(A), s, dC, ws..., alg)
+                    IB.$f(u, t, da, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, ws..., alg)
-                if β isa Dup
-                    n = size(dC, 1)
-                    T = IB.compute_type(alg, value(A), C.val)
+                if !(A isa Dup || α isa Dup)
+                    IB.$f(u, t, zero(a), value(A), s, dC, ws..., alg)
+                end
+                if Cold !== nothing
                     for j in 1:n, i in triangle_rows(lower, j, n)
-                        c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
-                        dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
+                        if $herm && i == j
+                            R = real(Tc)
+                            dC[i, i] = convert(R, real(dC[i, i])) + db * convert(R, real(Cold[i, i]))
+                        else
+                            dC[i, j] = convert(Tc, dC[i, j]) + IB.scale(db, convert(Tc, Cold[i, j]))
+                        end
                     end
                 end
             end
@@ -103,9 +110,13 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             if α isa Active
                 wsP = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
                 P = IB.$f(u, t, one(real(T)), Av, zero(real(T)), zeros(T, n, n), wsP, alg)
-                dα = scalar_cotangent(α.val, triangle_inner(P, C̄, lower, hc))
+                g = triangle_inner(P, C̄, lower, hc)
+                dα = scalar_cotangent(α.val, $herm ? real(g) : g)
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
+            if β isa Active
+                g = triangle_inner(Cold, C̄, lower, hc, T)
+                dβ = scalar_cotangent(β.val, $herm ? real(g) : g)
+            end
             if A isa Dup
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
                 pull_into!(T, A.dval) do Ā
@@ -114,7 +125,8 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             end
             # The cotangent of the triangle of the C before the call; herk! reads
             # the real part of its diagonal.
-            scale_triangle!(C̄, conj(convert(T, value(β))), lower, hc)
+            b = IB.product_scalar($(QuoteNode(f)), :β, T, value(β))
+            scale_triangle!(T, C̄, conj(b), lower, hc)
             return (nothing, nothing, dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
     end
@@ -125,13 +137,15 @@ end
 # The triangle of `C̄` times `b`, the real part of the diagonal for a
 # Hermitian product. A function of its own, so that the loop is compiled
 # for the types that the rule finds at run time.
-function scale_triangle!(C̄::AbstractMatrix, b::T, lower::Bool, hc::Bool) where {T}
+function scale_triangle!(::Type{T}, C̄::AbstractMatrix, b, lower::Bool, hc::Bool) where {T}
     n = size(C̄, 1)
     for j in 1:n, i in triangle_rows(lower, j, n)
-        if hc && i == j
-            C̄[i, i] = real(b) * real(C̄[i, i])
+        if IB.exact_zero(b)
+            C̄[i, j] = zero(T)
+        elseif hc && i == j
+            C̄[i, i] = real(b) * convert(real(T), real(C̄[i, i]))
         else
-            C̄[i, j] = IB.exact_zero(b) ? zero(T) : IB.scale(b, convert(T, C̄[i, j]))
+            C̄[i, j] = IB.scale(b, convert(T, C̄[i, j]))
         end
     end
     return C̄
