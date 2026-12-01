@@ -494,3 +494,24 @@ end
         end
     end
 end
+
+@testitem "non-bits product intermediates use typed storage" tags = [:compositions] begin
+    const IB = InnerBLAS
+    T = BigFloat
+    A = T[2 0; 0 2]
+    d = T[1,1]
+    R = IB.Reference()
+    ws = UInt8[]
+    for bytes in (IB.gemm3_workspace_size(T,'L',2,2,2,2,R),
+                  IB.gemmw_workspace_size(T,2,2,2,R), IB.syrkw_workspace_size(T,2,2,R),
+                  IB.sycong_workspace_size(T,'N',2,2,R), IB.sy2cong_workspace_size(T,'N',2,2,R),
+                  IB.pocong_workspace_size(T,2,2,R), IB.hegst_workspace_size(T,1,2,R),
+                  IB.gemm_pullback_workspace_size(Complex{T},2,2,2,R),
+                  IB.symm_pullback_workspace_size(T,'L',2,2,R),
+                  IB.syrk_pullback_workspace_size(T,2,2,R))
+        @test bytes == 0
+    end
+    @test IB.gemm3!('L','N','N',1,A,A,A,0,zero(A),ws,R) == 4A
+    @test IB.gemmw!('N','N',1,A,d,A,0,zero(A),ws,R) == 2A
+    @test IB.sycong!('U','N','U',1,A,A,0,zero(A),ws,R) == 4A
+end

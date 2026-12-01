@@ -547,6 +547,7 @@ function symm_arrays!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
     p = ws === nothing ? alg : symm_packed(alg, A, B, C)
     V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
+    p isa Tuned && (p = tuned_algorithm(M, B, C))
     # A thin product whose operands the tiles read takes the unpacked driver
     # also with a workspace; the others pack, as the reference loops of the
     # unpacked driver on their layouts are slower.
@@ -556,12 +557,12 @@ function symm_arrays!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
         if thin && symmetric_tiles_apply(M, B, C)
             symm_thin!(alg, true, αT, M, B, βT, C, m, n, T)
         else
-            gemm_checked!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p)
+            gemm_run!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p, m, n, k, T)
         end
     elseif thin && symmetric_tiles_apply(B, M, C)
         symm_thin!(alg, false, αT, B, M, βT, C, m, n, T)
     else
-        gemm_checked!(NoTrans(), NoTrans(), αT, B, M, βT, C, ws, p)
+        gemm_run!(NoTrans(), NoTrans(), αT, B, M, βT, C, ws, p, m, n, k, T)
     end
     return C
 end

@@ -95,9 +95,10 @@ function check_symm_allocations(types)
         check_signature(f, Tuple{Char, Char, T, M, M, T, M, IB.Reference})
         packed = IB.default_algorithm(IB.gemm!, T).packed
         check_signature(f, Tuple{Char, Char, T, M, M, T, M, Workspace, typeof(packed)})
-        Ms = strided_rows_type(T)
-        check_signature(f, Tuple{Char, Char, T, Ms, M, T, M, Workspace})
-        check_signature(f, Tuple{Char, Char, T, Ms, M, T, M, Default})
+        for Ms in (strided_rows_type(T), typeof(view(zeros(T, 4, 4), 4:-2:1, 1:2:4)))
+            check_signature(f, Tuple{Char, Char, T, Ms, M, T, M, Workspace})
+            check_signature(f, Tuple{Char, Char, T, Ms, M, T, M, Default})
+        end
     end
 end
 

@@ -43,6 +43,10 @@ then run with the acquired workspace. First use creates the vector, and
 a call that exceeds its current capacity can allocate again. A supplied
 workspace bypasses task-local storage. Code that holds the vector must not call
 such a kernel while it uses the vector.
+
+Dense square `symm!` and `hemm!` with unprofiled `Fast` borrow from order 16 on
+the left. On the right the lower orders are 24 for Float32, 48 for ComplexF32
+and 16 for Float64 and ComplexF64.
 """
 @noinline function task_workspace(bytes::Integer)
     ws = get!(() -> UInt8[], task_local_storage(), :InnerBLAS_task_workspace)::Vector{UInt8}
@@ -149,8 +153,11 @@ end
 # A matrix W, k × n of the compute type, at the first 64-byte
 # boundary of the workspace, and the rest of the workspace after it.
 @inline function workspace_buffer(::Type{T}, ws::Workspace, k::Int, n::Int) where {T}
+    isbitstype(T) || return (zeros(T, k, n), ws)
     offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
     W = workspace_matrix(T, ws, offset, k, n)
     return (W, view(ws, (offset + k * n * sizeof(T) + 1):lastindex(ws)))
 end
 
+# Non-bits intermediates own typed storage outside the byte workspace.
+@inline intermediate_bytes(T, m, n) = isbitstype(T) ? bytes_product(m, n, sizeof(T)) + 63 : Int128(0)

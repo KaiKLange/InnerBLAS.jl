@@ -316,6 +316,8 @@ algorithm for arrays of element type `T`. With a widened reference algorithm, pa
 the intermediate in the promoted compute type. Negative dimensions, a byte count
 above `typemax(Int)` and an algorithm that the kernel rejects raise an
 `ArgumentError`.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                               alg::Algorithm=plain_algorithm()) where {T}
@@ -324,7 +326,7 @@ function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
     S = widened(alg, T)
     alg isa Packed && return gemm_workspace_size(S, m, n, k, alg)
-    total = bytes_product(k, n, sizeof(S)) + 63 + gemm_workspace_size(S, m, n, k, alg)
+    total = intermediate_bytes(S, k, n) + gemm_workspace_size(S, m, n, k, alg)
     total <= typemax(Int) ||
         throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     return Int(total)
@@ -336,7 +338,7 @@ function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
     S = widened(alg, T)
     alg isa Packed && return gemmt_workspace_size(S, n, k, alg)
-    total = bytes_product(k, n, sizeof(S)) + 63 + gemmt_workspace_size(S, n, k, alg)
+    total = intermediate_bytes(S, k, n) + gemmt_workspace_size(S, n, k, alg)
     total <= typemax(Int) ||
         throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     return Int(total)

@@ -72,11 +72,11 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
         # the final product, keeping the chosen association explicit.
         o, z = one(real(T)), zero(real(T))
         if left
-            Y, rest = gemm3_buffers(T, ws, m, q)
+            Y, rest = workspace_buffer(T, ws, m, q)
             gemm!(transV, 'N', o, v, a, z, Y, rest, alg)
             gemm!('N', transU, αT, Y, u, βT, c, rest, alg)
         else
-            Y, rest = gemm3_buffers(T, ws, p, n)
+            Y, rest = workspace_buffer(T, ws, p, n)
             gemm!('N', transU, o, a, u, z, Y, rest, alg)
             gemm!(transV, 'N', αT, v, Y, βT, c, rest, alg)
         end
@@ -108,14 +108,6 @@ end
     throw(DimensionMismatch("gemm3!: op(V) has size $(sv[1]) × $(sv[2]), A has size " *
                             "$(sa[1]) × $(sa[2]), op(U) has size $(su[1]) × $(su[2]), C " *
                             "has size $(sc[1]) × $(sc[2])"))
-
-# The intermediate Y, `r × c` in the compute type at the first 64-byte
-# boundary of the workspace, and the rest of the workspace after it.
-@inline function gemm3_buffers(::Type{T}, ws::Workspace, r::Int, c::Int) where {T}
-    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-    Y = workspace_matrix(T, ws, offset, r, c)
-    return (Y, view(ws, (offset + r * c * sizeof(T) + 1):lastindex(ws)))
-end
 
 """
     gemm3_order(m, p, q, n) -> Char
@@ -153,6 +145,8 @@ the two calls of `gemm!` (`gemm_workspace_size`). Without `alg` the query sizes 
 default algorithm for arrays of element type `T`. Negative dimensions, a
 byte count above `typemax(Int)`, an invalid order and an algorithm that the
 kernel rejects raise an `ArgumentError`.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
                               q::Integer, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
@@ -162,13 +156,13 @@ function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Int
                                    :n => n)
     check_congruence_algorithm(:gemm3!, alg, NoElements{T}())
     if left
-        elements = bytes_product(m, q)
+        bytes = intermediate_bytes(T, m, q)
         inner = max(gemm_workspace_size(T, m, q, p, alg), gemm_workspace_size(T, m, n, q, alg))
     else
-        elements = bytes_product(p, n)
+        bytes = intermediate_bytes(T, p, n)
         inner = max(gemm_workspace_size(T, p, n, q, alg), gemm_workspace_size(T, m, n, p, alg))
     end
-    total = elements * sizeof(T) + 63 + inner
+    total = bytes + inner
     total <= typemax(Int) ||
         throw_named_workspace_dims(:gemm3_workspace_size, :m => m, :p => p, :q => q,
                                    :n => n)

@@ -72,7 +72,8 @@ end
 # dimensions `dims`, those of the workspace query of `f` after the type,
 # reach `TASK_WORKSPACE_WORK`, or eight times that for a product on a
 # triangle. The form with the arrays also requires that they all have one
-# element type, which is `T`. The call then runs as the call with a
+# element type, which is `T`. Dense square symmetric products have lower
+# thresholds in the array overload below. The call then runs as the call with a
 # workspace of `workspace_query(f)(T, dims..., alg)` bytes does.
 @inline function takes_task_workspace(f::F, alg::Algorithm, ::Type{T},
                                       dims::Tuple) where {F,T}
@@ -83,6 +84,17 @@ end
                                       arrays::AbstractArray...) where {F}
     T = eltype(A)
     return takes_task_workspace(f, alg, T, dims) && all(a -> eltype(a) === T, arrays)
+end
+
+# Warm task scratch pays for the structured matrix copy at different orders
+# on each side. Keep the lower thresholds on the dense square inputs measured.
+@inline function takes_task_workspace(f::SymmKernel, alg::Fast{Nothing}, dims::Tuple,
+                                      A::Matrix{T}, B::Matrix{T}, C::Matrix{T}) where {T<:BlasFloat}
+    side, m, n = dims
+    m == n || return takes_task_workspace(f, alg, T, dims)
+    left = side == 'L' || side == 'l'
+    least = left ? 16 : T === ComplexF32 ? 48 : T === Float32 ? 24 : 16
+    return m >= least
 end
 
 # The call `f(args..., ws, alg)` with the workspace of the task, of the bytes

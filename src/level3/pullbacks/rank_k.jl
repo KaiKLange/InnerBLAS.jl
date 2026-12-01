@@ -115,6 +115,8 @@ The bytes of workspace of `syrk_pullback!` and `herk_pullback!` for
 of `C̄`, `n²` elements of `T` at a 64-byte boundary, and after it the larger
 workspace of `symm!` for the two sides (`symm_workspace_size`). The rules
 of [`gemm_pullback_workspace_size`](@ref) apply.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
@@ -123,7 +125,7 @@ function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
     check_product_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
     S = widened(alg, T)
     kernels = max(symm_workspace_size(S, 'L', n, k, alg), symm_workspace_size(S, 'R', k, n, alg))
-    total = bytes_product(n, n, sizeof(S)) + 63 + kernels
+    total = intermediate_bytes(S, n, n) + kernels
     total <= typemax(Int) ||
         throw_named_workspace_dims(:syrk_pullback_workspace_size, :n => n, :k => k)
     return Int(total)

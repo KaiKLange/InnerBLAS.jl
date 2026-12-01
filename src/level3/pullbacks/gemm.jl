@@ -127,9 +127,7 @@ function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, α::Num
     if transposed
         GC.@preserve ws begin
             r, c = size(out)
-            offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-            W = workspace_matrix(T, ws, offset, c, r)
-            rest = view(ws, (offset + r * c * sizeof(T) + 1):lastindex(ws))
+            W, rest = workspace_buffer(T, ws, c, r)
             exact_zero(βT) || transpose_copy!(W, out, r, c)
             gemm!(f1, f2, s, X1, X2, βT, W, rest, alg)
             transpose_copy!(out, W, c, r)
@@ -182,6 +180,8 @@ arrays of element type `T`. With a widened algorithm, the query accepts the comm
 counts intermediate elements in the compute precision. Negative dimensions, a byte count above
 `typemax(Int)` and an algorithm that the kernels reject raise an
 `ArgumentError`.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
@@ -191,7 +191,7 @@ function gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Inte
     inner = max(gemm_workspace_size(S, m, k, n, alg), gemm_workspace_size(S, k, m, n, alg),
                 gemm_workspace_size(S, k, n, m, alg), gemm_workspace_size(S, n, k, m, alg))
     total = Int128(inner)
-    S <: Complex && (total += bytes_product(max(m, n), k, sizeof(S)) + 63)
+    S <: Complex && (total += intermediate_bytes(S, max(m, n), k))
     total <= typemax(Int) || throw_gemm_pullback_workspace_dims(m, n, k)
     return Int(total)
 end

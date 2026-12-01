@@ -125,7 +125,7 @@ function reduce_whole!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::AbstractM
     u = lower ? 'L' : 'U'
     t = h === Val(true) ? 'C' : 'T'
     o = one(real(T))
-    Y, rest = gemm3_buffers(T, ws, n, n)
+    Y, rest = workspace_buffer(T, ws, n, n)
     full_triangle!(Y, A, lower, h, n)
     if solve
         # inv(L)*A*inv(Lᴴ) or inv(Uᴴ)*A*inv(U).
@@ -308,6 +308,8 @@ of `solve`, and the largest workspace of the
 `trsm!` or `trmm!`, `symm!` or `hemm!` and rank-2k calls beside it. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`.
 Negative dimensions, a byte count above `typemax(Int)`, an invalid
 `itype` and an algorithm that the kernels reject raise an `ArgumentError`.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                               alg::Algorithm=plain_algorithm()) where {T}
@@ -320,7 +322,7 @@ function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     inner = solve ? max(trsm_workspace_size(T, 'L', n, n, alg),
                         trsm_workspace_size(T, 'R', n, n, alg)) :
             max(trmm_workspace_size(T, 'L', n, n, p), trmm_workspace_size(T, 'R', n, n, p))
-    total = bytes_product(n, n, sizeof(T)) + 63 + inner
+    total = intermediate_bytes(T, n, n) + inner
     total <= typemax(Int) || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     return Int(total)
 end

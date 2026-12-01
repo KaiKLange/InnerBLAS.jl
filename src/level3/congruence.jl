@@ -334,13 +334,8 @@ end
 # boundary, and the rest of the workspace.
 @inline function split_buffers(::Type{T}, ws::Workspace, m::Int, n::Int,
                                left::Bool) where {T}
-    base = UInt(pointer(ws, firstindex(ws)))
-    oh = aligned_offset(base, 64)
-    H = workspace_matrix(T, ws, oh, m, m)
-    oy = oh + m * m * sizeof(T)
-    oy += aligned_offset(base + oy, 64)
-    Y = workspace_matrix(T, ws, oy, left ? m : n, left ? n : m)
-    rest = view(ws, (oy + m * n * sizeof(T) + 1):lastindex(ws))
+    H, remaining = workspace_buffer(T, ws, m, m)
+    Y, rest = congruence_buffers(T, remaining, m, n, left)
     return (H, Y, rest)
 end
 
@@ -431,11 +426,7 @@ check_congruence_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray
 # rest of the workspace for the composed kernels after it.
 @inline function congruence_buffers(::Type{T}, ws::Workspace, m::Int, n::Int,
                                     left::Bool) where {T}
-    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-    bytes = m * n * sizeof(T)
-    Y = workspace_matrix(T, ws, offset, left ? m : n, left ? n : m)
-    rest = view(ws, (offset + bytes + 1):lastindex(ws))
-    return (Y, rest)
+    return workspace_buffer(T, ws, left ? m : n, left ? n : m)
 end
 
 """
@@ -451,6 +442,8 @@ boundary, and after it the largest of the workspaces of the composed
 that take the register tiles, at least the bytes of the tiles. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm for arrays of element type `T`. Negative
 dimensions or a byte count above `typemax(Int)` raise an `ArgumentError`, as
 does an algorithm that the kernels do not accept.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                                alg::Algorithm=plain_algorithm()) where {T}
@@ -476,7 +469,7 @@ function panel_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : b, left ? b : m, alg),
                 gemmt_workspace_size(T, b, m, alg),
                 gemm_workspace_size(T, left ? n : b, left ? b : n, m, alg))
-    total = bytes_product(m, b, sizeof(T)) + 63 + inner
+    total = intermediate_bytes(T, m, b) + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)
 end
@@ -493,7 +486,7 @@ function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     S = widened(alg, T)
     inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
                 gemmt_workspace_size(S, n, m, alg.inner))
-    total = (bytes_product(m, m, sizeof(S)) + bytes_product(m, n, sizeof(S))) + 126 + inner
+    total = intermediate_bytes(S, m, m) + intermediate_bytes(S, m, n) + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)
 end
@@ -507,6 +500,8 @@ compute type `T`: the intermediate of `m n` elements of `T` at a 64-byte
 boundary, and after it the larger of the workspaces of the composed `symm!`
 (`symm_workspace_size`) and `syr2k!` (`gemmt_workspace_size`). The rules of
 [`sycong_workspace_size`](@ref) apply.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                                 alg::Algorithm=plain_algorithm()) where {T}
@@ -515,7 +510,7 @@ function sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::I
     left = !(op_flag(trans, T) isa NoTrans)
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : n, left ? n : m, alg),
                 gemmt_workspace_size(T, n, m, alg))
-    total = bytes_product(m, n, sizeof(T)) + 63 + inner
+    total = intermediate_bytes(T, m, n) + inner
     total <= typemax(Int) || throw_workspace_dims(:sy2cong_workspace_size, m, n)
     return Int(total)
 end
@@ -638,6 +633,8 @@ order `n` in the compute type `T`: the copy `Y` of `U`, `m n` elements of
 `T` at a 64-byte boundary, and after it the larger of the workspaces of
 `trsm!` for the left side (`trsm_workspace_size`) and of `herk!`
 (`syrk_workspace_size`). The rules of `sycong_workspace_size` apply.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
                                alg::Algorithm=plain_algorithm()) where {T}
@@ -645,7 +642,7 @@ function pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
     check_congruence_algorithm(:pocong!, alg, NoElements{T}())
     inner = max(trsm_workspace_size(T, 'L', m, n, solve_algorithm(alg)),
                 syrk_workspace_size(T, n, m, alg))
-    total = bytes_product(m, n, sizeof(T)) + 63 + inner
+    total = intermediate_bytes(T, m, n) + inner
     total <= typemax(Int) || throw_workspace_dims(:pocong_workspace_size, m, n)
     return Int(total)
 end

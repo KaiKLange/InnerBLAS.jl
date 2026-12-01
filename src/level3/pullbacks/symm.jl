@@ -180,9 +180,7 @@ end
 # A matrix of r × c elements of T at the first 64-byte boundary of the
 # workspace, and the rest of the workspace after it.
 @inline function pullback_buffer(::Type{T}, ws::Workspace, r::Int, c::Int) where {T}
-    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-    return (workspace_matrix(T, ws, offset, r, c),
-            view(ws, (offset + r * c * sizeof(T) + 1):lastindex(ws)))
+    return workspace_buffer(T, ws, r, c)
 end
 
 """
@@ -195,6 +193,8 @@ elements of `T`, `k` the order of `A`, at a 64-byte boundary, and after it
 the larger of the workspaces of `gemm!` for `G` (`gemm_workspace_size`) and
 of `symm!` (`symm_workspace_size`). The rules of
 [`gemm_pullback_workspace_size`](@ref) apply.
+For a non-bits compute type such as `BigFloat`, typed intermediates use
+separate arrays and contribute zero bytes to this query.
 """
 function symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
@@ -205,7 +205,7 @@ function symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
     k, inner = left ? (m, n) : (n, m)
     kernels = max(gemm_workspace_size(S, k, k, inner, alg),
                   symm_workspace_size(S, side, m, n, alg))
-    total = max(bytes_product(k, k, sizeof(S)), bytes_product(m, n, sizeof(S))) + 63 + kernels
+    total = max(intermediate_bytes(S, k, k), intermediate_bytes(S, m, n)) + kernels
     total <= typemax(Int) || throw_workspace_dims(:symm_pullback_workspace_size, m, n)
     return Int(total)
 end

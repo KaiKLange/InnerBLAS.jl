@@ -301,6 +301,16 @@ end
             @test length(task_local_storage(key)) >= bytes
         end)
     end
+    for (T, side, least) in ((Float32,'L',16), (Float32,'R',24), (Float64,'R',16),
+                             (ComplexF32,'R',48), (ComplexF64,'L',16))
+        for n in (least - 1, least)
+            M = zeros(T, n, n)
+            @test IB.takes_task_workspace(IB.symm!, IB.Fast(), (side,n,n), M,M,M) == (n == least)
+            @test !IB.takes_task_workspace(IB.hemm!, IB.Fast(), (side,n,n), view(M,:,:),M,M)
+        end
+    end
+    M = Matrix{Float64}(I, 16, 16)
+    check_call(IB.symm!, ('R', 16, 16), 'R', 'U', 1, M, M, 0, copy(M))
     A = Matrix{Float64}(I, 64, 64)
     B = ones(64, 64)
     for f in (IB.symm!, IB.hemm!)
