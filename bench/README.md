@@ -298,17 +298,21 @@ Calls whose output is not read may repeat on the same storage.
 Timed calls go through a function barrier and are checked for allocation.
 
 Accuracy checks run on restored operands. The harness uses higher-precision
-references and the deterministic bounds of `doc/design.md`, section 1. GEMM checks up to 24
-rows and 24 columns spaced across the output; this samples entries and is not
-an exhaustive large-matrix correctness test. Depth flags are `ok`, `loose`
+references and the deterministic bounds of `doc/design.md`, section 1. GEMM, GEMMT and rank-k and rank-2k updates check up to 24 evenly spaced
+indices per axis plus both sides of the first, middle and last full portable
+packed register tiles. For outputs with a dimension above 24, a separate
+fixed-seed sign projection checks every stored row against reassociated
+higher-precision matrix-vector products. It sums the componentwise bounds
+and allows for rounding in the reference projection. A single projection can
+miss cancelling errors. The probabilistic ratio and term count describe the
+sampled entries. Depth flags are `ok`, `loose`
 (`D u > 0.1`), `inconclusive` (`D u >= 1`), or `diagnostic` when a backend's
 bound is not justified. The probabilistic estimate is diagnostic only.
 Nonfinite errors fail even when a bound is inconclusive or diagnostic. Rank-k
 checks inspect the entire untouched triangle for exact preservation and require
 an exactly real HERK diagonal, independently of numerical sampling.
 
-The protocol measures warm caches only, and the accuracy checks sample
-entries without random projections.
+The protocol measures warm caches.
 
 ### 1.4 Metrics
 

@@ -914,3 +914,53 @@ end
                           D(w, Float16[4, 4], Float16[4, 1]),
                           Const(IB.Widened{Float32}(IB.Reference()))))
 end
+
+@testitem "Enzyme rules: strided triangular multiplication satisfies the adjoint identity" tags = [:enzyme, :ad] begin
+    using Enzyme, LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5309)
+
+    function padded(x)
+        p = fill(-71.0, (2 .* size(x) .+ 1)...)
+        v = view(p, (2:2:2n for n in size(x))...)
+        return copyto!(v, x)
+    end
+    function intact(v)
+        p = copy(parent(v))
+        p[parentindices(v)...] .= -71
+        return all(==(-71), p)
+    end
+
+    A, dA = randn(rng, 4, 4), randn(rng, 4, 4)
+    for vector in (true, false)
+        X = vector ? randn(rng, 4) : randn(rng, 3, 4)
+        dX, seed = randn(rng, size(X)), randn(rng, size(X))
+        if vector
+            f, flags = IB.trmv!, (Const('U'), Const('T'), Const('U'))
+            M = transpose(UnitUpperTriangular(A))
+            primal = M * X
+            tangent = M * dX + transpose(triu(dA, 1)) * X
+        else
+            f, flags = IB.trmm!, (Const('R'), Const('L'), Const('N'), Const('N'), Const(-0.5))
+            M = LowerTriangular(A)
+            primal = -0.5 * X * M
+            tangent = -0.5 * (dX * M + X * tril(dA))
+        end
+        for mode in (Forward, Reverse)
+            a, x = padded(A), padded(X)
+            da = padded(mode === Forward ? dA : zero(A))
+            dx = padded(mode === Forward ? dX : seed)
+            autodiff(mode, Const(f), Const, flags..., Duplicated(a, da), Duplicated(x, dx))
+            @test x ≈ primal
+            @test a == A
+            @test all(intact, (a, da, x, dx))
+            if mode === Forward
+                @test dx ≈ tangent
+                @test da == dA
+            else
+                @test dot(seed, tangent) ≈ dot(da, dA) + dot(dx, dX)
+                @test iszero(vector ? tril(da) : triu(da, 1))
+            end
+        end
+    end
+end

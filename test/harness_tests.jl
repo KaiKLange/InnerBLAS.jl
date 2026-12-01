@@ -976,14 +976,46 @@ end
     @test occursin("MKL_ENABLE_INSTRUCTIONS=", Harness.backend_config(Harness.MKLBackend()))
 end
 
+@testitem "harness: product tile edges and off-grid projections" tags = [:other] setup = [Harness] begin
+    using StableRNGs
+    H = Harness
+    n = 97
+    @test all(i -> i in H.product_lines(n, 8), (8, 9, 48, 49, 96, 97))
+    for (kernel, beta) in ((H.GemmKernel('C', 'T', 7), 0),
+                           (H.GemmtKernel('U', 'T', 'C', 7), -0.25),
+                           (H.SyrkKernel(true, 'L', 'C', 7), 0),
+                           (H.Syr2kKernel(true, 'U', 'N', 7), -0.25),
+                           (H.Syr2kKernel(false, 'L', 'T', 7), -0.25))
+        m = kernel isa H.GemmKernel ? n - 8 : n
+        alpha = kernel isa H.SyrkKernel ? 0.75 : 0.75 + 0.25im
+        c = H.Case(kernel, ComplexF32, m, n; alpha, beta)
+        b = H.InnerBLASBackend()
+        ops = H.make_operands(c, StableRNG(3781))
+        iszero(beta) && fill!(ops.y0, ComplexF32(NaN))
+        good = copy(H.call!(b, c, H.restore!(c, ops)))
+        @test H.check(b, c, ops, good).passed
+        rows, cols = H.product_check_grid(c, ComplexF32)
+        interior = setdiff(1:min(m,n), rows, cols)
+        i, j = first(interior), last(interior)
+        if !(kernel isa H.GemmKernel) && kernel.uplo == 'L'
+            i, j = j, i
+        end
+        bad = copy(good)
+        bad[i, j] += 10
+        @test !H.check_results(b, c, ops, [good, bad]).passed
+    end
+end
+
 @testitem "harness: probability terms count checked outputs" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     H = Harness
+    gemm = H.Case(H.GemmKernel('N', 'N', 2), Float32, 100, 90; alpha=0.7, beta=0.5)
+    rankk = H.Case(H.SyrkKernel(false, 'L', 'N', 2), Float32, 100, 100; alpha=0.7, beta=0.5)
+    rows, cols = H.product_check_grid(gemm, Float32)
+    lines = union(H.product_check_grid(rankk, Float32)...)
     cases = ((H.Case(H.GerKernel(false), Float32, 3, 5; alpha=0.7), 30),
-             (H.Case(H.GemmKernel('N', 'N', 2), Float32, 100, 90;
-                     alpha=0.7, beta=0.5), 24 * 24 * 3),
-             (H.Case(H.SyrkKernel(false, 'L', 'N', 2), Float32, 100, 100;
-                     alpha=0.7, beta=0.5), 24 * 25 ÷ 2 * 3))
+             (gemm, length(rows) * length(cols) * 3),
+             (rankk, length(lines) * (length(lines) + 1) ÷ 2 * 3))
     b = H.InnerBLASBackend()
     for (c, terms) in cases
         ops = H.make_operands(c, StableRNG(519))

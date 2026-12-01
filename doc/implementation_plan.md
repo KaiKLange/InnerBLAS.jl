@@ -32,9 +32,6 @@ explicit algorithm or an explicit `Fast` choice.
   with the [archived Apple M1 baseline](../bench/results/2026-11-28_m1_validation/README.md).
   Compare full grids on Zen 4 and Sapphire Rapids, including BFloat16.
   Explicit `Fast` lies outside the cross-machine bitwise contract.
-- Augment the large-product harness checks with tile-boundary samples and
-  independent projections. The current sample already includes interior
-  rows and columns.
 
 ## Shared policy resolution and derivatives
 
@@ -53,7 +50,7 @@ explicit algorithm or an explicit `Fast` choice.
   for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
   two triangular products of `triangle_sum_product`.
 - Extend Enzyme boundary coverage for shadow types and inactive inputs. Add
-  strided-view integration cases for `trmv!`, `trmm!`, `symm!`, `potrf!`,
+  strided-view integration cases for `symm!`, `potrf!`,
   `potrs!`, `trtri!`, `potri!` and batched kernels.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full

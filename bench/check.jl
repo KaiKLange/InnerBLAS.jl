@@ -302,11 +302,100 @@ end
 
 # Bound the higher-precision oracle cost by sampling at most this many rows
 # and columns. Include both ends and evenly spaced interior indices. This
-# sampling checks large cases but does not cover every interior tile edge.
+# grid is also used for factorizations and solves.
 const GEMM_CHECK_LINES = 24
 function check_lines(len::Integer)
     len <= GEMM_CHECK_LINES && return collect(1:len)
     return unique(round.(Int, range(1, len; length=GEMM_CHECK_LINES)))
+end
+
+# Retain the interior grid and bracket the first, middle and last complete
+# register tile. A backend with private tiles uses the portable tile as a probe.
+function product_lines(len, tile)
+    indices = check_lines(len)
+    len <= GEMM_CHECK_LINES && return indices
+    blocks = (len - 1) ÷ tile
+    for b in (1, cld(blocks, 2), blocks)
+        1 <= b <= blocks && append!(indices, (b * tile, b * tile + 1))
+    end
+    return sort!(unique!(indices))
+end
+
+matrix_op(flag, A) = flag == 'N' ? A : flag == 'T' ? transpose(A) : adjoint(A)
+
+function projection_terms(k::Union{GemmKernel,GemmtKernel}, o, alpha)
+    return ((alpha, matrix_op(k.transA, o.A), matrix_op(k.transB, o.B)),)
+end
+function projection_terms(k::SyrkKernel, o, alpha)
+    A = matrix_op(k.trans, o.A)
+    return ((alpha, A, k.herm ? adjoint(A) : transpose(A)),)
+end
+function projection_terms(k::Syr2kKernel, o, alpha)
+    A, B = matrix_op(k.trans, o.A), matrix_op(k.trans, o.B)
+    return ((alpha, A, k.herm ? adjoint(B) : transpose(B)),
+            (k.herm ? conj(alpha) : alpha, B, k.herm ? adjoint(A) : transpose(A)))
+end
+
+# Check C*r = α*A*(B*r) + β*C0*r independently of the sampled dot products.
+# For a triangle, grow B*r by one column per row to project only stored entries.
+function product_projection(c, ops, results, bound)
+    m, n = size(ops.y)
+    (min(m, n) == 0 || max(m, n) <= GEMM_CHECK_LINES) && return 0.0
+    R = reference_type(eltype(ops.y))
+    F = real(R)
+    k = c.kernel
+    dense = k isa GemmKernel
+    lower = !dense && k.uplo == 'L'
+    herm = k isa Union{SyrkKernel,Syr2kKernel} && k.herm
+    signs = rand(Xoshiro(0x26b15), Bool, n)
+    expected, scale = zeros(R, m), zeros(F, m)
+    for (alpha, A, B) in projection_terms(k, ops, R(c.alpha))
+        iszero(alpha) && continue
+        signed = zeros(R, size(B, 1))
+        magnitude = zeros(F, length(signed))
+        for i in (dense || lower ? (1:m) : (m:-1:1))
+            columns = dense ? (i == 1 ? (1:n) : (1:0)) : (i:i)
+            for j in columns, p in eachindex(signed)
+                v = R(B[p, j])
+                signed[p] += signs[j] ? v : -v
+                magnitude[p] += abs(v)
+            end
+            for p in eachindex(signed)
+                a = alpha * R(A[i, p])
+                expected[i] += a * signed[p]
+                scale[i] += abs(a) * magnitude[p]
+            end
+        end
+    end
+    worst = 0.0
+    for i in 1:m
+        columns = dense ? (1:n) : lower ? (1:i) : (i:n)
+        if !iszero(c.beta)
+            for j in columns
+                y = herm && i == j ? real(ops.y0[i, j]) : ops.y0[i, j]
+                v = R(c.beta) * R(y)
+                expected[i] += signs[j] ? v : -v
+                scale[i] += abs(v)
+            end
+        end
+        w = length(columns)
+        # Sum the componentwise deterministic bounds, including one underflow
+        # allowance per entry. Allow for the reference-precision projection sums.
+        limit = w * bound(scale[i] / w) + 32 * eps(F) * (n + k.k + 2) * scale[i]
+        for output in results
+            actual = sum(j -> signs[j] ? R(output[i, j]) : -R(output[i, j]), columns)
+            worst = max_ratio(worst, ratio(abs(actual - expected[i]), limit))
+        end
+    end
+    return worst
+end
+
+function product_check_grid(c, T)
+    m = c.kernel isa GemmKernel ? c.m : c.n
+    alg = InnerBLAS.default_gemm(T)
+    alg isa InnerBLAS.Reference && return check_lines(m), check_lines(c.n)
+    W, R, NR = typeof(alg.packed).parameters
+    return product_lines(m, W * R), product_lines(c.n, NR)
 end
 
 function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::AbstractVector;
@@ -321,7 +410,7 @@ function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::Abstract
     α = R(c.alpha)
     β = R(c.beta)
     worst = worst_prob = 0.0
-    rows, cols = check_lines(c.m), check_lines(c.n)
+    rows, cols = product_check_grid(c, T)
     for j in cols, i in rows
         s = zero(R)
         S = zero(real(R))
@@ -345,6 +434,7 @@ function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::Abstract
         end
     end
     terms = length(rows) * length(cols) * (kk + 1)
+    worst = max_ratio(worst, product_projection(c, ops, results, bound))
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
@@ -375,7 +465,8 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
         end
     end
     worst = worst_prob = invariant ? 0.0 : Inf
-    lines = check_lines(c.n)
+    rows, cols = product_check_grid(c, T)
+    lines = sort!(union(rows, cols))
     for j in lines, i in lines
         (k.uplo == 'L' ? i >= j : i <= j) || continue
         s = zero(R)
@@ -405,6 +496,7 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
         end
     end
     terms = length(lines) * (length(lines) + 1) ÷ 2 * (k.k + 1)
+    worst = max_ratio(worst, product_projection(c, ops, results, bound))
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
@@ -434,7 +526,8 @@ function check_results(b::Backend, c::Case{Syr2kKernel,T}, ops, results::Abstrac
         end
     end
     worst = worst_prob = invariant ? 0.0 : Inf
-    lines = check_lines(c.n)
+    rows, cols = product_check_grid(c, T)
+    lines = sort!(union(rows, cols))
     for j in lines, i in lines
         inside(i, j) || continue
         s1, s2 = zero(R), zero(R)
@@ -472,6 +565,7 @@ function check_results(b::Backend, c::Case{Syr2kKernel,T}, ops, results::Abstrac
         end
     end
     terms = length(lines) * (length(lines) + 1) ÷ 2 * (2k.k + 1)
+    worst = max_ratio(worst, product_projection(c, ops, results, bound))
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
@@ -494,7 +588,8 @@ function check_results(b::Backend, c::Case{GemmtKernel,T}, ops, results::Abstrac
             CartesianIndices(result))
     end
     worst = worst_prob = invariant ? 0.0 : Inf
-    lines = check_lines(c.n)
+    rows, cols = product_check_grid(c, T)
+    lines = sort!(union(rows, cols))
     for j in lines, i in lines
         inside(i, j) || continue
         s = zero(R)
@@ -519,6 +614,7 @@ function check_results(b::Backend, c::Case{GemmtKernel,T}, ops, results::Abstrac
         end
     end
     terms = length(lines) * (length(lines) + 1) ÷ 2 * (k.k + 1)
+    worst = max_ratio(worst, product_projection(c, ops, results, bound))
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
