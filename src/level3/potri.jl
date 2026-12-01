@@ -49,8 +49,8 @@ only the right side of a Sided solve is used. A call without an algorithm runs [
 algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
 but for lower Float32/Float64 factors with workspace it multiplies the
 block rows on copies at every block size, which can change the product
-association, and for a BLAS type up to
-order 384 it inverts the factor as `trtri!` with `Fast` does, unblocked. A
+association, and inverts the factor unblocked through the same type-specific
+orders as [`trtri!`](@ref). A
 profile supplies its update, solve and BySize panel algorithms.
 
 Raises `DimensionMismatch` unless A is square, and `ArgumentError` for

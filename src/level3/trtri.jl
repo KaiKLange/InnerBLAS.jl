@@ -43,7 +43,8 @@ query includes the larger requirement across all blocks.
 A call without an algorithm runs [`Fast`](@ref). The reproducible default is [`default_algorithm(trtri!, A)`](@ref default_algorithm).
 [`Fast`](@ref) selects that algorithm, or the profile's solve and panel
 algorithms, retaining the singularity check and workspace requirements; for
-a BLAS type up to order 384 it inverts unblocked with the default
+orders through 384 for Float32 and Float64, 160 for ComplexF32 and 224
+for ComplexF64 it inverts unblocked with the default
 Vectorized algorithm, which changes the bits from order 65.
 Raises `DimensionMismatch` unless A is square, and `ArgumentError` for
 invalid flags, offset axes, unsupported types or algorithms, or a missing
@@ -412,7 +413,7 @@ end
 @inline trtri_scale(β::Number, (tr, ti)::Tuple{V,V}) where {V<:Vec} = split_scale(β, tr, ti)
 
 # The product of the block column by the inverse of the blocks beside it,
-# with the workspace when it holds the packed blocks of `trmm!`, which give
+# with the supplied workspace sized for the packed blocks of `trmm!`, which give
 # the same bits.
 @inline function compose_trtri_product!(uplo::Char, diag::Char, X::AbstractMatrix{T},
                                         W::AbstractMatrix{T}, ws::Union{Workspace,Nothing},

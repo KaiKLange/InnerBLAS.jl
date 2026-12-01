@@ -112,9 +112,8 @@ function swap_pivot_rows!(B::AbstractMatrix, ipiv::AbstractVector, order)
     if column * m <= SWAP_GROUP_BYTES
         swap_pivot_columns!(B, ipiv, order, 1, m)
     elseif 4 * column >= SWAP_GROUP_BYTES
-        offset = firstindex(ipiv) - 1
         @inbounds for c in 1:m, j in order
-            p = ipiv[j + offset]
+            p = ipiv[j]
             p == j && continue
             b = B[j, c]
             B[j, c] = B[p, c]
@@ -135,9 +134,8 @@ end
 # The interchanges of `order` in the columns c0, ..., c1, row by row.
 @inline function swap_pivot_columns!(B::AbstractMatrix, ipiv::AbstractVector, order, c0::Int,
                                      c1::Int)
-    offset = firstindex(ipiv) - 1
     @inbounds for j in order
-        p = ipiv[j + offset]
+        p = ipiv[j]
         p == j && continue
         for c in c0:c1
             b = B[j, c]
