@@ -251,12 +251,9 @@ explicit algorithm or an explicit `Fast` choice.
   the complex GEMM edge load did.
   Inspect transposed left-TRSM address reloads and permutations. Evaluate a
   shared padded remainder solve against both compilation and package-image cost.
-- Measure warmed M1 performance of the [left-TRSM and GEMM remainder
-  candidates](../bench/results/2026-12-02_m1_image_experiments/README.md)
-  on affected widths and full-tile controls. Compare reduced inlining and
-  substitution-direction specialization against startup, retained code and
-  warmed execution. Extend first-use probes to flag pairs, wrappers and full AD
-  calls before expanding precompilation. Select target-specific budgets from
+- Compare reduced inlining and substitution-direction specialization against
+  startup, retained code and warmed execution. Extend first-use probes to flag
+  pairs, wrappers and full AD calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records, using the [268 first-call measurements on the M1](../bench/results/2026-11-28_m1_compilation/README.md) as a baseline.
 - Measure first-use latency and image cost for complex compositions and
   noncontiguous matrix operands. Include the canonical drivers used by

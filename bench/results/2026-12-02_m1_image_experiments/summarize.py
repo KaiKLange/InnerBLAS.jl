@@ -11,6 +11,8 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 REV = "49dc08e2709144d6ec0cbcfdd329c7240405a0b4"
+# This report-only commit loaded the same baseline image for the resumed warm runs.
+RESUMED_BASE = "e0259822e3bcaad063b4005fa65c052bf29c2357"
 
 
 def load_previous(root):
@@ -38,7 +40,9 @@ def main():
         mode, trial, arm, parameter = name.split("-")
         d = tomllib.loads(gzip.decompress(p.read_bytes()).decode())
         assert (d["mode"],d["variant"],d["parameter"]) == (mode,arm,parameter)
-        assert (d["target"],d["julia"],d["revision"]) == ("apple-m1","1.13.0",REV)
+        revisions = (REV, RESUMED_BASE) if arm == "base" and mode in ("split", "dots") else (REV,)
+        assert d["revision"] in revisions
+        assert (d["target"],d["julia"]) == ("apple-m1","1.13.0")
         patch = b"" if arm == "base" else (HERE/(arm+".patch")).read_bytes()
         assert d["script_sha256"] == script_hash and d["patch_sha256"] == hashlib.sha256(patch).hexdigest()
         identity = (d["image_bytes"],d["cache_bytes"],d["image_sha256"])

@@ -2,7 +2,8 @@
 
 Precompiling just Float64 saved 395.35 MB and kept dense Float64 GEMM free of
 first-call compilation. Two changes that preserve the four-type workload
-saved 12.30 MB and 3.67 MB. The speed of their warmed kernels remains open.
+saved 12.30 MB and 3.67 MB. Both changes slowed kernels on M1 shapes that
+use the affected remainders.
 
 | Image built from `49dc08e2` | Native library (MB) | Saved vs. baseline | Retained inferred IR (MB) |
 | --- | ---: | ---: | ---: |
@@ -34,14 +35,54 @@ group widths. It also gives up some reuse of loaded inputs on short edges.
 Inferred IR attributed to `gemm/dots.jl` fell from 14.25 MB to 12.14 MB.
 [GEMM patch](dots.patch)
 
-The first TRSM baseline session stayed on AC but had 13.4% calibration
-drift. The next switched to battery and Low Power Mode and had 9.5% drift.
-The queue stopped at the next power check. Neither session yielded a
-qualified baseline/candidate pair. The GEMM candidate built on battery,
-so build times across the candidates are unsuitable for comparison.
-The saved bytes and cold GEMM results have independent measurements.
-Prioritize the transposed left-TRSM comparison on AC, including 6 and 7
-right-hand sides as controls for the explicit six-column algorithm.
+### Warm M1 results
+
+Keep the existing remainder kernels on this M1. Splitting TRSM increased
+the median Fast time by 31% on affected widths in each trial. Handling GEMM
+remainders one row or column at a time saved 0.76% of the library, but a
+7 × 9 Float64 output with untransposed A and explicit Vectorized GEMM took
+42% and 35% longer at inner dimension 129.
+
+Each table entry is the median of per-case candidate/baseline time ratios for
+one input seed. A ratio above one means the candidate took longer. The last
+column counts cases whose time increased by more than 10% on **both** seeds.
+
+| Operation and inputs | Cases per seed | Seed 18731 | Seed 20117 | Over 10% slower on both |
+| --- | ---: | ---: | ---: | ---: |
+| Left TRSM, six-column tile, split remainders | 64 | 1.255 | 1.259 | 50 |
+| Left TRSM, six-column tile, control widths | 32 | 1.001 | 1.000 | 8 |
+| Left TRSM, Fast, split remainders | 64 | 1.312 | 1.312 | 53 |
+| Left TRSM, Fast, control widths | 32 | 1.005 | 1.010 | 12 |
+| GEMM, Vectorized, changed remainders | 24 | 1.140 | 1.043 | 5 |
+| GEMM, Vectorized, original grouping | 16 | 1.014 | 0.979 | 0 |
+| GEMM, Fast, changed remainders | 6 | 1.136 | 1.063 | 0 |
+| GEMM, Fast, other cases | 34 | 1.004 | 0.943 | 0 |
+
+For TRSM, the affected groups have 3, 5, 9 or 11 right-hand sides. The
+controls have 6 or 7 and use the original column grouping. Control medians
+were within 1% of baseline to the precision shown, although individual
+control cases moved in both directions. The largest repeated slowdown for the
+explicit tile was the Float32 lower-triangle solve of order 37 with three
+right-hand sides. Its time went from 234 to 845 ns and from 237 to 849 ns.
+
+For explicit Vectorized GEMM, the changed shapes are 3 × 3, 6 × 7 and
+7 × 9. The 4 × 5 and 8 × 10 outputs retain their grouping. Fast enters the
+dot driver for the real transposed-A cases in this grid. Its other cases
+include tile-driver calls and dot products with the original grouping.
+Their median was 5.7% faster on the second seed. Small GEMM
+differences are therefore uncertain. The repeated losses for 6 × 7 and
+7 × 9 real untransposed-A outputs with the explicit algorithm outweigh the
+size saving for a general-purpose build. [All paired case times](paired.csv)
+
+Eight of 18 completed warm sessions qualified, four per kernel family.
+Within-session drift was 1.64–4.75% for the accepted sessions. Comparing calibration
+counters between images at the same stage (before or after the timed work)
+gave differences up to 5.21% on TRSM and 3.88% on GEMM. One earlier baseline session switched to battery.
+All accepted sessions stayed on AC with Low Power Mode off. All 544 paired
+outputs matched bit for bit, passed the BLAS comparison and used zero
+warmed kernel allocation. The GEMM candidate built on battery, so its build
+time is unsuitable for comparison. These timings cover one caller on one
+M1 and the shapes listed below. [Session qualification](sessions.csv)
 
 ## Float64-only precompilation
 
@@ -104,8 +145,9 @@ done
 ## Methods and reproduction
 
 The baseline was the native Apple M1 library built for the December 1 weighted
-GEMM study. The measured checkout was `49dc08e2`. Its `src/` tree is identical
-to `e816ad43`. Each candidate changed one part of the baseline in an isolated
+GEMM study. The initial checkout was `49dc08e2`. The resumed baseline used
+`e0259822`, which added the image study. Both used the identical native
+library by SHA-256, and their `src/` trees match `e816ad43`. Each candidate changed one part of the baseline in an isolated
 checkout and built into a fresh depot. All builds used Julia 1.13.0, the
 benchmark manifest, a native CPU target and one image thread. Library sizes
 are on-disk bytes for the Mach-O dylib. The Julia cache and separate debug
@@ -177,6 +219,6 @@ python3 "$study/summarize.py" "$scratch/records" "$scratch/tables"
 
 To regenerate the published tables on any machine with Python 3.11 or newer,
 extract [the raw records](records.tar.gz) into an empty directory and run
-`python3 "$study/summarize.py" "$scratch/records" "$scratch/tables" --allow-missing-warm` from the
+`python3 "$study/summarize.py" "$scratch/records" "$scratch/tables"` from the
 repository root. Published hashes identify the exact images used for these
 runs. Rebuilds in different paths can produce different binary hashes.
