@@ -360,18 +360,6 @@ end
 underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
                   k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, alpha, k)
 
-function gemmw!(transA::AbstractChar, transB::AbstractChar, alpha::Number, A::AbstractMatrix,
-                d::AbstractVector, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
-                ws::Workspace, alg::Fast)
-    check_arrays(:gemmw!, A, d, B, C)
-    m, n, k = check_gemmw_dims(op_flag(transA, eltype(A)), op_flag(transB, eltype(B)),
-                               A, d, B, C)
-    T = compute_type(A, d, B, C)
-    check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
-    return gemmw!(transA, transB, alpha, A, d, B, beta, C, ws,
-                   fast_tiles(alg, default_algorithm(gemmw!, A, d, B, C), T))
-end
-
 function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::AbstractChar,
                           alpha::Number, A::AbstractMatrix, d::AbstractVector, beta::Number,
                           C::AbstractMatrix, ws::Workspace, alg::Fast)

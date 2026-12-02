@@ -44,7 +44,10 @@ default TRMM with a workspace. For Float32 and Float64 it covers one call each
 of `sycong!`, `gemm3!`, `sygst!` with both problem types and
 `potrf_pullback!`, which compile the Level 3 drivers on the canonical
 matrices of the compositions; the other real compositions share most of
-these drivers. A composition converts its operands, a `Matrix` or a view of
+these drivers. The image also covers a workspace-backed, untransposed
+`gemmw!` on Float64 matrices with Float64 weights and scalars. Integer
+scalars can still compile their entry wrapper on first use. A composition
+converts its operands, a `Matrix` or a view of
 one by unit ranges, and the matrices in its byte workspace to one canonical
 strided type per element type before it calls the Level 3 kernels, so that
 all compositions and all such array types share one set of compiled

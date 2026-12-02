@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_compositions_v7"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_copies_level1_compositions_v8"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -202,6 +202,7 @@ function core_calls(T; fast=true)
     # call of sycong! compiled for 30 s and the others for 4 to 12 s. The
     # complex compositions would add about 80 MB per type.
     if T <: Real
+        T === Float64 && add("gemmw!","'N','N',a,P,x64,Q,a,R,wsk")
         add("sycong!","'L','T','L',a,P,Q,a,R,wsk")
         add("gemm3!","'L','N','N',a,P,Q,P,a,R,wsk")
         for itype in (1,2); add("sygst!","$itype,'L',copy(S),S,wsk"); end

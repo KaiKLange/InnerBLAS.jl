@@ -47,19 +47,21 @@ end
 function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                 ws::Workspace, alg::Algorithm)
-    alg = reference_precision(alg)
+    policy = reference_precision(alg)
     check_arrays(:gemmw!, A, d, B, C)
     fa = op_flag(transA, eltype(A))
     fb = op_flag(transB, eltype(B))
     m, n, k = check_gemmw_dims(fa, fb, A, d, B, C)
+    T = compute_type(policy, A, d, B, C)
+    alg = policy isa Fast ? fast_tiles(policy, default_algorithm(gemmw!, A, d, B, C), T) : policy
     check_weighted_algorithm(:gemmw!, alg, A, B, C)
-    T = compute_type(alg, A, d, B, C)
     check_weight_type(:gemmw!, alg, T, A, d)
     check_weights(:gemmw!, T, d)
     check_result_type(:gemmw!, T, C, :C)
     αT = convert_scalar(:gemmw!, :α, T, α)
     βT = convert_scalar(:gemmw!, :β, T, β)
-    check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
+    # Fast promises the type-only workspace size even when mixed operands select Reference.
+    check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, policy))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)

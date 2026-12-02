@@ -36,8 +36,7 @@ explicit algorithm or an explicit `Fast` choice.
 ## Shared policy resolution and derivatives
 
 - Extend the [M1 integer-scalar first-call comparison](../bench/results/2026-12-01_m1_review/README.md)
-  beyond AXPY, SYR and weighted GEMM. Compare warm throughput and fresh-process
-  latency on AC before adopting the [Float64 weighted GEMM image entry](../bench/results/2026-12-01_m1_seven/README.md). Investigate the residual
+  beyond AXPY, SYR and weighted GEMM. Investigate the residual
   first-call cost of workspace-free plain GEMM on x86. Extend shared operand
   access and algorithm-support checks to compositions and their derivatives,
   with mixed storage types and inactive operands.
