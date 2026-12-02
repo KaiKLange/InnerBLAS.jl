@@ -7,6 +7,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 lower Float32 SYMV on a second image, December 2](2026-12-02_m1_symv_second_image/README.md) | Fused columns against Fast and the 16-row remainder at orders 29–33 with one and two callers |
 | [M1 lower Float32 SYMV remainder, December 2](2026-12-02_m1_symv_remainder/README.md) | Overlapping 8- and 16-row end blocks against Fast and fused columns around order 31 |
 | [M1 rectangular kernels, December 2](2026-12-02_m1_rectangular_kernels/README.md) | Rectangular LU panel crossovers, lower Float32 SYMV remainders, concurrent triangular solves and two-caller NEON packing |
 | [M1 precompile type preference, December 2](2026-12-02_m1_precompile_types/README.md) | Cache reuse, native image sizes and first-call costs for triangular solves, Cholesky and complex congruence |

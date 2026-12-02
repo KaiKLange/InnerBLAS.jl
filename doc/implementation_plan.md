@@ -74,10 +74,11 @@ explicit algorithm or an explicit `Fast` choice.
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers.
-- Repeat the [lower Float32 SYMV end-block and fused-column comparison](../bench/results/2026-12-02_m1_symv_remainder/README.md)
-  on a second native image and with two callers. Check upper-triangle
-  remainders independently and locate the upper and lower fused-column
-  crossovers above order 33 before selecting a Fast rule.
+- Check upper Float32 SYMV remainders independently and locate the upper
+  and lower fused-column crossovers above order 33 before selecting a Fast
+  rule. Include a full row block as a control and cover dense and padded
+  matrices, where the [lower-triangle comparisons](../bench/results/2026-12-02_m1_symv_second_image/README.md)
+  give different margins.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
