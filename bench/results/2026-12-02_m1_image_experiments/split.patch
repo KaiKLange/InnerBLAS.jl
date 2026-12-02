@@ -1,0 +1,28 @@
+diff --git a/src/level3/trsm/unpacked.jl b/src/level3/trsm/unpacked.jl
+index d4cbd964..835668c1 100644
+--- a/src/level3/trsm/unpacked.jl
++++ b/src/level3/trsm/unpacked.jl
+@@ -570,9 +570,21 @@ function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::T
+                     unit::Bool, fa::OpFlag, α, pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int,
+                     m::Int, n::Int, ::Type{S}=Nothing,
+                     rs::Union{Nothing,Int}=nothing) where {W,R,NR,KU,T,S}
++    solve(tile, j) = trsm_left_columns!(tile, Val(NR), fwd, form, unit, fa, α, pa, lda,
++                                       pb, ldb, m, j, S, rs)
+     column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
+-        trsm_left_columns!(tile, Val(NR), fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S,
+-                           rs)
++        left_remainder!(solve, tile, Val(NR), j)
++    end
++    return nothing
++end
++
++@inline function left_remainder!(solve::F, tile::RegisterTile{W,R,N,KU}, ::Val{NR},
++                                 j::Int) where {F,W,R,N,KU,NR}
++    if N < NR && (N == 3 || N == 5)
++        solve(RegisterTile{W,R,N - 1,KU}(), j)
++        solve(RegisterTile{W,R,1,KU}(), j + N - 1)
++    else
++        solve(tile, j)
+     end
+     return nothing
+ end

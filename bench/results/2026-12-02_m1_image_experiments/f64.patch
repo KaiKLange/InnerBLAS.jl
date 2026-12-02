@@ -1,0 +1,13 @@
+diff --git a/src/precompile.jl b/src/precompile.jl
+index 3a0ae034..385bb627 100644
+--- a/src/precompile.jl
++++ b/src/precompile.jl
+@@ -17,7 +17,7 @@ end
+ # top level, without a wrapper specialized on the entire workload.
+ @setup_workload begin
+     include("precompile/workloads.jl")
+-    for T in CompilationWorkloads.ELEMENT_TYPES
++    for T in (Float64,)
+         body = Expr(:block,
+                     :(const InnerBLAS = $(@__MODULE__)),
+                     :(const PrecompileTools = $(parentmodule(var"@compile_workload"))),

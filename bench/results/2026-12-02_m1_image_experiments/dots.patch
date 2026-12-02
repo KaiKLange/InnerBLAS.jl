@@ -1,0 +1,22 @@
+diff --git a/src/level3/gemm/dots.jl b/src/level3/gemm/dots.jl
+index 8db437ed..83a28f59 100644
+--- a/src/level3/gemm/dots.jl
++++ b/src/level3/gemm/dots.jl
+@@ -145,7 +145,7 @@ end
+         dots_columns!(Val(W), Val(U), Val(H), S, flag, conjb, fb, α, a, B, β, C, m, k, j)
+         j += H
+     end
+-    H > 1 && dots_column_blocks!(Val(W), Val(U), Val(H ÷ 2), S, flag, conjb, fb, α, a, B, β,
++    H > 1 && dots_column_blocks!(Val(W), Val(U), Val(1), S, flag, conjb, fb, α, a, B, β,
+                                  C, m, n, k, j)
+     return nothing
+ end
+@@ -180,7 +180,7 @@ end
+         dots_store!(conjb, α, β, ys, sums, i)
+         i += G
+     end
+-    G > 1 && dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
++    G > 1 && dots_groups!(Val(W), Val(1), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
+     return nothing
+ end
+ # Groups of rows by transposed blocks, then the rows left as above.

@@ -1,0 +1,3 @@
+mode,variant,seed,attempt,calibration_drift,power_ok,qualified
+split,base,18731,0,0.13427599495035092,1,0
+split,base,18731,1,0.09468825724629959,0,0

@@ -251,9 +251,11 @@ explicit algorithm or an explicit `Fast` choice.
   the complex GEMM edge load did.
   Inspect transposed left-TRSM address reloads and permutations. Evaluate a
   shared padded remainder solve against both compilation and package-image cost.
-- Measure reduced inlining, substitution-direction specialization, narrow
-  column tiles and image preferences against startup, retained code and warmed
-  execution. Extend first-use probes to flag pairs, wrappers and full AD
+- Measure warmed M1 performance of the [left-TRSM and GEMM remainder
+  candidates](../bench/results/2026-12-02_m1_image_experiments/README.md)
+  on affected widths and full-tile controls. Compare reduced inlining and
+  substitution-direction specialization against startup, retained code and
+  warmed execution. Extend first-use probes to flag pairs, wrappers and full AD
   calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records, using the [268 first-call measurements on the M1](../bench/results/2026-11-28_m1_compilation/README.md) as a baseline.
 - Measure first-use latency and image cost for complex compositions and
@@ -263,9 +265,11 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure image size, build time and peak memory on the current workload on x86.
   The earlier [Xeon image study](../bench/results/2026-11-26_image_size.md)
   used `e2157bf`, which precompiled implicit wide tiles for additional
-  Level 3 kernels. Evaluate configurable workload element types, the image
-  cost of one- through five-column tiles, and heap compression against
-  first-call time, process memory and disk usage.
+  Level 3 kernels. Evaluate an opt-in workload element-type preference,
+  including cache selection and image reuse for enabled types. Extend the
+  Float64-only first-call measurements beyond dense GEMM. Compare the
+  remaining tile variants and heap compression against first-call time,
+  process memory and disk usage.
 - Send Julia a reproducible case for duplicated inlined `llvmcall` bodies
   across image partitions, with the counts from the Xeon image study.
 - On Julia 1.14.0-beta1 the workload of Float64 takes 47 minutes to build
