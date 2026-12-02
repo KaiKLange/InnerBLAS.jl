@@ -73,11 +73,11 @@ explicit algorithm or an explicit `Fast` choice.
   on Xeon before choosing packing from the element type, operation and batch
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
-  with independent inputs and callers. Test a lower Float32 SYMV row remainder
-  at orders around 31 against the fused driver. Include both triangles and
-  more caller counts before selecting an order or remainder rule. Extend
-  the [M1 public and direct row-driver comparisons](../bench/results/2026-12-02_m1_rectangular_kernels/README.md)
-  to another image and the upper and lower crossover ranges above order 33.
+  with independent inputs and callers.
+- Repeat the [lower Float32 SYMV end-block and fused-column comparison](../bench/results/2026-12-02_m1_symv_remainder/README.md)
+  on a second native image and with two callers. Check upper-triangle
+  remainders independently and locate the upper and lower fused-column
+  crossovers above order 33 before selecting a Fast rule.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
