@@ -17,11 +17,12 @@ The first call excludes package loading, fixture construction and explicit works
 
 ## Reproduction
 
-Use revision `d0ffd27b`, Julia 1.13.0 and a native Apple M1 target. Instantiate the benchmark environment once. Run from the repository root with Python 3.11 or later. Both applications must use the same first depot. The four loads in the cache check allow only existing compiled modules. The input seed is 7729 and the second trial reverses the order of the two images for every signature.
+The package source is `d0ffd27b`. Checkout `37e1b875` also contains the reproduction scripts and has the same package source. Use Julia 1.13.0 and a native Apple M1 target. Run from the repository root with Python 3.11 or later. Both applications must use the same first depot. The four loads in the cache check allow only existing compiled modules. The input seed is 7729 and the second trial reverses the order of the two images for every signature.
 
 ```sh
 study=bench/results/2026-12-02_m1_precompile_types
 out=$(mktemp -d)
+julia --project=bench -e 'using Pkg; Pkg.instantiate()'
 export JULIA_DEPOT_PATH="$out/depot:${JULIA_DEPOT_PATH:-$HOME/.julia}"
 export JULIA_CPU_TARGET=native JULIA_IMAGE_THREADS=1 OPENBLAS_NUM_THREADS=1
 python3 "$study/images.py" "$out" julia

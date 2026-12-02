@@ -73,12 +73,11 @@ explicit algorithm or an explicit `Fast` choice.
   on Xeon before choosing packing from the element type, operation and batch
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
-  with independent inputs and callers. Quantify setup and tail costs for real
-  SYMV around order 31 where the fused schedule and Fast differ. Repeat the
-  [Accelerate Float32 upper SYMV crossover](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/float32-crossover/README.md)
-  on other inputs and qualify the lower triangle.
-  Repeat isolated SYMV row-driver measurements with full cache metadata before changing
-  stores, tails or vector widths.
+  with independent inputs and callers. Test a lower Float32 SYMV row remainder
+  at orders around 31 against the fused driver. Include both triangles and
+  more caller counts before selecting an order or remainder rule. Extend
+  the [M1 public and direct row-driver comparisons](../bench/results/2026-12-02_m1_rectangular_kernels/README.md)
+  to another image and the upper and lower crossover ranges above order 33.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
@@ -92,10 +91,9 @@ explicit algorithm or an explicit `Fast` choice.
   the Xeon W-2145, on a second AVX-512 CPU.
   Extend GEMM cache-block sweeps to held-out shapes, layouts and caller counts,
   and record package-image construction and first-call compilation costs.
-- Close the outstanding [TRSM profile calibration gaps](../bench/results/2026-10-30_m1_trsm_callers.md):
-  four-caller Float64 and complex cases, padded two-caller Float64 at order 255,
-  and left-normal Float64 at order 384. Extend upper/unit/T/C view grids and
-  measure the time and workspace tradeoff of forced packing with strided A.
+- Extend the [M1 TRSM comparisons](../bench/results/2026-12-02_m1_rectangular_kernels/README.md)
+  to upper and unit triangles and transposed or conjugated views. Measure
+  the time and workspace tradeoff of forced packing with strided A.
 - Obtain independent calibrated comparisons of dense Float32 upper Cholesky.
   Repeat the dense two-caller and padded one-caller ComplexF32 measurements. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
 - Validate weighted row-shape tuning on additional training distributions,
@@ -151,8 +149,10 @@ explicit algorithm or an explicit `Fast` choice.
   the `:avx512` family. Test alternatives for its `a_rows` threshold and
   a multi-region rule for both-transposed products. Freeze candidate
   thresholds before testing new shapes around each crossover. Check the
-  two-caller Float64 NN gains on another image and isolate the Float32 TN
-  dependence on inner dimension before changing the shipped NEON thresholds.
+  Float64 NN packing boundary on another AArch64 CPU. For Float32 TN, test
+  a rule that keeps large shallow outputs packed and admits thin deeper
+  products. Use held-out output sizes and inner dimensions around 36 for the
+  [129×24 case](../bench/results/2026-12-02_m1_rectangular_kernels/README.md).
   Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
@@ -217,9 +217,9 @@ explicit algorithm or an explicit `Fast` choice.
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2
   times, and a real `getrs!` of orders 1 and 2 with one right-hand side 55
   to 65 ns against 28 to 31 ns. Measure a panel in registers for these
-  orders and the fixed cost of the solve. Confirm the [M1 scalar-panel crossovers](../bench/results/2026-11-28_m1_kernels/README.md)
-  for rectangular inputs and obtain independent public-entry repeats before
-  choosing an order per type. Measure `GETRF_SCALAR_ORDER` on an AVX2 machine.
+  orders and the fixed cost of the solve. Fit the scalar-panel crossover by row count,
+  column count and type. Validate it beyond the [M1 rectangular LU cases](../bench/results/2026-12-02_m1_rectangular_kernels/README.md)
+  on held-out shapes and padded matrices. Measure `GETRF_SCALAR_ORDER` on an AVX2 machine.
 - A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
   the Xeon, for the tests of its twelve thresholds, and the kernel tests
   the thresholds of the call again. `potrs!` and `getrs!` with a workspace
@@ -326,7 +326,7 @@ explicit algorithm or an explicit `Fast` choice.
   Exercise malformed records and CLI error exits alongside the existing
   weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
-  StaticArrays backends, verifying one-thread library operation. Obtain calibrated [upper Float64 SYMV repeats](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/repeats/README.md) for dense and padded inputs. Isolate the dense lower Float32 slowdown at order 31 on fresh inputs. Repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
+  StaticArrays backends, verifying one-thread library operation. Obtain calibrated [upper Float64 SYMV repeats](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/repeats/README.md) for dense and padded inputs. Repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
 - Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
   jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
