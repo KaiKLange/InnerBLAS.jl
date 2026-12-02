@@ -9,7 +9,7 @@
               "Base.cumulative_compile_time_ns()[1] > t && " *
               "push!(compiled, $(repr("$T $call")))")
     end
-    for T in CW.ELEMENT_TYPES
+    for T in InnerBLAS.PRECOMPILE_TYPES
         push!(lines,"T = $T")
         for call in CW.queries()
             record_call!(lines,T,call)
@@ -24,6 +24,8 @@
     # Build-only fixture arrays must not survive in the serialized modules.
     push!(lines, """
     for T in (Float32, Float64, ComplexF32, ComplexF64)
+        @assert isdefined(InnerBLAS, Symbol("Precompile", T)) == (T in InnerBLAS.PRECOMPILE_TYPES)
+        T in InnerBLAS.PRECOMPILE_TYPES || continue
         scope = getfield(InnerBLAS, Symbol("Precompile", T))
         for name in names(scope; all=true, imported=false)
             isconst(scope, name) && continue
@@ -46,4 +48,14 @@
             isempty(compiled) || println("calls that compiled:\n",compiled)
         end
     end
+end
+
+@testitem "package image element type preference" tags = [:other] begin
+    select = InnerBLAS.precompile_element_types
+    @test select(nothing) == (Float32, Float64, ComplexF32, ComplexF64)
+    @test select(["ComplexF64", "Float32", "Float32"]) == (Float32, ComplexF64)
+    @test select(["Float64"]) == (Float64,)
+    @test select([]) == ()
+    @test_throws ArgumentError select("Float64")
+    @test_throws ArgumentError select(["Float64", "Float16"])
 end

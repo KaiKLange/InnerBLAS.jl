@@ -262,8 +262,7 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure image size, build time and peak memory on the current workload on x86.
   The earlier [Xeon image study](../bench/results/2026-11-26_image_size.md)
   used `e2157bf`, which precompiled implicit wide tiles for additional
-  Level 3 kernels. Evaluate an opt-in workload element-type preference,
-  including cache selection and image reuse for enabled types. Extend the
+  Level 3 kernels. Extend the
   Float64-only first-call measurements beyond dense GEMM. Compare the
   remaining tile variants and heap compression against first-call time,
   process memory and disk usage.

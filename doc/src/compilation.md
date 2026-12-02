@@ -9,7 +9,7 @@ explicit measurement chooses those parameters.
 
 | Stage | Work |
 |:--|:--|
-| Package precompilation | Compile the declared core calls for the four BLAS element types. No tuning runs. |
+| Package precompilation | Compile the declared core calls for the configured element types (all four BLAS types by default). No tuning runs. |
 | Package loading | Load a compatible image. No workload or profile measurement runs. |
 | Application setup | Choose an algorithm, allocate workspace, optionally prepack operands, and warm the actual signatures. |
 | Kernel entry | Check arguments and select from existing drivers using explicit parameters, dimensions, layout and workspace. On x86-64 a plain GEMM without a workspace can time two tiles once per BLAS type. |
@@ -76,6 +76,19 @@ Generic element types, additional layouts,
 profiles, precision combinations and differentiated callers may compile on
 first use. Loading the EnzymeCore or ForwardDiff extension does not run a
 measurement or warm its entire method set.
+
+To precompile only selected element types, add the following to the active
+application project's `LocalPreferences.toml` and start a new Julia process.
+
+```toml
+[InnerBLAS]
+precompile_types = ["Float64"]
+```
+
+The list accepts `Float32`, `Float64`, `ComplexF32` and `ComplexF64` in any
+order. An empty list skips all type workloads. Remove the key to restore the
+four-type default. Julia selects a compatible cache for the preference and
+builds one when necessary. Other types still compile on demand.
 
 For development, the existing PrecompileTools preference
 `precompile_workload = false` disables the core workload. Restore it before

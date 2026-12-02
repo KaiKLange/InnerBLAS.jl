@@ -11,13 +11,25 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().incremental !
     ENV["JULIA_IMAGE_THREADS"] = "1"
 end
 
+using Preferences: @load_preference
+
+function precompile_element_types(names)
+    supported = (Float32, Float64, ComplexF32, ComplexF64)
+    isnothing(names) && return supported
+    names isa AbstractVector && all(name -> name in string.(supported), names) ||
+        throw(ArgumentError("precompile_types must be a list of Float32, Float64, ComplexF32 or ComplexF64 names"))
+    return filter(T -> string(T) in names, supported)
+end
+
+const PRECOMPILE_TYPES = precompile_element_types(@load_preference("precompile_types"))
+
 # Only declared core calls enter the package image. Build scopes are ordinary
 # package-owned modules (required by incremental compilation); their mutable
 # fixture bindings are cleared before the image is saved. Kernel calls run at
 # top level, without a wrapper specialized on the entire workload.
 @setup_workload begin
     include("precompile/workloads.jl")
-    for T in CompilationWorkloads.ELEMENT_TYPES
+    for T in PRECOMPILE_TYPES
         body = Expr(:block,
                     :(const InnerBLAS = $(@__MODULE__)),
                     :(const PrecompileTools = $(parentmodule(var"@compile_workload"))),
