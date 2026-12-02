@@ -1,0 +1,26 @@
+[
+  {
+    "types": "Float64",
+    "cache": "fNaLr_Kb3Tx.ji",
+    "image_bytes": 89170912,
+    "sha256": "dc118b82e6d4fd5a9d9d4d785a63a1709dd4810de195401ccff9ac1dcdfaf501"
+  },
+  {
+    "types": "Float32,Float64,ComplexF32,ComplexF64",
+    "cache": "fNaLr_81bRC.ji",
+    "image_bytes": 484455440,
+    "sha256": "4177b72830dcbe32d63ac0f0960db9c0b35c8f22dd31720f7db6a6215d38a36f"
+  },
+  {
+    "types": "Float64",
+    "cache": "fNaLr_Kb3Tx.ji",
+    "image_bytes": 89170912,
+    "sha256": "dc118b82e6d4fd5a9d9d4d785a63a1709dd4810de195401ccff9ac1dcdfaf501"
+  },
+  {
+    "types": "Float32,Float64,ComplexF32,ComplexF64",
+    "cache": "fNaLr_81bRC.ji",
+    "image_bytes": 484455440,
+    "sha256": "4177b72830dcbe32d63ac0f0960db9c0b35c8f22dd31720f7db6a6215d38a36f"
+  }
+]

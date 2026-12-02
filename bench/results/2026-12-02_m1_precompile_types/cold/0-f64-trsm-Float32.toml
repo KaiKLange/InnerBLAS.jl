@@ -1,0 +1,19 @@
+image_bytes = 89170912
+second_s = [0.000121167, 0.0]
+script_sha256 = "f61c6391816d870e2eb79bb043724303ac2beb3c8b4653670ffb35bc23b7b6fe"
+first_s = [16.939589625, 16.9393745]
+relative_error = 1.0763235991362308e-7
+target = "apple-m1"
+operation = "trsm"
+julia = "1.13.0"
+type = "Float32"
+image_sha256 = "dc118b82e6d4fd5a9d9d4d785a63a1709dd4810de195401ccff9ac1dcdfaf501"
+coverage = ["Float64"]
+
+[power_before]
+source = "Now drawing from 'AC Power'"
+low_power = 0
+
+[power_after]
+source = "Now drawing from 'AC Power'"
+low_power = 0

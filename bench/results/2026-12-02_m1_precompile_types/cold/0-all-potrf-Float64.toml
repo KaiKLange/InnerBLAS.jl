@@ -1,0 +1,19 @@
+image_bytes = 484455440
+second_s = [8.7166e-5, 0.0]
+script_sha256 = "f61c6391816d870e2eb79bb043724303ac2beb3c8b4653670ffb35bc23b7b6fe"
+first_s = [0.00017275, 0.0]
+relative_error = 1.25851230276134e-16
+target = "apple-m1"
+operation = "potrf"
+julia = "1.13.0"
+type = "Float64"
+image_sha256 = "4177b72830dcbe32d63ac0f0960db9c0b35c8f22dd31720f7db6a6215d38a36f"
+coverage = ["Float32", "Float64", "ComplexF32", "ComplexF64"]
+
+[power_before]
+source = "Now drawing from 'AC Power'"
+low_power = 0
+
+[power_after]
+source = "Now drawing from 'AC Power'"
+low_power = 0
