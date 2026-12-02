@@ -52,15 +52,15 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements still needed
 
-- Locate the type-, stride- and triangle-dependent break-even points for
-  transposed TRMV and TRSV between the measured orders, especially where the
-  copy's gain changes sign. Confirm the single-seed aligned-copy crossovers on
-  new inputs, negative vector strides and a second architecture.
-  [M1 structured-kernel comparisons](../bench/results/2026-11-30_m1_structured_followup/README.md)
-- Extend the [M1 unchanged-precision comparisons](../bench/results/2026-12-01_m1_review/README.md#unchanged-precision-comparisons)
-  to mixed and strided inputs and nonzero output scales for AXPBY and SYMV/HEMV.
-- Test lower triangles, rectangles, stepped operands and a second architecture
-  before extending the [small SYMM/HEMM workspace cutoffs](../bench/results/2026-12-01_m1_review/README.md#small-dense-symm-and-hemm).
+- Measure transposed TRMV and TRSV with caller-owned scratch on a second
+  architecture. Distinguish an explicit Fast copy from copying inside the
+  selected vectorized kernel. Use the [M1 direct, supplied and forced-copy comparisons](../bench/results/2026-12-01_m1_seven/README.md)
+  to select orders near changes in the sign of the gain.
+- Check the [matching-type strided AXPBY gains](../bench/results/2026-12-01_m1_seven/README.md)
+  on another architecture before specializing unchanged-precision widening.
+- Measure small SYMM and HEMM on a second architecture before extending
+  automatic workspace borrowing. Measure the cost of first growth and reuse
+  for stepped arrays near the [M1 lower-triangle cases](../bench/results/2026-12-01_m1_seven/README.md).
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -69,9 +69,9 @@ explicit algorithm or an explicit `Fast` choice.
   [failed OpenBLAS accuracy cases](../bench/results/2026-11-28_m1_kernels/README.md) separate.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
-- Repeat the [M1 packed and unpacked batch GEMV comparison](../bench/results/2026-12-01_m1_review/README.md)
-  on Xeon and with more than one caller. Check rectangular batches and other
-  BLAS types before selecting packing from the transpose flag and batch width.
+- Repeat the [M1 rectangular batch GEMV workspace comparison](../bench/results/2026-12-01_m1_seven/README.md)
+  on Xeon before choosing packing from the element type, operation and batch
+  width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers. Quantify setup and tail costs for real
   SYMV around order 31 where the fused schedule and Fast differ. Repeat the
@@ -166,9 +166,8 @@ explicit algorithm or an explicit `Fast` choice.
   row-threshold 65 experiments to additional shapes, layouts, callers and CPUs.
   Retain small-output dot-route regressions. Measure non-unit-stride row-dot
   kernels before adding their specializations.
-- Extend QR crossover, reflector alignment-head and TRMM packing measurements.
-  Compare whole-inner-dimension unpacked GEMM with packing. Do not infer a broad
-  advantage from a single nearly tied QR case.
+- Extend reflector alignment-head and TRMM packing measurements.
+  Compare whole-inner-dimension unpacked GEMM with packing.
 - Prototype fused rank-2k for short inner dimensions. Share access, arithmetic
   and register-tile code, derive accuracy bounds, and measure compilation cost.
 - Compare four- and six-column groups for complex transposed-left TRMM
@@ -371,10 +370,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Validate explicit wide-product profiles for rectangular LU and QR and both
   triangles of the inverses on fresh shapes around the measured crossovers.
   Seed and record the inputs and alternate the order in which tiles are timed.
-- Find the first sustained Float64 QR blocking gain above 68 reflectors on
-  square, tall and wide inputs. Validate a candidate crossover on held-out
-  shapes and padded matrices before changing the Fast policy.
-  [M1 measurements around 65 reflectors](../bench/results/2026-11-30_m1_product_followup/README.md)
+- Compare Float64 QR panel-tail cutoffs on x86 and check the other BLAS
+  types before changing the common Fast cutoff. Include the
+  [M1 held-out square, tall, wide and padded shapes](../bench/results/2026-12-01_m1_seven/README.md).
 - Decide whether a target without hardware fused multiply-add gets a
   vectorized error-free emulation of the fused product for Float64, with the
   bits of the library routine, in place of one call of the software routine

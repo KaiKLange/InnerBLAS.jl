@@ -5,6 +5,7 @@ from datetime import datetime
 from collections import defaultdict
 import gzip
 import hashlib
+from itertools import chain
 import math
 from pathlib import Path
 from statistics import median
@@ -16,7 +17,9 @@ sys.path.insert(0, str(HERE.parent / "2026-11-29_m1_two_caller_level3"))
 from summarize import calibration_drift
 
 REVISION = "54a375b6d912aa3c8796e39e12fbaae8f61cf1f2"
-CASES = {"qr":42, "batch":32, "small":96, "precision":96, "tri":368}
+CHECKED_REVISION = "eb7339dafc4f92d3eb012cf5bcec5f6976cf7c43"
+CASES = {"qr":42, "batch":32, "small":96, "precision":96, "tri":368,
+         "qr_refine":81, "tri_refine":448, "qr_window":576}
 
 
 def power_ok(path):
@@ -28,7 +31,7 @@ def power_ok(path):
             and all(0 < (b-a).total_seconds() < 10 for a,b in zip(times,times[1:])))
 
 
-def verify(path):
+def verify(path, *, checked_image=False):
     images = set()
     for file in sorted(path.glob("*.toml.gz")):
         job = file.name.removesuffix(".toml.gz")
@@ -36,16 +39,27 @@ def verify(path):
         ac = power_ok(path / (job+"-power.csv"))
         script = "cold.jl" if job.startswith("cold-") else "pairs.jl"
         assert rec["script_sha256"] == hashlib.sha256((HERE/script).read_bytes()).hexdigest()
-        assert rec["target"] == "apple-m1" and rec["revision"] == REVISION
+        revision = CHECKED_REVISION if checked_image and path.name == "candidate" else REVISION
+        assert rec["target"] == "apple-m1" and rec["revision"] == revision
+        if rec.get("family") in ("qr_refine", "tri_refine", "qr_window"):
+            assert rec["preliminary_full_calibration"]
+        if rec.get("preliminary_full_calibration"):
+            wrapper = "qr_window.jl" if rec["family"] == "qr_window" else "settled.jl"
+            assert rec["warmup_script_sha256"] == hashlib.sha256((HERE/wrapper).read_bytes()).hexdigest()
+        if rec.get("family") in ("qr_refine", "tri_refine"):
+            assert rec["case_script_sha256"] == hashlib.sha256((HERE/"refinement_cases.jl").read_bytes()).hexdigest()
         images.add((rec["revision"],rec["image_sha256"]))
         if job.startswith("cold-"):
-            patch = gzip.decompress((HERE/"weighted-image.patch.gz").read_bytes()) if path.name=="candidate" else b""
+            patch_name = "checked-image.patch.gz" if checked_image else "weighted-image.patch.gz"
+            patch = gzip.decompress((HERE/patch_name).read_bytes()) if path.name=="candidate" else b""
             assert rec["source_diff_sha256"] == hashlib.sha256(patch).hexdigest()
             assert rec["allocated_bytes"] == 0 and len(rec["warm_batch_ns"]) == 11
             yield [job, "cold", rec["stage"]+"/"+rec["scalar"], int(ac), 0,
                    *rec["first_seconds"], *rec["stage_seconds"], *rec["warm_seconds"],
                    median(rec["warm_batch_ns"]), rec["image_bytes"]]
             continue
+        family, callers, seed = job.split("-")
+        assert (family, int(callers), int(seed)) == (rec["family"], rec["callers"], rec["seed"])
         before, after = rec["calibration_before"], rec["calibration_after"]
         drift = calibration_drift(before,after)
         assert math.isclose(rec["calibration_drift"],drift) and not (before["quick"] or after["quick"])
@@ -86,16 +100,19 @@ def repeated(rows, writer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory",type=Path)
+    parser.add_argument("--additional-directory",type=Path,action="append",default=[],
+                        help="include records from a separate repeat collection")
     parser.add_argument("--cold",action="store_true")
     parser.add_argument("--across-seeds",action="store_true")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout,lineterminator="\n")
+    rows = chain.from_iterable(verify(p) for p in (args.directory, *args.additional_directory))
     if args.across_seeds:
-        return repeated(verify(args.directory),writer)
+        return repeated(rows,writer)
     fields = ["first_s","first_compile_s","stage_s","stage_compile_s","warm_s","warm_compile_s","warm_batch_ns","image_bytes"] if args.cold else [
         "baseline_ns","candidate_ns","ratio","median_low","median_high","control"]
     writer.writerow(["job","family","case","qualified","drift"]+fields)
-    for row in verify(args.directory):
+    for row in rows:
         if (row[1]=="cold") == args.cold:
             writer.writerow(row)
 
