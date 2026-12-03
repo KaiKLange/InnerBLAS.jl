@@ -1,0 +1,380 @@
+[
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-fast_c2_b6cc2235.toml",
+    "sha256": "3b8d7b2d158488b78288ba1eaf184f31228603924d74d8a26931b765d1578e66",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-fast_c2_fabb494f.toml",
+    "sha256": "16278b16d0f6328eede20908743ecb968e727639379e31bfba3ff99437b3d17b",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-profile_c2_d7f5a100.toml",
+    "sha256": "4b0a42a9d173a0ead5ea9d4264215a39638bce47f482e5d0f9dc91b76f7f4ef9",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-profile_c2_ebe964f8.toml",
+    "sha256": "4710ed869a6e26aa5fee686c9c2825dcea4af14d683ac9b6687a2f5f0811dd0d",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-tuned_c2_b1734491.toml",
+    "sha256": "bc26973186dc5a14c92fb171b7e5f33eb52067f9dcc9e68a2d362af1518e73a1",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas-tuned_c2_bffe3ce0.toml",
+    "sha256": "714dc33cb6afa286df5f5585879ee59d9661e4cd16fe8fa1c3bb41f101c2873c",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas_c2_5e2eebb0.toml",
+    "sha256": "c3a401d003bdf690fc394354e0b5ee38347007b7efbaecf8de1efb5b2432a9a3",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_innerblas_c2_786c2223.toml",
+    "sha256": "8d00934023937b9685c9d0f879afb0748d1338b1d867bb9590adfb86d8af82b0",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_openblas_c2_1de77f7a.toml",
+    "sha256": "6be77e1c14159e20052f7347fb3765ce89edb09dd4131c58fe14be8d9fe5b112",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "compare-level3_focus-Float32-c2",
+    "file": "level3_focus_apple-m1_20261128_openblas_c2_df3b0dd7.toml",
+    "sha256": "cb27eb6c029b184725adef383c03f251a4dc6a0bb3dd4d358836852bb0deb5e8",
+    "source": "76a9a5c9a2373145e70b8e8c1b50abc83aaa14af",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--backends=innerblas,innerblas-fast,innerblas-profile,innerblas-tuned,openblas",
+      "--callers=2",
+      "--passes=2",
+      "--seconds=0.03",
+      "--rounds=20",
+      "--out=REPO/doc/measurements/m1-plan-76a9a5c/records"
+    ],
+    "archive": "level3.tar.gz"
+  },
+  {
+    "job": "library-shard-level3_focus-Float32-c2-1",
+    "file": "level3_focus_apple-m1_20261128_innerblas-fast_c2_1f1d3c6d.toml",
+    "sha256": "ff760050c715d980222e96b3d139530ba88f9a16e7b98a8671e86c70e0b24684",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--callers=2",
+      "--backends=innerblas-fast,openblas",
+      "--rounds=20",
+      "--passes=2",
+      "--seconds=0.03",
+      "--input-seed=1277",
+      "--order-seed=1283",
+      "--case-shard=1/4",
+      "--out=REPO/doc/measurements/m1-plan-5b51317/records"
+    ],
+    "archive": "shard.tar.gz"
+  },
+  {
+    "job": "library-shard-level3_focus-Float32-c2-1",
+    "file": "level3_focus_apple-m1_20261128_innerblas-fast_c2_7c8b5ab4.toml",
+    "sha256": "3a5f302443b997149e3dbb118df0ba3c0e5d3cf63bf4d21126ce1d586a1fc955",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--callers=2",
+      "--backends=innerblas-fast,openblas",
+      "--rounds=20",
+      "--passes=2",
+      "--seconds=0.03",
+      "--input-seed=1277",
+      "--order-seed=1283",
+      "--case-shard=1/4",
+      "--out=REPO/doc/measurements/m1-plan-5b51317/records"
+    ],
+    "archive": "shard.tar.gz"
+  },
+  {
+    "job": "library-shard-level3_focus-Float32-c2-1",
+    "file": "level3_focus_apple-m1_20261128_openblas_c2_02b8b928.toml",
+    "sha256": "2b7ddcdf5271f1a85e5517fcca74d29d250fb5c66291d6618cedf3228ecd86f9",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--callers=2",
+      "--backends=innerblas-fast,openblas",
+      "--rounds=20",
+      "--passes=2",
+      "--seconds=0.03",
+      "--input-seed=1277",
+      "--order-seed=1283",
+      "--case-shard=1/4",
+      "--out=REPO/doc/measurements/m1-plan-5b51317/records"
+    ],
+    "archive": "shard.tar.gz"
+  },
+  {
+    "job": "library-shard-level3_focus-Float32-c2-1",
+    "file": "level3_focus_apple-m1_20261128_openblas_c2_95c6eb4e.toml",
+    "sha256": "c66d39156dd2bb05020aa16e353029294d4c6259aca7970757711b274a49dcee",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "bench/compare.jl",
+      "level3_focus",
+      "--eltypes=Float32",
+      "--callers=2",
+      "--backends=innerblas-fast,openblas",
+      "--rounds=20",
+      "--passes=2",
+      "--seconds=0.03",
+      "--input-seed=1277",
+      "--order-seed=1283",
+      "--case-shard=1/4",
+      "--out=REPO/doc/measurements/m1-plan-5b51317/records"
+    ],
+    "archive": "shard.tar.gz"
+  },
+  {
+    "job": "neon-frozen-dense-c1",
+    "file": "m1-neon-frozen_apple-m1_20261128_innerblas_c1_35f29068.toml",
+    "sha256": "03e9d36b41206d4b072ede6d025e2445d4f8ff1b5e1d7cc95b729e66cd6bbb44",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/neon-frozen.jl",
+      "1",
+      "dense",
+      "Float32"
+    ],
+    "archive": "neon.tar.gz"
+  },
+  {
+    "job": "neon-frozen-dense-c2",
+    "file": "m1-neon-frozen_apple-m1_20261128_innerblas_c2_5ac7eb22.toml",
+    "sha256": "39e985219a8cc3e4d2e247c16f67921be3fdccb82ea8bcceacf9074ef806b355",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/neon-frozen.jl",
+      "2",
+      "dense",
+      "Float32"
+    ],
+    "archive": "neon.tar.gz"
+  },
+  {
+    "job": "neon-frozen-padded-c1",
+    "file": "m1-neon-frozen_apple-m1_20261128_innerblas_c1_53c99dfe.toml",
+    "sha256": "962c8921380397579d16add744ce82e91c9b779e295d333e7361c8fcb884f137",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/neon-frozen.jl",
+      "1",
+      "padded",
+      "Float32"
+    ],
+    "archive": "neon.tar.gz"
+  },
+  {
+    "job": "neon-frozen-padded-c2",
+    "file": "m1-neon-frozen_apple-m1_20261128_innerblas_c2_73a8ba5f.toml",
+    "sha256": "e5758fa158e825d552741207d1e2d7fb4aecc81b3a3f75daf000910e494444b8",
+    "source": "5b513174b3c32d07328da50ca0a8b3d107c3fc51",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/neon-frozen.jl",
+      "2",
+      "padded",
+      "Float32"
+    ],
+    "archive": "neon.tar.gz"
+  }
+]

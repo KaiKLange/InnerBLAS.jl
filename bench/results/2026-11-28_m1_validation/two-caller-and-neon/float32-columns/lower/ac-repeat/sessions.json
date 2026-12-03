@@ -1,0 +1,53 @@
+[
+  {
+    "job": "float32-columns-lower-dense-c1",
+    "file": "m1-float32-columns-lower_apple-m1_20261129_innerblas_c1_13769176.toml",
+    "sha256": "5d2525fd9d094b127cbed7a6e053df19b081468f5cd140294837688b79b343b3",
+    "source": "2fc36758e65f20f2ad847b2c2421f1aed48b0193",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/float32-columns.jl",
+      "1",
+      "dense",
+      "Float32",
+      "lower"
+    ]
+  },
+  {
+    "job": "float32-columns-lower-padded-c2",
+    "file": "m1-float32-columns-lower_apple-m1_20261129_innerblas_c2_66138228.toml",
+    "sha256": "e73e53baa7b7fd250a4d77ca708b46059b20ad42a4abf5b12efddf55753fce83",
+    "source": "2fc36758e65f20f2ad847b2c2421f1aed48b0193",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/float32-columns.jl",
+      "2",
+      "padded",
+      "Float32",
+      "lower"
+    ]
+  },
+  {
+    "job": "float32-columns-repeat-lower-dense-c2",
+    "file": "m1-float32-columns-repeat-lower_apple-m1_20261129_innerblas_c2_a40bce74.toml",
+    "sha256": "9788ae3aad265c97faddf38417fedb9080643e2561722c7c600002b741204da9",
+    "source": "2fc36758e65f20f2ad847b2c2421f1aed48b0193",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/float32-columns-repeat.jl",
+      "2",
+      "dense",
+      "Float32",
+      "lower"
+    ]
+  }
+]

@@ -1,0 +1,290 @@
+[
+  {
+    "job": "rank-k-narrow-L-1-dense-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_939c635f.toml",
+    "sha256": "0859bd4f158e445886e90090e3b7a054f82a8b3a30c4fd4f5803f2a3eb6d9735",
+    "source": "176f616939e56529227bf1f723c35289b74040c6",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-2-padded-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_fc239c5e.toml",
+    "sha256": "c8059e7f9417f6d79a1eb6135dc686996e3d3814446088d0c9909d1b8a3ad0f6",
+    "source": "176f616939e56529227bf1f723c35289b74040c6",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-1-dense-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3d5009a0.toml",
+    "sha256": "4eb68b0f17a7515c74d441425af6b59bf82ce034ea0fd0b357cbf4260080ae45",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "dense",
+      "ComplexF32",
+      "L",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-1-padded-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_706229d6.toml",
+    "sha256": "dca6d4ea151b45f8281fcfa369476fe03f1a07c69ca42c57c892b8924c2fe791",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "padded",
+      "ComplexF32",
+      "L",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-1-padded-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3d921068.toml",
+    "sha256": "9331920de1550d5995c6603ef6e5638f8ca65e57e9b2b3bf01474f856265e849",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "L",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-2-dense-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_aeb15ad7.toml",
+    "sha256": "cd3f86c6255ef4abcf05b8d2e28628399b7ffbc981797e23450f0fb41f7c2d95",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "L",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-2-dense-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3f182290.toml",
+    "sha256": "04666afbe43eeee902aa49418fe47bd321a91c729ce3be864df3052a751fb82f",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "dense",
+      "ComplexF32",
+      "L",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-2-padded-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_282156c0.toml",
+    "sha256": "cca1d3090e15a7dfa91c29ab9cfc289cec7da9dd9bae21fcba4ac81c09b21ecb",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "padded",
+      "ComplexF32",
+      "L",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-L-2-padded-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_8c0da6f2.toml",
+    "sha256": "b4d9a8ada5434ee987974f0e0bf40e303f938bf1a124cda79b39186af8572552",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "L",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-1-dense-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_ce159749.toml",
+    "sha256": "3848388ce0a43eb0a83d6d5a515e0012a5425ec7b6221ad61300adceb086dcdd",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "U",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-1-dense-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_56ecba1a.toml",
+    "sha256": "34d5a19a290bd1e85b7121c034344ba1cc69b5a454954302418b949d1e6c52af",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "dense",
+      "ComplexF32",
+      "U",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-1-padded-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_c78c0c79.toml",
+    "sha256": "249ac8bdfb80521ad75a57d5e877b44082cc9afb89d1e2258a91d0bdbc6e023f",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "padded",
+      "ComplexF32",
+      "U",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-1-padded-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_bdc75d28.toml",
+    "sha256": "18b350dd0d01983d2e7552b0e2f42cd786b6ab2ced2bc854a99cd09dd7de6c68",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "U",
+      "1"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-2-dense-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_c92eeb68.toml",
+    "sha256": "f253d03a2b104e70ad84ecc5828e41d29a834fc3f27c2848a45669df586a8a60",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "U",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-2-dense-c2",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c2_99efaeba.toml",
+    "sha256": "22997ef06861df0b26f8a25693e1420d9a21b19d09c99c69ab2d6fd623f2a758",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "2",
+      "dense",
+      "ComplexF32",
+      "U",
+      "2"
+    ]
+  },
+  {
+    "job": "rank-k-narrow-U-2-padded-c1",
+    "file": "m1-neon-small-herk_apple-m1_20261129_innerblas_c1_a433ca99.toml",
+    "sha256": "433db98b9e897f0dbc41ca1747c90077b7cb7930ac2531e03cd001dee7eeaf68",
+    "source": "8f9e1bd316912d4c729e0e4f510a73d5290c4c50",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-narrow.jl",
+      "1",
+      "padded",
+      "ComplexF32",
+      "U",
+      "2"
+    ]
+  }
+]

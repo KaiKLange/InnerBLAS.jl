@@ -1,0 +1,5 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+rank-k-output-validation-stride2-L-dense-c1-seed1,passed,e7ad9427ae9445417e72b3012610091671430bce3fbb91e4968c06c9af05af73,30,True,False,0.1675066802805368,m1-neon-herk-output-validation_apple-m1_20261129_innerblas_c1_0f7b36de.toml
+rank-k-output-validation-stride2-U-padded-c2-seed1,passed,4508abf97532e466b5d7850d9b4e13183673f7f176b7eca9a30697f9f11ec1e0,30,True,True,0.030247474550576872,m1-neon-herk-output-validation_apple-m1_20261129_innerblas_c2_eb395888.toml
+rank-k-output-validation-stride2-L-dense-c1-seed2,passed,63e575fc70b920da6a14a0e6a3680af95773f74b758d77e8b36a96fd36c5a8f6,30,True,False,0.15248258515214094,m1-neon-herk-output-validation_apple-m1_20261129_innerblas_c1_9ef7fa43.toml
+rank-k-output-validation-stride2-U-padded-c2-seed2,passed,60e444546f33b3b8747c5cdb81f5921e0d94ac5bce2363e2082d9672c8706525,30,True,False,0.12012741023568534,m1-neon-herk-output-validation_apple-m1_20261129_innerblas_c2_909842bc.toml

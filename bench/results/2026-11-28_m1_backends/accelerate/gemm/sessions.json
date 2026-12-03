@@ -1,0 +1,154 @@
+[
+  {
+    "job": "accelerate-gemm-ComplexF32-dense",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_8f8af7d5.toml",
+    "sha256": "cc977b6d11956503e9c1a8b9bcd61dd6b422946906863c14d5e6a28a946c0a63",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "dense",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-ComplexF32-padded",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_7c255c64.toml",
+    "sha256": "cd0547a30065bd014cbdb4f83f602655d76f47678357d7a4b351472bd977c2dc",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "padded",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-ComplexF64-dense",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_b090f17e.toml",
+    "sha256": "5762e580a2fb6ee0305652de1b3674f9b177fe594a0d4e361e4e334c479fcc70",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "dense",
+      "ComplexF64"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-ComplexF64-padded",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_5ee8768f.toml",
+    "sha256": "77fa2fb7dea9fe0e0955835eb3bfe4a8e53c6e3ce63caae908c1d704852412b0",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "padded",
+      "ComplexF64"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-Float32-dense",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_1ec7acc7.toml",
+    "sha256": "ca8ee49c0ab6838525ad0b6e8569ddf648ba5a6a9235cfc44bea4afa1c6b56b0",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "dense",
+      "Float32"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-Float32-padded",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_f5519264.toml",
+    "sha256": "c88e0f22ca15c150b7c4b9fab40f8c82b79c3f6f02314875cab56e9edffe4d03",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "padded",
+      "Float32"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-Float64-dense",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_8cf0b06b.toml",
+    "sha256": "306dd28df4fec930e7bf3fcb47803da81f48ab4e546b39758dd7fad78c90a215",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "dense",
+      "Float64"
+    ]
+  },
+  {
+    "job": "accelerate-gemm-Float64-padded",
+    "file": "m1-accelerate-gemm_apple-m1_20261128_innerblas_c1_4c63c6a8.toml",
+    "sha256": "5fedb9e2460a51eb3052a65a62a7fab02188f4d745c2cb98c0ec7221c5fee126",
+    "source": "5c9ad8246664dfe86b9bf512b891b869d3ceaf75",
+    "args": [
+      "VECLIB_MAXIMUM_THREADS=1",
+      "INNERBLAS_ACCELERATE_DIAGNOSTICS=REPO/doc/measurements/m1-plan-5c9ad82/accelerate-diagnostics",
+      "~/.julia/juliaup/julia-1.13.0+0.aarch64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia",
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/accelerate_gemm.jl",
+      "1",
+      "padded",
+      "Float64"
+    ]
+  }
+]

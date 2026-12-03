@@ -1,0 +1,17 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+rank-k-narrow-L-1-dense-c1,passed,0859bd4f158e445886e90090e3b7a054f82a8b3a30c4fd4f5803f2a3eb6d9735,81,True,False,0.05006120996441296,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_939c635f.toml
+rank-k-narrow-U-2-padded-c2,passed,c8059e7f9417f6d79a1eb6135dc686996e3d3814446088d0c9909d1b8a3ad0f6,81,True,False,0.0794327612621612,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_fc239c5e.toml
+rank-k-narrow-L-1-padded-c1,passed,dca6d4ea151b45f8281fcfa369476fe03f1a07c69ca42c57c892b8924c2fe791,81,True,False,0.12363751631807642,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_706229d6.toml
+rank-k-narrow-L-1-dense-c2,passed,4eb68b0f17a7515c74d441425af6b59bf82ce034ea0fd0b357cbf4260080ae45,81,True,True,0.038875122423749346,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3d5009a0.toml
+rank-k-narrow-L-1-padded-c2,passed,9331920de1550d5995c6603ef6e5638f8ca65e57e9b2b3bf01474f856265e849,81,True,False,0.10398538036073128,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3d921068.toml
+rank-k-narrow-L-2-dense-c1,passed,cd3f86c6255ef4abcf05b8d2e28628399b7ffbc981797e23450f0fb41f7c2d95,81,True,True,0.02324929891421584,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_aeb15ad7.toml
+rank-k-narrow-L-2-padded-c1,passed,cca1d3090e15a7dfa91c29ab9cfc289cec7da9dd9bae21fcba4ac81c09b21ecb,81,True,True,0.0061110837317038345,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_282156c0.toml
+rank-k-narrow-L-2-dense-c2,passed,04666afbe43eeee902aa49418fe47bd321a91c729ce3be864df3052a751fb82f,81,True,True,0.01954741114896192,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_3f182290.toml
+rank-k-narrow-L-2-padded-c2,passed,b4d9a8ada5434ee987974f0e0bf40e303f938bf1a124cda79b39186af8572552,81,True,False,0.12732471407260068,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_8c0da6f2.toml
+rank-k-narrow-U-1-dense-c1,passed,3848388ce0a43eb0a83d6d5a515e0012a5425ec7b6221ad61300adceb086dcdd,81,True,False,0.11210108751942002,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_ce159749.toml
+rank-k-narrow-U-1-padded-c1,passed,249ac8bdfb80521ad75a57d5e877b44082cc9afb89d1e2258a91d0bdbc6e023f,81,True,False,0.18763326510727654,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_c78c0c79.toml
+rank-k-narrow-U-1-dense-c2,passed,34d5a19a290bd1e85b7121c034344ba1cc69b5a454954302418b949d1e6c52af,81,True,False,0.05509605005236164,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_56ecba1a.toml
+rank-k-narrow-U-1-padded-c2,passed,18b350dd0d01983d2e7552b0e2f42cd786b6ab2ced2bc854a99cd09dd7de6c68,81,True,False,0.06151237401863581,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_bdc75d28.toml
+rank-k-narrow-U-2-dense-c1,passed,f253d03a2b104e70ad84ecc5828e41d29a834fc3f27c2848a45669df586a8a60,81,True,False,0.050588509301643804,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_c92eeb68.toml
+rank-k-narrow-U-2-padded-c1,passed,433db98b9e897f0dbc41ca1747c90077b7cb7930ac2531e03cd001dee7eeaf68,81,True,True,0.008420070261369905,m1-neon-small-herk_apple-m1_20261129_innerblas_c1_a433ca99.toml
+rank-k-narrow-U-2-dense-c2,passed,22997ef06861df0b26f8a25693e1420d9a21b19d09c99c69ab2d6fd623f2a758,81,True,True,0.007327291907788922,m1-neon-small-herk_apple-m1_20261129_innerblas_c2_99efaeba.toml

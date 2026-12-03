@@ -1,0 +1,62 @@
+[
+  {
+    "job": "symv-cut-independent-Float32-L",
+    "file": "m1-L-symv-cut-Float32_apple-m1_20261129_innerblas_c1_fd94bc11.toml",
+    "sha256": "08362ab96b630757abd659039b34b348a1fb18621f701ec7b5501f1e1283d0d6",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-small-independent.jl",
+      "Float32",
+      "L"
+    ]
+  },
+  {
+    "job": "symv-cut-independent-Float32-U",
+    "file": "m1-U-symv-cut-Float32_apple-m1_20261129_innerblas_c1_1711588a.toml",
+    "sha256": "d321249d917135340c03f22961b0994e55a3898d1f542f9761e7170342cd9ef9",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-small-independent.jl",
+      "Float32",
+      "U"
+    ]
+  },
+  {
+    "job": "symv-cut-bounded-Float32-L",
+    "file": "m1-bounded-L-symv-cut-Float32_apple-m1_20261129_innerblas_c1_617c7515.toml",
+    "sha256": "543bb2c5f49c9737be5bfbf307dcb0f2ce66838a935ac22ca143071a4c57164d",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-small-bounded.jl",
+      "Float32",
+      "L"
+    ]
+  },
+  {
+    "job": "symv-cut-bounded-Float32-U",
+    "file": "m1-bounded-U-symv-cut-Float32_apple-m1_20261129_innerblas_c1_32da0212.toml",
+    "sha256": "b6f0d708b2a5d24f856d4e1704ba0ca9f0dc0c37c97961976607aaff27341d33",
+    "source": "07cbc61b429e3cdc8530e4c55c634adfb7838d78",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/symv-small-bounded.jl",
+      "Float32",
+      "U"
+    ]
+  }
+]

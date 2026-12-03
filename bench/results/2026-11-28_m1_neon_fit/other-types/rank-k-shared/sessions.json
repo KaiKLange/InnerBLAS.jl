@@ -1,0 +1,182 @@
+[
+  {
+    "job": "rank-k-shared-gemmt-L-dense-c1",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_4a70dd4a.toml",
+    "sha256": "c502fed7baa06c055a48ffcc3514c2f955d6fa5390b5bc9600d0e704afc381a6",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "gemmt",
+      "L"
+    ]
+  },
+  {
+    "job": "rank-k-shared-gemmt-U-padded-c2",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_55fc0e90.toml",
+    "sha256": "a6093062f33f8ea910a7ca12c007a42fb247e01909d51edd8107bf84748e73d5",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "gemmt",
+      "U"
+    ]
+  },
+  {
+    "job": "rank-k-shared-her2k-L-dense-c1",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_4741834e.toml",
+    "sha256": "d0148bd871cf34629473064cb87a10d1bdf5fcd63ad3ec3df9b2f8d099bfd082",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "her2k",
+      "L"
+    ]
+  },
+  {
+    "job": "rank-k-shared-her2k-U-padded-c2",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_853b3356.toml",
+    "sha256": "d547d32d2944cc515732e26034475c0f77a365c82db74d38ab61c1b18d827567",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "her2k",
+      "U"
+    ]
+  },
+  {
+    "job": "rank-k-shared-herk-L-dense-c1",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_9b0d9aba.toml",
+    "sha256": "fe03cf33d334a9fb00db27ccf47202423632a48de1691d1e76cdf64668214ac0",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "herk",
+      "L"
+    ]
+  },
+  {
+    "job": "rank-k-shared-herk-U-padded-c2",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_fee6d98d.toml",
+    "sha256": "dd7ed57e55b08ca5cdda195fb242bbdf6c7ea087edb3b8323b4e7d0ddec62f4a",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "herk",
+      "U"
+    ]
+  },
+  {
+    "job": "rank-k-shared-syr2k-L-dense-c1",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_38f78851.toml",
+    "sha256": "b745a9f52628471711cd8c8a39ea2e69f72d8666d4522ffaa7843f71badd7e3d",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "syr2k",
+      "L"
+    ]
+  },
+  {
+    "job": "rank-k-shared-syr2k-U-padded-c2",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_f4019bd4.toml",
+    "sha256": "27533b73ee3daaa4b4739a9d147936279f037d8569de3e330366de7281ab56f3",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "syr2k",
+      "U"
+    ]
+  },
+  {
+    "job": "rank-k-shared-syrk-L-dense-c1",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c1_500a407d.toml",
+    "sha256": "2511ebcc6269f29428b59315c41e20792e36f4b9621113e52acee1647d3243e1",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "1",
+      "dense",
+      "ComplexF32",
+      "syrk",
+      "L"
+    ]
+  },
+  {
+    "job": "rank-k-shared-syrk-U-padded-c2",
+    "file": "m1-neon-triangle-packing_apple-m1_20261129_innerblas_c2_ccbb0326.toml",
+    "sha256": "1528c1cf99d138f13095c8e3ba1bd3302f0388ecbcdb648af9b45c5064798de7",
+    "source": "813bf18a042e96d00cf76ea3c8468c48e93a072f",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/rank-k-shared.jl",
+      "2",
+      "padded",
+      "ComplexF32",
+      "syrk",
+      "U"
+    ]
+  }
+]

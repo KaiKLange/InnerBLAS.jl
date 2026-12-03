@@ -1,0 +1,62 @@
+[
+  {
+    "job": "paired-level3-half-gemm-large",
+    "file": "m1-level3-paired-gemm-large_apple-m1_20261129_paired_c2_4be28765.toml",
+    "sha256": "f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46",
+    "source": "145c74966321f778a8abdcfa7d8591ca7a23a377",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-level3-half.jl",
+      "gemm",
+      "large"
+    ]
+  },
+  {
+    "job": "paired-level3-half-gemm-small",
+    "file": "m1-level3-paired-gemm-small_apple-m1_20261129_paired_c2_295fe852.toml",
+    "sha256": "6cf482ca167a636cf07a1aecaede0b70030142791abee758da7b1034cdaf5d6d",
+    "source": "145c74966321f778a8abdcfa7d8591ca7a23a377",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-level3-half.jl",
+      "gemm",
+      "small"
+    ]
+  },
+  {
+    "job": "paired-level3-half-triangular-large",
+    "file": "m1-level3-paired-triangular-large_apple-m1_20261129_paired_c2_0bf20193.toml",
+    "sha256": "64bf919be67e5be6b03a0c4607b2fa403ac8c6b647980b1fc12248798b14e366",
+    "source": "145c74966321f778a8abdcfa7d8591ca7a23a377",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-level3-half.jl",
+      "triangular",
+      "large"
+    ]
+  },
+  {
+    "job": "paired-level3-half-triangular-small",
+    "file": "m1-level3-paired-triangular-small_apple-m1_20261129_paired_c2_42090e9f.toml",
+    "sha256": "acedb43105f58ea5aa6689329b5056a1d5844562b4c1047254a09aa2fbd80d05",
+    "source": "145c74966321f778a8abdcfa7d8591ca7a23a377",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t2",
+      "REPO/doc/measurements/m1-extra-af7a21f/paired-level3-half.jl",
+      "triangular",
+      "small"
+    ]
+  }
+]

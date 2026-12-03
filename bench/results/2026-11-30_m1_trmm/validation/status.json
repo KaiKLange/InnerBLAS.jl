@@ -1,0 +1,87 @@
+{
+  "parent": "be3e22b6143c76eb52b6f64f32482702a5f8c824",
+  "candidate_sha256": "d635e632fe06508333b608c2f143eea1c94f90a70a183009f26b966fb4e3c883",
+  "tests": [
+    {
+      "item": "accuracy",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^trmm!: accuracy$",
+      "seconds": 158.24128787504742,
+      "exit": 0,
+      "label": "trmm!: accuracy",
+      "assertions": 4608
+    },
+    {
+      "item": "bits",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^trmm!: the bits of trmv! on each column or row$",
+      "seconds": 201.95043195900507,
+      "exit": 0,
+      "label": "trmm!: the bits of trmv! on each column or row",
+      "assertions": 99768
+    },
+    {
+      "item": "quick",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^trmm!: quick paths, mixed types and errors$",
+      "seconds": 132.99147762497887,
+      "exit": 0,
+      "label": "trmm!: quick paths, mixed types and errors",
+      "assertions": 134
+    },
+    {
+      "item": "allocation",
+      "bounds": "--check-bounds=auto",
+      "pattern": "^trmm!: allocation, concurrent calls and depth$",
+      "seconds": 171.09882783301873,
+      "exit": 0,
+      "label": "trmm!: allocation, concurrent calls and depth",
+      "assertions": 184
+    },
+    {
+      "item": "bysize",
+      "bounds": "--check-bounds=auto",
+      "pattern": "^trmm!: BySize gives the bits of the default, and allocation$",
+      "seconds": 260.55612491699867,
+      "exit": 0,
+      "label": "trmm!: BySize gives the bits of the default, and allocation",
+      "assertions": 3395
+    },
+    {
+      "item": "packed",
+      "bounds": "--check-bounds=auto",
+      "pattern": "^trmm!: packed and with a workspace, and allocation$",
+      "seconds": 171.87858974997653,
+      "exit": 0,
+      "label": "trmm!: packed and with a workspace, and allocation",
+      "assertions": 5574
+    },
+    {
+      "item": "fast_flags",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^Fast: TRMM flags, thresholds and layouts$",
+      "seconds": 144.33755370799918,
+      "exit": 0,
+      "label": "Fast: TRMM flags, thresholds and layouts",
+      "assertions": 5040
+    },
+    {
+      "item": "fast_transposed",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^Fast: the real transposed TRMM packing rule$",
+      "seconds": 76.73769633297343,
+      "exit": 0,
+      "label": "Fast: the real transposed TRMM packing rule",
+      "assertions": 3484
+    },
+    {
+      "item": "partial",
+      "bounds": "--check-bounds=yes",
+      "pattern": "^trmm!: packed partial row blocks take the tile of fewer vectors$",
+      "seconds": 86.93954437499633,
+      "exit": 0,
+      "label": "trmm!: packed partial row blocks take the tile of fewer vectors",
+      "assertions": 3504
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# source = 1dfda1d8870167964dafc3f2dd639b29a4e9c2434d21e4ac9b26da9964b6e3f8
+# julia = 1.13.0
+# type = ComplexF32
+# profile = neon
+# seconds = 0.001
+# packed = InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)
+# unpacked = InnerBLAS.Unpacked{8, 1, 6, 1, 8}(262144, 1048576)
+# rounds = 7
+# threshold_family = neon
+# host = Dict{String, Any}("cpu_models" => ["Apple M1"], "logical_cpus" => 8, "mems_allowed_list" => "unknown", "cpus_allowed_list" => "unknown", "physical_cores" => 8, "smt_control" => "unknown", "os_release" => "23.4.0")
+a_columns          table     regret     8.7 train (294, worst     1.0),    4.22 held out (146, worst     1.0)  t(0, 0, 0, 134217728)
+a_columns          candidate regret    0.89 train (294, worst    1.07),     0.4 held out (146, worst    1.04)  t(32, 48, 0, 64000)
+a_rows             table     regret    2.01 train (294, worst    1.26),    1.03 held out (146, worst    1.24)  t(48, 24, 0, 0)
+a_rows             candidate regret    1.17 train (294, worst    1.07),    0.71 held out (146, worst    1.24)  t(32, 24, 0, 64000)
+both               table     regret   19.74 train (294, worst    2.19),    11.2 held out (146, worst    2.23)  t(0, 128, 0, 512)
+both               candidate regret   10.02 train (294, worst    1.02),    4.97 held out (146, worst    1.06)  t(48, 24, 0, 0)
+rank_k             table     regret    3.96 train (113, worst     1.0),     1.9 held out (56, worst     1.0)  t(0, 0, 0, 452984832)
+rank_k             candidate regret    0.38 train (113, worst    1.01),    0.09 held out (56, worst     1.0)  t(0, 24, 12, 0)
+rank_k_small       table     regret    5.85 train (70, worst     1.0),    2.95 held out (34, worst     1.0)  t(256, 0, 0, 2097152)
+rank_k_small       candidate regret    0.19 train (70, worst     1.0),    0.17 held out (34, worst     1.0)  t(0, 48, 0, 0)
+rank_k_transposed  table     regret    2.41 train (44, worst     1.0),     1.1 held out (21, worst     1.0)  t(256, 0, 0, 2097152)
+rank_k_transposed  candidate regret     0.0 train (44, worst     1.0),    0.05 held out (21, worst     1.0)  t(0, 0, 0, 373248)
+strides.nn         table     regret    2.31 train (100, worst     1.0),    1.13 held out (49, worst     1.0)  StrideThreshold(9223372036854775807, t(9223372036854775807, 0, 0, 0), t(9223372036854775807, 0, 0, 0))
+strides.nn         candidate regret    0.16 train (100, worst    1.03),    0.03 held out (49, worst    1.02)  StrideThreshold(16384, t(24, 48, 0, 110592), t(24, 48, 0, 0))
+strides.nt         table     regret    1.55 train (100, worst     1.0),    1.08 held out (50, worst     1.0)  StrideThreshold(9223372036854775807, t(9223372036854775807, 0, 0, 0), t(9223372036854775807, 0, 0, 0))
+strides.nt         candidate regret    0.21 train (100, worst    1.02),    0.13 held out (50, worst    1.02)  StrideThreshold(131072, t(48, 48, 0, 110592), t(9223372036854775807, 0, 0, 0))
+strides.tt         table     regret    4.45 train (74, worst     1.0),    2.43 held out (37, worst     1.0)  StrideThreshold(9223372036854775807, t(9223372036854775807, 0, 0, 0), t(9223372036854775807, 0, 0, 0))
+strides.tt         candidate regret     0.7 train (74, worst    1.01),    0.34 held out (37, worst     1.0)  StrideThreshold(16384, t(48, 16, 0, 0), t(48, 16, 0, 0))
+Candidate entry for ComplexF32: (a_columns=t(32, 48, 0, 64000), a_rows=t(32, 24, 0, 64000), both=t(48, 24, 0, 0), rank_k=t(0, 24, 12, 0), rank_k_small=t(0, 48, 0, 0), rank_k_transposed=t(0, 0, 0, 373248), strides=(nn=StrideThreshold(16384, t(24, 48, 0, 110592), t(24, 48, 0, 0)), nt=StrideThreshold(131072, t(48, 48, 0, 110592), t(9223372036854775807, 0, 0, 0)), tt=StrideThreshold(16384, t(48, 16, 0, 0), t(48, 16, 0, 0))))

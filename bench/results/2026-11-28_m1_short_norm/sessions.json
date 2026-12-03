@@ -1,0 +1,76 @@
+[
+  {
+    "job": "copy-heldout-Float32-L-8",
+    "file": "m1-heldout-triangular-Float32-L-8_apple-m1_20261128_study_c1_ffbe8f5a.toml",
+    "sha256": "3c7e85623e289347131d6ebbd6800249469604cc55533d7f46d8b6c99f6de8c4",
+    "source": "9702a9a1fdbebe02781b29f5e4ed0710c9589bb7",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/copy-repeat.jl",
+      "triangular",
+      "Float32",
+      "987",
+      "L",
+      "8"
+    ]
+  },
+  {
+    "job": "short-public-norm-ComplexF32",
+    "file": "m1-checked-norm-entry-ComplexF32_apple-m1_20261128_innerblas_c1_02347092.toml",
+    "sha256": "3f6cb7262ba8c818d4ae15f5d9b3a0cd8aace5142eca80fd4b04de364b1b78b0",
+    "source": "9702a9a1fdbebe02781b29f5e4ed0710c9589bb7",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/public-norm.jl",
+      "ComplexF32"
+    ]
+  },
+  {
+    "job": "short-public-norm-ComplexF64",
+    "file": "m1-checked-norm-entry-ComplexF64_apple-m1_20261128_innerblas_c1_9a6955cf.toml",
+    "sha256": "82203a905182b999c506bff53f275cab0222de5a83203fe5c7060b371b9b0478",
+    "source": "9702a9a1fdbebe02781b29f5e4ed0710c9589bb7",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/public-norm.jl",
+      "ComplexF64"
+    ]
+  },
+  {
+    "job": "short-public-norm-Float32",
+    "file": "m1-checked-norm-entry-Float32_apple-m1_20261128_innerblas_c1_881712bf.toml",
+    "sha256": "2790f9fa7f1dbc5afd4031d08e9cd6968fa44974e26274be90baef70b6869cad",
+    "source": "9702a9a1fdbebe02781b29f5e4ed0710c9589bb7",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/public-norm.jl",
+      "Float32"
+    ]
+  },
+  {
+    "job": "short-public-norm-Float64",
+    "file": "m1-checked-norm-entry-Float64_apple-m1_20261128_innerblas_c1_2ab984f0.toml",
+    "sha256": "6d0a5b1841b7f041e35888407288e80bb855a1aa64baf9bb2b628d45d54648db",
+    "source": "9702a9a1fdbebe02781b29f5e4ed0710c9589bb7",
+    "args": [
+      "--startup-file=no",
+      "--compiled-modules=existing",
+      "--project=bench",
+      "-t1",
+      "REPO/doc/measurements/m1-extra-af7a21f/public-norm.jl",
+      "Float64"
+    ]
+  }
+]

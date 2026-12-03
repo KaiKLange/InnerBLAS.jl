@@ -1,0 +1,1851 @@
+[
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit Fast thresholds",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "blocks": 30,
+    "calibration_drift": 0.0219669430120903,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:11:24.187",
+    "disturbed": false,
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 611,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 722,
+    "os": "Darwin",
+    "pass": 1,
+    "position": 1,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "33bc927f-3ef1-4b05-90ca-284166baee37",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "suite": "fast-selections",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.0078125,
+          3.37353515625,
+          3.37060546875
+        ],
+        "time_utc": "2026-11-04T20:11:33.281"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.2744140625,
+          3.4130859375,
+          3.38427734375
+        ],
+        "time_utc": "2026-11-04T20:11:51.261"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58727037267975,
+          "peak_gflops_per_caller": {
+            "1": 100.56224918856226
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.2938219273764,
+          "peak_gflops_per_caller": {
+            "1": 50.24983601647323
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.68457582472718,
+            "fill": 63.10127659574468,
+            "scale": 110.37642105263157,
+            "sum": 85.05529805883162,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.37158203125,
+          3.45458984375,
+          3.3974609375
+        ],
+        "time_utc": "2026-11-04T20:11:01.828"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.37353515625,
+          3.455078125,
+          3.39892578125
+        ],
+        "time_utc": "2026-11-04T20:11:23.857"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.57490895466468,
+          "peak_gflops_per_caller": {
+            "1": 100.56224918856226
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.28131640228132,
+          "peak_gflops_per_caller": {
+            "1": 49.14600073233248
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.68457582472718,
+            "fill": 63.095829787234045,
+            "scale": 110.01453114754098,
+            "sum": 85.38050488299244,
+            "update": 106.23631123919309
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "fast-selections_apple-m1_20261104_innerblas_c1_33bc927f.toml",
+    "sha256": "65aad2b06435ae2f5fbe04f646875adc48c118610a48085ffb48eabc4c98726d",
+    "row_count": 840,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit Fast thresholds",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "blocks": 30,
+    "calibration_drift": 0.005464290681059007,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:09:55.057",
+    "disturbed": false,
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 611,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 721,
+    "os": "Darwin",
+    "pass": 1,
+    "position": 1,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "5418667a-2947-41be-9388-8a319b9f94b8",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "suite": "fast-selections",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.10693359375,
+          3.44580078125,
+          3.3916015625
+        ],
+        "time_utc": "2026-11-04T20:10:04.084"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.08154296875,
+          3.416015625,
+          3.3818359375
+        ],
+        "time_utc": "2026-11-04T20:10:21.890"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58727037267975,
+          "peak_gflops_per_caller": {
+            "1": 100.57490895466468
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.29377907813325,
+          "peak_gflops_per_caller": {
+            "1": 48.21616401979549
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.6864089645224,
+            "fill": 63.15637045081879,
+            "scale": 110.37642105263157,
+            "sum": 85.21563218390806,
+            "update": 106.01434733906909
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.21484375,
+          3.49560546875,
+          3.40625
+        ],
+        "time_utc": "2026-11-04T20:09:32.570"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.11669921875,
+          3.45361328125,
+          3.39404296875
+        ],
+        "time_utc": "2026-11-04T20:09:54.757"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.57519670288498,
+          "peak_gflops_per_caller": {
+            "1": 100.02533841691535
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.28764630947921,
+          "peak_gflops_per_caller": {
+            "1": 48.02065402504472
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.38133333333334,
+            "fill": 63.16722891566265,
+            "scale": 110.1951789819376,
+            "sum": 85.44888786446928,
+            "update": 105.64169614471858
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "fast-selections_apple-m1_20261104_innerblas_c1_5418667a.toml",
+    "sha256": "08938507f424edb1d48b919a46c290d727e5fa49ec63eeb4871e949797784aa8",
+    "row_count": 840,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas-variants",
+    "backend_config": "explicit algorithms",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "cache_block_sweep": true,
+    "calibration_drift": 0.03610892401622942,
+    "callers": 1,
+    "compare_id": "",
+    "compilation_scope": "first_call_and_worker_preparation_in_case_order",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:17:22.561",
+    "disturbed": false,
+    "eltype": "Float64",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 1,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "kc_changes_association": true,
+    "layout": "dense",
+    "load_seconds": 10.51326025,
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 12,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "prewarmed": true,
+    "profile": "neon",
+    "protocol_version": 2,
+    "quick": false,
+    "rounds": 30,
+    "run_id": "026c72d8-f5a0-4929-875c-875dc9e3b749",
+    "seconds_per_round": 0.0002,
+    "source_changed": false,
+    "suite": "gemm-cache-sweep",
+    "t_min": 5e-08,
+    "threshold_candidates": [
+      "profile",
+      "packed",
+      "unpacked"
+    ],
+    "validation_passed": true,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          2.6474609375,
+          3.0537109375,
+          3.2353515625
+        ],
+        "time_utc": "2026-11-04T20:18:27.891"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          2.62744140625,
+          3.01806640625,
+          3.2177734375
+        ],
+        "time_utc": "2026-11-04T20:18:46.077"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58793163920224,
+          "peak_gflops_per_caller": {
+            "1": 100.54995220386624
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.30026293619075,
+          "peak_gflops_per_caller": {
+            "1": 50.28141914369459
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.68824218096672,
+            "fill": 63.16722891566265,
+            "scale": 110.25600988394254,
+            "sum": 85.21563218390806,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          2.994140625,
+          3.2666015625,
+          3.32666015625
+        ],
+        "time_utc": "2026-11-04T20:16:59.056"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          2.8525390625,
+          3.2119140625,
+          3.30517578125
+        ],
+        "time_utc": "2026-11-04T20:17:21.759"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58757190864043,
+          "peak_gflops_per_caller": {
+            "1": 100.57490895466468
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.29397781061985,
+          "peak_gflops_per_caller": {
+            "1": 48.46581120040674
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.76017282708412,
+            "fill": 62.91330173396532,
+            "scale": 110.51567701863353,
+            "sum": 85.40542201059827,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "loaded_image": {
+      "available": false
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 1,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 2
+    },
+    "file": "gemm-cache-sweep_apple-m1_20261104_innerblas_c1_026c72d8.toml",
+    "sha256": "9a0b0c77bfa1a7140606bd2f18ef0296a786e22bf5e4c8339d686f5c5d6cafbc",
+    "row_count": 450,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas-variants",
+    "backend_config": "explicit algorithms",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "cache_block_sweep": true,
+    "calibration_drift": 0.23094846491228077,
+    "callers": 2,
+    "compare_id": "",
+    "compilation_scope": "first_call_and_worker_preparation_in_case_order",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:23:51.470",
+    "disturbed": true,
+    "eltype": "Float64",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 1,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "kc_changes_association": true,
+    "layout": "dense",
+    "load_seconds": 10.850732458,
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 12,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "prewarmed": true,
+    "profile": "neon",
+    "protocol_version": 2,
+    "quick": false,
+    "rounds": 30,
+    "run_id": "5e9fae8b-e4d1-453f-8ebd-86fe324c260d",
+    "seconds_per_round": 0.0002,
+    "source_changed": false,
+    "suite": "gemm-cache-sweep",
+    "t_min": 5e-08,
+    "threshold_candidates": [
+      "profile",
+      "packed",
+      "unpacked"
+    ],
+    "validation_passed": true,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          6.56689453125,
+          4.7021484375,
+          3.84912109375
+        ],
+        "time_utc": "2026-11-04T20:25:31.548"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          6.0546875,
+          4.70458984375,
+          3.86865234375
+        ],
+        "time_utc": "2026-11-04T20:25:54.302"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.60032019955509,
+          "peak_gflops_per_caller": {
+            "2": 97.27106488326113
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.2938219273764,
+          "peak_gflops_per_caller": {
+            "2": 49.4901592920354
+          }
+        }
+      },
+      "level_bandwidth": {
+        "2": {
+          "memory": {
+            "copy": 71.89100606060606,
+            "fill": 51.42492485549133,
+            "scale": 83.24221754385965,
+            "sum": 69.23571161748225,
+            "update": 81.00109257775512
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.7109375,
+          3.359375,
+          3.31005859375
+        ],
+        "time_utc": "2026-11-04T20:23:28.012"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.15625,
+          3.25439453125,
+          3.27294921875
+        ],
+        "time_utc": "2026-11-04T20:23:50.742"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.61260569715142,
+          "peak_gflops_per_caller": {
+            "2": 98.26744645770063
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.293785954320214,
+          "peak_gflops_per_caller": {
+            "2": 47.78113777144891
+          }
+        }
+      },
+      "level_bandwidth": {
+        "2": {
+          "memory": {
+            "copy": 85.87499420840476,
+            "fill": 61.46122279792746,
+            "scale": 108.24010322580646,
+            "sum": 83.40945454545455,
+            "update": 104.25762902545353
+          }
+        }
+      }
+    },
+    "loaded_image": {
+      "available": false
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 1,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 2
+    },
+    "file": "gemm-cache-sweep_apple-m1_20261104_innerblas_c2_5e9fae8b.toml",
+    "sha256": "1cdfe484d6a0bcb409ab9a39f20ed2bf95922b88d33c1f15702095f696029bb9",
+    "row_count": 450,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas-variants",
+    "backend_config": "explicit algorithms",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "cache_block_sweep": true,
+    "calibration_drift": 0.6290655946961984,
+    "callers": 2,
+    "compare_id": "",
+    "compilation_scope": "first_call_and_worker_preparation_in_case_order",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:19:21.693",
+    "disturbed": true,
+    "eltype": "Float64",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 1,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "kc_changes_association": true,
+    "layout": "dense",
+    "load_seconds": 10.51326025,
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 12,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "prewarmed": true,
+    "profile": "neon",
+    "protocol_version": 2,
+    "quick": false,
+    "rounds": 30,
+    "run_id": "ba80b84e-179e-4361-845b-272e153b7784",
+    "seconds_per_round": 0.0002,
+    "source_changed": false,
+    "suite": "gemm-cache-sweep",
+    "t_min": 5e-08,
+    "threshold_candidates": [
+      "profile",
+      "packed",
+      "unpacked"
+    ],
+    "validation_passed": true,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.64453125,
+          3.28369140625,
+          3.2958984375
+        ],
+        "time_utc": "2026-11-04T20:20:40.836"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.35986328125,
+          3.24365234375,
+          3.2802734375
+        ],
+        "time_utc": "2026-11-04T20:21:01.093"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.6002380516938,
+          "peak_gflops_per_caller": {
+            "2": 99.02903200101524
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.28131640228132,
+          "peak_gflops_per_caller": {
+            "2": 48.765022875114084
+          }
+        }
+      },
+      "level_bandwidth": {
+        "2": {
+          "memory": {
+            "copy": 83.05552475247525,
+            "fill": 61.56840925133912,
+            "scale": 104.63786049296478,
+            "sum": 80.79328756674293,
+            "update": 96.85421349179471
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.318359375,
+          3.14794921875,
+          3.26025390625
+        ],
+        "time_utc": "2026-11-04T20:19:02.086"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.07275390625,
+          3.10400390625,
+          3.2412109375
+        ],
+        "time_utc": "2026-11-04T20:19:21.671"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 98.47191195891415,
+          "peak_gflops_per_caller": {
+            "2": 36.73327509310773
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.293671159288216,
+          "peak_gflops_per_caller": {
+            "2": 48.670654583009394
+          }
+        }
+      },
+      "level_bandwidth": {
+        "2": {
+          "memory": {
+            "copy": 85.87499420840476,
+            "fill": 61.28200732486557,
+            "scale": 108.00145677034016,
+            "sum": 82.68379728765169,
+            "update": 104.27827624309391
+          }
+        }
+      }
+    },
+    "loaded_image": {
+      "available": false
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 1,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 2
+    },
+    "file": "gemm-cache-sweep_apple-m1_20261104_innerblas_c2_ba80b84e.toml",
+    "sha256": "a7a3e990d5c0d089fb510565bd6b1bc91a84642a927b1e32eaf9590561239689",
+    "row_count": 450,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit study variants",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "calibration_drift": 0.01717567080393459,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:22:07.799",
+    "disturbed": false,
+    "eltype": "ComplexF32",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 902,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 506,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "preparation_seconds": 1.447146083,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "847499df-04d0-4e5a-a91c-af0118a50c53",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "study_part": "rows",
+    "suite": "symv-focus-rows-ComplexF32",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.3837890625,
+          3.21923828125,
+          3.2626953125
+        ],
+        "time_utc": "2026-11-04T20:22:12.359"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.83935546875,
+          3.3203125,
+          3.29638671875
+        ],
+        "time_utc": "2026-11-04T20:22:31.873"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.60031000686573,
+          "peak_gflops_per_caller": {
+            "1": 100.60031000686573
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.28764630947921,
+          "peak_gflops_per_caller": {
+            "1": 50.29397781061985
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.83882722513088,
+            "fill": 63.07224060150375,
+            "scale": 109.8934681793172,
+            "sum": 85.21563218390806,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          2.93994140625,
+          3.12353515625,
+          3.232421875
+        ],
+        "time_utc": "2026-11-04T20:21:45.471"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.50439453125,
+          3.240234375,
+          3.2705078125
+        ],
+        "time_utc": "2026-11-04T20:22:07.336"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58785969308987,
+          "peak_gflops_per_caller": {
+            "1": 100.58785969308987
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.30016009977754,
+          "peak_gflops_per_caller": {
+            "1": 49.870297874364255
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.38133333333334,
+            "fill": 63.208798704066844,
+            "scale": 108.00597414636658,
+            "sum": 85.38050488299244,
+            "update": 106.18491139240507
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "symv-focus-rows-ComplexF32_apple-m1_20261104_innerblas_c1_847499df.toml",
+    "sha256": "a9621719d91e8dba7a122ef3ae3f29f982755d32aea1132d265bf958d79d0319",
+    "row_count": 420,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit study variants",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "calibration_drift": 0.06437752112786738,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:14:42.767",
+    "disturbed": true,
+    "eltype": "ComplexF32",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 902,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 506,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "preparation_seconds": 2.350111334,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "86d6474a-86cb-4f59-a0ed-3fcaa7d2490a",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "study_part": "rows",
+    "suite": "symv-focus-rows-ComplexF32",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.625,
+          3.5107421875,
+          3.41796875
+        ],
+        "time_utc": "2026-11-04T20:14:47.364"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.28662109375,
+          3.443359375,
+          3.39599609375
+        ],
+        "time_utc": "2026-11-04T20:15:05.939"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58785969308987,
+          "peak_gflops_per_caller": {
+            "1": 100.57519670288498
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.293929846544934,
+          "peak_gflops_per_caller": {
+            "1": 48.31447084233261
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 86.88135752121127,
+            "fill": 63.21425526472845,
+            "scale": 110.01409600118704,
+            "sum": 84.69528293178251,
+            "update": 105.29633472803346
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          4.1279296875,
+          3.5693359375,
+          3.435546875
+        ],
+        "time_utc": "2026-11-04T20:14:19.089"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.85400390625,
+          3.55322265625,
+          3.4326171875
+        ],
+        "time_utc": "2026-11-04T20:14:42.253"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.57526863994005,
+          "peak_gflops_per_caller": {
+            "1": 95.551187896357
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.28759835144249,
+          "peak_gflops_per_caller": {
+            "1": 49.99418921697464
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.41267096368495,
+            "fill": 59.14467821084099,
+            "scale": 109.49687996159952,
+            "sum": 84.83780536643972,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "symv-focus-rows-ComplexF32_apple-m1_20261104_innerblas_c1_86d6474a.toml",
+    "sha256": "c6721d15df46ffe4a6e55da43f91f748303e1c7b2c28ebd052e8710019a8490b",
+    "row_count": 420,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit study variants",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "calibration_drift": 0.01584974359133285,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:16:01.839",
+    "disturbed": false,
+    "eltype": "ComplexF64",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 902,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 506,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "preparation_seconds": 15.548779166,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "35ecb57a-ab23-4801-8a23-b8c661dda4d9",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "study_part": "rows",
+    "suite": "symv-focus-rows-ComplexF64",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          2.92431640625,
+          3.30126953125,
+          3.34326171875
+        ],
+        "time_utc": "2026-11-04T20:16:06.338"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.044921875,
+          3.3037109375,
+          3.3427734375
+        ],
+        "time_utc": "2026-11-04T20:16:24.227"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58757190864043,
+          "peak_gflops_per_caller": {
+            "1": 100.54989391923479
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.293785954320214,
+          "peak_gflops_per_caller": {
+            "1": 50.293785954320214
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.22070588235293,
+            "fill": 63.21425526472845,
+            "scale": 110.37642105263157,
+            "sum": 85.38050488299244,
+            "update": 105.83599497577606
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          2.89111328125,
+          3.33544921875,
+          3.35791015625
+        ],
+        "time_utc": "2026-11-04T20:15:39.821"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          2.91796875,
+          3.306640625,
+          3.345703125
+        ],
+        "time_utc": "2026-11-04T20:16:01.409"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.60022425961348,
+          "peak_gflops_per_caller": {
+            "1": 100.57519670288498
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.3001190258469,
+          "peak_gflops_per_caller": {
+            "1": 50.2559715307608
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.83882722513088,
+            "fill": 63.16722891566265,
+            "scale": 110.37642105263157,
+            "sum": 84.02724577289847,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "symv-focus-rows-ComplexF64_apple-m1_20261104_innerblas_c1_35ecb57a.toml",
+    "sha256": "8e0d8b8e48d2d030554b40093312d282b8e841fb93237b951240d989ec88c652",
+    "row_count": 420,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit study variants",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "calibration_drift": 0.02163036513106082,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:12:32.758",
+    "disturbed": false,
+    "eltype": "Float32",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 902,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 506,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "preparation_seconds": 1.347081292,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "9bc5846d-bfb1-4d95-a1e6-36c450cee2de",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "study_part": "rows",
+    "suite": "symv-focus-rows-Float32",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.0791015625,
+          3.33740234375,
+          3.3564453125
+        ],
+        "time_utc": "2026-11-04T20:12:35.215"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.01220703125,
+          3.3046875,
+          3.34326171875
+        ],
+        "time_utc": "2026-11-04T20:12:53.969"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58757190864043,
+          "peak_gflops_per_caller": {
+            "1": 98.39971847507331
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.293785954320214,
+          "peak_gflops_per_caller": {
+            "1": 50.2686202247191
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.76017282708412,
+            "fill": 62.87919263876521,
+            "scale": 108.94296103896104,
+            "sum": 85.38050488299244,
+            "update": 106.01687401687401
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.1728515625,
+          3.38427734375,
+          3.37451171875
+        ],
+        "time_utc": "2026-11-04T20:12:10.563"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          2.9990234375,
+          3.32666015625,
+          3.35302734375
+        ],
+        "time_utc": "2026-11-04T20:12:32.283"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58785969308987,
+          "peak_gflops_per_caller": {
+            "1": 100.57519670288498
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.299968219894346,
+          "peak_gflops_per_caller": {
+            "1": 50.23731127866379
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.68824218096672,
+            "fill": 63.095829787234045,
+            "scale": 110.51567701863353,
+            "sum": 85.44888786446928,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "symv-focus-rows-Float32_apple-m1_20261104_innerblas_c1_9bc5846d.toml",
+    "sha256": "8c8732fab5f82bee59ea58ead25b47cbf8893c37e7601b6ce036eceda22cc73a",
+    "row_count": 210,
+    "below_t_min_rows": 0
+  },
+  {
+    "arch": "aarch64",
+    "backend": "innerblas",
+    "backend_config": "explicit study variants",
+    "backend_threads": 1,
+    "backend_version": "0.0.1",
+    "bigfloat_precision": 256,
+    "calibration_drift": 0.007760132354438927,
+    "callers": 1,
+    "compare_id": "",
+    "complete": true,
+    "cpu": "apple-m1",
+    "date": "2026-11-04T20:13:36.052",
+    "disturbed": false,
+    "eltype": "Float64",
+    "image_target": "unknown",
+    "image_threads": 0,
+    "innerblas_commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "innerblas_diff_hash": "",
+    "innerblas_dirty": false,
+    "input_seed": 902,
+    "julia": "1.13.0",
+    "julia_commit": "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c",
+    "manifest_hash": "4f4bb595fc5c7699ba9a57e528094fffe5a7ba39bad63e9efa50797381dc1c8c",
+    "order_seed": 506,
+    "os": "Darwin",
+    "pass": 1,
+    "passes": 3,
+    "position": 1,
+    "preparation_seconds": 2.434620125,
+    "prewarmed": true,
+    "quick": false,
+    "run_id": "37bbcf89-c2b8-4edd-bc52-73e2a8a5565a",
+    "seconds_budget": 0.01,
+    "source_changed": false,
+    "study_part": "rows",
+    "suite": "symv-focus-rows-Float64",
+    "t_min": 5e-08,
+    "calibration_after": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.41796875,
+          3.35595703125,
+          3.35693359375
+        ],
+        "time_utc": "2026-11-04T20:13:38.494"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          4.0693359375,
+          3.50927734375,
+          3.41162109375
+        ],
+        "time_utc": "2026-11-04T20:13:56.524"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.58793163920224,
+          "peak_gflops_per_caller": {
+            "1": 100.5626088285626
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.30026293619075,
+          "peak_gflops_per_caller": {
+            "1": 50.293929846544934
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.07656535459228,
+            "fill": 63.39062358310915,
+            "scale": 110.1951789819376,
+            "sum": 85.03971326164874,
+            "update": 105.91085714285715
+          }
+        }
+      }
+    },
+    "calibration_before": {
+      "load_before": {
+        "average_1_5_15_minutes": [
+          3.21142578125,
+          3.33203125,
+          3.35107421875
+        ],
+        "time_utc": "2026-11-04T20:13:13.740"
+      },
+      "load_after": {
+        "average_1_5_15_minutes": [
+          3.41796875,
+          3.35595703125,
+          3.35693359375
+        ],
+        "time_utc": "2026-11-04T20:13:35.599"
+      },
+      "power_mode": "unknown",
+      "machine_settings": {
+        "cpuinfo_max_freq": "unknown",
+        "cpuinfo_min_freq": "unknown",
+        "energy_performance_preference": "unknown",
+        "scaling_driver": "unknown",
+        "scaling_governor": "unknown",
+        "scaling_max_freq": "unknown",
+        "scaling_min_freq": "unknown",
+        "transparent_hugepage": "unknown",
+        "turbo": "unknown",
+        "uncore_khz": "unknown"
+      },
+      "levels": [],
+      "core_class": "perflevel0, not pinned",
+      "fma": {
+        "Float32": {
+          "peak_gflops": 100.57519670288498,
+          "peak_gflops_per_caller": {
+            "1": 100.5875581562665
+          }
+        },
+        "Float64": {
+          "peak_gflops": 50.29363518633988,
+          "peak_gflops_per_caller": {
+            "1": 50.293785954320214
+          }
+        }
+      },
+      "level_bandwidth": {
+        "1": {
+          "memory": {
+            "copy": 87.75757575757576,
+            "fill": 63.04266269058727,
+            "scale": 110.37642105263157,
+            "sum": 85.44888786446928,
+            "update": 106.12310334955625
+          }
+        }
+      }
+    },
+    "machine_identity": {
+      "cpu_models": [
+        "Apple M1"
+      ],
+      "logical_cpus": 8,
+      "os_release": "23.4.0",
+      "physical_cores": "unknown",
+      "smt_control": "unknown"
+    },
+    "settings": {
+      "allocation_tracking": 0,
+      "check_bounds": "default",
+      "compile": 1,
+      "coverage": 0,
+      "cpu_target": "native",
+      "inlining": 1,
+      "interactive_threads": 0,
+      "julia_cpu_target": "",
+      "opt_level": 2,
+      "startup_file": false,
+      "threads": 1
+    },
+    "file": "symv-focus-rows-Float64_apple-m1_20261104_innerblas_c1_37bbcf89.toml",
+    "sha256": "1ce04d22128563093972099f6a7f1f5113d69454835cdfb0dea723b1fecaaede",
+    "row_count": 210,
+    "below_t_min_rows": 0
+  }
+]

@@ -1,0 +1,3 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+paired-level3-Float32-gemm,passed,e043ba9fd093a4d0153b095535f694b9dead25582b7f231890e7202e3eb0600f,48,True,False,0.05402866387344589,m1-level3-paired-gemm_apple-m1_20261129_paired_c2_0906022a.toml
+paired-level3-Float32-triangular,passed,4c062bb9c99f1f311ef231db2914d79c7e6cf76e1d29e2658a9d23292492ce68,48,True,False,0.17569629270551826,m1-level3-paired-triangular_apple-m1_20261129_paired_c2_d9662d8f.toml

@@ -1,0 +1,8 @@
+job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
+panel-Float32-U-dense-2,passed,a948d1a4c47586ee21fb6a4913999b98f7f2783c86973d2bf45c00069ca5ef9f,36,True,False,0.061753096053315984,m1-panel-callers-Float32-U-dense_apple-m1_20261128_study_c2_e28f513a.toml
+panel-ComplexF32-L-padded-1,passed,da9e9e6fef817b5ed928fc2924668b879b02ec2298697f8090e8d69628af23ff,36,True,False,0.06703925272879939,m1-panel-callers-ComplexF32-L-padded_apple-m1_20261128_study_c1_de9b9e77.toml
+panel-ComplexF32-L-padded-2,passed,ff44b6e4d597f8e541358b9f919ab95624ce71a2822a211a1ea67f67b61624e4,36,True,True,0.04584749033008741,m1-panel-callers-ComplexF32-L-padded_apple-m1_20261128_study_c2_782cc51e.toml
+panel-ComplexF32-L-dense-2,passed,2e49dfdc80625d428ad4a4ef15db21a27563d3e111391aa4e9a65543d1cce6f3,36,True,False,0.05421519259055547,m1-panel-callers-ComplexF32-L-dense_apple-m1_20261128_study_c2_b3c7909a.toml
+panel-ComplexF32-U-padded-1,passed,9479459ad9f4c8e794fc4d1b0e0ae51a376c912a9ccd289556a51324d79fb066,36,True,False,0.06962530356384566,m1-panel-callers-ComplexF32-U-padded_apple-m1_20261128_study_c1_ae407ab5.toml
+panel-ComplexF32-U-padded-2,passed,bfedc65e1f18d61beb657f66222c49114ae6ff6caa6bbb83a3b03d888100c155,36,True,True,0.04147216068938784,m1-panel-callers-ComplexF32-U-padded_apple-m1_20261128_study_c2_cff81bdf.toml
+panel-ComplexF32-U-dense-2,passed,943937813c562e95dbb20b53339d0a791ce39bef9aa1964c432f03eb0ff9b794,36,True,False,0.08460226354082463,m1-panel-callers-ComplexF32-U-dense_apple-m1_20261128_study_c2_67ebb745.toml

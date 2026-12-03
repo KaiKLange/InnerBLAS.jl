@@ -1,0 +1,26 @@
+{
+  "sdk": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+  "source_sha256": "6dd0cae9162fcea34ba55f58b4a06933964b61fb40485d6f1587ad41c1ff3738",
+  "source_commit": "e6662cf58228e70cac08660cd7b7e30e74ccce52",
+  "macos": "14.4.1",
+  "arch": "arm64",
+  "compiler": "Apple clang version 15.0.0 (clang-1500.3.9.4)",
+  "runs": [
+    {
+      "file": "dgemm-512-1.csv",
+      "sha256": "98c5621f5231ae2bd07eca9ec79fedf6666c2ec64b5fa038238e2c89c8a84ad0"
+    },
+    {
+      "file": "dgemm-512-unset.csv",
+      "sha256": "389e5caf687bf52303534a09a1c76915841b6e71d5922961b4e085813228d6c4"
+    },
+    {
+      "file": "dgemm-1024-1.csv",
+      "sha256": "9dcf82101065e2845f0943296a437b9a769b54367b03b8956910779e3d39b530"
+    },
+    {
+      "file": "dgemm-1024-unset.csv",
+      "sha256": "386c5974c7815ba2e196ea915b393ac790730ece73ff54ea91452d4ec1366a2d"
+    }
+  ]
+}

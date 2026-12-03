@@ -1,0 +1,162 @@
+{
+  "baseline": {
+    "image_bytes": 483915968,
+    "cache_bytes": 1981139,
+    "fresh_processes": [
+      {
+        "image_bytes": 483915968,
+        "stage": "cold",
+        "first_seconds": [
+          0.731335292,
+          0.7310225
+        ],
+        "script_sha256": "493825176833e4576e0f63fec5ae3d6f98b4960ba756b5317984a79bf819fc99",
+        "revision": "54a375b6d912aa3c8796e39e12fbaae8f61cf1f2",
+        "source_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "target": "apple-m1",
+        "scalar": "Float64",
+        "stage_seconds": [
+          2.5e-07,
+          0.0
+        ],
+        "allocated_bytes": 0,
+        "warm_seconds": [
+          0.000175625,
+          0.0
+        ],
+        "warm_batch_ns": [
+          561.84765625,
+          546.71484375,
+          535.15625,
+          533.69140625,
+          533.3671875,
+          536.29296875,
+          534.66796875,
+          534.34375,
+          534.9921875,
+          534.50390625,
+          540.19921875
+        ],
+        "julia": "1.13.0",
+        "image_sha256": "db4249346769d611cde9f09f74a3ea93f75f2796098501ccd32dd41529718828"
+      },
+      {
+        "image_bytes": 483915968,
+        "stage": "cold",
+        "first_seconds": [
+          0.730867625,
+          0.730572542
+        ],
+        "script_sha256": "493825176833e4576e0f63fec5ae3d6f98b4960ba756b5317984a79bf819fc99",
+        "revision": "54a375b6d912aa3c8796e39e12fbaae8f61cf1f2",
+        "source_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "target": "apple-m1",
+        "scalar": "Int64",
+        "stage_seconds": [
+          2.08e-07,
+          0.0
+        ],
+        "allocated_bytes": 0,
+        "warm_seconds": [
+          0.000182209,
+          0.0
+        ],
+        "warm_batch_ns": [
+          569.82421875,
+          545.8984375,
+          551.59765625,
+          548.33984375,
+          555.17578125,
+          550.453125,
+          553.875,
+          552.5703125,
+          546.7109375,
+          550.1328125,
+          552.08203125
+        ],
+        "julia": "1.13.0",
+        "image_sha256": "db4249346769d611cde9f09f74a3ea93f75f2796098501ccd32dd41529718828"
+      }
+    ]
+  },
+  "candidate": {
+    "image_bytes": 484457776,
+    "cache_bytes": 1982766,
+    "fresh_processes": [
+      {
+        "image_bytes": 484457776,
+        "stage": "cold",
+        "first_seconds": [
+          0.000373375,
+          0.0
+        ],
+        "script_sha256": "493825176833e4576e0f63fec5ae3d6f98b4960ba756b5317984a79bf819fc99",
+        "revision": "54a375b6d912aa3c8796e39e12fbaae8f61cf1f2",
+        "source_diff_sha256": "acf65eb51b7b5457434cc05c4aad793043184bd82c831649573a9ef395307c4e",
+        "target": "apple-m1",
+        "scalar": "Float64",
+        "stage_seconds": [
+          2.5e-07,
+          0.0
+        ],
+        "allocated_bytes": 0,
+        "warm_seconds": [
+          0.000152875,
+          0.0
+        ],
+        "warm_batch_ns": [
+          552.41015625,
+          544.921875,
+          540.3671875,
+          539.87890625,
+          539.22265625,
+          538.8984375,
+          540.0390625,
+          540.36328125,
+          550.45703125,
+          590.0078125,
+          550.45703125
+        ],
+        "julia": "1.13.0",
+        "image_sha256": "c6450e0cfab4f9d48bbceaf9f08822a41f77ed9847e067df18821c10d0bdaedd"
+      },
+      {
+        "image_bytes": 484457776,
+        "stage": "cold",
+        "first_seconds": [
+          0.020829416,
+          0.020537209
+        ],
+        "script_sha256": "493825176833e4576e0f63fec5ae3d6f98b4960ba756b5317984a79bf819fc99",
+        "revision": "54a375b6d912aa3c8796e39e12fbaae8f61cf1f2",
+        "source_diff_sha256": "acf65eb51b7b5457434cc05c4aad793043184bd82c831649573a9ef395307c4e",
+        "target": "apple-m1",
+        "scalar": "Int64",
+        "stage_seconds": [
+          2.08e-07,
+          0.0
+        ],
+        "allocated_bytes": 0,
+        "warm_seconds": [
+          0.000175208,
+          0.0
+        ],
+        "warm_batch_ns": [
+          836.42578125,
+          602.2109375,
+          919.109375,
+          588.37890625,
+          573.08203125,
+          555.015625,
+          1571.2890625,
+          602.5390625,
+          1290.36328125,
+          1170.8984375,
+          889.48828125
+        ],
+        "julia": "1.13.0",
+        "image_sha256": "c6450e0cfab4f9d48bbceaf9f08822a41f77ed9847e067df18821c10d0bdaedd"
+      }
+    ]
+  }
+}
