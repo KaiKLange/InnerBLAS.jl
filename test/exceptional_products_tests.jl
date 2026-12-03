@@ -127,3 +127,36 @@ end
         end
     end
 end
+
+# A nonfinite α (design, "Exceptional values"): NaN gives NaN everywhere; with
+# ±Inf an element is ±Inf with the sign of the reference, or NaN where a
+# blocked product adds scaled block sums of opposite sign.
+@testitem "gemm!, syrk!, symm!: nonfinite alpha" tags = [:products] setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(4411)
+    weak(C, R) = all(i -> isnan(C[i]) || C[i] == R[i], eachindex(C, R))
+    for T in (Float32, Float64), k in (8, 200, 300), α in (T(Inf), T(-Inf))
+        A, B = randn(rng, T, 8, k), randn(rng, T, k, 8)
+        S = randn(rng, T, k, k)
+        E = randn(rng, T, k, 8)
+        upper(M) = [M[i, j] for i in axes(M, 1), j in axes(M, 2) if i <= j]
+        for alg in (IB.default_algorithm(IB.gemm!, T), IB.Fast())
+            R = IB.gemm!('N', 'N', α, A, B, 0, zeros(T, 8, 8), IB.Reference())
+            C = IB.gemm!('N', 'N', α, A, B, 0, fill(T(NaN), 8, 8), alg)
+            @test all(isinf, R) && weak(C, R)
+            k == 8 && @test C == R
+            @test all(isnan, IB.gemm!('N', 'N', T(NaN), A, B, 0, zeros(T, 8, 8), alg))
+            R = IB.syrk!('U', 'N', α, A, 0, zeros(T, 8, 8), IB.Reference())
+            C = IB.syrk!('U', 'N', α, A, 0, zeros(T, 8, 8), alg)
+            @test all(isinf, upper(R)) && weak(upper(C), upper(R))
+            @test all(isnan, upper(IB.syrk!('U', 'N', T(NaN), A, 0, zeros(T, 8, 8), alg)))
+            @test iszero(tril(C, -1))
+            R = IB.symm!('L', 'U', α, S, E, 0, zeros(T, k, 8), IB.Reference())
+            C = IB.symm!('L', 'U', α, S, E, 0, fill(T(NaN), k, 8), alg)
+            @test all(isinf, R) && weak(C, R)
+            @test all(isnan, IB.symm!('L', 'U', T(NaN), S, E, 0, zeros(T, k, 8), alg))
+        end
+    end
+end

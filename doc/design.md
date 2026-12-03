@@ -318,6 +318,18 @@ no summation order overflows, so the expected class of each entry does not
 depend on the order. Inputs near the overflow threshold are tested only for
 kernels that promise not to overflow, such as `nrm2`.
 
+A nonfinite scalar has a weaker rule. `α = NaN` gives NaN in every element
+that a product writes, with every algorithm. For `α = ±Inf` the class of an
+element depends on where the algorithm applies `α`. The reference kernels
+scale the complete inner product and give ±Inf where it is nonzero. A blocked
+product applies `α` to the sum of each block of the inner dimension, as the
+packed drivers of `gemm!`, `symm!`, `hemm!` and the triangle and rank-k
+products do for each `kc` terms, and adds the scaled block sums: block sums
+of opposite sign give `Inf - Inf`, and a zero block sum gives `0 * Inf`, so
+such an element is NaN. Every element is then ±Inf with the sign of the
+reference, or NaN; none is finite where the reference is not. A product whose
+inner dimension fits one block gives the class of the reference.
+
 ### Kernel-specific checks
 
 - **Triangular solves** (`trsv!` and `trsm!`) are checked by a residual

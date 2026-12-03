@@ -102,7 +102,10 @@ a Hermitian kernel reads only the real part of the diagonal.
 **Scalars.** Products take `α` and `β` and compute `α*op(A)*op(B) + β*C`.
 With `β == 0` the output is overwritten without being read, so it may hold
 NaN or uninitialized values. With `α == 0` the matrix and vector operands
-are not read.
+are not read. With `α = NaN` every written element is NaN. With `α = ±Inf`
+an element is ±Inf or NaN: a blocked product scales the sum of each block of
+the inner dimension, and scaled block sums of opposite sign give NaN where
+the reference algorithm gives ±Inf.
 
 **Element types.** A kernel computes in `T`, the promotion of the element
 types of its array arguments. A real scalar converts to `real(T)` and stays
