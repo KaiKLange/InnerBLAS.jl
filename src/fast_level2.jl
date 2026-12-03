@@ -33,11 +33,17 @@ triangle; larger orders take `FusedSymv`. At these orders the default takes
 blocks of rows (`SYMV_ROW_ORDERS`), which cost less than the setup, the lane
 sums and the rows left of each pair of fused columns. The default has the
 reference depth, within the Fast bound. The values are the crossovers
-measured on AVX-512 (Xeon W-2145).
+measured on AVX-512 (Xeon W-2145). On x86-64 the real types take those of
+the fused columns by blocks of rows (`fused_by_blocks`): 32 for `Float32`
+and 16 for `Float64`, where the other architectures have 64 and 80, and 24.
 """
-const FAST_SYMV_DEFAULT_ORDERS = (Float32=(upper=64, lower=80), Float64=(upper=24, lower=24),
-                                  ComplexF32=(upper=64, lower=64),
-                                  ComplexF64=(upper=16, lower=16))
+const FAST_SYMV_DEFAULT_ORDERS = @static if Sys.ARCH === :x86_64
+    (Float32=(upper=32, lower=32), Float64=(upper=16, lower=16),
+     ComplexF32=(upper=64, lower=64), ComplexF64=(upper=16, lower=16))
+else
+    (Float32=(upper=64, lower=80), Float64=(upper=24, lower=24),
+     ComplexF32=(upper=64, lower=64), ComplexF64=(upper=16, lower=16))
+end
 @inline function fast_symv_default_order(::Type{T}, uplo::UpLo) where {T}
     is_blas_type(T) || return 0
     orders = type_entry(FAST_SYMV_DEFAULT_ORDERS, T)

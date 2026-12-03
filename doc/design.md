@@ -2482,7 +2482,16 @@ arithmetic mechanisms are:
   Fast's depth and underflow queries bound the selected schedule. Elementwise
   updates still apply the required scalar operation to each active element.
 - **Matrix–vector accumulation.** Fused symmetric and Hermitian products reuse
-  column loads for row updates and lane accumulators. Blocked transposed
+  column loads for row updates and lane accumulators. For `Float32` and
+  `Float64` on x86-64 the row vectors of every group of columns are the same
+  blocks of one vector of rows, counted from row 1 for the upper triangle and
+  back from row `n` for the lower one. The block in which the stored rows of
+  a group end loads the matrix under a mask and keeps the other rows of the
+  accumulators. A load of the accumulators then reads the bytes of one
+  earlier store; a vector that starts at the first row of a group overlaps
+  two stores of the group before it and waits for both
+  ([measurements](../bench/results/2026-12-03_xeon_symv_blocks/README.md)).
+  Blocked transposed
   triangular solves update a block with GEMV before solving it. Narrower
   vectors change reduction depth at selected small orders. Every path retains
   stored-triangle, real-diagonal and unit-diagonal access rules.

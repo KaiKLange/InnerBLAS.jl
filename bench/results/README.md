@@ -7,6 +7,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [Xeon fused SYMV by blocks of rows, December 3](2026-12-03_xeon_symv_blocks/README.md) | Real `symv!` of Fast with the same blocks of rows for every pair of columns against vectors from the first row of each pair, against OpenBLAS and MKL at orders 8–512, and the orders of the fused columns |
 | [Xeon small symmetric products, strided triangular vectors and complex TRMM tiles, December 3](2026-12-03_xeon_small_rules/README.md) | Task-workspace borrowing of SYMM by shape, copies of strided vectors for transposed TRMV and TRSV by order, and the default against the AVX-512 profile tile for left TRMM |
 | [M1 lower Float32 SYMV on a second image, December 2](2026-12-02_m1_symv_second_image/README.md) | Fused columns against Fast and the 16-row remainder at orders 29–33 with one and two callers |
 | [M1 lower Float32 SYMV remainder, December 2](2026-12-02_m1_symv_remainder/README.md) | Overlapping 8- and 16-row end blocks against Fast and fused columns around order 31 |

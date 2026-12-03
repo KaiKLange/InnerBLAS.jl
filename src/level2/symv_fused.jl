@@ -20,6 +20,21 @@
 # default's sign. Only the order of these sums differs from the default, so
 # the bits depend on `W` and `C`.
 #
+# For `Float32` and `Float64` on x86-64 the vectors of a group are blocks of
+# `W` rows that are the same for every group (`fused_by_blocks`): from row 1
+# for the upper triangle, and up to row `n` for the lower one, so that only
+# the end of a range at the group lies inside a block. That block loads the
+# rows of the range from `A` under a mask and keeps the other rows of the
+# accumulators. Each load of the accumulators then reads what one earlier
+# store wrote. A vector of rows that starts where the range of a group
+# starts overlaps two stores of the group before it, and the load waits
+# until both have left the store buffer
+# (bench/results/2026-12-03_xeon_symv_blocks). The rows outside the blocks,
+# fewer than `W` after the last block of the upper triangle or before the
+# first one of the lower triangle, take the vector of `W` rows at that end
+# of the range, as above. The sums differ from those of the other form by
+# the rows that each lane takes.
+#
 # `Fast` selects it above the orders of `FAST_SYMV_DEFAULT_ORDERS`. It runs
 # for a BLAS element type with unit-stride `A` and `x` when the
 # accumulators have a place: `y` itself for `β == 0`, a unit-stride `y` and
@@ -50,6 +65,15 @@ function check_algorithm(kernel::Symbol, alg::FusedSymv, arrays::AbstractArray..
 end
 
 @inline loop_algorithm(::FusedSymv{W}) where {W} = Vectorized{W,1}()
+
+# Whether the fused kernel takes the rows of a group by blocks of `W` rows
+# that are the same for every group: the real BLAS types on x86-64, where
+# the blocks are measured.
+@static if Sys.ARCH === :x86_64
+    @inline fused_by_blocks(::Type{S}) where {S} = S === Float32 || S === Float64
+else
+    @inline fused_by_blocks(::Type) = false
+end
 
 """
     SYMV_FUSED_COLUMNS = 2
@@ -158,14 +182,21 @@ end
                                A::GemvMatrix, x, acc, n::Int, j::Int) where {W,C,S}
     while j + C - 1 <= n
         if upper
-            sums = fused_rows(Val(W), Val(C), herm, S, A, x, acc, 1, j - 1, j, zero(S))
+            sums = if fused_by_blocks(S)
+                fused_upper_blocks(Val(W), Val(C), herm, S, A, x, acc, j - 1, j, n)
+            else
+                fused_rows(Val(W), Val(C), herm, S, A, x, acc, 1, j - 1, j, zero(S))
+            end
             symv_upper_rest!(herm, S, A, x, acc, sums, j)
         else
             last = j + C - 1
             sums = symv_lower_start(Val(C), herm, S, A, x, acc, j)
             if last < n
-                tails = fused_rows(Val(W), Val(C), herm, S, A, x, acc, last + 1, n, j,
-                                   zero(S))
+                tails = if fused_by_blocks(S)
+                    fused_lower_blocks(Val(W), Val(C), herm, S, A, x, acc, last + 1, j, n)
+                else
+                    fused_rows(Val(W), Val(C), herm, S, A, x, acc, last + 1, n, j, zero(S))
+                end
                 sums = map(+, sums, tails)
             end
             @inbounds for c in 1:C
@@ -176,6 +207,109 @@ end
     end
     C > 1 && fused_groups!(Val(W), Val(C ÷ 2), upper, herm, S, A, x, acc, n, j)
     return nothing
+end
+
+# Rows 1, ..., r1 of the C columns from j of the upper triangle as
+# `fused_rows` takes them, by the blocks of W rows from row 1: whole blocks,
+# then the block that holds the last rows of the range, of which those rows
+# are kept (`fused_block`). The blocks end at the last multiple of W up to n;
+# rows after it take the vector of the last W rows of the range, or one row
+# at a time when the range has fewer than W rows.
+@inline function fused_upper_blocks(::Val{W}, ::Val{C}, herm::Val, ::Type{S},
+                                    A::GemvMatrix{UnitStride,ColumnAddress{S}}, x, acc,
+                                    r1::Int, j::Int, n::Int) where {W,C,S<:Real}
+    V = Vec{W,S}
+    a = A.data
+    lay = UnitStride()
+    xs = ntuple(@inline(c -> V(@inbounds(x[j + c - 1]))), Val(C))
+    d = ntuple(_ -> zero(V), Val(C))
+    tails = ntuple(_ -> zero(S), Val(C))
+    i = 1
+    @inbounds while i + W - 1 <= r1
+        cols = fused_columns(V, a, i, j, Val(C))
+        vput!(lay, acc, i, column_update(vget(lay, V, acc, i), cols, xs))
+        d = fused_dots(d, cols, vget(lay, V, x, i))
+        i += W
+    end
+    if i <= r1
+        if i + W - 1 <= n
+            d = fused_block(head_lanes(Val(W), r1 - i + 1), d, a, x, acc, xs, i, j)
+        elseif r1 >= W
+            r = r1 - W + 1
+            d = fused_vector(!head_lanes(Val(W), i - r), d, a, x, acc, xs, r, j)
+        else
+            @inbounds while i <= r1
+                tails = fused_tail!(herm, S, a, x, acc, tails, i, j)
+                i += 1
+            end
+        end
+    end
+    return map(+, map(hsum, d), tails)
+end
+
+# Rows r0, ..., n of the C columns from j of the lower triangle, by the
+# blocks of W rows that end at row n: the block that holds the first rows of
+# the range, of which those rows are kept, then whole blocks. The blocks
+# start after the first n % W rows; rows of the range among these take the
+# vector of the W rows from r0, or one row at a time when n < W.
+@inline function fused_lower_blocks(::Val{W}, ::Val{C}, herm::Val, ::Type{S},
+                                    A::GemvMatrix{UnitStride,ColumnAddress{S}}, x, acc,
+                                    r0::Int, j::Int, n::Int) where {W,C,S<:Real}
+    V = Vec{W,S}
+    a = A.data
+    lay = UnitStride()
+    xs = ntuple(@inline(c -> V(@inbounds(x[j + c - 1]))), Val(C))
+    d = ntuple(_ -> zero(V), Val(C))
+    tails = ntuple(_ -> zero(S), Val(C))
+    head = n % W
+    i = r0
+    if r0 <= head
+        if n >= W
+            d = fused_vector(head_lanes(Val(W), head - r0 + 1), d, a, x, acc, xs, r0, j)
+        else
+            @inbounds while i <= head
+                tails = fused_tail!(herm, S, a, x, acc, tails, i, j)
+                i += 1
+            end
+        end
+        i = head + 1
+    else
+        before = (r0 - 1 - head) % W
+        if before != 0
+            i -= before
+            d = fused_block(!head_lanes(Val(W), before), d, a, x, acc, xs, i, j)
+            i += W
+        end
+    end
+    @inbounds while i + W - 1 <= n
+        cols = fused_columns(V, a, i, j, Val(C))
+        vput!(lay, acc, i, column_update(vget(lay, V, acc, i), cols, xs))
+        d = fused_dots(d, cols, vget(lay, V, x, i))
+        i += W
+    end
+    return map(+, map(hsum, d), tails)
+end
+
+# The block of W rows from row b for its rows `keep`: `A` by masked loads,
+# which read no element of the other rows and so none of the other triangle;
+# the accumulators as a whole vector, of which the other rows keep their
+# values.
+@inline function fused_block(keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress, x, acc,
+                             xs::NTuple{C,V}, b::Int, j::Int) where {W,C,V<:Vec{W}}
+    lay = UnitStride()
+    cols = ntuple(@inline(c -> load_lanes(V, pointer(a, b, j + c - 1), keep)), Val(C))
+    yv = vget(lay, V, acc, b)
+    vput!(lay, acc, b, vifelse(keep, column_update(yv, cols, xs), yv))
+    return fused_dots(keep, d, cols, vget(lay, V, x, b))
+end
+# The same for a vector of W rows of the range itself, all stored.
+@inline function fused_vector(keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress, x, acc,
+                              xs::NTuple{C,V}, r::Int, j::Int) where {W,C,V<:Vec{W}}
+    lay = UnitStride()
+    cols = fused_columns(V, a, r, j, Val(C))
+    yv = vget(lay, V, acc, r)
+    vput!(lay, acc, r, vifelse(keep, column_update(yv, cols, xs), yv))
+    return fused_dots(keep, d, cols, vget(lay, V, x, r))
 end
 
 # Rows r0, ..., r1 of the C columns from j: the updates of these rows of

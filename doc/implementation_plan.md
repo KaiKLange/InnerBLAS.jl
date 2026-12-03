@@ -264,15 +264,20 @@ explicit algorithm or an explicit `Fast` choice.
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held
   in L1 (1.2 times OpenBLAS).
-- Real `symv!` on the lower triangle takes 1.8 to 2.1 times the time of MKL
-  for `Float64` at orders 31 to 256 on the Xeon W-2145 at `a25cbd52`, for
-  both β = 0 and β ≠ 0, with or without a workspace (order 32: 254 ns
-  against 120 ns; order 128: 1549 against 850), and 1.5 to 2.2 times for
-  `Float32`; the upper triangle takes 1.24 to 1.66 times, and `hemv!` is at
-  parity. Order 127 is the most favourable (1.4). `Float32` order 63 costs
-  1.75 times order 64 in both triangles. Profile the lower fused-column
-  kernel at orders that are multiples of eight, where the upper kernel is
-  25% faster on the same data.
+- Real `symv!` takes 1.2 to 1.7 times the time of MKL on the lower triangle
+  for `Float64` at orders 17 to 384 on the Xeon W-2145, 1.1 to 1.6 times for
+  `Float32` from order 33 and 1.1 to 1.5 times on the upper triangle, with
+  the blocks of rows of the fused columns
+  ([measurements](../bench/results/2026-12-03_xeon_symv_blocks/README.md));
+  it is at or below the time of OpenBLAS except for the `Float64` lower
+  triangle (up to 1.08 at the multiples of 8 and up to 1.3 at other
+  orders). `Float32` orders 28 to 31 keep the default and take 1.4 to 2.3
+  times MKL. Two costs
+  remain in the lower kernel: the rows of a pair of columns are updated one
+  element at a time before the first block of the pair loads them, and at
+  an order that is not a multiple of 8 most loads of a column cross a cache
+  line. Measure the same blocks for `hemv!` and the complex `symv!`, which
+  keep the vectors from the first row of each pair.
 
 ## Kernel and compilation experiments
 
@@ -406,8 +411,9 @@ explicit algorithm or an explicit `Fast` choice.
   November 2026: the orders of the row form of `Float32` left solves
   (`TRSM_LEFT_ROWS`), the orders of the blocked transposed `trsv!` of `Fast`
   (`TRSV_FAST_ORDER`), and the fused `symv!` and `hemv!` of `Fast` with a
-  buffer on the stack (`SYMV_STACK_BYTES`), whose lower `Float64` product
-  takes 1.17 times the earlier time at order 32 on the Xeon.
+  buffer on the stack (`SYMV_STACK_BYTES`). On the M1, measure the blocks
+  of rows of the real fused `symv!` (`fused_by_blocks`), which only x86-64
+  takes, with the orders of the fused columns that they give there.
 - Compare the timed GEMM tile and explicit wide-product profiles on Zen 4
   or Zen 5, an AVX-512 CPU with one FMA unit and an AVX2 CPU. Use
   `bench/plain_calls.jl grid` for GEMM, which also checks the
@@ -459,7 +465,9 @@ that one session on a machine can take all of its items
   padded images; the small `sycong!` and `hecong!` routes.
 - An AVX2 CPU: the x86-64 rules set on the Xeon (`fast_copy_order`,
   `symm_task_shape`, right TRSM and TRMM packing, `TRSM_LEFT_ROWS`,
-  `TRSV_FAST_ORDER`, `SYMV_STACK_BYTES`, `GETRF_SCALAR_ORDER`); the `:avx2`
+  `TRSV_FAST_ORDER`, `SYMV_STACK_BYTES`, `GETRF_SCALAR_ORDER`,
+  `fused_by_blocks` with the x86-64 orders of `FAST_SYMV_DEFAULT_ORDERS`,
+  whose blocks load `A` under masks); the `:avx2`
   profile's tiles, thresholds and stride rules; three-column narrow complex
   tiles; the timed GEMM tile.
 - Zen 4 or Zen 5: the arithmetic digests with BFloat16; the timed GEMM tile

@@ -141,3 +141,55 @@ end
     @test IB.rounding_depth(IB.symv!, IB.Fast(), Float16, 9) ==
           IB.rounding_depth(IB.symv!, IB.Reference(), Float16, 9)
 end
+
+# The real fused kernel on x86-64 takes the rows of a group by blocks of W
+# rows that are the same for every group (`fused_by_blocks`): orders around
+# the multiples of W and below W, every offset of y and of the workspace
+# within a cache line, and no element of the other triangle read.
+@testitem "Fast: symv! by blocks of rows at every placement of the accumulators" tags = [:other] setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261203)
+    @test IB.fused_by_blocks(Float64) == IB.fused_by_blocks(Float32) == (Sys.ARCH === :x86_64)
+    @test !IB.fused_by_blocks(ComplexF64) && !IB.fused_by_blocks(Float16)
+    for T in (Float32, Float64), uplo in ('U', 'L')
+        W = typeof(IB.default_gemv(T)).parameters[1]
+        fused = IB.fused_symv(IB.default_gemv(T), T)
+        orders = (1, 2, 3, W ÷ 2, W - 1, W, W + 1, W + 3, 2W - 1, 2W, 2W + 1, 3W - 2, 5W + 3, 6W)
+        for n in orders, β in (0, 0.5)
+            A = test_randn(rng, T, n, n)
+            for j in 1:n, i in 1:n
+                (uplo == 'L' ? i < j : i > j) && (A[i, j] = T(NaN))
+            end
+            x = test_randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, n) : test_randn(rng, T, n)
+            M = Symmetric(big.(replace(A, T(NaN) => zero(T))), Symbol(uplo))
+            start = iszero(β) ? zeros(BigFloat, n) : big.(y0)
+            exact = big(T(0.7)) .* (M * big.(x)) .+ big(T(β)) .* start
+            size = abs(big(T(0.7))) .* (abs.(M) * abs.(big.(x))) .+ abs.(big(T(β)) .* start)
+            bound = (IB.rounding_depth(IB.symv!, IB.Fast(), T, n) + 2) * eps(T) .* size
+            bytes = IB.symv_workspace_size(T, n, fused)
+            @test bytes == IB.symv_workspace_size(T, n, IB.Fast()) == n * sizeof(T) + 63
+            expected = IB.symv!(uplo, T(0.7), A, x, T(β), copy(y0), zeros(UInt8, bytes), fused)
+            @test all(abs.(big.(expected) .- exact) .<= bound)
+            # The sums do not depend on where y and the workspace start, nor
+            # on the contents of the workspace, and nothing outside y changes.
+            for offset in 0:(64 ÷ sizeof(T))
+                buffer = fill(T(-7), n + 2W + offset)
+                y = view(buffer, (offset + 1):(offset + n))
+                y .= y0
+                scratch = rand(rng, UInt8, bytes + offset)
+                ws = view(scratch, (offset + 1):(offset + bytes))
+                @test bits_equal(collect(IB.symv!(uplo, T(0.7), A, x, T(β), y, ws, fused)), expected)
+                @test all(==(T(-7)), view(buffer, 1:offset)) &&
+                      all(==(T(-7)), view(buffer, (offset + n + 1):length(buffer)))
+                y .= y0
+                @test bits_equal(collect(IB.symv!(uplo, T(0.7), A, x, T(β), y, fused)), expected)
+                @test all(==(T(-7)), view(buffer, 1:offset)) &&
+                      all(==(T(-7)), view(buffer, (offset + n + 1):length(buffer)))
+            end
+        end
+    end
+end
