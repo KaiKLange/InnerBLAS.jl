@@ -459,6 +459,25 @@ result must be bitwise identical to the result of the same call made alone, and
 the shared inputs must be unchanged afterwards. CI runs these tests with four
 threads (`bench/README.md`, section 1.8).
 
+### Seeded differential items
+
+The items of `test/fuzz_tests.jl` run in the sweeps. A case fixes an element
+type (a BLAS type, or Float16 or Int for the generic paths), a kernel and
+the layouts of its operands (dense, offset, stepped and reversed views), and
+draws shapes, flags and finite scalars for them. Each call runs with
+`Reference()`, without an algorithm, with `Fast()` and with the default
+algorithm, without a workspace and with one of exactly the queried size and
+random contents. It is compared with a product in a wider or exact type
+under the componentwise bound, or for a triangular solve by its
+componentwise residual. The operands that the call reads, the storage around
+a written view and the unreferenced triangle, which holds NaN, must be
+unchanged, and a reproducible algorithm must give the same bits when the
+call is repeated. The cases come from the seed in `INNERBLAS_FUZZ_SEED`,
+which the weekly job sets to the number of its run; a failure prints the
+seed, the case and the draw. The items cover the matrix products, the
+products on a triangle, `symm!`, `hemm!`, `trmm!`, `trsm!` and the Level 2
+kernels.
+
 ### Rules generated from the contract table
 
 The kernel contract table (`test/contracts_testsetup.jl`) has one entry per

@@ -219,12 +219,15 @@ jobs:
     # tile, shipped profile and remaining element type (test_args --sweep),
     # in one worker process that restarts when memory runs low. The items
     # take about five hours in one process on a Xeon W-2145, so eight jobs
-    # run one shard each (--shard=k/8, by a hash of the item name).
+    # run one shard each (--shard=k/8, by a hash of the item name). The
+    # seeded differential items (test/fuzz_tests.jl) draw their cases from
+    # the number of the run, which their output prints.
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
+      INNERBLAS_FUZZ_SEED: ${{ github.run_number }}
       JULIA_NUM_THREADS: 4
       RETESTITEMS_NWORKER_THREADS: 4
       RETESTITEMS_MEMORY_THRESHOLD: '0.75'
