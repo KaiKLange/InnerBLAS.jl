@@ -233,10 +233,10 @@ end
     end
     if i <= r1
         if i + W - 1 <= n
-            d = fused_block(head_lanes(Val(W), r1 - i + 1), d, a, x, acc, xs, i, j)
+            d = fused_block(V, head_lanes(Val(W), r1 - i + 1), d, a, x, acc, xs, i, j)
         elseif r1 >= W
             r = r1 - W + 1
-            d = fused_vector(!head_lanes(Val(W), i - r), d, a, x, acc, xs, r, j)
+            d = fused_vector(V, !head_lanes(Val(W), i - r), d, a, x, acc, xs, r, j)
         else
             @inbounds while i <= r1
                 tails = fused_tail!(herm, S, a, x, acc, tails, i, j)
@@ -265,7 +265,7 @@ end
     i = r0
     if r0 <= head
         if n >= W
-            d = fused_vector(head_lanes(Val(W), head - r0 + 1), d, a, x, acc, xs, r0, j)
+            d = fused_vector(V, head_lanes(Val(W), head - r0 + 1), d, a, x, acc, xs, r0, j)
         else
             @inbounds while i <= head
                 tails = fused_tail!(herm, S, a, x, acc, tails, i, j)
@@ -277,7 +277,7 @@ end
         before = (r0 - 1 - head) % W
         if before != 0
             i -= before
-            d = fused_block(!head_lanes(Val(W), before), d, a, x, acc, xs, i, j)
+            d = fused_block(V, !head_lanes(Val(W), before), d, a, x, acc, xs, i, j)
             i += W
         end
     end
@@ -294,8 +294,8 @@ end
 # which read no element of the other rows and so none of the other triangle;
 # the accumulators as a whole vector, of which the other rows keep their
 # values.
-@inline function fused_block(keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress, x, acc,
-                             xs::NTuple{C,V}, b::Int, j::Int) where {W,C,V<:Vec{W}}
+@inline function fused_block(::Type{V}, keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress,
+                             x, acc, xs::NTuple{C,V}, b::Int, j::Int) where {W,C,V<:Vec{W}}
     lay = UnitStride()
     cols = ntuple(@inline(c -> load_lanes(V, pointer(a, b, j + c - 1), keep)), Val(C))
     yv = vget(lay, V, acc, b)
@@ -303,8 +303,8 @@ end
     return fused_dots(keep, d, cols, vget(lay, V, x, b))
 end
 # The same for a vector of W rows of the range itself, all stored.
-@inline function fused_vector(keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress, x, acc,
-                              xs::NTuple{C,V}, r::Int, j::Int) where {W,C,V<:Vec{W}}
+@inline function fused_vector(::Type{V}, keep::Vec{W,Bool}, d::NTuple{C,V}, a::ColumnAddress,
+                              x, acc, xs::NTuple{C,V}, r::Int, j::Int) where {W,C,V<:Vec{W}}
     lay = UnitStride()
     cols = fused_columns(V, a, r, j, Val(C))
     yv = vget(lay, V, acc, r)
