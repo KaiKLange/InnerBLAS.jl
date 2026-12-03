@@ -291,6 +291,8 @@ Benchmark scripts use `--project=bench` and document their options in their head
   comparisons with other libraries and CI.
 - [Open work](doc/implementation_plan.md): unresolved defects, validation,
   performance experiments and new functionality.
+- [Release notes](NEWS.md): the contents, requirements, reproducibility
+  rule and reproducible defaults of each release.
 - [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
 
 Build the theory with `cd doc/theory && latexmk`; the PDF is written to

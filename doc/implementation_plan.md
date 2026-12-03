@@ -431,8 +431,10 @@ explicit algorithm or an explicit `Fast` choice.
   vectorized error-free emulation of the fused product for Float64, with the
   bits of the library routine, in place of one call of the software routine
   per lane ([design](design.md), section 3).
-- Write release notes that state the reproducibility rule per release and
-  list the schedules of the defaults that depend on dimensions.
+- Before the tag of 0.1.0, compare the [release notes](../NEWS.md) with the
+  source: the table of reproducible defaults with `default_algorithm`, the
+  image cost and the known limits. A test that compares the table with
+  `default_algorithm` would keep it current.
 
 ## Measurements by machine
 

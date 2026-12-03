@@ -401,6 +401,7 @@ end
         return links
     end
     files = [joinpath(root, "README.md"), joinpath(root, "CLAUDE.md"),
+             joinpath(root, "NEWS.md"),
              joinpath(root, "bench", "README.md"),
              joinpath(root, "bench", "results", "README.md"),
              joinpath(root, "doc", "design.md"),
