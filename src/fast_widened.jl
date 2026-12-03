@@ -4,12 +4,22 @@
 # callers also pass the compute type of widened arrays.
 widens(alg::Widened, arrays::AbstractArray...) =
     widened(alg, compute_type(arrays...)) !== compute_type(arrays...)
+# Whether the arrays share one BLAS type that `alg` keeps. Widened Fast
+# symmetric, rank-k and rank-2k products then take the selection of `Fast`;
+# arrays of several types keep the widened tiles, which convert on packing.
+function keeps_storage(alg::Widened, arrays::AbstractArray...)
+    T = compute_type(arrays...)
+    return is_blas_type(T) && widened(alg, T) === T && all(A -> eltype(A) === T, arrays)
+end
 
 # SIMD widths count compute lanes. Unsupported storage combinations retain
 # the widened reference path, including dual and mixed element types.
 function fast_widened_dot(f::DotKernel, alg::Widened{F,<:Fast}, x::AbstractVector,
                           y::AbstractVector) where {F}
     check_arrays(nameof(f), x, y)
+    # A promotion without a concrete type raises the error of `widened`
+    # before the product type is formed.
+    compute_type(alg, x, y)
     S = dot_result_type(alg, x, y)
     # The native complex Fast path uses interleaved lanes for homogeneous operands.
     S <: Union{ComplexF32,ComplexF64} && eltype(x) === eltype(y) === S && return alg.inner
@@ -72,9 +82,15 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
                              alg::Widened{F,<:Fast}) where {F}
     kernel = f === trsv! ? :trsv! : :trmv!
     check_arrays(kernel, A, x)
+    # Without a widening, the selection of `Fast` computes in the same type
+    # and needs no workspace.
+    widens(alg, A, x) || return triangular_checked!(f, upper, flag, unit, A, x, ws, alg.inner)
     n = check_triangular_dims(kernel, A, x)
     T = compute_type(alg, A, x)
-    ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
+    # The check takes the bytes of the widened drivers; the query also
+    # covers a call of the same type that takes the selection of `Fast`.
+    ws === nothing || check_workspace(kernel, ws,
+        trsv_workspace_size(T, n, Widened{F}(default_triangular(T))))
     inner = ws !== nothing && vectorized_supported(T, A, x) ?
             default_triangular(T) : Reference()
     return triangular_checked!(f, upper, flag, unit, A, x, ws, Widened{F}(inner))
@@ -82,7 +98,9 @@ end
 function trsv_workspace_size(::Type{T}, n::Integer,
                               alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    return trsv_workspace_size(S, n, Widened{F}(default_triangular(S)))
+    bytes = trsv_workspace_size(S, n, Widened{F}(default_triangular(S)))
+    S === T && return max(bytes, trsv_workspace_size(T, n, alg.inner))
+    return bytes
 end
 for f in (:trsv!, :trmv!)
     @eval begin
@@ -213,23 +231,33 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
                        A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
     check_arrays(kernel, A, B, C)
+    keeps_storage(alg, A, B, C) &&
+        return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws, alg.inner)
     m, n = check_symm_dims(kernel, left, A, B, C)
     T = compute_type(alg, A, B, C)
+    # The check takes the bytes of the widened tiles; the query also covers
+    # a call of the same type that takes the selection of `Fast`.
     ws === nothing || check_workspace(kernel, ws,
-        symm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+        symm_workspace_size(T, left ? 'L' : 'R', m, n, Widened{F}(default_gemm(T))))
     return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
                          fast_widened_gemm(alg, A, B, C))
 end
 # The queries of the widened tiled algorithm that the call selects, which
 # reserve no dense copy of a small order, as for every widened algorithm.
+# A type that the algorithm keeps can also be the type of a call that takes
+# the selection of `Fast`, so its queries cover both.
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    return symm_workspace_size(S, side, m, n, Widened{F}(default_gemm(S)))
+    bytes = symm_workspace_size(S, side, m, n, Widened{F}(default_gemm(S)))
+    S === T && return max(bytes, symm_workspace_size(T, side, m, n, alg.inner))
+    return bytes
 end
 function symm_workspace_size(::Type{T}, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    return symm_workspace_size(S, Widened{F}(default_gemm(S)))
+    bytes = symm_workspace_size(S, Widened{F}(default_gemm(S)))
+    S === T && return max(bytes, symm_workspace_size(T, alg.inner))
+    return bytes
 end
 
 # These families support widening through their reference arithmetic.
@@ -292,15 +320,8 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, a::Number,
                        A::AbstractMatrix, x::AbstractVector, b::Number, y::AbstractVector,
                        ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
     T = eltype(A)
-    if eltype(x) === eltype(y) === T && native_precision(alg, T)
-        # Older callers can supply a zero-length workspace for widened Reference.
-        # With native Fast this is equivalent to omitting the optional buffer.
-        if ws !== nothing && length(ws) < symv_workspace_size(T, length(x), alg.inner)
-            check_workspace(kernel, ws, 0)
-            ws = nothing
-        end
+    eltype(x) === eltype(y) === T && native_precision(alg, T) &&
         return symv_checked!(kernel, herm, uplo, a, A, x, b, y, ws, alg.inner)
-    end
     return symv_checked!(kernel, herm, uplo, a, A, x, b, y, ws, fast_reference(alg))
 end
 symv_workspace_size(::Type{T}, n::Integer, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat} =
@@ -310,11 +331,16 @@ for f in (:axpy!, :axpby!, :scal!, :rot!)
                          n::Integer) where {F<:AbstractFloat,T<:Number} =
         rounding_depth(f, fast_reference(alg), widened(alg, T), n)
 end
-# The type in a bound can be the storage type or the resolved compute type.
-# Fast's reduction bounds already include the reference schedule.
+# A type that the algorithm widens is a storage type, whose call runs the
+# widened reference. A type that it keeps can be the storage type of a native
+# Fast call or the compute type of a widened one; Fast's reduction bounds
+# cover both schedules.
+widened_fast_bound(alg::Widened{F,<:Fast}, ::Type{T}) where {F,T} =
+    native_precision(alg, T) ? alg.inner : fast_reference(alg)
 for f in (:asum, :nrm2), query in (:rounding_depth, :underflow_weight)
     @eval $query(f::typeof($f), alg::Widened{F,<:Fast}, ::Type{T}, n::Integer) where
-        {F<:AbstractFloat,T<:Number} = $query(f, alg.inner, widened(alg, T), n)
+        {F<:AbstractFloat,T<:Number} =
+        $query(f, widened_fast_bound(alg, T), widened(alg, T), n)
 end
 for (fs, args) in (((:axpy!, :scal!), :(a::Number, n::Integer)),
                     ((:axpby!, :rot!), :(a::Number, b::Number, n::Integer)),
@@ -336,31 +362,49 @@ end
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, a::Number,
                  A::AbstractMatrix, b::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
+    keeps_storage(alg, A, C) &&
+        return rank_k!(kernel, herm, uplo, fa, a, A, b, C, ws, alg.inner)
     n, k, T = rank_k_entry(kernel, herm, fa, a, A, b, C, fast_reference(alg))
-    ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
+    ws === nothing ||
+        check_workspace(kernel, ws, syrk_workspace_size(T, n, k, default_gemm(T)))
     return rank_k!(kernel, herm, uplo, fa, a, A, b, C, ws, fast_widened_gemm(alg, A, C))
 end
 function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, a::Number,
                   A::AbstractMatrix, B::AbstractMatrix, b::Number, C::AbstractMatrix,
                   ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
+    keeps_storage(alg, A, B, C) &&
+        return rank_2k!(kernel, herm, uplo, fa, a, A, B, b, C, ws, alg.inner)
     n, k, T = rank_2k_entry(kernel, herm, fa, a, A, B, b, C, fast_reference(alg))
-    ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
+    ws === nothing ||
+        check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, default_gemm(T)))
     return rank_2k!(kernel, herm, uplo, fa, a, A, B, b, C, ws,
                     fast_widened_gemm(alg, A, B, C))
 end
 function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, a::Number,
                         A::AbstractMatrix, B::AbstractMatrix, b::Number, C::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Widened{F,<:Fast}) where {F}
+    keeps_storage(alg, A, B, C) &&
+        return gemmt_checked!(uplo, fa, fb, a, A, B, b, C, ws, alg.inner)
     n, k, T = gemmt_entry(fa, fb, a, A, B, b, C, fast_reference(alg))
-    ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
+    ws === nothing ||
+        check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, default_gemm(T)))
     return gemmt_checked!(uplo, fa, fb, a, A, B, b, C, ws, fast_widened_gemm(alg, A, B, C))
 end
 for f in (:syrk_workspace_size, :gemmt_workspace_size)
     @eval begin
-        $f(::Type{T}, n::Integer, k::Integer, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat} =
-            $f(widened(alg, T), n, k, default_gemm(widened(alg, T)))
-        $f(::Type{T}, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat} =
-            $f(widened(alg, T), default_gemm(widened(alg, T)))
+        function $f(::Type{T}, n::Integer, k::Integer,
+                    alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
+            S = widened(alg, T)
+            bytes = $f(S, n, k, default_gemm(S))
+            S === T && return max(bytes, $f(T, n, k, alg.inner))
+            return bytes
+        end
+        function $f(::Type{T}, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat}
+            S = widened(alg, T)
+            bytes = $f(S, default_gemm(S))
+            S === T && return max(bytes, $f(T, alg.inner))
+            return bytes
+        end
     end
 end
 # Bound all compute-type defaults because this query has no element-type input.
@@ -464,7 +508,7 @@ rounding_depth(f::GeneralizedKernel, alg::Widened{F,<:Fast}, ::Type{T},
 
 rounding_depth(f::SymvKernel, alg::Widened{F,<:Fast}, ::Type{T},
                n::Integer) where {F<:AbstractFloat,T<:Number} =
-    rounding_depth(f, alg.inner, widened(alg, T), n)
+    rounding_depth(f, widened_fast_bound(alg, T), widened(alg, T), n)
 underflow_weight(f::SymvKernel, alg::Widened{F,<:Fast}, ::Type{T}, a::Number,
                  n::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, fast_reference(alg), widened(alg, T), a, n)

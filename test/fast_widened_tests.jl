@@ -81,18 +81,97 @@ end
         @test bytes == IB.symv_workspace_size(T, n, native)
         for f in (IB.symv!, IB.hemv!)
             @test IB.rounding_depth(f, alg, T, n) >= IB.rounding_depth(f, native, T, n)
-            for ws in (UInt8[], zeros(UInt8, bytes)), beta in (0, 1)
+            ws = zeros(UInt8, bytes)
+            for beta in (0, 1)
                 # Keep the output address fixed across Fast calls.
                 fill!(y, 1)
-                if isempty(ws)
-                    f('U', 1, A, v, beta, y, native)
-                else
-                    f('U', 1, A, v, beta, y, ws, native)
-                end
+                f('U', 1, A, v, beta, y, native)
+                expected = copy(y)
+                fill!(y, 1)
+                @test isequal(f('U', 1, A, v, beta, y, alg), expected)
+                fill!(y, 1)
+                f('U', 1, A, v, beta, y, ws, native)
                 expected = copy(y)
                 fill!(y, 1)
                 @test isequal(f('U', 1, A, v, beta, y, ws, alg), expected)
             end
+            # A workspace shorter than the query is rejected, as for native Fast.
+            if bytes > 0
+                short = zeros(UInt8, bytes - 1)
+                @test_throws ArgumentError f('U', 1, A, v, 1, y, short, native)
+                @test_throws ArgumentError f('U', 1, A, v, 1, y, short, alg)
+            end
         end
     end
+end
+
+@testitem "unchanged precision uses native Fast for symmetric and rank-k products" tags = [:other, :allocation] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(6132)
+    # The call with `alg` after the call with `native` on the same arrays,
+    # so that both run at the same addresses.
+    function same_bits(call!, C, native, alg)
+        C0 = copy(C)
+        call!(native)
+        expected = copy(C)
+        copyto!(C, C0)
+        call!(alg)
+        return isequal(C, expected)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        native = IB.Fast()
+        alg = IB.Widened{real(T)}(native)
+        a, b = T(0.75), T(-0.5)
+        for (n, k) in ((7, 5), (40, 33), (96, 70))
+            S = randn(rng, T, n, n)
+            B = randn(rng, T, n, k)
+            C = randn(rng, T, n, k)
+            X = randn(rng, T, n, k)
+            Y = randn(rng, T, n, k)
+            D = randn(rng, T, n, n)
+            bytes = IB.symm_workspace_size(T, 'L', n, k, alg)
+            @test bytes >= IB.symm_workspace_size(T, 'L', n, k, native)
+            @test IB.symm_workspace_size(T, alg) >= IB.symm_workspace_size(T, native)
+            ws = zeros(UInt8, bytes)
+            for f in (IB.symm!, IB.hemm!), uplo in ('U', 'L')
+                @test same_bits(p -> f('L', uplo, a, S, B, b, C, p), C, native, alg)
+                @test same_bits(p -> f('L', uplo, a, S, B, b, C, ws, p), C, native, alg)
+            end
+            rank = max(IB.syrk_workspace_size(T, n, k, alg), IB.gemmt_workspace_size(T, n, k, alg))
+            @test IB.syrk_workspace_size(T, n, k, alg) >= IB.syrk_workspace_size(T, n, k, native)
+            @test IB.gemmt_workspace_size(T, n, k, alg) >= IB.gemmt_workspace_size(T, n, k, native)
+            @test IB.syrk_workspace_size(T, alg) >= IB.syrk_workspace_size(T, native)
+            @test IB.gemmt_workspace_size(T, alg) >= IB.gemmt_workspace_size(T, native)
+            wr = zeros(UInt8, rank)
+            for uplo in ('U', 'L')
+                @test same_bits(p -> IB.syrk!(uplo, 'N', a, X, b, D, p), D, native, alg)
+                @test same_bits(p -> IB.syrk!(uplo, 'N', a, X, b, D, wr, p), D, native, alg)
+                @test same_bits(p -> IB.herk!(uplo, 'N', 0.75, X, -0.5, D, p), D, native, alg)
+                @test same_bits(p -> IB.herk!(uplo, 'N', 0.75, X, -0.5, D, wr, p), D, native,
+                                alg)
+                @test same_bits(p -> IB.syr2k!(uplo, 'N', a, X, Y, b, D, p), D, native, alg)
+                @test same_bits(p -> IB.syr2k!(uplo, 'N', a, X, Y, b, D, wr, p), D, native, alg)
+                @test same_bits(p -> IB.her2k!(uplo, 'N', a, X, Y, -0.5, D, wr, p), D, native,
+                                alg)
+                @test same_bits(p -> IB.gemmt!(uplo, 'N', 'T', a, X, Y, b, D, p), D, native, alg)
+                @test same_bits(p -> IB.gemmt!(uplo, 'N', 'T', a, X, Y, b, D, wr, p), D, native,
+                                alg)
+            end
+        end
+        M = Matrix{T}
+        @test isempty(allocations(IB.symm!, Char, Char, T, M, M, T, M, Vector{UInt8}, typeof(alg)))
+        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M, Vector{UInt8}, typeof(alg)))
+        @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M, Vector{UInt8},
+                                  typeof(alg)))
+    end
+    # Arrays of two types keep the widened tiles.
+    A = randn(rng, Float32, 12, 12)
+    B = randn(rng, Float64, 12, 5)
+    C = zeros(Float64, 12, 5)
+    alg = IB.Widened{Float64}(IB.Fast())
+    IB.symm!('L', 'U', 1, A, B, 0, C, alg)
+    R = zeros(Float64, 12, 5)
+    IB.symm!('L', 'U', 1, A, B, 0, R, IB.Widened{Float64}(IB.Reference()))
+    @test isapprox(C, R; rtol=1e-12)
 end

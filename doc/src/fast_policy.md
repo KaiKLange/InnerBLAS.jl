@@ -210,9 +210,8 @@ default intermediate. The dimensional query covers the selected route.
 storage-rounding rules of the selected widened algorithm. Widths count compute
 lanes. When the compute and storage types coincide, complex BLAS dot products
 use native Fast. ASUM, NRM2 and homogeneous BLAS SYMV/HEMV also use native
-Fast at unchanged precision. For SYMV/HEMV the query covers native scratch;
-a workspace shorter than that size selects the
-workspace-free native path. Other supported dot products and GEMV use compute-type SIMD parameters;
+Fast at unchanged precision. For SYMV/HEMV the query covers native scratch,
+and a shorter workspace is rejected. Other supported dot products and GEMV use compute-type SIMD parameters;
 mixed or generic operands use the widened reference. Widened GEMV batches use
 the same supported kernel selection per column.
 
@@ -223,12 +222,16 @@ every column. Native Fast TRMM packing thresholds do not apply to widened
 TRMM. Widened TRSM selects the compute-type left and right tiled defaults with
 workspace and the widened reference otherwise. Its size query needs dimensions
 because both matrix copies grow with the problem. If widening leaves the
-promoted array type unchanged, Fast TRMM and TRSM can use their native selection;
-the workspace query covers both possibilities.
+promoted array type unchanged, Fast TRSV, TRMV, TRMM and TRSM use their native
+selection, with or without a workspace; the workspace query covers both
+possibilities.
 
 Widened GEMM and structured products use their supported compute-type tiled
 algorithms and panel conversion paths. Structured workspace queries cover their
 packing buffers, and rank-k, rank-2k, and GEMMT retain triangle-specific queries.
+When all arrays of a SYMM, HEMM, rank-k, rank-2k or GEMMT call share one BLAS
+type that the widening keeps, the call uses the native Fast selection, and
+the queries for that type cover both possibilities.
 Product and triangular pullbacks use widened tiled algorithms on supported
 storage types and reference fallbacks otherwise. Other compositions and direct
 pullbacks that accept widened Reference select that reference implementation,

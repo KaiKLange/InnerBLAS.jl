@@ -20,11 +20,22 @@
         bytes = IB.trsv_workspace_size(T, n, alg)
         @test bytes == IB.trsv_workspace_size(T, n, concrete)
         ws = zeros(UInt8, bytes)
+        y = similar(x)
         for f in (IB.trsv!, IB.trmv!)
-            @test isequal(f(uplo, trans, diag, A, copy(x), alg),
-                          f(uplo, trans, diag, A, copy(x), ref))
-            @test isequal(f(uplo, trans, diag, A, copy(x), ws, alg),
-                          f(uplo, trans, diag, A, copy(x), ws, concrete))
+            if S === T
+                # Nothing widens: the selection of Fast, at the same addresses.
+                native = IB.Fast()
+                @test bytes >= IB.trsv_workspace_size(T, n, native)
+                expected = copy(f(uplo, trans, diag, A, copyto!(y, x), native))
+                @test isequal(f(uplo, trans, diag, A, copyto!(y, x), alg), expected)
+                expected = copy(f(uplo, trans, diag, A, copyto!(y, x), ws, native))
+                @test isequal(f(uplo, trans, diag, A, copyto!(y, x), ws, alg), expected)
+            else
+                @test isequal(f(uplo, trans, diag, A, copy(x), alg),
+                              f(uplo, trans, diag, A, copy(x), ref))
+                @test isequal(f(uplo, trans, diag, A, copy(x), ws, alg),
+                              f(uplo, trans, diag, A, copy(x), ws, concrete))
+            end
             @test IB.rounding_depth(f, alg, T, n) >= IB.rounding_depth(f, concrete, S, n)
             @test IB.underflow_weight(f, alg, T, n) >= IB.underflow_weight(f, concrete, S, n)
             @test IB.storage_roundings(f, alg, n) == 1
