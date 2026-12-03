@@ -871,8 +871,8 @@ end
 measured_threshold_file(requested, winner; arch=Sys.ARCH) =
     requested === nothing ? (arch === :aarch64 ? :neon : winner) : requested
 
-# Keep the compact representation used in records; interactive displays name
-# the fields of composite parameter objects.
+# Records keep the compact form, a call of the constructors (src/show.jl);
+# interactive displays name the fields of composite parameter objects.
 function Base.show(io::IO, ::MIME"text/plain", value::Union{PackThreshold,TrsmThreshold,BySize,Sided,GemmProfile})
     print(io, nameof(typeof(value)), "(")
     for name in fieldnames(typeof(value))

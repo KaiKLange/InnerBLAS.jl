@@ -937,7 +937,10 @@ nothing # hide
 This holds within one release. `default_algorithm` returns the schedule that
 measurements favor, and a minor release may return another one, which changes
 its bits; the release notes state such changes. Pass an algorithm written
-out with its parameters to keep one schedule across releases. Equal
+out with its parameters to keep one schedule across releases: `repr(d)` is
+a call of the constructors that gives `d` again where `InnerBLAS` is
+loaded under that name, so it can be stored in a record or pasted into
+source. Equal
 bits between different kernels, or between a call with and without a
 workspace, are promised only where a docstring states them.
 

@@ -1,0 +1,50 @@
+# The printed form of an algorithm is a call of its constructors, so that
+# `eval(Meta.parse(repr(alg))) == alg` in a scope that names `InnerBLAS`: a
+# record or a source file can hold the algorithm of a result. The types below
+# have constructors with keywords or one type parameter, which the default
+# form of a struct, its fields in order, does not call.
+function Base.show(io::IO, alg::Fast)
+    print(io, Fast, "(")
+    alg.profile === nothing || show(io, alg.profile)
+    print(io, "; qr_crossover=", alg.qr_crossover, ", trmm_pack_order=", alg.trmm_pack_order,
+          ", trmm_pack_columns=", alg.trmm_pack_columns, ", gemv_batch_rows=",
+          alg.gemv_batch_rows, ", gemm_dots_max=", alg.gemm_dots_max, ")")
+end
+function Base.show(io::IO, alg::Unpacked)
+    show(io, typeof(alg))
+    print(io, "(row_span=", alg.row_span, ", column_span=", alg.column_span, ")")
+end
+function Base.show(io::IO, alg::Widened{F}) where {F}
+    print(io, Widened, "{", F, "}(")
+    show(io, alg.inner)
+    print(io, ")")
+end
+function Base.show(io::IO, t::TrsmThreshold)
+    print(io, TrsmThreshold, "(")
+    show(io, t.size)
+    print(io, ", ", t.span, ", ")
+    show(io, t.aliased)
+    print(io, ", ")
+    show(io, t.unaligned)
+    print(io, "; large=")
+    show(io, t.large)
+    print(io, ", near=")
+    show(io, t.near)
+    print(io, ")")
+end
+function Base.show(io::IO, alg::Sided)
+    print(io, Sided, "(")
+    show(io, alg.left)
+    print(io, ", ")
+    show(io, alg.right)
+    print(io, ")")
+end
+function Base.show(io::IO, alg::Blocked)
+    print(io, Blocked, "(", alg.nb, ", ")
+    show(io, alg.update)
+    print(io, ", ")
+    show(io, alg.solve)
+    print(io, ", ")
+    show(io, alg.panel)
+    print(io, "; crossover=", alg.crossover, ")")
+end

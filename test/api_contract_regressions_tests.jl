@@ -389,3 +389,44 @@ end
     @test_throws ArgumentError IB.trtri!('U', 'N', copy(U), IB.Blocked(32, R, right_packed, R))
     @test_throws ArgumentError IB.potri!('U', copy(U), IB.Blocked(32, R, right_packed, R))
 end
+
+@testitem "API contracts: algorithms print as calls of their constructors" tags = [:other] begin
+    const IB = InnerBLAS
+    algorithms = Any[IB.Reference(), IB.Fast(), IB.Fast(qr_crossover=3, gemm_dots_max=0),
+                     IB.Fast(IB.Tuned()), IB.Tuned(), IB.Checked(), IB.Saturating(),
+                     IB.Vectorized{8,2}(), IB.Streaming{8,2}(4096), IB.Nrm2Sequential{4,2}(),
+                     IB.Widened{Float64}(IB.Fast()), IB.Widened{Float32}(IB.Vectorized{8,2}()),
+                     IB.Split(IB.Widened{Float64}(IB.Reference())),
+                     IB.Blocked(8, IB.Reference(), IB.Reference(); crossover=3),
+                     IB.Unblocked(IB.Reference(), IB.Reference(), IB.Reference())]
+    scalar_kernels = (:dot, :dotu, :dotc, :asum, :nrm2, :iamax, :sumsq)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        for file in (:avx2, :avx512, :neon)
+            p = IB.gemm_profile(T, file)
+            push!(algorithms, p.unpacked, p.packed, p.bysize, p.trsm, IB.Fast(p))
+        end
+        # Every default that the element type alone determines.
+        for name in names(IB)
+            f = getfield(IB, name)
+            f isa Function && (endswith(string(name), "!") || name in scalar_kernels) || continue
+            alg = try
+                IB.default_algorithm(f, T)
+            catch err
+                # A public function without a default algorithm.
+                err isa ArgumentError || rethrow()
+                continue
+            end
+            push!(algorithms, alg)
+        end
+    end
+    unique!(algorithms)
+    @test length(algorithms) > 60
+    for alg in algorithms
+        text = repr(alg)
+        @test Core.eval(@__MODULE__, Meta.parse(text)) === alg
+        # The interactive display of composite parameters names their fields.
+        @test !isempty(sprint(show, MIME"text/plain"(), alg))
+    end
+    @test repr(IB.Fast()) == "InnerBLAS.Fast(; qr_crossover=64, trmm_pack_order=4, " *
+                             "trmm_pack_columns=128, gemv_batch_rows=0, gemm_dots_max=32)"
+end
