@@ -34,7 +34,7 @@ The table reports candidate/current Fast slowest-worker median time: first
 pair variants within each pass, then take the median of three ratios per case,
 then the geometric mean across cases. Each changed-selection group has 12
 cases. Lower is better. These aggregates are not application-weighted speedups.
-The accompanying [CSV](2026-10-29_m1_trmm_callers.csv) also records pooled median
+The accompanying [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-29_m1_trmm_callers.csv) also records pooled median
 time and aggregate throughput ratios for every case. It selects the latest
 non-disturbed run for each configuration; the four-caller Float64 entry retains
 the borderline first run and must be read with the repeat limitation below.

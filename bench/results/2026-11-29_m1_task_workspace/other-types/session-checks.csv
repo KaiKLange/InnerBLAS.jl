@@ -1,3 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-task-boundary-gemm-Float32-N,passed,0742000dfef9a5f1f5ec07f1134bacde41b72663845c6d3f8286d337728caabb,60,True,False,0.07200356296877952,m1-workspace-task-gemm-N-Float32_apple-m1_20261129_innerblas_c1_e01d0ebe.toml
-task-boundary-rank-k-ComplexF64-C,passed,2b1576417b4869dea662bba19101a25ecef4d4efae786df15f3d03ed813c5597,60,True,True,0.03972291194052739,m1-workspace-task-rank-k-C-ComplexF64_apple-m1_20261129_innerblas_c1_a5812cfe.toml

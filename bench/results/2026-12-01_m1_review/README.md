@@ -55,7 +55,7 @@ All 36 numerical checks passed and every warm call recorded zero compilation
 time. These are first calls inside an initialized process. Package loading and
 image construction are outside the timer. With three repetitions, the absolute
 times and ranges are more informative than a precise percentage improvement.
-[Individual call and compilation times](latency.csv)
+[Individual call and compilation times](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/latency.csv)
 
 ## Float32 batched GEMV workspace
 
@@ -79,7 +79,7 @@ The smaller workspace was faster on every non-transposed batch. At eight
 columns the transposed times were close enough that these runs give little
 reason to prefer either workspace. With four columns, the GEMM driver at these
 orders uses no packing scratch, so the batch query returns the column size.
-The results cover one Julia caller on this M1. [All batch sessions](batch.csv)
+The results cover one Julia caller on this M1. [All batch sessions](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/batch.csv)
 
 ## Indexed output views
 
@@ -91,7 +91,7 @@ allocated zero bytes, computed the expected output, and rejected a duplicate
 inserted after timing. Each revision used seven warm calls on the same seeded
 permutation in one AC-powered process. The index values here span a dense
 range. Widely separated values can require additional passes through the
-index vector. [Individual size results](indexed.csv)
+index vector. [Individual size results](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/indexed.csv)
 
 ## Small dense SYMM and HEMM
 
@@ -118,11 +118,11 @@ every qualifying case. Each measurement starts with warm scratch. The
 cost of creating or growing the task buffer falls outside these times.
 The measured grid supports the current cutoffs for these dense upper-triangle
 inputs. Orders between grid points, lower triangles, rectangular shapes and
-other machines need separate measurements. [Calibrated cases](small.csv)
+other machines need separate measurements. [Calibrated cases](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/small.csv)
 
 The earlier integer-scalar pilot used real SYMM and complex HEMM. Its
 borrowing wrapper reported 32 bytes and did not record calibration drift
-or continuous power state. [Pilot cases](small-pilot.csv)
+or continuous power state. [Pilot cases](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/small-pilot.csv)
 
 ## Unchanged-precision comparisons
 
@@ -149,7 +149,7 @@ These results support the native reduction and matrix-vector routes and
 give no general reason to switch AXPBY. Two of six AC sessions qualified,
 with calibration drift of 2.0% and 2.3%. The same-arm control medians ranged
 from 0.996 to 1.012. All qualifying calls passed their numerical oracle
-and allocated zero bytes. [Calibrated cases](unchanged.csv)
+and allocated zero bytes. [Calibrated cases](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/unchanged.csv)
 
 Each session used Julia 1.13.0 and one BLAS thread on Apple M1. The harness
 checked the clean kernel revision before and after timing. The package-image
@@ -185,7 +185,7 @@ python3 verify.py small "$scratch/small"
 python3 verify.py unchanged "$scratch/unchanged"
 ```
 
-The [raw records](records.tar.gz) contain the individual trials and the power
+The [raw records](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/records.tar.gz) contain the individual trials and the power
 samples from the monitored sessions. To reproduce the CSV files from those
 records, extract the archive and invoke each verifier on its study directory:
 
@@ -201,4 +201,4 @@ done
 To verify the archived TRMM records, omit `--rebuilt-image` to check the
 original native image digest. The verifier checks the candidate source,
 harness revision, manifest, script, calibration, power, timing order,
-allocation checks and numerical results. [Per-session TRMM comparisons](trmm.csv)
+allocation checks and numerical results. [Per-session TRMM comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_review/trmm.csv)

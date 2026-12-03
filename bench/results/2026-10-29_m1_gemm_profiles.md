@@ -33,7 +33,7 @@ pairs, conjugation, other precisions or other machines.
 ## Results
 
 Ratios are the median of three paired per-pass times divided by the portable
-`default` variant. Lower is better. The [CSV](2026-10-29_m1_gemm_profiles.csv)
+`default` variant. Lower is better. The [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-29_m1_gemm_profiles.csv)
 records every variant's exact algorithm and time ratio. NN and TT describe
 both operands; complex TT uses transpose without conjugation. All cases use
 beta 0.5.

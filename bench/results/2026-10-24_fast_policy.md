@@ -31,7 +31,7 @@ Each run contains 270 timing rows: 30 cases, three variants and three shuffled
 passes. All numerical checks passed, and every row's runtime allocation check
 reported zero. Numerical validation uses the first pass and is reused for
 later passes with identical seeded inputs. The second run's median timings
-are summarized in [`2026-10-24_fast_policy.csv`](2026-10-24_fast_policy.csv).
+are summarized in [`2026-10-24_fast_policy.csv`](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-24_fast_policy.csv).
 
 The table takes the median of the three per-pass medians, in milliseconds.
 The default column uses the ordinary QR algorithm and TRMM without workspace;

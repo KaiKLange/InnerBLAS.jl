@@ -179,8 +179,8 @@ the algorithms of every variant. Repeat on AC power without competing work.
 
 - [Baseline driver](../m1_focus.jl)
 - [Variant driver](../m1_variants.jl)
-- [Baseline medians and ranges](2026-10-24_m1_baseline.csv)
-- [Variant medians and ranges](2026-10-24_m1_variants.csv)
+- [Baseline medians and ranges](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-24_m1_baseline.csv)
+- [Variant medians and ranges](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-24_m1_variants.csv)
 - Baseline raw record: `m1-focus_apple-m1_20261024_paired_c1_55163ee8.toml`
 - Variant raw record: `m1-variants_apple-m1_20261024_innerblas_c1_21ef1cbe.toml`
 

@@ -1,5 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-paired-level3-half-gemm-small,passed,6cf482ca167a636cf07a1aecaede0b70030142791abee758da7b1034cdaf5d6d,24,True,False,0.0981994788344213,m1-level3-paired-gemm-small_apple-m1_20261129_paired_c2_295fe852.toml
-paired-level3-half-gemm-large,passed,f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46,24,True,True,0.036835788416529826,m1-level3-paired-gemm-large_apple-m1_20261129_paired_c2_4be28765.toml
-paired-level3-half-triangular-small,passed,acedb43105f58ea5aa6689329b5056a1d5844562b4c1047254a09aa2fbd80d05,24,True,False,0.1002768980745475,m1-level3-paired-triangular-small_apple-m1_20261129_paired_c2_42090e9f.toml
-paired-level3-half-triangular-large,passed,64bf919be67e5be6b03a0c4607b2fa403ac8c6b647980b1fc12248798b14e366,24,True,False,0.11693302751762864,m1-level3-paired-triangular-large_apple-m1_20261129_paired_c2_0bf20193.toml

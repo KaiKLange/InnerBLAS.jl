@@ -53,7 +53,7 @@ not be interpreted as just the cost of resolving a profile.
 | trmm! | Float64 | default | 0.184 | 0.532 | 0.517–0.704 | 0.531 |
 | trmm! | Float64 | cap32 | 0.192 | 0.538 | 0.519–0.558 | 0.538 |
 
-The full [CSV](2026-10-30_m1_choice_latency.csv) includes every setup, first-call
+The full [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_choice_latency.csv) includes every setup, first-call
 and second-call clock. All 30 second calls report exactly zero additional
 Julia compilation. Both Float64 TRMM choices have similar first-call costs
 in these observations; the packing-column override does not eliminate the

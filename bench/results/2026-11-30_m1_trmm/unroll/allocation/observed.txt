@@ -1,3 +1,0 @@
-(shape = (512, 512), allocated = 1120, numerical = true, timed_allocation = true)
-(shape = (511, 257), allocated = 1008, numerical = true, timed_allocation = true)
-(shape = (257, 131), allocated = 576, numerical = true, timed_allocation = true)

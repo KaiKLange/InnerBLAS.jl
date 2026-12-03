@@ -208,11 +208,11 @@ archive comes from this repository's baseline commit and its tracked benchmark
 Manifest. The recipe was reviewed but not executed; the retained data comes
 from the serial scratch orchestration using the same existing budget helpers.
 
-- [Study rows](2026-11-04_m1_performance_fixes_studies.csv.gz)
-- [Ratios and intervals](2026-11-04_m1_performance_fixes_ratios.csv.gz)
-- [Run provenance and calibration](2026-11-04_m1_performance_fixes_runs.json)
-- [Image build and size](2026-11-04_m1_performance_fixes_images.json)
-- [First-call observations](2026-11-04_m1_performance_fixes_latency.csv)
-- [Committed-source verification](2026-11-04_m1_performance_fixes_source.json)
+- [Study rows](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_studies.csv.gz)
+- [Ratios and intervals](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_ratios.csv.gz)
+- [Run provenance and calibration](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_runs.json)
+- [Image build and size](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_images.json)
+- [First-call observations](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_latency.csv)
+- [Committed-source verification](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_performance_fixes_source.json)
 - [Prepared Float32](2026-11-04_m1_performance_fixes_prepared_Float32.toml)
 - [Prepared Float64](2026-11-04_m1_performance_fixes_prepared_Float64.toml)

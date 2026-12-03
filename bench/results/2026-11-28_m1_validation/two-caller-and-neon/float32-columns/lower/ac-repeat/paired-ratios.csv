@@ -1,5 +1,0 @@
-job,case,variant,baseline,ratio,min_ratio,max_ratio,sha256
-float32-columns-lower-dense-c1,"{""k"": 127, ""layout"": ""dense"", ""m"": 127, ""n"": 127, ""transA"": ""N"", ""transB"": ""N""}",columns192,fast,0.9922823893726278,0.9770253929866989,1.0,5d2525fd9d094b127cbed7a6e053df19b081468f5cd140294837688b79b343b3
-float32-columns-lower-dense-c1,"{""k"": 160, ""layout"": ""dense"", ""m"": 160, ""n"": 160, ""transA"": ""N"", ""transB"": ""N""}",columns192,fast,0.876617251675635,0.8506838678850863,0.8899974484615264,5d2525fd9d094b127cbed7a6e053df19b081468f5cd140294837688b79b343b3
-float32-columns-lower-dense-c1,"{""k"": 129, ""layout"": ""dense"", ""m"": 129, ""n"": 129, ""transA"": ""N"", ""transB"": ""N""}",columns192,fast,0.8648151653721461,0.8644126984126984,0.865604766633565,5d2525fd9d094b127cbed7a6e053df19b081468f5cd140294837688b79b343b3
-float32-columns-lower-dense-c1,"{""k"": 128, ""layout"": ""dense"", ""m"": 128, ""n"": 128, ""transA"": ""N"", ""transB"": ""N""}",columns192,fast,0.8837630245409063,0.8721553398058253,0.9074338154690879,5d2525fd9d094b127cbed7a6e053df19b081468f5cd140294837688b79b343b3

@@ -9,7 +9,7 @@ Building the narrower Float32 diagonal tile into InnerBLAS added 3.18–3.19 MiB
 | 3 | Candidate | 487,094,240 | 1,976,937 | 11.95 | 2.74 | 470.79 | 0.287 |
 | 4 | Parent | 483,757,088 | 1,976,704 | 11.60 | 2.66 | 468.35 | 0.315 |
 
-Each binary passed 1,974 Level 3 numerical and warm-allocation checks across all four BLAS element types. All four produced the same output digest. Each first-call probe also compared all 128 × 128 output elements with the reference and checked warmed allocation. [Build and probe records](results.json)
+Each binary passed 1,974 Level 3 numerical and warm-allocation checks across all four BLAS element types. All four produced the same output digest. Each first-call probe also compared all 128 × 128 output elements with the reference and checked warmed allocation. [Build and probe records](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/images/results.json)
 
 ## Warm calls on the native images
 
@@ -25,7 +25,7 @@ These ratios divide the candidate time by the parent time. They use a geometric 
 | 256 × 256 | 0.720 | 0.733 | 0.734 | 0.734 |
 | 512 × 512 | 0.821 | 0.824 | 0.810 | 0.813 |
 
-Unit-diagonal ratios ranged from 0.612 to 0.818 over these shapes, layouts and caller counts. The six order-128 controls using the upper triangle, transpose or right side had ratios from 0.998 to 1.001. Every timed arm passed its numerical and warmed allocation checks. [Per-build times and calibration](warm.csv)
+Unit-diagonal ratios ranged from 0.612 to 0.818 over these shapes, layouts and caller counts. The six order-128 controls using the upper triangle, transpose or right side had ratios from 0.998 to 1.001. Every timed arm passed its numerical and warmed allocation checks. [Per-build times and calibration](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/images/warm.csv)
 
 ## Reproduction
 

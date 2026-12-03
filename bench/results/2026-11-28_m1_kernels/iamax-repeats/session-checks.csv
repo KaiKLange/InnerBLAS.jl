@@ -1,6 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-short-iamax-Float32-1087,passed,e0cec2084a1836e2a63ebfcdc26341b51ff63e38ff16cbb04101d95ca177fedb,84,True,False,0.05050690134030539,m1-repeat-iamax-Float32-1087_apple-m1_20261128_study_c1_027e5fd4.toml
-short-iamax-Float32-1103,passed,57180a2fa60552c077eef216d6d7eba001e032df38c24de6a997e6f3cfc3a757,84,True,True,0.03348198926818761,m1-repeat-iamax-Float32-1103_apple-m1_20261128_study_c1_30877389.toml
-short-iamax-Float64-1087,passed,a1097998c6077a4ec212b767176b0a9a427e0ad3f9ff6961ffd4645ab8500a0a,96,True,False,0.053371220603462007,m1-repeat-iamax-Float64-1087_apple-m1_20261128_study_c1_a497d978.toml
-short-iamax-Float64-1103,passed,fd7dc97b08e3bfd6a10e82dda092dcc73b37377ec580970bb7ddab25926a0967,96,True,False,0.16952710211137184,m1-repeat-iamax-Float64-1103_apple-m1_20261128_study_c1_bb88d595.toml
-short-iamax-Float64-1123,passed,89e2d82baa2d708c6c68182a0bbdbfb493d516896eb3b7cfb86b38b9c24bf01c,96,True,False,0.08857801754727779,m1-repeat-iamax-Float64-1123_apple-m1_20261128_study_c1_0db49762.toml

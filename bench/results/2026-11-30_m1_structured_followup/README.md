@@ -31,7 +31,7 @@ For lower Float64 at order 31, OpenBLAS took 62–67% of the Fast time. The fuse
 
 ## Aligned copies for transposed TRMV and TRSV
 
-Each cell is the range of copy/Fast time ratios at stride two over the two triangles, the available transpose flags, and qualifying input seeds. The [full comparisons](comparisons.csv) also include stride five. Both arms receive workspace. The copy arm aligns a contiguous vector in that workspace and copies the answer back. Each matrix has unit diagonal and small off-diagonal entries. Before timing, the study checks each updated vector against OpenBLAS and verifies the unused parent entries.
+Each cell is the range of copy/Fast time ratios at stride two over the two triangles, the available transpose flags, and qualifying input seeds. The [full comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_structured_followup/comparisons.csv) also include stride five. Both arms receive workspace. The copy arm aligns a contiguous vector in that workspace and copies the answer back. Each matrix has unit diagonal and small off-diagonal entries. Before timing, the study checks each updated vector against OpenBLAS and verifies the unused parent entries.
 
 | Type | Order | TRMV | TRSV |
 |---|---|---|---|
@@ -74,7 +74,7 @@ For the two-caller Float64 NN case, changing the column count from 159 to 161 ex
 
 ## Qualification and reproduction
 
-20 of 34 processes qualified on power and calibration. Absolute times in microseconds, every ratio, both interval endpoints and the timing floor are in [comparisons.csv](comparisons.csv). The floor is the shortest timed batch divided by the measured clock threshold. Ratios and absolute times from disturbed sessions are retained for diagnosis.
+20 of 34 processes qualified on power and calibration. Absolute times in microseconds, every ratio, both interval endpoints and the timing floor are in [comparisons.csv](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_structured_followup/comparisons.csv). The floor is the shortest timed batch divided by the measured clock threshold. Ratios and absolute times from disturbed sessions are retained for diagnosis.
 
 | Study | Callers | Qualified seeds | Other seeds (drift) |
 |---|---|---|---|

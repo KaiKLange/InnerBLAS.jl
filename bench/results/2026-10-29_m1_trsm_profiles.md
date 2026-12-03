@@ -58,7 +58,7 @@ diagonals, other precisions, other machines and compilation costs are outside
 this timing grid, although the harness tests cover the solve flags and
 zero-scalar behavior.
 
-The [CSV](2026-10-29_m1_trsm_profiles.csv) retains all runs, including failed
+The [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-29_m1_trsm_profiles.csv) retains all runs, including failed
 calibration, with the `disturbed` flag. Filter those rows before making
 performance claims. Original left-normal runs and their replacements must not
 be pooled. All other groups use their original calibrated runs.

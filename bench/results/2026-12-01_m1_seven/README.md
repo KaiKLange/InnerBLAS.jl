@@ -13,7 +13,7 @@ arms. Ratios are candidate time divided by baseline time. Timing controls
 and the per-case intervals matter most where the ratios are close to one.
 The separate fresh-process image probes record power and compare the same
 source with each recorded candidate patch.
-[Per-case comparisons](ac-comparisons.csv) · [Session qualification](ac-sessions.csv) · [Raw samples and power logs](ac-records.tar.gz)
+[Per-case comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/ac-comparisons.csv) · [Session qualification](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/ac-sessions.csv) · [Raw samples and power logs](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/ac-records.tar.gz)
 
 The strided Enzyme tests cover a right-side lower SYMM with a constant
 triangle and an upper POTRS with a constant Cholesky factor. Forward and
@@ -66,7 +66,7 @@ method checked arrays, dimensions and workspace before calling the resolved
 method, which repeated those checks. The single-pass implementation resolves
 the schedule after checking dimensions and validates the workspace against
 the caller's policy. This preserves the larger Fast minimum when mixed
-operands select Reference. [Original warm comparisons](warm-images.csv)
+operands select Reference. [Original warm comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/warm-images.csv)
 
 In three new AC processes per scalar type, the single-pass image brought
 the median first call from **455 ms to 0.181 ms** with Float64 scalars and
@@ -74,7 +74,7 @@ from **454 ms to 3.79 ms** with Int64 scalars. The Float64 calls had zero
 first-call JIT. Int64 compilation took 3.58–3.71 ms. Warm medians were
 327 ns for both scalar types at order 16, versus 331 ns for the baseline.
 The native image grew from 483,915,968 to 484,438,400 bytes, or 510 KiB
-(0.108%). [Measured source patch](checked-image.patch.gz) · [Image identity](checked-image.json)
+(0.108%). [Measured source patch](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/checked-image.patch.gz) · [Image identity](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/checked-image.json)
 
 The longer comparison of the single-pass image gave the following ratios.
 
@@ -92,7 +92,7 @@ source, 10,260 weighted-product assertions, 88 Enzyme assertions, and the
 full package-image reuse test passed. The documentation build passed with
 a size warning for the guide.
 
-Each block used the same seeded dense inputs for both images. The measurements cover two small orders on this M1. [Single-pass warm comparisons](warm-checked.csv)
+Each block used the same seeded dense inputs for both images. The measurements cover two small orders on this M1. [Single-pass warm comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/warm-checked.csv)
 
 ## Float64 QR
 
@@ -245,7 +245,7 @@ ratios, the outer endpoints of their within-process intervals, and the range
 of their median controls. Each interval uses the third and tenth sorted
 ratios. Its nominal coverage for the median of 12 independent continuous
 observations is 96.1%. Measurements within a process can be correlated.
-[Initial numerical preflight and image identity](validation.json)
+[Initial numerical preflight and image identity](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/validation.json)
 
 Each caller owns its operands and workspace. Two-caller samples synchronize
 the workers before a batch and use the slower caller's mean. Modified inputs
@@ -259,7 +259,7 @@ calibration drift. The cold and warm image probes check power separately and
 use fresh processes. They do not supply host calibration measurements.
 
 Earlier on-battery diagnostics isolate compiler work but give no AC timing
-evidence. [Compiler records](compilation-diagnostics.tar.gz) · [Image metadata](image-diagnostics.json)
+evidence. [Compiler records](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/compilation-diagnostics.tar.gz) · [Image metadata](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-01_m1_seven/image-diagnostics.json)
 
 ## Reproduction
 

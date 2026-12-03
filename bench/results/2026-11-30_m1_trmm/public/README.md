@@ -13,7 +13,7 @@ ws = Vector{UInt8}(undef, IB.trmm_workspace_size(Float32, 'L', m, n, alg))
 IB.trmm!('L', 'L', 'N', 'N', 0.7f0, A, B, ws, alg)
 ```
 
-The public packed call and `Fast()` each required 151,741 workspace bytes at this shape. On the stock native image, the median first call in six fresh processes was 2.244 s for the explicit tile and 0.344 ms for `Fast()`. At the measured single-caller savings of 21.30–21.46 µs per call, it takes approximately **105,000 subsequent calls** in one process to recover the extra compilation time. This estimate assumes the method has not already been compiled and the workload continues to use the same shape. Operand preparation, the workspace query and package load were outside both cold timers. [First-call measurements](first_calls.csv)
+The public packed call and `Fast()` each required 151,741 workspace bytes at this shape. On the stock native image, the median first call in six fresh processes was 2.244 s for the explicit tile and 0.344 ms for `Fast()`. At the measured single-caller savings of 21.30–21.46 µs per call, it takes approximately **105,000 subsequent calls** in one process to recover the extra compilation time. This estimate assumes the method has not already been compiled and the workload continues to use the same shape. Operand preparation, the workspace query and package load were outside both cold timers. [First-call measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/public/first_calls.csv)
 
 | Rows × RHS count | Explicit Packed/Fast, one caller | Explicit Packed/Fast, two callers |
 | --- | ---: | ---: |
@@ -23,6 +23,6 @@ The public packed call and `Fast()` each required 151,741 workspace bytes at thi
 | 256 × 256 | 0.818–0.823 | 0.819–0.823 |
 | 512 × 512 | 0.977–0.978 | 0.984–0.987 |
 
-Each range spans a dense and a padded case on different seeds. Only the two-caller padded session passed the 5% calibration limit (3.47%). That session measured 67.23 µs for `Fast()` and 45.52 µs for explicit `Packed` at order 128, with a paired time ratio of 0.676 (95% interval 0.673–0.679). At 512 × 512 the smaller advantage was comparable to run variation. The dense two-caller interval included equal time. All 2,400 warm arms passed the numerical and allocation checks. [Warm paired results](comparisons.csv)
+Each range spans a dense and a padded case on different seeds. Only the two-caller padded session passed the 5% calibration limit (3.47%). That session measured 67.23 µs for `Fast()` and 45.52 µs for explicit `Packed` at order 128, with a paired time ratio of 0.676 (95% interval 0.673–0.679). At 512 × 512 the smaller advantage was comparable to run variation. The dense two-caller interval included equal time. All 2,400 warm arms passed the numerical and allocation checks. [Warm paired results](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/public/comparisons.csv)
 
 Run `python3 -B verify_cold.py` here to reproduce the cold medians and estimated call counts. To repeat the cold probes from the measured checkout, run `python3 /absolute/path/to/cold.py /absolute/path/to/julia` using a copy of the scripts in a directory without a previous `first_calls.csv`. The probe pairs alternate execution order, verify full outputs against the reference and identify the loaded binary by its SHA-256 hash.

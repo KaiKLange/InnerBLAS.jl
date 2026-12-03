@@ -26,17 +26,17 @@ median times.
 - `026ed8b`: explicit-cutoff confirmations and bounded repeats. Only benchmark
   controls, tests and documentation differ from the initial study tree.
 
-The [evidence archive](2026-11-04_m1_audit_followup_evidence.json.gz) contains all
+The [evidence archive](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_evidence.json.gz) contains all
 21 raw TOML measurement records with SHA-256 hashes, eight full AD logs and
 parsed records, image sections, fresh-load observations, inclusive CPU profiles,
 workspace checks, commands and source fingerprints. It retains rejected runs.
 There are 22,454 timing rows; 12 of the 21 records pass the calibration gate.
 
 Parsed paired observations and ratios are available for the
-[initial runs](2026-11-04_m1_audit_followup_initial_runs.json),
-[initial ratios](2026-11-04_m1_audit_followup_initial_ratios.csv.gz),
-[confirmations](2026-11-04_m1_audit_followup_confirm_runs.json) and
-[confirmation ratios](2026-11-04_m1_audit_followup_confirm_ratios.csv.gz).
+[initial runs](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_initial_runs.json),
+[initial ratios](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_initial_ratios.csv.gz),
+[confirmations](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_confirm_runs.json) and
+[confirmation ratios](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_confirm_ratios.csv.gz).
 
 ## 1. Cache calibration
 
@@ -146,7 +146,7 @@ triangles and beta values, median-time ratios are:
 | 513 | 1.47–1.66 | 0.59–0.64 |
 
 These are descriptive results from one qualified pass, not two independent
-confirmations. See the [library ratios](2026-11-04_m1_audit_followup_library_ratios.csv).
+confirmations. See the [library ratios](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-04_m1_audit_followup_library_ratios.csv).
 Do not multiply these ratios by the paired Fast/default ratios: the timing
 protocols differ. Current-source x86/MKL and direct Fast/vendor measurements
 remain useful follow-ups.

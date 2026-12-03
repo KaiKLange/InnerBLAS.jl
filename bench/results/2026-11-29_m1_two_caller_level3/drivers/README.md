@@ -17,7 +17,7 @@ Portable Fast uses the unpacked path through order 64. At 32 and 64, explicitly 
 
 Passing the NEON profile to Fast gave no consistent saving of 5% or more at any measured order across both layouts and seeds. At order 128, the four NEON/Fast ratios were 1.000–1.018. Changing between these existing policies does little to close that gap. The [backend comparisons](../README.md) used independent inputs and timed both libraries in the same process.
 
-Each process timed 30 balanced pairs per alternative and an additional Fast/Fast control at order 128. All four control intervals were within 2% of equal time. Each process passed the bitwise comparison of the alternative outputs on the seeded finite inputs before timing. All 3,120 timed arms passed allocation and numerical checks for both callers. The [per-case data](comparisons.csv) include paired 95% intervals, absolute times, workspace bytes, order and time splits, and counts of blocks favoring the candidate.
+Each process timed 30 balanced pairs per alternative and an additional Fast/Fast control at order 128. All four control intervals were within 2% of equal time. Each process passed the bitwise comparison of the alternative outputs on the seeded finite inputs before timing. All 3,120 timed arms passed allocation and numerical checks for both callers. The [per-case data](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-29_m1_two_caller_level3/drivers/comparisons.csv) include paired 95% intervals, absolute times, workspace bytes, order and time splits, and counts of blocks favoring the candidate.
 
 Calibration drift was 9.61% (trmm-dense-2081), 6.80% (trmm-padded-2081), 6.12% (trmm-dense-2087), 10.43% (trmm-padded-2087). All four sessions exceeded the 5% drift limit. Every sampled power state showed AC and Low Power Mode off. Timing differences at order 65 need measurements at neighboring dimensions and right-hand-side counts before changing a profile.
 
@@ -32,7 +32,7 @@ Two further Julia processes sampled the dense Fast path. Each of two application
 | 256 | 55.6–56.5% | 38.8–39.7% | 2.7–3.0% | 1.7–2.1% |
 | 512 | 35.2–36.6% | 58.5–59.9% | 3.8% | 1.0–1.1% |
 
-At order 128, shortening the vectors in the diagonal tiles reduced the full call time by 36.6% in a calibrated dense run. [Diagonal tile comparison](diagonal-tile/README.md) At order 512 the rectangular update is the larger target. These shares describe the InnerBLAS call alone. Estimating a speedup requires timing an implementation. Each distribution contains 3,449–3,610 retained stacks. Frames outside the four named groups account for at most 0.9%. [Profile sample counts](profile/counts.csv)
+At order 128, shortening the vectors in the diagonal tiles reduced the full call time by 36.6% in a calibrated dense run. [Diagonal tile comparison](diagonal-tile/README.md) At order 512 the rectangular update is the larger target. These shares describe the InnerBLAS call alone. Estimating a speedup requires timing an implementation. Each distribution contains 3,449–3,610 retained stacks. Frames outside the four named groups account for at most 0.9%. [Profile sample counts](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-29_m1_two_caller_level3/drivers/profile/counts.csv)
 
 ## Reproduction
 

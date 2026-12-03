@@ -17,13 +17,13 @@ The two time columns give the median across 30 blocks. Each block reports the me
 
 The padded cases used leading dimensions of 131 for both matrices. All four order-128 intervals favored the candidate, and so did both measurement orders in each session. Three sessions exceeded the 5% calibration drift limit. The first padded session had particularly wide intervals, including for two copies of the original code. Its median paired candidate/Fast ratio was 0.640. All sampled power states showed AC power and Low Power Mode off.
 
-Each process also measured an unchanged copy compiled from source in the same way as the candidate. At order 128 its geometric mean time was within 2% of the installed package in each session. The candidate beat this control in all 120 pairs. With ragged dimensions, candidate/Fast ratios ranged from 0.629 to 0.663 for a 127 × 95 right-hand side and from 0.687 to 0.729 for 129 × 131. [Full comparisons](comparisons.csv)
+Each process also measured an unchanged copy compiled from source in the same way as the candidate. At order 128 its geometric mean time was within 2% of the installed package in each session. The candidate beat this control in all 120 pairs. With ragged dimensions, candidate/Fast ratios ranged from 0.629 to 0.663 for a 127 × 95 right-hand side and from 0.687 to 0.729 for 129 × 131. [Full comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-29_m1_two_caller_level3/drivers/diagonal-tile/comparisons.csv)
 
 ## Correctness and scope
 
 On each timed shape, the candidate and control gave the same Float32 bits as the installed package for every output element before timing. All 1,200 timed arms passed the numerical checks on both callers and allocated zero bytes in warmed kernel calls. A separate bounds-checked run compared whole outputs with `Reference()` across 480 cases covering row and column tails, padded outputs, unit and stored diagonals, signed zero, infinities and NaNs. [Reference comparisons](check.jl)
 
-The [one-caller and native-image measurements](../../../2026-11-30_m1_trmm/README.md) report the cost of the extra specialization and compare rectangular updates at order 512. Choosing a portable profile still requires measurements on other CPUs. [Earlier TRMM stack samples](../profile/counts.csv)
+The [one-caller and native-image measurements](../../../2026-11-30_m1_trmm/README.md) report the cost of the extra specialization and compare rectangular updates at order 512. Choosing a portable profile still requires measurements on other CPUs. [Earlier TRMM stack samples](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-29_m1_two_caller_level3/drivers/profile/counts.csv)
 
 ## Reproduction
 

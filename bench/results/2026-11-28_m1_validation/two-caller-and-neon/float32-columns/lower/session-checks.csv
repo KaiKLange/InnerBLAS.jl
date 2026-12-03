@@ -1,4 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-float32-columns-repeat-lower-dense-c2,passed,2e5826935871c778f6f3220e4a20478c374fbc3eae24a6d0822507bffdf00dd0,24,True,False,0.14689662065088385,m1-float32-columns-repeat-lower_apple-m1_20261129_innerblas_c2_70361201.toml
-float32-columns-lower-padded-c2,passed,914019ab8510b84f6c7292664a0cc2ff9f523ca6aab4873b34828485d6643046,24,True,True,0.0058831541660671945,m1-float32-columns-lower_apple-m1_20261129_innerblas_c2_2ca4a39a.toml
-float32-columns-lower-dense-c1,passed,79efaabf548cf7a3ad3ed7624bb810606dc5771f5daea43ecbb7a948de816735,24,True,False,0.056607302014826597,m1-float32-columns-lower_apple-m1_20261129_innerblas_c1_f113259e.toml

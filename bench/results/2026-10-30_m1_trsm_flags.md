@@ -49,7 +49,7 @@ replace it in this table. The lower/unit repeat is close to the gate at 4.893%.
 | Float64 | N | 0.586 | 0.706 |
 | Float64 | T | 0.589 | 0.713 |
 
-The [CSV](2026-10-30_m1_trsm_flags.csv) retains every row, including the
+The [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_flags.csv) retains every row, including the
 excluded original. Do not pool disturbed measurements with calibrated repeats.
 The separate [combined flag/view report](2026-10-30_m1_trsm_flagviews.md)
 covers upper-unit T (real) and C (complex) with two callers and selected

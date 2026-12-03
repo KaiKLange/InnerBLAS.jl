@@ -1,5 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-symv-cut-ComplexF64-L,passed,797582f452d8b623ae8eafe7709bd9be47ec97b2f0154d63046e7a6c8098c8a1,90,True,False,0.1606182742475835,m1-L-symv-cut-ComplexF64_apple-m1_20261129_innerblas_c1_9ccf59ed.toml
-trsm-4-padded-Float64-T,passed,f5c9c7a1f71e5526922dda8efd2ffbcf4a8f660b33766abea207346d3ebd067c,36,True,False,0.07130635838150305,trsm-callers-T_apple-m1_20261129_innerblas_c4_919f006f.toml
-plain-gemm-Float32-dense,passed,ace6b3d9fd8b7426c25570ba948bd26566c4be3252600ad432d13520b565c5d8,252,True,True,0.038988745009900766,m1-explicit-gemm-tiles_apple-m1_20261129_innerblas_c1_5b4ed655.toml
-weighted-wide-Float32,passed,5e0881c9519b5a0ae0f3f3e4b907885ba0e7521ff80fec95b619488a18cf02f2,48,True,True,0.007068783068783181,m1-weighted-wide-Float32_apple-m1_20261129_innerblas_c1_4df72e21.toml

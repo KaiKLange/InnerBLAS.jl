@@ -4,9 +4,9 @@ The M1 measurements support the explicit NEON profile for the measured Float64 r
 
 Both input seeds qualified for all 460 comparisons. This covers 190 combinations of kernel, type, shape, flags, output scale and layout, with up to four algorithms per case. Preliminary validation checked 650 algorithm and case combinations across 832 caller outputs. Every warm comparison passed its independent numerical and allocation checks. The measured alternatives remain explicit profile or benchmark choices.
 
-Absolute times, paired ratios, GEMM routes and spreads are available by seed and across repeats. [Per-seed table](pairs.csv) · [Two-seed table](repeats.csv)
+Absolute times, paired ratios, GEMM routes and spreads are available by seed and across repeats. [Per-seed table](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_rectangular_kernels/pairs.csv) · [Two-seed table](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_rectangular_kernels/repeats.csv)
 
-Session tables include every accepted and rejected run. The archive contains the numerical checks, calibration records, power samples and pass observations. [Whole-grid sessions](sessions.csv) · [Small-batch sessions](subset-sessions.csv) · [Raw records](raw.tar.gz)
+Session tables include every accepted and rejected run. The archive contains the numerical checks, calibration records, power samples and pass observations. [Whole-grid sessions](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_rectangular_kernels/sessions.csv) · [Small-batch sessions](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_rectangular_kernels/subset-sessions.csv) · [Raw records](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_rectangular_kernels/raw.tar.gz)
 
 ## Rectangular LU
 

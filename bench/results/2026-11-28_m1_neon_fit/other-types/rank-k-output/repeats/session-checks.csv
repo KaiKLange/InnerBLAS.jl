@@ -1,3 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-rank-k-output-repeat-stride2-L-dense-c1,passed,544f201bea088c3f9bc0503e16888b305bf5b48982421cdbc53f0647a4dd8e22,30,True,False,0.11306558816639035,m1-neon-herk-output-repeat_apple-m1_20261129_innerblas_c1_0eecc5a4.toml
-rank-k-output-repeat-stride2-U-padded-c2,passed,0884660687385f553ebd19ab9809e45de120e4569bd91309b19698f0f5eac52e,30,True,False,0.0884448415864864,m1-neon-herk-output-repeat_apple-m1_20261129_innerblas_c2_34835b86.toml

@@ -17,7 +17,7 @@ Each of the two Julia callers used private dense matrices. NN means both GEMM in
 | TRSM LLNN | 32 | 2 | 1.792 | 4.208–4.431 | 2.378–2.475 |
 | TRSM LLNN | 128 | 2 | 55.250 | 78.635–78.834 | 1.424–1.427 |
 
-Fast won the as-stored products and both triangular solves. OpenBLAS won both transposed products. The flags reversed the ranking even at a fixed size. [Times, controls and intervals for every process](comparisons.csv)
+Fast won the as-stored products and both triangular solves. OpenBLAS won both transposed products. The flags reversed the ranking even at a fixed size. [Times, controls and intervals for every process](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_product_followup/comparisons.csv)
 
 ## Narrow-diagonal Float32 TRMM
 
@@ -28,7 +28,7 @@ Each of two processes profiled two concurrent calls with private inputs and a su
 | 128 | 4,076–4,108 | 62.2–64.0% | 28.1–29.8% | 3.6–4.0% | 3.6–4.2% |
 | 512 | 4,257–4,261 | 22.8–23.3% | 71.5–71.9% | 3.9–4.0% | 1.3% |
 
-Unclassified samples account for up to 0.4%. The [earlier calibrated dense two-caller comparison](../2026-11-30_m1_trmm/library/README.md) measured 42.57 versus 29.54 µs at 128 and 2.04 versus 1.78 ms at 512 for the candidate and OpenBLAS. The new profile locates work within InnerBLAS. Assigning a fraction of the difference to a particular stage would require matching stage measurements inside OpenBLAS. [Stack counts](profiles.csv)
+Unclassified samples account for up to 0.4%. The [earlier calibrated dense two-caller comparison](../2026-11-30_m1_trmm/library/README.md) measured 42.57 versus 29.54 µs at 128 and 2.04 versus 1.78 ms at 512 for the candidate and OpenBLAS. The new profile locates work within InnerBLAS. Assigning a fraction of the difference to a particular stage would require matching stage measurements inside OpenBLAS. [Stack counts](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_product_followup/profiles.csv)
 
 With seven dense right-hand sides, packing on the candidate won at all five tested orders across both qualifying input seeds for each caller count. Orders 88, 136, 176 and 208 fill gaps in the earlier grid. Order 112 is an independent repeat. Both algorithms produced the same results in the preflight comparisons. The advantage at 136 was about 2–3%, far smaller than at 112 or 176. Together with the [mixed results around order 84](../2026-11-30_m1_trmm/thin/README.md), these comparisons leave the location of a general packing cutoff open.
 
@@ -62,7 +62,7 @@ At 65 × 65, unblocked QR took 27.74–27.75 µs and blocked QR took 35.68–35.
 
 ## Checks and interpretation
 
-All 7,620 timing arms passed the numerical and warmed allocation checks. 14 of 27 paired timing sessions qualified for absolute times. The raw archive includes every attempt. Each family and caller count has two qualifying processes with different input seeds. The order-32 GEMM comparisons had the largest relative spread, and the queue repeated that size separately after the other families finished. The two additional stack-sampling sessions checked both callers and are excluded from the timing-session count. [Paired records and power samples](raw/) · [Paired estimates](comparisons.csv) · [Profile counts](profiles.csv)
+All 7,620 timing arms passed the numerical and warmed allocation checks. 14 of 27 paired timing sessions qualified for absolute times. The raw archive includes every attempt. Each family and caller count has two qualifying processes with different input seeds. The order-32 GEMM comparisons had the largest relative spread, and the queue repeated that size separately after the other families finished. The two additional stack-sampling sessions checked both callers and are excluded from the timing-session count. [Paired records and power samples](https://github.com/KaiKLange/InnerBLAS.jl/tree/records/bench/results/2026-11-30_m1_product_followup/raw) · [Paired estimates](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_product_followup/comparisons.csv) · [Profile counts](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_product_followup/profiles.csv)
 
 ## Reproduction
 

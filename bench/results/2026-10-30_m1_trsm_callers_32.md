@@ -32,7 +32,7 @@ Ratios are candidate/default slowest-worker median times, paired by pass and
 reduced to the median of three ratios per case. Each group contains six cases;
 the table gives geometric mean / worst, with lower being better. Means are
 not application-weighted speedups. Per-case pooled median and aggregate
-throughput ratios are also in the [CSV](2026-10-30_m1_trsm_callers_32.csv).
+throughput ratios are also in the [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_callers_32.csv).
 
 | Callers | Layout | Type | op(A) | Mean / worst |
 |--:|:--|:--|:--|--:|

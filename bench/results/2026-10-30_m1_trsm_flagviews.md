@@ -56,7 +56,7 @@ The ComplexF64 strided-A regression limits the unpacked recommendation to
 workloads for which it has been measured. Near-unit ratios do not establish
 a useful gain. These runs do not establish other flag/layout combinations,
 other caller counts, other shapes or scalars, or other CPUs. The
-[CSV](2026-10-30_m1_trsm_flagviews.csv) includes the disturbed original;
+[CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_flagviews.csv) includes the disturbed original;
 exclude it from performance claims rather than pooling it with repeats.
 
 ## Records

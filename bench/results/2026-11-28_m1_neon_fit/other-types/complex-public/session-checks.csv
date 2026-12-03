@@ -1,5 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-complex-neon-heldout-dense-c1,passed,9bb57502dd3c85fd151e162e12074a2df88d1c867dc86e056d201d1548b12e7c,132,True,True,0.02053069313201051,m1-complexf32-neon-heldout_apple-m1_20261128_innerblas_c1_13b144f1.toml
-complex-neon-heldout-padded-c1,passed,3974052ff3edeab6e34abfda9a2a5de535aac21e9687a774998ecd1d441316ed,132,True,False,0.20208769500605323,m1-complexf32-neon-heldout_apple-m1_20261128_innerblas_c1_aac3bee6.toml
-complex-neon-heldout-dense-c2,passed,ad76992d2462f50ea12a234fda68c0a4a0adfdb5f3d8ab5a2060dba2201521d1,132,True,False,0.0781018673728289,m1-complexf32-neon-heldout_apple-m1_20261128_innerblas_c2_1254adff.toml
-complex-neon-heldout-padded-c2,passed,d1aa4ef9788a065bfd069f796c65a307a3ec0646ef156ce8af314fa9e317b4a6,132,True,False,0.09083638991028024,m1-complexf32-neon-heldout_apple-m1_20261128_innerblas_c2_99efddc3.toml

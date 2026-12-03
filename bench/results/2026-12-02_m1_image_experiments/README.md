@@ -16,7 +16,7 @@ Sizes use decimal MB. Each row is a separate build. The Julia cache was
 1.98–1.99 MB in every build. The baseline also had a separate 121.89 MB
 `.dSYM` bundle. A distributor can package those debugging symbols separately
 while keeping the same runtime library and precompile coverage.
-[Sizes, digests and retained-IR counts](images.csv)
+[Sizes, digests and retained-IR counts](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/images.csv)
 
 ## Remainder kernels
 
@@ -72,7 +72,7 @@ include tile-driver calls and dot products with the original grouping.
 Their median was 5.7% faster on the second seed. Small GEMM
 differences are therefore uncertain. The repeated losses for 6 × 7 and
 7 × 9 real untransposed-A outputs with the explicit algorithm outweigh the
-size saving for a general-purpose build. [All paired case times](paired.csv)
+size saving for a general-purpose build. [All paired case times](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/paired.csv)
 
 Eight of 18 completed warm sessions qualified, four per kernel family.
 Within-session drift was 1.64–4.75% for the accepted sessions. Comparing calibration
@@ -82,7 +82,7 @@ All accepted sessions stayed on AC with Low Power Mode off. All 544 paired
 outputs matched bit for bit, passed the BLAS comparison and used zero
 warmed kernel allocation. The GEMM candidate built on battery, so its build
 time is unsuitable for comparison. These timings cover one caller on one
-M1 and the shapes listed below. [Session qualification](sessions.csv)
+M1 and the shapes listed below. [Session qualification](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/sessions.csv)
 
 ## Float64-only precompilation
 
@@ -106,7 +106,7 @@ GEMM, the first compilation costs several times the package-load saving.
 The patch fixes the build workload to one type for this comparison. A user
 preference would need to select the workload before precompilation and test
 image reuse for each configured type. These first-call figures cover dense
-GEMM only. [All load, first-call and second-call measurements](cold.csv)
+GEMM only. [All load, first-call and second-call measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/cold.csv)
 
 ## Correctness and image reuse
 
@@ -153,7 +153,7 @@ benchmark manifest, a native CPU target and one image thread. Library sizes
 are on-disk bytes for the Mach-O dylib. The Julia cache and separate debug
 bundle are excluded. The census counts inferred-IR strings reachable from
 code instances whose addresses fall in the serialized package image. Its
-source-file counts measure those strings alone. [Exact sizes and image digests](images.csv)
+source-file counts measure those strings alone. [Exact sizes and image digests](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/images.csv)
 
 Each cold measurement starts a fresh Julia process and loads the same standard
 libraries before timing `using InnerBLAS`. The first plain GEMM multiplies a
@@ -161,7 +161,7 @@ libraries before timing `using InnerBLAS`. The first plain GEMM multiplies a
 exactly and checks that a second identical call spends zero time compiling.
 Both trials use the same input and reverse the image order. These measurements
 include process-local first use with the operating system file cache available.
-[Cold calls](cold.csv)
+[Cold calls](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/cold.csv)
 
 The TRSM grid uses orders 37 and 97, both triangles, and 3, 5, 6, 7, 9
 and 11 right-hand sides. Transposing real matrices and adjointing complex ones
@@ -179,7 +179,7 @@ one case and one seed. The second seed reverses image order. Power readings
 bracket each process and repeat every four seconds. A warm session qualifies
 on AC with Low Power Mode off and at most 5% drift between its two full
 calibrations. The archive includes every completed timing attempt.
-[Session qualification](sessions.csv)
+[Session qualification](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/sessions.csv)
 
 ### Reproduce
 
@@ -218,7 +218,7 @@ python3 "$study/summarize.py" "$scratch/records" "$scratch/tables"
 ```
 
 To regenerate the published tables on any machine with Python 3.11 or newer,
-extract [the raw records](records.tar.gz) into an empty directory and run
+extract [the raw records](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-12-02_m1_image_experiments/records.tar.gz) into an empty directory and run
 `python3 "$study/summarize.py" "$scratch/records" "$scratch/tables"` from the
 repository root. Published hashes identify the exact images used for these
 runs. Rebuilds in different paths can produce different binary hashes.

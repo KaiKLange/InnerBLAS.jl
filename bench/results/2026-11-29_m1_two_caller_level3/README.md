@@ -23,7 +23,7 @@ A ratio below one favors OpenBLAS. Each entry gives the geometric mean OpenBLAS/
 | TRMM | 512 | 0.713 (0.704–0.722) | 0.714 (0.711–0.718) |
 | TRSM | 512 | 0.970 (0.932–1.009) | 0.991 (0.977–1.006) |
 
-The [paired summaries](comparisons.csv) include absolute times, paired medians, counts of wins and ties, estimates for each measurement order and estimates for the first and second halves of each run. For example, in the second process the order-128 triangular multiply took 66.67 µs with Fast and 29.77 µs with OpenBLAS. The order-128 solve took 55.25 µs with Fast and 78.76 µs with OpenBLAS.
+The [paired summaries](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-29_m1_two_caller_level3/comparisons.csv) include absolute times, paired medians, counts of wins and ties, estimates for each measurement order and estimates for the first and second halves of each run. For example, in the second process the order-128 triangular multiply took 66.67 µs with Fast and 29.77 µs with OpenBLAS. The order-128 solve took 55.25 µs with Fast and 78.76 µs with OpenBLAS.
 
 The [driver comparison](drivers/README.md) isolates the effect of packing and the NEON profile on triangular multiplication.
 

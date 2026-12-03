@@ -1,0 +1,9 @@
+# The data files of the records are on the branch `records` under the same
+# paths. `dev/records.sh fetch` writes them here, and `dev/records.sh archive`
+# adds the files that these patterns match to that branch.
+*.gz
+*.csv
+*.json
+*.tsv
+*.txt
+*.log

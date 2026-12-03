@@ -1,8 +1,0 @@
-# library=/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib symbol=cblas_dgemm$NEWLAPACK$ILP64 requested_threads=unset
-order,transpose,pass,calls,wall_s,process_cpu_s,caller_cpu_s,checked_entries
-1024,0,1,61,0.506785000,0.504726000,0.504721583,667
-1024,0,2,59,0.500117000,0.497920000,0.497919167,667
-1024,0,3,60,0.500274000,0.498665000,0.498663541,667
-1024,1,1,60,0.507638000,0.506607000,0.506604125,667
-1024,1,2,58,0.500796000,0.496898000,0.496897375,667
-1024,1,3,60,0.505241000,0.503745000,0.503744000,667

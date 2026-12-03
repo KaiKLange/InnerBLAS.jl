@@ -1,6 +1,6 @@
 # Validation of the narrower diagonal tile
 
-Nine repository test items passed 125,691 assertions against a temporary copy of the pinned source with the diagonal-only patch applied. Each item ran in a fresh, two-thread Julia 1.13.0 process with one BLAS thread. The runner checked the loaded package path, the candidate's source hash and the name and nonzero count of the completed item. Allocation items used automatic bounds checking. [Test summaries](test-summaries.txt) · [Machine-readable status](status.json)
+Nine repository test items passed 125,691 assertions against a temporary copy of the pinned source with the diagonal-only patch applied. Each item ran in a fresh, two-thread Julia 1.13.0 process with one BLAS thread. The runner checked the loaded package path, the candidate's source hash and the name and nonzero count of the completed item. Allocation items used automatic bounds checking. [Test summaries](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/validation/test-summaries.txt) · [Machine-readable status](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-30_m1_trmm/validation/status.json)
 
 | Test item | Bounds checks | Passed |
 | --- | --- | ---: |

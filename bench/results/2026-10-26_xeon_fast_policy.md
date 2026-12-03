@@ -17,8 +17,8 @@ taskset -c 2 julia --startup-file=no --check-bounds=auto --project=bench bench/t
 ```
 
 The medians of the three passes are in
-[`2026-10-26_xeon_fast_policy.csv`](2026-10-26_xeon_fast_policy.csv) and
-[`2026-10-26_xeon_trmm_pack.csv`](2026-10-26_xeon_trmm_pack.csv). The
+[`2026-10-26_xeon_fast_policy.csv`](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-26_xeon_fast_policy.csv) and
+[`2026-10-26_xeon_trmm_pack.csv`](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-26_xeon_trmm_pack.csv). The
 ratios below divide by the default algorithm with the same workspace, or by
 the default QR, which uses none.
 

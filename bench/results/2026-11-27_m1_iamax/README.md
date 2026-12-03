@@ -51,8 +51,8 @@ JULIA_IMAGE_THREADS=1 OPENBLAS_NUM_THREADS=1 julia --startup-file=no -t1 \
 The session files record the seeds, source identity, environment and
 calibration spectra. The timing files contain all three passes, and the
 ratio files include the intervals for each length and stride.
-[Full sessions](full_runs.json.gz), [times](full_studies.csv.gz) and [ratios](full_ratios.csv.gz).
-[Split sessions](split_runs.json.gz), [times](split_studies.csv.gz) and [ratios](split_ratios.csv.gz).
+[Full sessions](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/full_runs.json.gz), [times](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/full_studies.csv.gz) and [ratios](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/full_ratios.csv.gz).
+[Split sessions](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/split_runs.json.gz), [times](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/split_studies.csv.gz) and [ratios](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/split_ratios.csv.gz).
 
 ## Package image
 
@@ -63,7 +63,7 @@ At `4fa2f3f`, a fresh-depot build took 1,150.4 seconds and produced a
 took 752, 702 and 704 ms. The eight first-call probes for IAMAX and NRM2
 across the four BLAS types recorded zero first-call compilation time.
 Setup compilation was measured separately. This run used automatic bounds
-checks and configured no size or time limits. [Compilation record](budget.toml.gz).
+checks and configured no size or time limits. [Compilation record](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-27_m1_iamax/budget.toml.gz).
 
 ```sh
 JULIA_IMAGE_THREADS=1 OPENBLAS_NUM_THREADS=1 julia --startup-file=no -t1 \

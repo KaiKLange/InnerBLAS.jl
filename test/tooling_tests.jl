@@ -412,8 +412,44 @@ end
         broken = filter(t -> !ispath(normpath(joinpath(dirname(file), t))), local_links(file))
         @test isempty(broken) || (println(relpath(file, root), ": ", broken); false)
     end
-    # Every report directory is listed in the index of the reports.
+    # The reports of the records: their local links resolve to files that
+    # `main` holds, so none of them names a data file, which is on the
+    # branch `records`; a link to that branch names a path under
+    # bench/results, which the branch holds where the repository has it.
     results = joinpath(root, "bench", "results")
+    data = r"\.(gz|csv|json|tsv|txt|log)$"
+    patterns = filter(l -> !isempty(l) && !startswith(l, '#'),
+                      strip.(readlines(joinpath(results, ".gitignore"))))
+    @test !isempty(patterns) && all(p -> occursin(data, replace(p, "*" => "x")), patterns)
+    address = "https://github.com/KaiKLange/InnerBLAS.jl/"
+    held = try
+        refs = ("refs/heads/records", "refs/remotes/origin/records")
+        i = findfirst(r -> success(pipeline(`git -C $root rev-parse -q --verify $r`;
+                                            stdout=devnull, stderr=devnull)), refs)
+        i === nothing ? nothing :
+        Set(readlines(`git -C $root ls-tree -r --name-only $(refs[i])`))
+    catch
+        nothing
+    end
+    for (dir, _, names) in walkdir(results), name in names
+        endswith(name, ".md") || continue
+        file = joinpath(dir, name)
+        broken = filter(local_links(file)) do t
+            return occursin(data, t) || !ispath(normpath(joinpath(dirname(file), t)))
+        end
+        @test isempty(broken) || (println(relpath(file, root), ": ", broken); false)
+        text = replace(read(file, String), r"```.*?```"s => "")
+        for m in eachmatch(r"\]\((https?:[^)\s]+)\)", text)
+            startswith(m[1], address * "blob/records/") ||
+                startswith(m[1], address * "tree/records/") || continue
+            path = String(first(split(replace(m[1], r"^.*?/records/" => ""), '#')))
+            @test startswith(path, "bench/results/")
+            held === nothing && continue
+            @test path in held || any(startswith(path * "/"), held) ||
+                  (println(relpath(file, root), ": ", m[1]); false)
+        end
+    end
+    # Every report directory is listed in the index of the reports.
     index = read(joinpath(results, "README.md"), String)
     for name in readdir(results)
         isfile(joinpath(results, name, "README.md")) || continue

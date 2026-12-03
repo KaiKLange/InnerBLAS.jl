@@ -7,7 +7,7 @@ Julia 1.13.0 and LLVM 20.1.8. Each job ran alone.
 
 ## Arithmetic digest
 
-The [compressed baseline](c415069_apple-m1.tsv.gz) contains one SHA-256 per
+The [compressed baseline](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-28_m1_validation/c415069_apple-m1.tsv.gz) contains one SHA-256 per
 named case and a footer identifying the clean source tree. The uncompressed
 TSV is 18,816,225 bytes and its SHA-256 is
 `f24744ceb752d9f71312b8cecad1158ae123f09c285904eae8ab547d35f041d7`.
@@ -52,7 +52,7 @@ The longest single item took 741.6 seconds and checked allocations with
 reinterpreted ComplexF64 operands. Two ComplexF32 TRSM candidate tests took
 575.0 and 554.8 seconds, respectively. Both spent over 99% of their time
 compiling. Changing the number of matrix sizes alone would leave most of
-that cost in place. The [per-item timings](sweep-items.txt) retain the
+that cost in place. The [per-item timings](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-28_m1_validation/sweep-items.txt) retain the
 ReTestItems compilation and GC figures. To recompute the shard totals from
 the individual item durations, run the following from the repository root.
 
@@ -72,7 +72,7 @@ for shard in 1:8
 end
 ```
 
-The [NEON profile sweep](profile96-sweep/shards.csv) passed all 312 items and 580,456 assertions across eight shards after the ComplexF32 packing threshold changed in `43070462`. The completed item names in each shard match the baseline inventory. The test, kernel and extension sources matched the profile revision for every shard. The table retains each checkout revision, its elapsed time and its log checksum.
+The [NEON profile sweep](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-11-28_m1_validation/profile96-sweep/shards.csv) passed all 312 items and 580,456 assertions across eight shards after the ComplexF32 packing threshold changed in `43070462`. The completed item names in each shard match the baseline inventory. The test, kernel and extension sources matched the profile revision for every shard. The table retains each checkout revision, its elapsed time and its log checksum.
 
 macOS recorded battery use during shard 4. Shard 5 ran during interactive laptop use. These elapsed times include test discovery, compilation and memory-triggered worker restarts. The final three shards ran serially on one M1 with forced bounds checks, one worker and two Julia threads.
 

@@ -207,7 +207,10 @@ do not commit when a check fails.
   drivers of each family, profiles, factorizations, and the rules for
   changing a kernel.
 - `bench/README.md`: the measurement harness, CI, and the comparisons with
-  other BLAS libraries.
+  other BLAS libraries. `bench/results/` holds the report, scripts and
+  environment files of each measurement record; the data files of the
+  records are on the branch `records` under the same paths, and
+  `dev/records.sh` fetches and archives them.
 - `doc/implementation_plan.md`: the open work, and nothing else.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
   rounding-error analysis and the test tolerances derived from it, the

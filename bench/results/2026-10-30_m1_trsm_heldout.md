@@ -34,7 +34,7 @@ The ComplexF64 NEON worst-case slowdown remains a reason not to select NEON
 uniformly. Results do not establish other precisions, upper triangles, unit
 diagonals, conjugation, layouts, concurrent callers, compilers or CPUs. No new
 arithmetic schedule was introduced. Per-case ratios are in the
-[CSV](2026-10-30_m1_trsm_heldout.csv).
+[CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_heldout.csv).
 
 | Type | op(A) | Record ID | Rows | Drift |
 |:--|:--|:--|--:|--:|

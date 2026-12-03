@@ -1,3 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-paired-long-reductions-Float64-stride1,passed,d043bfb361c9f1f7ece09770ec0f22bcdc83a4f9b8acd64e0628477cd396f3be,48,True,True,0.037849284116584905,m1-long-reductions-paired-stride-1_apple-m1_20261129_paired_c2_ea83f7ed.toml
-paired-long-reductions-Float64-stride2,passed,a01a3c49f0d8d7469a75173d20ed78c8de3353e4227f7bf75cd3ffad7b5180a1,48,True,False,0.07317889718150455,m1-long-reductions-paired-stride-2_apple-m1_20261129_paired_c2_0351233e.toml

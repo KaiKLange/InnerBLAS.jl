@@ -351,9 +351,27 @@ so comparisons do not silently mix complex random-data constructions.
 
 The source fingerprint excludes the generated files under
 `doc/measurements/`. A dirty-tree record needs the corresponding source diff
-and untracked inputs for reproduction. Published studies can archive their
-measurement files under `bench/results/` alongside a report identifying the
-source revision and host.
+and untracked inputs for reproduction.
+
+A published study is a record under `bench/results/`: a report that
+identifies the source revision and the host, the scripts and environment
+files of the runs, and the measured data. `main` holds the report, the
+scripts and the environment files. The data files (samples, tables, logs
+and listings, with the extensions in `bench/results/.gitignore`) are on
+the branch `records` of this repository under the same paths, so that an
+installation of the package does not download them; `main` ignores them.
+A report links to its data files by their addresses on that branch.
+`dev/records.sh` moves the files without checking the branch out:
+
+```sh
+dev/records.sh fetch bench/results/2026-12-03_xeon_symv_blocks  # data beside the scripts
+dev/records.sh status                                           # data not yet on the branch
+dev/records.sh archive "Add the data of the record" bench/results/<record>
+```
+
+`fetch` replaces data files of the same paths in the working tree.
+`archive` commits to the local branch `records` and pushes nothing; the
+links of a report resolve once the branch is on the remote.
 
 Package-image partitioning can affect generated code and instruction placement.
 The package builds its own image with one image thread (`src/precompile.jl`),

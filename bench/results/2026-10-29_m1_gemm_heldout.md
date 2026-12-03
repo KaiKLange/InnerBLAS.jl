@@ -54,7 +54,7 @@ threshold with bounded regressions across transposes and layouts. Open
 measurement work is in the [implementation plan](../../doc/implementation_plan.md). The apparent normal Float64
 benefits are not included in the table because their runs were disturbed.
 
-The [CSV](2026-10-29_m1_gemm_heldout.csv) retains all measurements, including
+The [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-29_m1_gemm_heldout.csv) retains all measurements, including
 repeats and failed calibration, with an explicit `disturbed` field. Filter out
 those rows for performance claims. Do not pool the disturbed originals with
 calibrated repeats.

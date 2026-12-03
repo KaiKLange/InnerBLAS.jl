@@ -1,5 +1,0 @@
-job,case,variant,baseline,ratio,min_ratio,max_ratio,sha256
-paired-level3-half-gemm-large,"{""input_index"": 16, ""kernel"": ""gemm!"", ""n"": 256}",openblas,innerblas-fast,0.9497746247665707,0.9489793548387098,0.9513223729391173,f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46
-paired-level3-half-gemm-large,"{""input_index"": 7, ""kernel"": ""gemm!"", ""n"": 256}",openblas,innerblas-fast,0.9546792941791292,0.9531757871995609,0.9555329419439007,f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46
-paired-level3-half-gemm-large,"{""input_index"": 15, ""kernel"": ""gemm!"", ""n"": 128}",openblas,innerblas-fast,0.9092134744331252,0.9081740332265625,0.9100811838454425,f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46
-paired-level3-half-gemm-large,"{""input_index"": 6, ""kernel"": ""gemm!"", ""n"": 128}",openblas,innerblas-fast,0.910751753811099,0.9093078758949881,0.913646391427671,f5c7bf86d6eba1c9b7b02d768beea3ea2d793f1c089ee2e755f1f3a3ad6e0c46

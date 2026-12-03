@@ -1,9 +1,0 @@
-{
-  "revision": "eb7339dafc4f92d3eb012cf5bcec5f6976cf7c43",
-  "julia": "1.13.0",
-  "target": "apple-m1",
-  "image_bytes": 484438400,
-  "image_sha256": "b1d9352c6f6ca049ed295a941f97c7850bc8bf6823a51b1f55c27780fccb78cf",
-  "source_diff_sha256": "be0bd620f864ae319e3ce8ea19433fb3b27fe70fe51cef00c6c3937b8bdf77f7",
-  "cache_bytes": 1989187
-}

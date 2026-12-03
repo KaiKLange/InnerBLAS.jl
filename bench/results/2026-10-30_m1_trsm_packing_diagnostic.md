@@ -69,7 +69,7 @@ Two independent callers need two separate workspaces.
 
 A zero-scratch choice can trade speed for memory at some shapes. These results
 do not justify changing the workspace contract or selecting a profile globally.
-The [CSV](2026-10-30_m1_trsm_packing_diagnostic.csv) retains all rows;
+The [CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_packing_diagnostic.csv) retains all rows;
 exclude the disturbed padded original from performance claims.
 
 ## Records

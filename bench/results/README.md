@@ -5,6 +5,11 @@ measured. Calibration failures are limits on timing claims, even when numerical
 and allocation checks pass. Reproduction commands and raw-record identifiers
 remain with each report.
 
+This directory holds the reports, the scripts and the environment files of
+the records. Their data files are on the branch `records` under the same
+paths; `dev/records.sh fetch bench/results/<record>` writes them beside the
+scripts ([records](../README.md#15-records)).
+
 | Evidence | Scope |
 |:--|:--|
 | [Xeon fused SYMV by blocks of rows, December 3](2026-12-03_xeon_symv_blocks/README.md) | Real `symv!` of Fast with the same blocks of rows for every pair of columns against vectors from the first row of each pair, against OpenBLAS and MKL at orders 8–512, and the orders of the fused columns |

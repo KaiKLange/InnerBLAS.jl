@@ -1,4 +1,0 @@
-job,status,sha256,rows,numerical_and_allocation,qualified,drift,file
-scaled-public-norm-Float32-ordinary,passed,7741eb7aea623d166ba6de952b99920b30f4d6c02b9f085a97cbd3ad6cafe9d5,126,True,True,0.03446482636043129,m1-scale-ordinary-norm-entry-Float32_apple-m1_20261128_innerblas_c1_d0dcfb56.toml
-scaled-public-norm-Float64-small,passed,917bd75fd3d4b8027637266e7a02780e163cefd65bc744ab2351a210b0d87ea8,126,True,True,0.03561346147167238,m1-scale-small-norm-entry-Float64_apple-m1_20261128_innerblas_c1_7db8c6ac.toml
-scaled-public-norm-Float64-large,passed,9b14c1724dedb961425efec8fd4a1be56d01eb23de81591b7ee88bcfcf0820c4,126,True,False,0.0509047284244936,m1-scale-large-norm-entry-Float64_apple-m1_20261128_innerblas_c1_56b77af3.toml

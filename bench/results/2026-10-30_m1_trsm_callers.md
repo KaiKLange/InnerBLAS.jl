@@ -85,8 +85,8 @@ is close to unchanged for strided B and for transposed cases with strided A.
 Small differences in those groups should not be treated as robust speedups.
 
 All 1,260 rows across 42 runs pass numerical and allocation checks. The
-[all-runs CSV](2026-10-30_m1_trsm_callers_all.csv) retains failed calibration
-with `disturbed=true`. The [selected CSV](2026-10-30_m1_trsm_callers_selected.csv)
+[all-runs CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_callers_all.csv) retains failed calibration
+with `disturbed=true`. The [selected CSV](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/bench/results/2026-10-30_m1_trsm_callers_selected.csv)
 uses the latest non-disturbed record for each caller/layout/type/flag/shape;
 it contains 147 of 168 planned cases. Both CSVs include pooled median and
 aggregate throughput ratios as well as slowest-worker ratios. No averaging
