@@ -105,3 +105,31 @@ end
     @test_throws ArgumentError IB.sumsq(["a"])
     @test_throws MethodError IB.sumsq(IB.sumsq([1.0]), IB.sumsq([1.0f0]))
 end
+
+@testitem "sumsq: the depth of a peeled schedule counts the head" tags = [:other] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.nrm2, T)
+        W, U = typeof(default).parameters
+        peeled = IB.Peeled{W,U}()
+        n = cld(IB.PEEL_NRM2_BYTES, sizeof(T)) + 3W
+        buffer = ones(T, n + 64)
+        # Unit-stride views at every offset of the buffer within a cache line.
+        heads = 0
+        for offset in 0:(64 ÷ sizeof(T) - 1)
+            x = view(buffer, (offset + 1):(offset + n))
+            h = IB.peel_count(T, pointer(x))
+            s = IB.sumsq(x, peeled)
+            plain = IB.rounding_depth(IB.nrm2, default, T, n)
+            @test s.depth == plain + (0 < h < W ? 2 : 0)
+            @test s.depth <= IB.rounding_depth(IB.nrm2, IB.Fast(), T, n)
+            @test IB.sumsq(x, IB.Fast()).depth <= IB.rounding_depth(IB.nrm2, IB.Fast(), T, n)
+            @test IB.nrm2(s) === IB.nrm2(x, peeled)
+            heads += 0 < h < W
+        end
+        @test heads > 0
+        # Below the size of peeling the schedule and its depth are the default's.
+        short = view(buffer, 2:(W + 2))
+        @test IB.sumsq(short, peeled).depth == IB.rounding_depth(IB.nrm2, default, T, W + 1)
+    end
+end

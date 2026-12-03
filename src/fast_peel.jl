@@ -36,7 +36,8 @@ the same array gives the same bits on every call, and a copy at another
 offset within a cache line can give others. Each element still enters once,
 a masked lane of both operands is zero, so no product of an infinite element
 with zero enters, and the rounding depth exceeds that of `Vectorized` by at
-most two, within the bounds that the queries of `Fast` give.
+most two, within the bounds that the queries of `Fast` give. `sumsq` reports
+the depth with the two steps of a head.
 """
 struct Peeled{W,U} <: Algorithm
     function Peeled{W,U}() where {W,U}

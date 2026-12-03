@@ -293,7 +293,8 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int
         end
     end
     amed = hsum(tree_sum(ms))
-    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n)
+    # A head adds one update and one move of the lanes before the blocks.
+    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n) + (h > 0 ? 2 : 0)
     return nrm2_finish(out, sm, amed, bg, ssml, sbig, depth)
 end
 
