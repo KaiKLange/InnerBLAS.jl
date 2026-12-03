@@ -99,7 +99,9 @@ end
         end
         for c in cases, b in (H.InnerBLASBackend(), H.OpenBLASBackend())
             d = H.without_workspace(c)
-            @test c.workspace && !d.workspace && d.kernel == c.kernel && d.alpha == c.alpha
+            # Blocked QR requires a workspace, so its case takes the default form.
+            kernel = c.kernel isa H.GeqrfKernel ? H.GeqrfKernel(false) : c.kernel
+            @test c.workspace && !d.workspace && d.kernel == kernel && d.alpha == c.alpha
             @test H.case_fields(d)["workspace"] == "none" &&
                   !haskey(H.case_fields(c), "workspace")
             @test H.Report.case_key(H.case_fields(c)) != H.Report.case_key(H.case_fields(d))

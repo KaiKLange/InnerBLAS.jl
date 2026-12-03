@@ -287,9 +287,9 @@ end
 
 # The default algorithm: the vectorized composition, which uses no
 # workspace, so that a default call gives the same bits with or without one;
-# the reference for other element types. The blocked form needs a workspace
-# for its triangular factor and products and runs the reference without
-# one, so it is an explicit choice (`blocked_geqrf`).
+# the reference for other element types. The blocked form requires a
+# workspace for its triangular factor and products, so it is an explicit
+# choice (`blocked_geqrf`).
 default_algorithm(::typeof(geqrf!), A::AbstractMatrix{T},
                   ::AbstractVector{T}) where {T<:BlasFloat} = default_geqrf(T)
 default_geqrf(::Type{T}) where {T} = vectorized_geqrf(T)

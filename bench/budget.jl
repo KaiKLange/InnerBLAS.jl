@@ -114,12 +114,18 @@ end
 # `depot` in front of this process's depots, so that InnerBLAS is compiled
 # there and its dependencies are found where they are installed. (A trailing
 # separator in JULIA_DEPOT_PATH would add only the bundled depots, not the
-# user's.) `env` adds environment variables.
+# user's.) `env` adds environment variables. The code runs from a script
+# file: the workload of every element type exceeds the length that the
+# operating system accepts for one command-line argument (128 KiB on Linux).
 function run_fresh(code::AbstractString, depot::AbstractString, env::Pair...)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) -e $code`
     sep = Sys.iswindows() ? ";" : ":"
-    return strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep),
-                             env...), String))
+    return mktempdir() do dir
+        script = joinpath(dir, "budget_call.jl")
+        write(script, code)
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) $script`
+        strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep),
+                          env...), String))
+    end
 end
 
 # The regular compiled files of InnerBLAS in `depot`, by extension, in bytes.

@@ -55,7 +55,8 @@ when an entry point can allocate or consult process state.
 
 Commit finished work locally to `main`. Never push: CI minutes are paid and
 limited, and every push that changes more than documentation (`doc/`,
-Markdown files and the license) runs the full CI suite. Push only when the
+Markdown files and the license) or archived measurement records
+(`bench/results/`) runs the full CI suite. Push only when the
 user explicitly asks for a push in the current message, push exactly once
 for that request, and do not push follow-up commits (CI fixes included)
 without a new request; report a failing CI run and the local fix instead.

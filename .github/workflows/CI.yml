@@ -2,10 +2,12 @@ name: CI
 # Pushes and pull requests run the correctness and allocation suite on Linux.
 # Native-code quality checks are opt-in locally (test_args=["--codegen"]).
 # A generic-x86 job checks scalar fusion, package-image reuse and Aqua with
-# automatic bounds checks on every trigger.
+# automatic bounds checks on every trigger, and runs the Python tests of the
+# measurement tools.
 # The minimum Julia version, one thread, the allocation checks with automatic
 # bounds checks, the parameter sweeps (test_args --sweep) and the harness
-# smoke run are covered weekly and on a manual trigger. Documentation-only changes skip CI.
+# smoke run are covered weekly and on a manual trigger. Changes to documentation
+# and to archived measurement records (bench/results) alone skip CI.
 on:
   push:
     branches:
@@ -13,11 +15,13 @@ on:
     tags: ['*']
     paths-ignore:
       - 'doc/**'
+      - 'bench/results/**'
       - '**.md'
       - 'LICENSE'
   pull_request:
     paths-ignore:
       - 'doc/**'
+      - 'bench/results/**'
       - '**.md'
       - 'LICENSE'
   schedule:
@@ -207,7 +211,7 @@ jobs:
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
   sweeps:
-    name: Parameter sweeps - ubuntu-latest - shard ${{ matrix.domain.shard }}
+    name: Parameter sweeps - ubuntu-latest - shard ${{ matrix.shard }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -238,22 +242,31 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--sweep --workers=1 --shard=${{ matrix.domain.shard }}/8"
+          test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/8"
   allocation-auto-bounds:
-    name: Allocation checks with automatic bounds - ${{ matrix.tier }}
+    name: Allocation checks with automatic bounds - ${{ matrix.tier }} ${{ matrix.shard }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        tier: [default, sweep]
+        include:
+          - {tier: default, shard: "1/4"}
+          - {tier: default, shard: "2/4"}
+          - {tier: default, shard: "3/4"}
+          - {tier: default, shard: "4/4"}
+          - {tier: sweep, shard: "1/2"}
+          - {tier: sweep, shard: "2/2"}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
     # checks; the other jobs force them on. Explicit allocation tags include
     # runtime @allocated checks as well as AllocCheck analysis. One worker
-    # bounds retained compilation memory.
+    # bounds retained compilation memory. The default-tier items took 179
+    # minutes on hosted runners with forced bounds checks (2 December 2026),
+    # so four jobs run one shard each.
     env:
       TEST_TIER: ${{ matrix.tier }}
+      TEST_SHARD: ${{ matrix.shard }}
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
       RETESTITEMS_MEMORY_THRESHOLD: '0.75'
@@ -268,7 +281,7 @@ jobs:
       - name: Test allocation with automatic bounds checks
         run: >-
           julia --startup-file=no --check-bounds=auto --project=.
-          -e 'using Pkg; Pkg.instantiate(); args = ["--workers=1", "--tag=allocation"]; ENV["TEST_TIER"] == "sweep" && push!(args, "--sweep"); Pkg.test(test_args=args, julia_args=["--check-bounds=auto"])'
+          -e 'using Pkg; Pkg.instantiate(); args = ["--workers=1", "--tag=allocation", "--shard=" * ENV["TEST_SHARD"]]; ENV["TEST_TIER"] == "sweep" && push!(args, "--sweep"); Pkg.test(test_args=args, julia_args=["--check-bounds=auto"])'
   portable-arithmetic:
     name: Generic x86 arithmetic and automatic bounds
     runs-on: ubuntu-latest
@@ -279,13 +292,22 @@ jobs:
       JULIA_CPU_TARGET: generic
     steps:
       - uses: actions/checkout@v7
+      - name: Test the measurement queue and study export
+        run: |
+          python3 -m unittest discover -s dev -p 'test_*.py'
+          python3 -m unittest discover -s bench -p 'test_*.py'
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
       - uses: julia-actions/cache@v3
         with:
           save-always: false
+      # The three selected items need one element type in the package image;
+      # the image of all four exceeded the memory of the runner with this target.
+      - name: Select the Float64 workload for the package image
+        run: printf '[InnerBLAS]\nprecompile_types = ["Float64"]\n' > LocalPreferences.toml
       - name: Test scalar fusion and package image reuse without hardware FMA
         run: >-
+          /usr/bin/time -v
           julia --startup-file=no --cpu-target=generic --check-bounds=auto --project=.
           -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["arithmetic:", "precompiled kernels", "Aqua"], julia_args=["--cpu-target=generic", "--check-bounds=auto"])'

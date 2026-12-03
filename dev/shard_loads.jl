@@ -13,6 +13,8 @@ include(joinpath(@__DIR__, "..", "test", "support", "test_selection.jl"))
 function item_minutes(paths)
     minutes = Dict{String,Float64}()
     for path in paths, line in eachline(path)
+        # Logs from a terminal or a hosted job carry colour sequences around DONE.
+        line = replace(line, r"\e\[[0-9;]*m" => "")
         m = match(r"DONE\s+\(\s*\d+/\d+\) test item \"(.*)\" <?([\d.]+) secs", line)
         m === nothing || (minutes[m[1]] = parse(Float64, m[2]) / 60)
     end

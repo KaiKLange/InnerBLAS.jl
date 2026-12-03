@@ -164,7 +164,7 @@ end
                                  !(n in (:default_algorithm, :default_width,
                                          :narrow_width, :rounding_depth,
                                          :underflow_weight, :storage_roundings,
-                                         :gemv_workspace_size,
+                                         :gemv_workspace_size, :gemv_batch_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
                                          :task_workspace,
                                          :measure_gemm_profile,

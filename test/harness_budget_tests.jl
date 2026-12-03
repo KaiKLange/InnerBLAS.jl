@@ -29,6 +29,9 @@ end
         write(joinpath(cache, "image.ji"), zeros(UInt8, 7))
         write(joinpath(cache, "image.dylib"), zeros(UInt8, 11))
         @test B.image_bytes(depot) == Dict(".ji" => 7, ".dylib" => 11)
+        # A child program longer than one command-line argument can be.
+        long = "x = 0\n" * "x += 1\n"^40_000 * "print(x)"
+        @test sizeof(long) > 1 << 17 && B.run_fresh(long, depot) == "40000"
     end
 end
 

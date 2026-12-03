@@ -48,6 +48,9 @@
         n = length(shards)
         @test n > 0 && shards == [(i, n) for i in 1:n]
     end
+    # The sweeps job has its own matrix of eight shards, without domains.
+    @test count(raw"--sweep --workers=1 --shard=${{ matrix.shard }}/8", workflow) == 1
+    @test count("matrix.domain.shard", workflow) == 4
     @test !occursin("matrix.group.filter", workflow)
     @test occursin("--tag=allocation", workflow)
     @test TestSelection.selected([:other, :allocation], :default, :other, :allocation)
@@ -73,4 +76,21 @@
         @test_throws ArgumentError TestSelection.parse_shard(bad)
     end
     @test_throws ArgumentError TestSelection.shard("x", 0)
+end
+
+@testitem "test metadata: shard loads from plain and coloured logs" tags = [:other] begin
+    include(joinpath(@__DIR__, "..", "dev", "shard_loads.jl"))
+    mktempdir() do dir
+        log = joinpath(dir, "job.log")
+        write(log, """
+              Worker 7:  03:25:30 | maxrss  0.7% | DONE  ( 8/55) test item "plain item" 120.0 secs (99.6% compile)
+              2026-12-02T10:00:00Z 10:00:00 | \e[39m\e[1mDONE \e[22m ( 1/67) test item "coloured item" 30.0 secs
+              10:00:01 | START ( 2/67) test item "unfinished item" at test/a_tests.jl:1
+              10:00:02 | DONE  ( 3/67) test item "short item" <0.1 secs
+              """)
+        minutes = item_minutes([log])
+        @test minutes == Dict("plain item" => 2.0, "coloured item" => 0.5,
+                              "short item" => 0.1 / 60)
+        @test sum(shard_loads(minutes, 3)) ≈ sum(values(minutes))
+    end
 end

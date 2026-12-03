@@ -250,11 +250,16 @@ end
     without_workspace(case) -> Case
 
 The case with `workspace = false`: the InnerBLAS backend calls its kernel
-without a workspace (`bench/run.jl --no-workspace`).
+without a workspace (`bench/run.jl --no-workspace`). A `geqrf!` case takes
+the default form, because the blocked algorithm requires a workspace.
 """
 function without_workspace(c::Case{K,T,A,B}) where {K,T,A,B}
     return Case{K,T,A,B}(c.kernel, c.m, c.n, c.stride, c.offset, c.generic, false, c.alpha,
                          c.beta)
+end
+function without_workspace(c::Case{GeqrfKernel,T,A,B}) where {T,A,B}
+    return Case{GeqrfKernel,T,A,B}(GeqrfKernel(false), c.m, c.n, c.stride, c.offset,
+                                   c.generic, false, c.alpha, c.beta)
 end
 
 """

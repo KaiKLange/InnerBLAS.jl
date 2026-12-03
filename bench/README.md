@@ -412,7 +412,8 @@ and `enzyme` use three each, and `products`, `compositions`, `contracts` and
 `enzyme_factorizations` use one each. The test name determines its shard.
 To reproduce one selection locally, pass, for example,
 `test_args=["--workers=1", "--group=structured", "--shard=2/3"]` to
-`Pkg.test`. Documentation-only changes skip the push and pull-request suite.
+`Pkg.test`. Changes to documentation and to archived measurement records
+(`bench/results`) alone skip the push and pull-request suite.
 Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same domain shards as a push, so every default test item runs once per configuration;
@@ -427,9 +428,13 @@ the same source and contain the same nonempty set of cases and output hashes.
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
-reuse and the package checks without forced bounds checks. Weekly and
+reuse and the package checks without forced bounds checks. Its package
+image holds the `Float64` workload only (`precompile_types`), and the
+image-reuse item checks the types of the image. The job also runs the Python
+tests of `dev/` and `bench/`. Weekly and
 manual jobs run the default and sweep items tagged `:allocation` with
-`--check-bounds=auto`. Each Julia driver has four threads and its single
+`--check-bounds=auto`, the default tier in four shards and the sweep tier in
+two. Each Julia driver has four threads and its single
 ReTestItems worker uses the default of two. Eight further weekly and manual jobs run the parameter sweeps
 (`test_args=["--sweep"]`) with four threads in one worker process each, one
 shard of the items per job (`--shard=k/8`): the runner assigns an item to a
@@ -645,7 +650,8 @@ Each suite has a smaller `--quick` grid; product scalar variants keep orders
 
 The explicit-algorithm backends normally pass workspace sized for the selected
 algorithm. `--no-workspace` requests omission where a kernel has that entry
-point. Plain calls and explicit `Fast` can borrow task-local scratch. Some
+point. A blocked `geqrf!` case then takes the default form, because an explicit
+`Blocked` algorithm requires a workspace. Plain calls and explicit `Fast` can borrow task-local scratch. Some
 compositions require a supplied workspace. For example, the GEMM3 adapter
 always passes its intermediate buffer even when the row reports
 `workspace = "none"`. The row label records the CLI request in that case.

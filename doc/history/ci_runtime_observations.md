@@ -80,3 +80,54 @@ those names with the existing hash to six shards gives about 36, 43, 39,
 30, 39 and 35 minutes of measured work. Five shards place 74 minutes on one
 runner before startup, worker restarts or unfinished items. Six shards still
 need a hosted run to establish their wall times.
+
+## Linux push run on 2 December 2026
+
+The [CI run on `a25cbd52`](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/46953991025)
+used the sixteen domain shards. No `other` or `structured` shard reached the
+90-minute limit. `enzyme` 2/3 was cancelled at the limit; it had passed in
+78.6 minutes on 1 December with the same 22 items. Job minutes, from start to
+completion:
+
+| Job | Result | Minutes |
+| --- | --- | ---: |
+| products 1/1 | passed | 81.8 |
+| structured 1/3, 2/3, 3/3 | passed | 41.7, 52.9, 60.4 |
+| compositions 1/1 | failed, log not retained | 53.0 |
+| enzyme_factorizations 1/1 | passed | 61.4 |
+| enzyme 1/3 | failed | 49.2 |
+| enzyme 2/3 | cancelled at the limit | 95.0 |
+| enzyme 3/3 | passed | 87.5 |
+| contracts 1/1 | failed | 45.9 |
+| other 1/6, 2/6, 3/6 | failed | 54.9, 53.0, 77.0 |
+| other 4/6, 5/6, 6/6 | passed | 54.1, 58.2, 61.1 |
+| generic x86 | runner lost during precompilation | 18.1 |
+
+The failures were test and tooling items that had not followed changes of
+the kernels: a blocked `geqrf!` call without a workspace in the harness and
+in an Enzyme item, the GC-frame check of the `symm!` and `hemm!` entries,
+the specialization bound of `gemm_kernel!`, the list of public names of the
+tooling item, and an equality of the depth query of widened Fast `asum` and
+`nrm2`.
+
+Each job built the bounds-checked package image in 965 to 1264 seconds on a
+runner with 16 GB before its first item (products: 1070 s). The time from
+the start of a job to its first item was 13 to 24 minutes. The 753 items with
+a recorded duration sum to 549 minutes, about 80% of it compilation. The
+slowest items were the Enzyme finite-difference items of `gemm!` and `trsm!`
+(639 s), the Enzyme strided views (590 s) and the `potrf!` item for
+allocation, concurrent calls and depth (547 s). No item approached the
+1,800-second item limit; the slowest Enzyme rule item took 289 s and the
+offset-axes contract item 50 s. Workers restarted 0 to 6 times per job.
+
+The default-tier items tagged `:allocation` sum to 179 minutes in this run,
+so the weekly job that ran them in one process could not finish in 90
+minutes; it now runs four shards.
+
+The generic-x86 job lost its runner while it built the package image in
+four consecutive runs (28 and 30 November, 1 and 2 December). Its three
+items need one element type in the image, so the job now sets
+`precompile_types = ["Float64"]`. On the Xeon W-2145 at one thread, the job's
+command then builds the image in 236 s (133 MB), runs its 17 items in 221 s
+and takes 11.7 minutes in all with a peak resident size of 2.6 GB. A hosted
+result is not yet recorded.

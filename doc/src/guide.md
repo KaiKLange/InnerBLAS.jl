@@ -650,8 +650,7 @@ A query without an algorithm sizes the corresponding call. Use the same
 algorithm for both when selecting one explicitly. Most kernels require the
 full queried size when a workspace is supplied. A kernel that supports
 optional buffers or a smaller-workspace schedule states its minimum in its
-docstring. `Packed` GEMM requires a workspace. Explicit `Blocked` QR uses
-its blocked schedule with workspace and `Reference()` without one.
+docstring. `Packed` GEMM and explicit `Blocked` QR require a workspace.
 
 For a known set of problem sizes, take the largest of their byte counts:
 
