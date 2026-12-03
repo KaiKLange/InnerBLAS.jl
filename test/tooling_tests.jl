@@ -432,6 +432,18 @@ end
     catch
         nothing
     end
+    # The branch also holds the built theory, to which the README links.
+    function records_links(file)
+        text = replace(read(file, String), r"```.*?```"s => "")
+        paths = String[]
+        for m in eachmatch(r"\]\((https?:[^)\s]+)\)", text)
+            startswith(m[1], address * "blob/records/") ||
+                startswith(m[1], address * "tree/records/") || continue
+            push!(paths, first(split(replace(m[1], r"^.*?/records/" => ""), '#')))
+        end
+        return paths
+    end
+    on_branch(path) = held === nothing || path in held || any(startswith(path * "/"), held)
     for (dir, _, names) in walkdir(results), name in names
         endswith(name, ".md") || continue
         file = joinpath(dir, name)
@@ -439,16 +451,15 @@ end
             return occursin(data, t) || !ispath(normpath(joinpath(dirname(file), t)))
         end
         @test isempty(broken) || (println(relpath(file, root), ": ", broken); false)
-        text = replace(read(file, String), r"```.*?```"s => "")
-        for m in eachmatch(r"\]\((https?:[^)\s]+)\)", text)
-            startswith(m[1], address * "blob/records/") ||
-                startswith(m[1], address * "tree/records/") || continue
-            path = String(first(split(replace(m[1], r"^.*?/records/" => ""), '#')))
+        for path in records_links(file)
             @test startswith(path, "bench/results/")
-            held === nothing && continue
-            @test path in held || any(startswith(path * "/"), held) ||
-                  (println(relpath(file, root), ": ", m[1]); false)
+            @test on_branch(path) || (println(relpath(file, root), ": ", path); false)
         end
+    end
+    @test "doc/theory/theory.pdf" in records_links(joinpath(root, "README.md"))
+    for file in files, path in records_links(file)
+        @test path == "doc/theory/theory.pdf" || startswith(path, "bench/results/")
+        @test on_branch(path) || (println(relpath(file, root), ": ", path); false)
     end
     # Every report directory is listed in the index of the reports.
     index = read(joinpath(results, "README.md"), String)

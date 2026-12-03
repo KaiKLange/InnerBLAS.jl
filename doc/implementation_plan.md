@@ -377,8 +377,8 @@ explicit algorithm or an explicit `Fast` choice.
   links to the Documenter sources until the site is deployed.
 - Add citation metadata before registration, which is at version 0.1.0.
 - Push the branch `records` with the commit that removes the data files of
-  the measurement records from `main`: the reports link to their data by
-  addresses on that branch. The history of `main` still holds the 53 MB of
+  the measurement records from `main`: the reports link to their data, and
+  the README to the built theory, by addresses on that branch. The history of `main` still holds the 53 MB of
   data files, which a clone downloads and an installation does not.
 
 ## Defaults before publication

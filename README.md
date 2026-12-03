@@ -293,7 +293,12 @@ Benchmark scripts use `--project=bench` and document their options in their head
   performance experiments and new functionality.
 - [Release notes](NEWS.md): the contents, requirements, reproducibility
   rule and reproducible defaults of each release.
-- [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
+- [Theory (PDF)](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/doc/theory/theory.pdf):
+  arithmetic bounds, machine models, and kernel design, built from
+  [its sources](doc/theory/theory.tex).
 
-Build the theory with `cd doc/theory && latexmk`; the PDF is written to
-`doc/theory/build/theory.pdf`.
+The PDF is on the branch `records`, and the message of its commit there
+names the revision of the sources. Build the theory with
+`cd doc/theory && latexmk`; the PDF is written to
+`doc/theory/build/theory.pdf`. `dev/records.sh theory` builds it and adds it
+to the branch.

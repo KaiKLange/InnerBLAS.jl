@@ -217,7 +217,9 @@ do not commit when a check fails.
   residual bounds of the factorizations, inverses and solves, the machine
   and roofline models, and the design of vector, matrix-vector and blocked
   matrix kernels. Build it with `latexmk` in `doc/theory`; the PDF is written
-  to `doc/theory/build/`.
+  to `doc/theory/build/`. The README links to the built PDF on the branch
+  `records`: after a change of the theory, run `dev/records.sh theory`, which
+  builds it and adds it to that branch.
 
 ## Prose
 

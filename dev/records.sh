@@ -3,7 +3,9 @@
 # `records`, under the paths that they have beside their reports and scripts
 # on `main`. `main` ignores them: bench/results/.gitignore holds the patterns
 # of the data files. This script moves them between that branch and the
-# working tree without checking the branch out.
+# working tree without checking the branch out. The branch also holds the
+# built theory, doc/theory/theory.pdf, so that an installation of the
+# package downloads neither.
 #
 #   dev/records.sh fetch [path...]
 #       Write the data files under the paths into the working tree. Without
@@ -13,6 +15,10 @@
 #       branch does not hold or holds with other contents.
 #   dev/records.sh archive "message" path...
 #       Add those files to the branch in one commit with the message.
+#   dev/records.sh theory
+#       Build doc/theory with latexmk, or with three runs of pdflatex where
+#       latexmk is missing, and add the PDF to the branch in one commit
+#       whose message names the source revision.
 #
 # The paths are directories or files under bench/results. The branch is the
 # local `records`, or `origin/records` where there is no local one; `archive`
@@ -20,7 +26,7 @@
 set -eu
 
 usage() {
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -99,6 +105,38 @@ case "$command" in
         git diff --name-status "$ref" "$tree"
         commit=$(git commit-tree "$tree" -p "$ref" -m "$message")
         git update-ref -m "records: archive" refs/heads/records "$commit" \
+            "$(git rev-parse -q --verify refs/heads/records || echo "")"
+        echo "records: $(git rev-parse --short "$commit") on the branch records"
+        ;;
+    theory)
+        [ $# -eq 0 ] || usage
+        ref=$(source_ref)
+        revision=$(git rev-parse --short HEAD)
+        [ -z "$(git status --porcelain -- doc/theory)" ] ||
+            revision="$revision with uncommitted changes of doc/theory"
+        (
+            cd doc/theory
+            if command -v latexmk >/dev/null; then
+                latexmk -interaction=nonstopmode -halt-on-error >/dev/null || exit 1
+            else
+                mkdir -p build
+                for run in 1 2 3; do
+                    pdflatex -interaction=nonstopmode -halt-on-error \
+                        -output-directory=build theory.tex >/dev/null || exit 1
+                done
+            fi
+        ) || { echo "records: the build failed; see doc/theory/build/theory.log" >&2; exit 1; }
+        index=$(mktemp)
+        rm -f "$index"
+        GIT_INDEX_FILE=$index git read-tree "$ref"
+        blob=$(git hash-object -w doc/theory/build/theory.pdf)
+        GIT_INDEX_FILE=$index git update-index --add \
+            --cacheinfo "100644,$blob,doc/theory/theory.pdf"
+        tree=$(GIT_INDEX_FILE=$index git write-tree)
+        rm -f "$index"
+        commit=$(git commit-tree "$tree" -p "$ref" \
+            -m "Build the theory from main at $revision")
+        git update-ref -m "records: theory" refs/heads/records "$commit" \
             "$(git rev-parse -q --verify refs/heads/records || echo "")"
         echo "records: $(git rev-parse --short "$commit") on the branch records"
         ;;
