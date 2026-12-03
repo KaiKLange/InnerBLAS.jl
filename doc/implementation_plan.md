@@ -375,20 +375,11 @@ explicit algorithm or an explicit `Fast` choice.
 - Verify repository-side Pages configuration when deployment is requested.
   The manual Docs workflow already builds and deploys the site. The README
   links to the Documenter sources until the site is deployed.
-- Choose the registration version and add citation metadata. Before
-  registration, decide the names of the workspace queries, which follow one
-  kernel of a family (`symm_workspace_size` serves `hemm!`,
-  `trsv_workspace_size` serves `trmv!`, `gemmt_workspace_size` serves the
-  rank-2k products) with `hegst_workspace_size` as the exception, and the
-  argument order `(T, n, m)` of the factor-solve queries, with the order
-  before the number of right-hand sides; the
-  [guide](src/guide.md#workspace) maps each kernel to its query.
+- Add citation metadata before registration, which is at version 0.1.0.
 - Decide whether the measurement records stay in the package tree: 55 MB of
   its 60 MB are `bench/results`, which every installation downloads. A
   separate repository or branch would need the links of this plan, the
   design and the source comments to follow.
-- Delete the stale `CompatHelper` and `dependabot` branches on the remote
-  (five and three on 2 December 2026).
 
 ## Defaults before publication
 

@@ -515,3 +515,50 @@ end
     @test IB.gemmw!('N','N',1,A,d,A,0,zero(A),ws,R) == 2A
     @test IB.sycong!('U','N','U',1,A,A,0,zero(A),ws,R) == 4A
 end
+
+@testitem "workspace: every kernel of a family has the family's query under its own name" tags = [:other] begin
+    const IB = InnerBLAS
+    names_by_query = (symv_workspace_size=(:hemv_workspace_size,),
+                      trsv_workspace_size=(:trmv_workspace_size,),
+                      syr_workspace_size=(:her_workspace_size, :syr2_workspace_size,
+                                          :her2_workspace_size),
+                      symm_workspace_size=(:hemm_workspace_size,),
+                      syrk_workspace_size=(:herk_workspace_size,),
+                      gemmt_workspace_size=(:syr2k_workspace_size, :her2k_workspace_size),
+                      hegst_workspace_size=(:sygst_workspace_size,),
+                      sycong_workspace_size=(:hecong_workspace_size,
+                                             :congruence_workspace_size),
+                      sy2cong_workspace_size=(:he2cong_workspace_size,),
+                      syrkw_workspace_size=(:herkw_workspace_size,),
+                      symm_pullback_workspace_size=(:hemm_pullback_workspace_size,),
+                      syrk_pullback_workspace_size=(:herk_pullback_workspace_size,))
+    listed = Symbol[]
+    for (query, others) in pairs(names_by_query), name in others
+        @test getfield(IB, name) === getfield(IB, query)
+        @test Base.ispublic(IB, name)
+        @test Base.Docs.hasdoc(IB, name)
+        push!(listed, name)
+    end
+    # No other public name is a second binding of a function.
+    second = filter(n -> getfield(IB, n) isa Function && nameof(getfield(IB, n)) !== n,
+                    names(IB))
+    @test Set(second) == Set(listed)
+    # A public kernel that takes a workspace has a query under its own name,
+    # or under the name without the operand suffix for the pullbacks of the
+    # two operands.
+    for name in names(IB)
+        f = getfield(IB, name)
+        f isa Function && endswith(string(name), "!") || continue
+        any(m -> any(p -> p isa Type && Vector{UInt8} <: p && p <: AbstractVector{UInt8},
+                     Base.unwrap_unionall(m.sig).parameters), methods(f)) || continue
+        stem = replace(chop(string(name)), r"_pullback_[ab]$" => "_pullback")
+        @test isdefined(IB, Symbol(stem, "_workspace_size"))
+    end
+    # A name gives the size of the family's query.
+    @test IB.hemv_workspace_size(ComplexF64, 9, IB.Fast()) ==
+          IB.symv_workspace_size(ComplexF64, 9, IB.Fast())
+    @test IB.her2k_workspace_size(ComplexF32, 40, 7) ==
+          IB.gemmt_workspace_size(ComplexF32, 40, 7)
+    @test IB.herk_workspace_size(Float64) == IB.syrk_workspace_size(Float64)
+    @test_throws ArgumentError IB.trmv_workspace_size(Float64, -1)
+end

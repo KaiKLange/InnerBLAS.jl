@@ -67,6 +67,11 @@ public potrs_pullback!, potrs_pullback_workspace_size, getrf_pullback!, getrf_pu
 public getrs_pullback!, getrs_pullback_workspace_size
 public trtri_pullback!, trtri_pullback_workspace_size, potri_pullback!, potri_pullback_workspace_size
 public geqrf_pullback!, geqrf_pullback_workspace_size
+public hemv_workspace_size, trmv_workspace_size, her_workspace_size, syr2_workspace_size,
+       her2_workspace_size, hemm_workspace_size, herk_workspace_size, syr2k_workspace_size,
+       her2k_workspace_size, sygst_workspace_size, hecong_workspace_size,
+       congruence_workspace_size, he2cong_workspace_size, herkw_workspace_size,
+       hemm_pullback_workspace_size, herk_pullback_workspace_size
 public gemmw!, syrkw!, herkw!, gemmw_workspace_size, syrkw_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
@@ -219,6 +224,7 @@ include("fast_pullback.jl")
 include("fast_packed.jl")
 include("fast_wrappers.jl")
 include("level2/batch.jl")
+include("workspace_names.jl")
 include("precompile.jl")
 
 end

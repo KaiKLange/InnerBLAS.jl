@@ -350,8 +350,8 @@ queries are `gemm_pullback_workspace_size`, `trsm_pullback_workspace_size`,
 `potrs_pullback_workspace_size`, `getrf_pullback_workspace_size`,
 `getrs_pullback_workspace_size`, `trtri_pullback_workspace_size`,
 `potri_pullback_workspace_size`, `geqrf_pullback_workspace_size`,
-`symm_pullback_workspace_size` and
-`syrk_pullback_workspace_size`. The pullbacks of `potrs!` and `getrs!`
+`symm_pullback_workspace_size` (also `hemm_pullback_workspace_size`) and
+`syrk_pullback_workspace_size` (also `herk_pullback_workspace_size`). The pullbacks of `potrs!` and `getrs!`
 give the cotangent of the factors, which `potrf_pullback!` and
 `getrf_pullback!` then map to that of `A`, as a reverse pass through the
 factorization and the solve runs them. A stored element of a symmetric or
@@ -613,13 +613,13 @@ or the default tile. An explicit algorithm bypasses this tile choice.
 | --- | --- |
 | `gemv!` | `gemv_workspace_size(T, m, n[, alg])` |
 | `gemv_batch!` | `gemv_batch_workspace_size(T, m, n, b[, alg])` |
-| `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])` |
-| `trsv!`, `trmv!` | `trsv_workspace_size(T, n[, alg])` |
-| `syr!`, `her!`, `syr2!`, `her2!` | `syr_workspace_size(T, n[, alg])` |
+| `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])`, `hemv_workspace_size` |
+| `trsv!`, `trmv!` | `trsv_workspace_size(T, n[, alg])`, `trmv_workspace_size` |
+| `syr!`, `her!`, `syr2!`, `her2!` | `syr_workspace_size(T, n[, alg])`, `her_workspace_size`, `syr2_workspace_size`, `her2_workspace_size` |
 | `gemm!` | `gemm_workspace_size(T, m, n, k[, alg])` |
-| `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])` |
-| `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |
-| `gemmt!`, `syr2k!`, `her2k!` | `gemmt_workspace_size(T, n, k[, alg])` |
+| `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])`, `hemm_workspace_size` |
+| `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])`, `herk_workspace_size` |
+| `gemmt!`, `syr2k!`, `her2k!` | `gemmt_workspace_size(T, n, k[, alg])`, `syr2k_workspace_size`, `her2k_workspace_size` |
 | `trsm!` | `trsm_workspace_size(T, side, m, n[, alg])` |
 | `trmm!` | `trmm_workspace_size(T, side, m, n[, alg])` |
 | `potrf!` | `potrf_workspace_size(T, n[, alg])` |
@@ -628,13 +628,19 @@ or the default tile. An explicit algorithm bypasses this tile choice.
 | `trtri!` | `trtri_workspace_size(T, n[, alg])` |
 | `potri!` | `potri_workspace_size(T, n[, alg])` |
 | `potrs!`, `getrs!` | `potrs_workspace_size(T, n, m[, alg])`, `getrs_workspace_size(T, n, m[, alg])` |
-| `hegst!`, `sygst!` | `hegst_workspace_size(T, itype, n[, alg])` |
-| `sycong!`, `hecong!`, `congruence!` | `sycong_workspace_size(T, trans, m, n[, alg])` |
-| `sy2cong!`, `he2cong!` | `sy2cong_workspace_size(T, trans, m, n[, alg])` |
+| `hegst!`, `sygst!` | `hegst_workspace_size(T, itype, n[, alg])`, `sygst_workspace_size` |
+| `sycong!`, `hecong!`, `congruence!` | `sycong_workspace_size(T, trans, m, n[, alg])`, `hecong_workspace_size`, `congruence_workspace_size` |
+| `sy2cong!`, `he2cong!` | `sy2cong_workspace_size(T, trans, m, n[, alg])`, `he2cong_workspace_size` |
 | `pocong!` | `pocong_workspace_size(T, m, n[, alg])` |
 | `gemm3!` | `gemm3_workspace_size(T, order, m, p, q, n[, alg])` |
 | `gemmw!` | `gemmw_workspace_size(T, m, n, k[, alg])` |
-| `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])` |
+| `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])`, `herkw_workspace_size` |
+
+Every kernel with a workspace has a query under its own name. Kernels of
+one family share the query: the names of a row are the same function with
+the same arguments, and an error message of the query carries the first
+name. The factor-solve queries take the order `n` before the number of
+right-hand sides `m`, as LAPACK orders `n` and `nrhs`.
 
 Pass the promoted array element type as `T`. Without widening this is the
 compute type; a `Widened` query derives its wider compute type from `T`.

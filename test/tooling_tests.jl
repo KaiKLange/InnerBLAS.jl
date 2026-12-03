@@ -159,8 +159,10 @@ end
     # packing of reusable operands, whose loops are the packers of the
     # internal listings, and the batches, which run the kernels of the single
     # calls, and the congruences and weighted products, which run the kernels
-    # of symm!, gemm! and gemmt!.
+    # of symm!, gemm! and gemmt!. A workspace query under the name of another
+    # kernel of its family is the function of the family's query.
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
+                                 nameof(getfield(InnerBLAS, n)) === n &&
                                  !(n in (:default_algorithm, :default_width,
                                          :narrow_width, :rounding_depth,
                                          :underflow_weight, :storage_roundings,

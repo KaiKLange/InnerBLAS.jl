@@ -32,4 +32,5 @@ getrs_workspace_size
 hegst!
 sygst!
 hegst_workspace_size
+sygst_workspace_size
 ```

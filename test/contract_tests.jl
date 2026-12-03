@@ -31,8 +31,13 @@
     # Forms that forward to a kernel of the table with the bits of its flag
     # form, tested with that kernel.
     wrappers = (:congruence!,)
-    public = filter(n -> getfield(IB, n) isa Function && !(n in queries) && !(n in wrappers),
-                    names(IB))
+    # A workspace query under the name of another kernel of its family is a
+    # second binding of the query of the list.
+    second_name(n) = nameof(getfield(IB, n)) !== n
+    @test all(n -> nameof(getfield(IB, n)) in queries,
+              filter(n -> getfield(IB, n) isa Function && second_name(n), names(IB)))
+    public = filter(n -> getfield(IB, n) isa Function && !second_name(n) && !(n in queries) &&
+                         !(n in wrappers), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)
     # Every public kernel has a docstring.

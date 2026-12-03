@@ -18,13 +18,17 @@ packed_b_size
 symm!
 hemm!
 symm_workspace_size
+hemm_workspace_size
 gemmt!
 gemmt_workspace_size
 syrk!
 herk!
 syrk_workspace_size
+herk_workspace_size
 syr2k!
 her2k!
+syr2k_workspace_size
+her2k_workspace_size
 trmm!
 trmm_workspace_size
 trsm!

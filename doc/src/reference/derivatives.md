@@ -22,9 +22,11 @@ hemm_pullback_a!
 symm_pullback_b!
 hemm_pullback_b!
 symm_pullback_workspace_size
+hemm_pullback_workspace_size
 syrk_pullback!
 herk_pullback!
 syrk_pullback_workspace_size
+herk_pullback_workspace_size
 trmm_pullback!
 trmm_pullback_workspace_size
 ```

@@ -418,6 +418,14 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   required length in bytes. Workspace axes must be one-based. The call writes
   this storage: it must not alias an operand or another active call's workspace,
   and the caller must not access it until the call returns.
+- Kernels of one family share a query, defined under the name of one of
+  them (`symv_workspace_size` for `symv!` and `hemv!`). Every other kernel
+  of the family has the same function under its own name
+  (`src/workspace_names.jl`), so `<kernel>_workspace_size` exists for every
+  kernel with a workspace; the pullbacks `x_pullback_a!` and `x_pullback_b!`
+  share `x_pullback_workspace_size`. The dimensions follow the order of the
+  kernel's arguments, and a factor-solve query takes the order before the
+  number of right-hand sides, `(T, n, m)`, as LAPACK orders `n` and `nrhs`.
 - A query checks the algorithm as its kernel does for arrays of element type
   `T`, by the kernel's own check on an empty matrix type of that element type,
   and raises the kernel's `ArgumentError` for an algorithm that the kernel

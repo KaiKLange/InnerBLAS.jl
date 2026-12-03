@@ -14,11 +14,14 @@ sycong!
 hecong!
 congruence!
 sycong_workspace_size
+hecong_workspace_size
+congruence_workspace_size
 pocong!
 pocong_workspace_size
 sy2cong!
 he2cong!
 sy2cong_workspace_size
+he2cong_workspace_size
 gemm3!
 gemm3_order
 gemm3_workspace_size
@@ -27,4 +30,5 @@ syrkw!
 herkw!
 gemmw_workspace_size
 syrkw_workspace_size
+herkw_workspace_size
 ```
