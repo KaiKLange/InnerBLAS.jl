@@ -13,7 +13,7 @@ export call_with, written_keys, same_bits, offset_axes_rejected
 export check_small_workspace, check_readonly_aliasing, check_allocations, gc_frames
 export check_concurrent_calls, check_exceptional_values, check_scalar_conversion
 export check_plain_calls, OPERAND_KINDS, operand, check_operands, check_operand_allocations
-export check_shared_outputs
+export check_shared_outputs, check_read_only_outputs
 
 """
     Contract(name, arrays, arguments, scalars, output, family[, workspace, needs_workspace])
@@ -795,6 +795,36 @@ function check_shared_outputs(::Type{T}) where {T}
             end
             raised && same_bits(x, before) && same_bits(parent(x[k]), parent(before[k])) ||
                 push!(failures, "$k dimension $d" * (raised ? ": written" : ": no error"))
+        end
+        @testset "$(c.name)" begin
+            @test failures == String[]
+        end
+    end
+    return nothing
+end
+
+# For every kernel that writes arrays and the real element type `T`: a
+# written array that is a range, or a reshape of one, raises an
+# `ArgumentError` before any store, in place of the error of `setindex!`.
+function check_read_only_outputs(::Type{T}) where {T<:Real}
+    for c in array_contracts()
+        a0 = c.arrays(T)
+        alg = default(c, a0)
+        failures = String[]
+        for k in written_keys(c, a0)
+            E = eltype(a0[k])
+            E <: Real || continue
+            values = range(one(E); step=one(E), length=length(a0[k]))
+            ndims(a0[k]) == 1 || (values = reshape(values, size(a0[k])))
+            x = merge(deepcopy(a0), NamedTuple{(k,)}((values,)))
+            before = deepcopy(x)
+            raised = try
+                c.workspace === nothing ? call(c, x, alg) : call_ws(c, x, scratch(), alg)
+                "no error"
+            catch e
+                e isa ArgumentError ? "" : string(typeof(e))
+            end
+            isempty(raised) && same_bits(x, before) || push!(failures, "$k: $raised")
         end
         @testset "$(c.name)" begin
             @test failures == String[]

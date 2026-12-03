@@ -1122,7 +1122,8 @@ anything:
 - a `DimensionMismatch` for operands whose sizes do not fit;
 - an `ArgumentError` for an invalid flag, an abstract or union element type,
   offset axes, a scalar with a nonzero imaginary part for real data, an output that cannot hold
-  the result type, an algorithm the kernel does not accept, an element type
+  the result type, an output that is a range or whose elements share memory,
+  an algorithm the kernel does not accept, an element type
   the kernel does not support, or a workspace that is too short.
 
 A failed check leaves every argument unchanged. Arithmetic that raises an

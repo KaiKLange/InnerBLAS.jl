@@ -542,6 +542,21 @@ end
 
 # The test is of the elements that the written array selects: a view of one
 # element along the dimension with the step 0 has elements of its own.
+@testitem "contracts: a written range is rejected before any store" tags = [:contracts] setup = [
+    KernelContracts,
+] begin
+    check_read_only_outputs(Float64)
+    const IB = InnerBLAS
+    # Wrappers of a range, and an integer range.
+    @test_throws ArgumentError IB.scal!(2, 1:4)
+    @test_throws ArgumentError IB.axpy!(2.0, ones(4), view(1.0:8.0, 1:2:8))
+    @test_throws ArgumentError IB.gemv!('N', 1.0, ones(2, 2), ones(2), 0.0,
+                                        vec(transpose(1.0:2.0)))
+    @test_throws ArgumentError IB.copy!(1.0:3.0, ones(3))
+    # A range that a kernel only reads is an operand like any other.
+    @test IB.dot(1.0:4.0, ones(4)) == 10
+end
+
 @testitem "contracts: a written view of a view with the step 0 is tested by its own elements" tags = [:contracts] begin
     const IB = InnerBLAS
     M = reshape(collect(1.0:12.0), 3, 4)
@@ -641,6 +656,43 @@ end
     indices32[1] = last(indices32)
     @test IB.repeats_index(indices32)
 
+    # Sparse indices in no order take a bounded number of passes: the search
+    # of 50,000 indices spread over 10^12 values took seconds with one
+    # window of consecutive values per pass, and takes milliseconds.
+    rng = StableRNG(1834)
+    for n in (64, 1000, 1025, 50_000)
+        sparse = unique(rand(rng, 1:10^12, n))
+        @test !IB.repeats_index(sparse)
+        @test (@allocated IB.repeats_index(sparse)) == 0
+        n == 50_000 && @test (@elapsed IB.repeats_index(sparse)) < 2
+        sparse[end ÷ 2] = sparse[end]
+        @test IB.repeats_index(sparse)
+    end
+    # A dense block, sparse values beyond it, and the extreme values.
+    mixed = shuffle!(rng, vcat(1:40_000, unique(rand(rng, 10^6:10^12, 3000)),
+                               [typemax(Int), typemin(Int), -1]))
+    @test !IB.repeats_index(mixed)
+    @test IB.repeats_index(push!(mixed, -1))
+    for T in (Int8, UInt8, Int16, UInt64)
+        wide = T === UInt64 ? unique(rand(rng, T, 3000)) :
+               collect(typemin(T):typemax(T))[1:min(end, 3000)]
+        shuffle!(rng, wide)
+        @test !IB.repeats_index(wide)
+        @test IB.repeats_index(push!(copy(wide), wide[7]))
+    end
+    # The table on its own, for both scratch sizes and the key of an empty slot.
+    for words in (512, 4096), T in (Int64, UInt64)
+        scratch = zeros(UInt64, words)
+        values = shuffle!(rng, push!(unique(rand(rng, T, 5000)), -1 % T))
+        unique!(values)
+        GC.@preserve scratch begin
+            @test !IB.repeats_in_table(pointer(scratch), words, values, typemin(T),
+                                       length(values))
+            push!(values, -1 % T)
+            @test IB.repeats_in_table(pointer(scratch), words, values, typemin(T),
+                                      length(values))
+        end
+    end
 end
 
 @testitem "contracts: algorithm families accept or explicitly reject each kernel" tags = [:contracts, :sweep] setup = [

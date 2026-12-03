@@ -424,45 +424,113 @@ function repeats_index(indices::AbstractArray)
             i == lastindex(indices) && return false
         end
     end
-    for j in 2:length(indices), i in 1:(j - 1)
-        indices[i] == indices[j] && return true
-    end
-    return false
+    return repeats_in_pairs(indices)
 end
 
-# Track 32,768 distinct index values per pass. A dense permutation fits in
-# one or a few windows. Jump to the next occupied window for sparse indices.
-# The scratch belongs to this call, so views can share an index vector.
-@noinline function repeats_in_windows(indices::AbstractVector{T}) where {T<:Base.BitInteger}
-    words = 512
-    buffer = Ref{NTuple{512,UInt64}}()
-    first_value = minimum(indices)
+# The repeat search of an index vector that is not monotone. Its scratch is
+# `W` words on the stack of the call, so views can share an index vector:
+# 4 KiB for a short vector and 32 KiB otherwise. A pass over the indices
+# holds either a bitmap of 64 values per word or a table of `W ÷ 4` values.
+repeats_in_windows(indices::AbstractVector{<:Base.BitInteger}) =
+    length(indices) <= 1024 ? repeats_in_windows(indices, Val(512)) :
+    repeats_in_windows(indices, Val(4096))
+
+# Track `64W` consecutive index values per pass in a bitmap. A dense
+# permutation fits in one or a few windows. A window that holds fewer
+# indices than a pass of the table would take marks sparse indices, which
+# `repeats_in_table` finishes.
+@noinline function repeats_in_windows(indices::AbstractVector{T},
+                                      ::Val{W}) where {T<:Base.BitInteger,W}
+    buffer = Ref{NTuple{W,UInt64}}()
+    first_value, last_value = extrema(indices)
     GC.@preserve buffer begin
         bitmap = Ptr{UInt64}(pointer_from_objref(buffer))
         while true
-            for i in 1:words
+            # Clear the words that the remaining values can reach.
+            reach = unsigned(last_value - first_value) >> 6
+            for i in 1:(reach < W ? Int(reach) + 1 : W)
                 unsafe_store!(bitmap, zero(UInt64), i)
             end
             next_value = typemax(T)
-            more = false
+            inside = 0
+            beyond = 0
             for x in indices
                 x < first_value && continue
                 distance = unsigned(x - first_value)
-                if distance < 64words
+                if distance < 64W
                     i = Int(distance >> 6) + 1
                     bit = UInt64(1) << (distance & 63)
                     old = unsafe_load(bitmap, i)
                     old & bit != 0 && return true
                     unsafe_store!(bitmap, old | bit, i)
+                    inside += 1
                 else
-                    more = true
+                    beyond += 1
                     next_value = min(next_value, x)
                 end
             end
-            more || return false
+            beyond == 0 && return false
             first_value = next_value
+            if sizeof(T) <= 8 && 4inside < W
+                return repeats_in_table(bitmap, W, indices, first_value, beyond)
+            end
         end
     end
+end
+
+# The indices from `lower` on, `count` of them, in `4count / W` passes,
+# whatever the spread of the values: a pass takes the values of one hash
+# class and stores them in an open-addressing table in the scratch, so equal
+# values meet in one pass. A class that overfills the table, which needs
+# values chosen against the hash, falls back to comparing all pairs.
+@inline function index_hash(x::Base.BitInteger)
+    h = x % UInt64
+    h = (h ⊻ (h >> 33)) * 0xff51afd7ed558ccd
+    h = (h ⊻ (h >> 33)) * 0xc4ceb9fe1a85ec53
+    return h ⊻ (h >> 33)
+end
+function repeats_in_table(table::Ptr{UInt64}, words::Int, indices::AbstractVector{T},
+                          lower::T, count::Int) where {T<:Base.BitInteger}
+    # A short vector takes a table of at least four slots per value.
+    slots = min(words, max(64, nextpow(2, 4count)))
+    passes = UInt64(cld(4count, words))
+    # An empty slot holds this key; the value with this key is counted apart.
+    empty = typemax(UInt64)
+    for pass in zero(UInt64):(passes - one(UInt64))
+        for i in 1:slots
+            unsafe_store!(table, empty, i)
+        end
+        stored = 0
+        seen_empty = false
+        for x in indices
+            x < lower && continue
+            h = index_hash(x)
+            ((h >> 32) * passes) >> 32 == pass || continue
+            key = x % UInt64
+            if key == empty
+                seen_empty && return true
+                seen_empty = true
+                continue
+            end
+            i = Int(h & UInt64(slots - 1)) + 1
+            while true
+                old = unsafe_load(table, i)
+                old == key && return true
+                old == empty && break
+                i = i == slots ? 1 : i + 1
+            end
+            stored += 1
+            4stored > 3slots && return repeats_in_pairs(indices)
+            unsafe_store!(table, key, i)
+        end
+    end
+    return false
+end
+function repeats_in_pairs(indices::AbstractArray)
+    for j in 2:length(indices), i in 1:(j - 1)
+        indices[i] == indices[j] && return true
+    end
+    return false
 end
 
 # A reshape mixes the original axes. Resolve the selected linear indices
@@ -527,12 +595,24 @@ share memory ([`shares_elements`](@ref)), as in a view with the step 0. The
 kernels write the elements of an output in an order that depends on the
 algorithm and the layout, and read some of them back, so that such a call
 has no result to define; the BLAS rejects a zero increment likewise. An
-array that the kernel only reads may be such a view.
+array that the kernel only reads may be such a view. A range, or a view,
+reshape or transpose of one, has no elements to write and raises an
+`ArgumentError` as well, before the first store.
 """
 @inline function check_written(kernel::Symbol, arrays::AbstractArray...)
+    foreach(y -> read_only(y) && throw_read_only(kernel), arrays)
     foreach(y -> shares_elements(y) && throw_shared_elements(kernel), arrays)
     return nothing
 end
+# Whether the type of `y` shows that it cannot be written: resolved at compile
+# time. Other arrays without `setindex!` raise the error of Base at a store.
+@inline read_only(y::AbstractArray) = false
+@inline read_only(y::AbstractRange) = true
+@inline read_only(y::Union{SubArray,Base.ReshapedArray,Base.ReinterpretArray,Transpose,
+                           Adjoint,PermutedDimsArray}) = read_only(parent(y))
+@noinline throw_read_only(kernel::Symbol) =
+    throw(ArgumentError("$kernel: an array that the call writes is a range, which " *
+                        "cannot be written; pass a copy (`collect`)"))
 @noinline throw_shared_elements(kernel::Symbol) =
     throw(ArgumentError("$kernel: elements of an array that the call writes share " *
                         "memory, as in a view with the step 0"))
