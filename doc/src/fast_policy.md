@@ -44,7 +44,11 @@ resolve this profile once before choosing their internal route.
 Profiles apply to matrix products and triangular solves, including their roles
 inside factor solves, weighted and triple products, congruences, generalized
 reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
-algorithm when the packing rule selects it. Profiles do not change level 1 or 2
+algorithm when the packing rule selects it. A complex left TRMM with
+`op(A) = A` keeps the default tile under a profile of the `:avx512` register
+file from order 32 for ComplexF64 and 96 for ComplexF32 up to order 2047,
+where the default tile is faster; the bits are the same. Profiles do not
+change level 1 or 2
 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, widened Fast selection, or QR's vectorized solve role.
 
@@ -78,11 +82,15 @@ those steps.
 The QR pullback requires `primal_workspace=true` or `false` to match the primal
 call and requires factors and cotangents of one element type.
 
-For dense square SYMM and HEMM with unprofiled Fast, warm task scratch can pay
-for expanding the stored triangle below the general Level 3 work threshold.
-The minimum order is 16 on the left. On the right it is 24 for Float32, 48 for
-ComplexF32 and 16 for Float64 and ComplexF64. Rectangular operands, views and
-explicit profiles follow the general task-workspace threshold.
+For SYMM and HEMM on `Matrix` operands with unprofiled Fast, warm task scratch
+can pay for expanding the stored triangle below the general Level 3 work
+threshold. On x86-64 the call borrows from order 8 of the symmetric matrix
+(12 for Float32 on the right) when the other dimension of the product is at
+least that order, and from order 12 when it is at least half the order. On
+other architectures it borrows for square products: from order 16 on the
+left, and on the right from 24 for Float32, 48 for ComplexF32 and 16 for
+Float64 and ComplexF64. Other shapes, views and explicit profiles follow the
+general task-workspace threshold.
 
 ## Vector and matrix-vector routes
 
@@ -102,7 +110,7 @@ floating-point environment; a copy at another address can give different bits.
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
 | SYMV and HEMV | Above the orders of `FAST_SYMV_DEFAULT_ORDERS` (Float32 64 upper and 80 lower, Float64 24, ComplexF32 64, ComplexF64 16), with unit-stride A and x, a compatible output for beta zero, a workspace or, without one, a stack buffer of at most 64 KiB (`SYMV_STACK_BYTES`) holds accumulators while two stored columns feed fused updates and dot products. Smaller orders keep the default. |
 | Transposed TRSV | Above the order `TRSV_FAST_ORDER` (36, ComplexF32 48), eligible calls solve blocks of `TRSV_FAST_BLOCK` unknowns (Float32 16, or 8 with eight lanes, Float64 8, ComplexF32 32, ComplexF64 8) and update preceding contributions through GEMV. |
-| Transposed TRMV and TRSV | For Float32 and ComplexF32, a transposed multiply uses eight lanes below order 256 and a transposed solve uses eight lanes below order 128 when the default has sixteen lanes. With workspace and a unit-row-stride matrix, Fast copies a strided vector for transposed solves from order 95 and for transposed Float64 and Float32 multiplies from orders 193 and 511. Eligible larger TRMV calls can peel their column heads. |
+| Transposed TRMV and TRSV | For Float32 and ComplexF32, a transposed multiply uses eight lanes below order 256 and a transposed solve uses eight lanes below order 128 when the default has sixteen lanes. With workspace and a unit-row-stride matrix, Fast copies a strided vector where the copy was measured to gain. On x86-64: transposed multiplies from order 64 for Float64, 48 for Float32 and ComplexF32 and 112 for ComplexF64; transposed solves at orders 160 to 512 for Float64, from 95 for Float32, 128 for ComplexF64 and 160 for ComplexF32. On other architectures: transposed solves from order 95, and transposed Float64 and Float32 multiplies from orders 193 and 511. Eligible larger TRMV calls can peel their column heads. |
 
 The fused SYMV/HEMV and blocked TRSV reduction orders depend on vector width
 and group or block size. Other inputs retain their ordinary fallback.

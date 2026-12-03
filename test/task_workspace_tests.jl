@@ -301,13 +301,35 @@ end
             @test length(task_local_storage(key)) >= bytes
         end)
     end
-    for (T, side, least) in ((Float32,'L',16), (Float32,'R',24), (Float64,'R',16),
-                             (ComplexF32,'R',48), (ComplexF64,'L',16))
+    # The least square orders of each architecture's rule (`symm_task_shape`).
+    squares = Sys.ARCH === :x86_64 ?
+        ((Float32,'L',8), (Float32,'R',12), (Float64,'R',8), (ComplexF32,'R',8),
+         (ComplexF64,'L',8)) :
+        ((Float32,'L',16), (Float32,'R',24), (Float64,'R',16), (ComplexF32,'R',48),
+         (ComplexF64,'L',16))
+    for (T, side, least) in squares
         for n in (least - 1, least)
             M = zeros(T, n, n)
             @test IB.takes_task_workspace(IB.symm!, IB.Fast(), (side,n,n), M,M,M) == (n == least)
             @test !IB.takes_task_workspace(IB.hemm!, IB.Fast(), (side,n,n), view(M,:,:),M,M)
         end
+    end
+    # The other dimension of the product: the rows of a right product, the
+    # columns of a left one. On x86-64 a product of half the order borrows
+    # from order 12; elsewhere only squares borrow below the general work.
+    for (T, side) in ((Float64,'L'), (ComplexF32,'R')), (order, other) in ((12,6), (12,5), (11,10), (8,32), (16,15))
+        m, n = side == 'L' ? (order, other) : (other, order)
+        A = zeros(T, order, order); B = zeros(T, m, n)
+        expected = Sys.ARCH === :x86_64 &&
+                   (other >= order >= 8 || (order >= 12 && 2other >= order))
+        @test IB.takes_task_workspace(IB.symm!, IB.Fast(), (side,m,n), A,B,copy(B)) == expected
+    end
+    # A shape outside the rule borrows from the general work on.
+    let A = zeros(128, 128)
+        B = zeros(128, 15)
+        @test !IB.takes_task_workspace(IB.symm!, IB.Fast(), ('L',128,15), A,B,copy(B))
+        B = zeros(128, 16)
+        @test IB.takes_task_workspace(IB.symm!, IB.Fast(), ('L',128,16), A,B,copy(B))
     end
     M = Matrix{Float64}(I, 16, 16)
     check_call(IB.symm!, ('R', 16, 16), 'R', 'U', 1, M, M, 0, copy(M))

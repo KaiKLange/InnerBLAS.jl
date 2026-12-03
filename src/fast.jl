@@ -117,6 +117,22 @@ fast_triangular(::Fast{Nothing}, d::Algorithm, ::Type) = d
 fast_triangular(alg::Fast, d::Algorithm, ::Type{T}) where {T} =
     d isa Vectorized ? profile_bysize(alg.profile, T) : d
 
+# The orders from which a complex left `trmm!` with `op(A) = A` keeps the
+# default tile under a profile of the `:avx512` register file, up to the
+# order from which a call with a workspace packs (`TRMM_LEFT_PACK_ORDER`). On
+# the Xeon W-2145, at orders up to 512, the profile's tile took 1.03 to 1.36
+# times the time of the default tile from these orders for ComplexF64 and
+# 1.01 to 1.17 times for ComplexF32, with or without a workspace; Float64
+# took 0.53 to 0.79 of it with the profile's tile at every order from 32
+# (bench/results/2026-12-03_xeon_small_rules). Both tiles give the bits of
+# the default `Vectorized`.
+const TRMM_WIDE_PROFILE_ORDERS = (ComplexF32=96, ComplexF64=32)
+keeps_default_tile(::Fast, ::Type, m::Integer) = false
+keeps_default_tile(alg::Fast{<:GemmProfile}, ::Type{T},
+                   m::Integer) where {T<:Union{ComplexF32,ComplexF64}} =
+    alg.profile.register_file === :avx512 &&
+    type_entry(TRMM_WIDE_PROFILE_ORDERS, T) <= m < TRMM_LEFT_PACK_ORDER
+
 # `f` of the policy `alg` with `tuned_profile(T)` in place of `Tuned()`, behind
 # a function barrier: one dynamic dispatch on the stored profile, inside which
 # the selections resolve at compile time. Calls whose selections build or
@@ -288,7 +304,12 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     T = promote_type(eltype(A), eltype(B))
     ws === nothing || check_workspace(:trmm!, ws,
         trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
-    inner = fast_triangular(alg, default_algorithm(trmm!, A, B), T)
+    d = default_algorithm(trmm!, A, B)
+    # Same bits with either tile; see `TRMM_WIDE_PROFILE_ORDERS`.
+    if left && fa isa NoTrans && d isa Vectorized && keeps_default_tile(alg, T, m)
+        return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, d)
+    end
+    inner = fast_triangular(alg, d, T)
     if left && !(fa isa NoTrans) && eltype(A) === eltype(B) && is_blas_type(T)
         lower = op_lower(upper, fa)
         if T <: Real && layout(A, B) isa UnitStride
@@ -332,6 +353,9 @@ end
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
     bytes = trmm_workspace_size(T, side, m, n, fast_triangular(alg, default_triangular(T), T))
+    if side_flag(side) && is_blas_type(T) && keeps_default_tile(alg, T, m)
+        bytes = max(bytes, trmm_workspace_size(T, side, m, n, default_triangular(T)))
+    end
     if side_flag(side) && is_blas_type(T) && T <: Real &&
        (fast_trmm_packs(alg, false, m, n) || fast_trmm_packs(alg, true, m, n))
         bytes = max(bytes, trmm_workspace_size(T, side, m, n,

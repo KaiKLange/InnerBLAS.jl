@@ -195,6 +195,37 @@ end
     end
 end
 
+# A complex left product with op(A) = A keeps the default tile under a profile
+# of the `:avx512` register file from the orders of `TRMM_WIDE_PROFILE_ORDERS`
+# up to the packing order: the selection, the bits, which are those of the
+# default with either tile, and a query that covers the call.
+@testitem "Fast: complex left TRMM under an AVX-512 profile" tags = [:other] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261203)
+    for T in (ComplexF32, ComplexF64)
+        least = IB.type_entry(IB.TRMM_WIDE_PROFILE_ORDERS, T)
+        wide = IB.Fast(IB.gemm_profile(T, :avx512))
+        @test !IB.keeps_default_tile(wide, T, least - 1)
+        @test IB.keeps_default_tile(wide, T, least)
+        @test IB.keeps_default_tile(wide, T, IB.TRMM_LEFT_PACK_ORDER - 1)
+        @test !IB.keeps_default_tile(wide, T, IB.TRMM_LEFT_PACK_ORDER)
+        @test !IB.keeps_default_tile(IB.Fast(IB.gemm_profile(T, :avx2)), T, least)
+        @test !IB.keeps_default_tile(IB.Fast(), T, least)
+        @test !IB.keeps_default_tile(IB.Fast(IB.gemm_profile(real(T), :avx512)), real(T), least)
+        for m in (least - 1, least, least + 5), n in (3, 17), uplo in ('U', 'L'), diag in ('N', 'U')
+            A, B = test_randn(rng, T, m, m), test_randn(rng, T, m, n)
+            d = IB.default_algorithm(IB.trmm!, A, B)
+            expected = IB.trmm!('L', uplo, 'N', diag, T(0.7), A, copy(B), d)
+            ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', m, n, wide))
+            @test length(ws) >= IB.trmm_workspace_size(T, 'L', m, n, d)
+            @test bits_equal(IB.trmm!('L', uplo, 'N', diag, T(0.7), A, copy(B), wide), expected)
+            @test bits_equal(IB.trmm!('L', uplo, 'N', diag, T(0.7), A, copy(B), ws, wide),
+                             expected)
+        end
+    end
+end
+
 @testitem "Fast: the real transposed TRMM packing rule" tags = [:other] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS

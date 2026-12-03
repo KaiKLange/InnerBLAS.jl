@@ -318,7 +318,9 @@ end
         f('U', 'C', 'N', A, x, ws, IB.Fast())
         return @allocated f('U', 'C', 'N', A, x, ws, IB.Fast())
     end
-    for (f, T, n) in ((IB.trsv!, ComplexF64, 95), (IB.trmv!, Float64, 193))
+    # Orders at which the call copies the vector on every architecture.
+    for (f, T, n) in ((IB.trsv!, ComplexF64, 128), (IB.trmv!, Float64, 193))
+        @test IB.fast_copy_order(f, T, n)
         A = Matrix{T}(I, n, n) + triu(randn(rng, T, n, n), 1) / n
         parent_x = randn(rng, T, 2n)
         x = view(parent_x, (2n):-2:2)
@@ -329,5 +331,39 @@ end
         @test check(f, A, x, ws) == 0
         @test x ≈ expected
         @test parent_x[1:2:end] == unused
+    end
+end
+
+# Every small order, the orders around the copy thresholds of each kernel and
+# type (`fast_copy_order`), both triangles, every flag and two steps: the
+# call with the queried workspace gives the reference within the bound,
+# writes only the elements of `x` and allocates nothing.
+@testitem "Fast triangular calls with a workspace and strided vector, grid" tags = [:other, :allocation] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(7343)
+    timed_bytes(f, u, t, d, A, x, ws) = @allocated f(u, t, d, A, x, ws, IB.Fast())
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
+        for n in vcat(0:24, [47, 48, 63, 64, 94, 95, 111, 112, 127, 128, 159, 160, 192, 193,
+                             510, 511, 512, 513]), uplo in ('U', 'L')
+            S = randn(rng, T, n, n) / max(n, 1)
+            A = Matrix{T}(I, n, n) + (uplo == 'U' ? triu(S, 1) : tril(S, -1))
+            ws = zeros(UInt8, IB.trsv_workspace_size(T, n, IB.Fast()))
+            for trans in ('N', 'T', 'C'), diag in ('N', 'U'), step in (2, -3)
+                len = 1 + (n - 1) * abs(step)
+                parent_x = randn(rng, T, max(len, 0) + 2)
+                saved = copy(parent_x)
+                x = n == 0 ? view(parent_x, 1:0) :
+                    step > 0 ? view(parent_x, 2:step:(1 + len)) :
+                    view(parent_x, (1 + len):step:2)
+                expected = f(uplo, trans, diag, A, copy(x), IB.Reference())
+                f(uplo, trans, diag, A, x, ws, IB.Fast())
+                @test norm(x - expected) <= 64 * max(n, 1) * eps(real(T)) * norm(expected)
+                written = parentindices(x)[1]
+                @test all(i -> i in written || isequal(parent_x[i], saved[i]),
+                          eachindex(parent_x))
+                @test timed_bytes(f, uplo, trans, diag, A, x, ws) == 0
+            end
+        end
     end
 end

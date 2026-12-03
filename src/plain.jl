@@ -72,9 +72,10 @@ end
 # dimensions `dims`, those of the workspace query of `f` after the type,
 # reach `TASK_WORKSPACE_WORK`, or eight times that for a product on a
 # triangle. The form with the arrays also requires that they all have one
-# element type, which is `T`. Dense square symmetric products have lower
-# thresholds in the array overload below. The call then runs as the call with a
-# workspace of `workspace_query(f)(T, dims..., alg)` bytes does.
+# element type, which is `T`. Dense symmetric products also borrow by the
+# shape rule of `symm_task_shape` in the array overload below. The call then
+# runs as the call with a workspace of `workspace_query(f)(T, dims..., alg)`
+# bytes does.
 @inline function takes_task_workspace(f::F, alg::Algorithm, ::Type{T},
                                       dims::Tuple) where {F,T}
     alg isa Fast || return false
@@ -86,15 +87,33 @@ end
     return takes_task_workspace(f, alg, T, dims) && all(a -> eltype(a) === T, arrays)
 end
 
-# Warm task scratch pays for the structured matrix copy at different orders
-# on each side. Keep the lower thresholds on the dense square inputs measured.
+# Warm task scratch pays for the dense copy of the symmetric matrix below the
+# general threshold, from an order that depends on the side and on the other
+# dimension of the product (`symm_task_shape`). Other shapes follow the
+# general threshold.
 @inline function takes_task_workspace(f::SymmKernel, alg::Fast{Nothing}, dims::Tuple,
                                       A::Matrix{T}, B::Matrix{T}, C::Matrix{T}) where {T<:BlasFloat}
     side, m, n = dims
-    m == n || return takes_task_workspace(f, alg, T, dims)
     left = side == 'L' || side == 'l'
-    least = left ? 16 : T === ComplexF32 ? 48 : T === Float32 ? 24 : 16
-    return m >= least
+    order, other = left ? (m, n) : (n, m)
+    return symm_task_shape(T, left, order, other) || takes_task_workspace(f, alg, T, dims)
+end
+# The shapes measured per architecture. On x86-64 (Xeon W-2145, AVX-512) the
+# call with the workspace takes at most 0.94 of the time without it for an
+# other dimension of at least the order from order 8, or 12 for Float32 on
+# the right, and at most 0.9 for an other dimension of at least half the
+# order from order 12; a thinner product gains nothing or loses
+# (bench/results/2026-12-03_xeon_small_rules). Elsewhere the rule holds the
+# squares measured on the M1.
+@static if Sys.ARCH === :x86_64
+    @inline symm_task_shape(::Type{T}, left::Bool, order::Integer,
+                            other::Integer) where {T} =
+        (other >= order >= (left || T !== Float32 ? 8 : 12)) ||
+        (order >= 12 && other >= order - other)
+else
+    @inline symm_task_shape(::Type{T}, left::Bool, order::Integer,
+                            other::Integer) where {T} =
+        other == order >= (left ? 16 : T === ComplexF32 ? 48 : T === Float32 ? 24 : 16)
 end
 
 # The call `f(args..., ws, alg)` with the workspace of the task, of the bytes

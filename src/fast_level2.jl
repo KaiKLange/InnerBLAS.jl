@@ -75,9 +75,23 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
                                fast_peeled(d, peel_size(f, d, flag, A)))
 end
 
-# Orders with a measured gain from copying a strided vector on the M1.
-fast_copy_order(::typeof(trsv!), T, n) = n >= 95
-fast_copy_order(::typeof(trmv!), T, n) = (T === Float64 && n >= 193) || (T === Float32 && n >= 511)
+# Orders at which copying a strided vector was measured to gain. On x86-64
+# they are those of the Xeon W-2145 at orders up to 1024: the copy took no
+# longer in either triangle and step and less time in most, and a Float64
+# solve above order 512 took 2 to 7% longer with it
+# (bench/results/2026-12-03_xeon_small_rules). Elsewhere they are those of
+# the M1.
+@static if Sys.ARCH === :x86_64
+    fast_copy_order(::typeof(trsv!), T, n) =
+        T === Float64 ? 160 <= n <= 512 :
+        n >= (T === Float32 ? 95 : T === ComplexF64 ? 128 : 160)
+    fast_copy_order(::typeof(trmv!), T, n) =
+        n >= (T === Float64 ? 64 : T === ComplexF64 ? 112 : 48)
+else
+    fast_copy_order(::typeof(trsv!), T, n) = n >= 95
+    fast_copy_order(::typeof(trmv!), T, n) =
+        (T === Float64 && n >= 193) || (T === Float32 && n >= 511)
+end
 
 """
     FAST_NARROW_ORDERS = (trmv = 256, trsv = 128)

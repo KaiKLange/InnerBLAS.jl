@@ -44,9 +44,13 @@ a call that exceeds its current capacity can allocate again. A supplied
 workspace bypasses task-local storage. Code that holds the vector must not call
 such a kernel while it uses the vector.
 
-Dense square `symm!` and `hemm!` with unprofiled `Fast` borrow from order 16 on
-the left. On the right the lower orders are 24 for Float32, 48 for ComplexF32
-and 16 for Float64 and ComplexF64.
+`symm!` and `hemm!` on `Matrix` operands with unprofiled `Fast` also borrow
+below that work. On x86-64 they borrow from order 8 of the symmetric matrix
+(12 for Float32 on the right) when the other dimension of the product is at
+least that order, and from order 12 when it is at least half the order. On
+other architectures they borrow for square products from order 16 on the
+left, and on the right from 24 for Float32, 48 for ComplexF32 and 16 for
+Float64 and ComplexF64.
 """
 @noinline function task_workspace(bytes::Integer)
     ws = get!(() -> UInt8[], task_local_storage(), :InnerBLAS_task_workspace)::Vector{UInt8}
