@@ -94,7 +94,7 @@ version = "1.11.0"
 deps = ["LinearAlgebra", "PrecompileTools", "Preferences", "SIMD"]
 path = ".."
 uuid = "d522fac0-8683-41d7-a386-117235532a7f"
-version = "0.0.1"
+version = "0.1.0"
 
     [deps.InnerBLAS.extensions]
     InnerBLASEnzymeCoreExt = "EnzymeCore"
