@@ -142,3 +142,64 @@
         end
     end
 end
+
+# A zero scalar makes the primal skip its operand, so the rules add nothing
+# through it: a nonfinite seed or shadow leaves the other derivatives exact.
+@testitem "Enzyme rules: zero scalars do not multiply nonfinite seeds" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Active, Const, Duplicated
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(7203)
+    function reverse_rule(f, args...)
+        rev = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 1 + length(args)),false,
+                                    false}()
+        aug = EnzymeRules.augmented_primal(rev, Const(f), Const, args...)
+        return EnzymeRules.reverse(rev, Const(f), Const, aug.tape, args...)
+    end
+    n = 3
+    for T in (Float32, ComplexF32), α in (0.0, 1e-60)
+        seed() = T[Inf, 1, NaN]
+        seeds() = (G = ones(T, n, n); G[1, 1] = Inf; G[2, 3] = NaN; G)
+        x, y = randn(rng, T, n), randn(rng, T, n)
+        x̄ = zeros(T, n)
+        reverse_rule(IB.axpy!, Const(α), Duplicated(copy(x), x̄), Duplicated(copy(y), seed()))
+        @test all(iszero, x̄)
+        x̄ = zeros(T, n)
+        reverse_rule(IB.axpby!, Const(α), Duplicated(copy(x), x̄), Const(1.0),
+                     Duplicated(copy(y), seed()))
+        @test all(iszero, x̄)
+        for f in (IB.ger!, IB.geru!, IB.gerc!)
+            x̄, ȳ = zeros(T, n), zeros(T, n)
+            reverse_rule(f, Const(α), Duplicated(copy(x), x̄), Duplicated(copy(y), ȳ),
+                         Duplicated(randn(rng, T, n, n), seeds()))
+            @test all(iszero, x̄) && all(iszero, ȳ)
+        end
+        X, Y = randn(rng, T, n, 2), randn(rng, T, n, 2)
+        for f in (IB.ger_batch!, IB.gerc_batch!)
+            X̄, Ȳ = zeros(T, n, 2), zeros(T, n, 2)
+            S = ones(T, n, n, 2)
+            S[1, 1, 1] = Inf
+            S[2, 3, 2] = NaN
+            reverse_rule(f, Const(α), Duplicated(copy(X), X̄), Duplicated(copy(Y), Ȳ),
+                         Duplicated(randn(rng, T, n, n, 2), S))
+            @test all(iszero, X̄) && all(iszero, Ȳ)
+        end
+        # trsm! with α == 0 writes zeros without reading A.
+        fwd = EnzymeRules.FwdConfig{false,false,1,false,false}()
+        A = randn(rng, T, n, n)
+        B = Duplicated(randn(rng, T, n, 2), ones(T, n, 2))
+        EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
+                            Const('N'), Const('N'), Const(α),
+                            Duplicated(A, fill(T(NaN), n, n)), B)
+        @test all(iszero, B.val) && all(iszero, B.dval)
+    end
+    # The α of her! is real: a complex number that carries it has a real
+    # cotangent, equal to that of the real number.
+    z = randn(rng, ComplexF64, n)
+    H, G = randn(rng, ComplexF64, n, n), randn(rng, ComplexF64, n, n)
+    dc = reverse_rule(IB.her!, Const('U'), Active(0.5 + 0im), Const(z),
+                      Duplicated(copy(H), copy(G)))[2]
+    dr = reverse_rule(IB.her!, Const('U'), Active(0.5), Const(z),
+                      Duplicated(copy(H), copy(G)))[2]
+    @test dc isa ComplexF64 && imag(dc) == 0 && real(dc) == dr
+end

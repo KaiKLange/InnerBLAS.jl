@@ -185,7 +185,9 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             if α isa Active
                 P = zeros(T, n, n)
                 IB.$fr(u, one(real(T)), convert(Vector{T}, xv), P, precision_policy(rest)...)
-                dα = scalar_cotangent(α.val, triangle_inner(P, Ā, lower, hc))
+                g = triangle_inner(P, Ā, lower, hc)
+                # The α of her! is real, also when a complex number carries it.
+                dα = scalar_cotangent(α.val, hc ? real(g) : g)
             end
             if x isa Dup && direct_cotangents(T, rest, xv, Ā, x.dval)
                 # x̄ += conj(α) (Ct + Ctᵀ) conj(x), or α (Ct + Ctᴴ) x for her!.

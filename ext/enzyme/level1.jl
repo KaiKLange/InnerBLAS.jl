@@ -9,8 +9,11 @@ function scalar_return(config, primal, tangent)
 end
 shadow_or_zero(x::Dup) = x.dval
 shadow_or_zero(x) = nothing
-# y += a op(x) element by element, op the conjugate for `c`.
+# y += a op(x) element by element, op the conjugate for `c`. A zero `a`
+# leaves `y` unchanged without reading `x`, as the primal with a zero scalar
+# does not read its operand, so that a nonfinite `x` adds no NaN.
 function add_scaled!(y::AbstractVector, a::Number, x::AbstractVector, c::Bool)
+    IB.exact_zero(a) && return y
     for i in eachindex(y, x)
         y[i] += project(eltype(y), a * (c ? conj(x[i]) : x[i]))
     end
@@ -22,6 +25,7 @@ accumulate!(ȳ::AbstractVector, a::Number, v::AbstractVector) = add_scaled!(ȳ, 
 add_scaled!(y, a, x, c, ::IB.Reference) = add_scaled!(y, a, x, c)
 function add_scaled!(y, a, x, c, alg::IB.Widened)
     T = IB.compute_type(alg, y, x)
+    IB.exact_zero(convert(T, a)) && return y
     for i in eachindex(y, x)
         v = convert(T, x[i])
         y[i] = project(eltype(y), convert(T, y[i]) + convert(T, a) * (c ? conj(v) : v))

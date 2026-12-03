@@ -34,7 +34,9 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         R === dX && (R = copy(R))
         scale_matrix!(T, convert(T, value(α)), R)
         α isa Dup && (R .+= convert(T, α.dval) .* Bold)
-        if A isa Dup
+        # A zero α gives the solution zero without reading A, so the term of
+        # dA is zero also for a nonfinite dA.
+        if A isa Dup && !IB.exact_zero(convert(T, value(α)))
             lower = uplo.val == 'L' || uplo.val == 'l'
             unit = d == 'U' || d == 'u'
             W = IB.trmm!(s, u, t, 'N', one(real(T)), triangle_copy(A.dval, lower, unit),

@@ -28,7 +28,8 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemm!)}, ::Type,
             s = one(s)
         end
         # Nothing added yet: β dC, without reading the operands.
-        s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
+        !(A isa Dup) && !(B isa Dup) && !(α isa Dup) &&
+            IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
         if β isa Dup
             scalar_tangent!(IB.gemm!, (value(A), value(B), C.val), rest,
                             β.dval, Cold, dC)
