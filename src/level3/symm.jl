@@ -553,18 +553,32 @@ function symm_arrays!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
     # unpacked driver on their layouts are slower.
     thin = alg isa BySize && ws !== nothing && m > 0 && n > 0 && !exact_zero(αT) &&
            symm_thin(alg, left, left ? n : m)
-    if left
-        if thin && symmetric_tiles_apply(M, B, C)
+    if thin && (left ? symmetric_tiles_apply(M, B, C) : symmetric_tiles_apply(B, M, C))
+        if left
             symm_thin!(alg, true, αT, M, B, βT, C, m, n, T)
         else
-            gemm_run!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p, m, n, k, T)
+            symm_thin!(alg, false, αT, B, M, βT, C, m, n, T)
         end
-    elseif thin && symmetric_tiles_apply(B, M, C)
-        symm_thin!(alg, false, αT, B, M, βT, C, m, n, T)
+    else
+        symm_product!(h, uplo isa Upper, left, αT, A, B, βT, C, ws, p, m, n, k, V, T)
+    end
+    return C
+end
+
+# The product of the symmetric view with `B` through the drivers of `gemm!`.
+# Out of line: the view holds a reference to `A`, and an entry point that
+# passed it to the product kernels would keep it in a GC frame.
+@noinline function symm_product!(::Val{H}, upper::Bool, left::Bool, αT, A::AbstractMatrix,
+                                 B::AbstractMatrix, βT, C::AbstractMatrix,
+                                 ws::Union{Workspace,Nothing}, p::Algorithm, m::Int, n::Int,
+                                 k::Int, ::Type{V}, ::Type{T}) where {H,V,T}
+    M = SymmetricView{V,H}(A, upper)
+    if left
+        gemm_run!(NoTrans(), NoTrans(), αT, M, B, βT, C, ws, p, m, n, k, T)
     else
         gemm_run!(NoTrans(), NoTrans(), αT, B, M, βT, C, ws, p, m, n, k, T)
     end
-    return C
+    return nothing
 end
 
 # The unpacked driver of `BySize` on the blocks of `kc` steps of its packed
