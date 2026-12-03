@@ -411,7 +411,12 @@ right-hand-side cotangent. Hermitian scalar tangents follow the primal scalar ro
 `herk!`, `herkw!`, `hecong!` and `pocong!`, and only `β` in `her2k!` and
 `he2cong!`, must be real before conversion. Their cotangents have zero
 imaginary part. Widened forward rules accumulate the contributions to an
-output tangent in compute precision before storing it in the shadow.
+output tangent in compute precision before storing it in the shadow. Those
+of `gemm!`, `trmm!` and `trsm!` keep the tiles of a widened tiled algorithm;
+the other widened forward rules, `symm!`, `hemm!` and the rank-k products
+among them, compute each tangent term with the widened reference loops:
+for `symm!` of order 500 a tangent then takes about 50 times the time of the
+primal call.
 Triple-product rules apply the product rule with matrix products,
 diagonal weighting and triangular solves. They retain diagonal vectors and
 triangular factors as structured data and share repeated factor snapshots

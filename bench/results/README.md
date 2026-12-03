@@ -7,24 +7,53 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [Xeon small symmetric products, strided triangular vectors and complex TRMM tiles, December 3](2026-12-03_xeon_small_rules/README.md) | Task-workspace borrowing of SYMM by shape, copies of strided vectors for transposed TRMV and TRSV by order, and the default against the AVX-512 profile tile for left TRMM |
 | [M1 lower Float32 SYMV on a second image, December 2](2026-12-02_m1_symv_second_image/README.md) | Fused columns against Fast and the 16-row remainder at orders 29–33 with one and two callers |
 | [M1 lower Float32 SYMV remainder, December 2](2026-12-02_m1_symv_remainder/README.md) | Overlapping 8- and 16-row end blocks against Fast and fused columns around order 31 |
 | [M1 rectangular kernels, December 2](2026-12-02_m1_rectangular_kernels/README.md) | Rectangular LU panel crossovers, lower Float32 SYMV remainders, concurrent triangular solves and two-caller NEON packing |
 | [M1 precompile type preference, December 2](2026-12-02_m1_precompile_types/README.md) | Cache reuse, native image sizes and first-call costs for triangular solves, Cholesky and complex congruence |
 | [M1 package image experiments, December 2](2026-12-02_m1_image_experiments/README.md) | Native image size, retained IR and warmed timings for TRSM and GEMM remainder variants, and first-call compilation with a Float64-only workload |
 | [M1 weighted GEMM, QR and workspace comparisons, December 1](2026-12-01_m1_seven/README.md) | Cold and warm weighted GEMM, consecutive Float64 QR crossovers, batch GEMV, strided triangular calls, small structured products and unchanged-precision widening |
+| [M1 product, indexed-view and first-call measurements, December 1](2026-12-01_m1_review/README.md) | Packed against unpacked left TRMM, batch GEMV packing, indexed output views, unchanged-precision widening and first calls with integer scalars |
 | [M1 structured kernels, November 30](2026-11-30_m1_structured_followup/README.md) | Padded Float32 TRMM, order-31 SYMV, aligned strided triangular operations and held-out NEON GEMM profiles |
 | [M1 matrix products and QR, November 30](2026-11-30_m1_product_followup/README.md) | Two-caller Float32 GEMM and TRSM, built TRMM candidate profiles and thin packing, and Float64 QR around 65 reflectors |
+| [M1 Float32 triangular multiplication, November 30](2026-11-30_m1_trmm/README.md) | Narrow packed diagonal tile for left lower TRMM, its packing rule, first-call cost and matched OpenBLAS comparisons |
+| [M1 two-caller Float32 Level 3 confirmation, November 30](2026-11-30_m1_level3_confirmation/README.md) | GEMM, TRMM and TRSM against OpenBLAS on three independent inputs |
+| [M1 two-caller Float32 Level 3, November 29](2026-11-29_m1_two_caller_level3/README.md) | GEMM, triangular multiply and solve against single-threaded OpenBLAS with two callers |
+| [M1 packed triangular factor reuse, November 29](2026-11-29_m1_triangle_reuse/README.md) | Break-even counts of a persistent packed factor against ordinary packed and Fast solves |
+| [M1 task workspace threshold, November 29](2026-11-29_m1_task_workspace/README.md) | Supplied against automatic scratch at the allocation threshold, first-use bytes and retained scratch |
+| [M1 Float32 GEMM packing at order 128, November 29](2026-11-29_m1_paired_packing/README.md) | Later packing with two simultaneous callers on dense and padded matrices |
+| [M1 Float32 GEMM tiles and weighted tuning, November 29](2026-11-29_m1_float32_tiles/README.md) | Default, NEON and AVX-512 profile tiles on dense products, and weighted against micro-panel shape selection |
+| [M1 arithmetic digest and weekly sweeps, November 28](2026-11-28_m1_validation/README.md) | 152,026 arithmetic digests of `c415069`, the eight sweep shards and the targeted selections |
+| [M1 short norms and lower triangular vectors, November 28](2026-11-28_m1_short_norm/README.md) | Scalar NRM2 candidate at lengths 1–16 by layout, and checked norms |
+| [M1 row-panel loads, November 28](2026-11-28_m1_row_tiles/README.md) | Inner load block of the Float32 GEMM tile on a transposed left operand |
+| [M1 Cholesky panels and rectangular LU, November 28](2026-11-28_m1_panels/README.md) | Four-column Cholesky panels by order, callers and storage, and the tall LU crossover |
+| [M1 NEON packing thresholds, November 28](2026-11-28_m1_neon_fit/README.md) | Float32 thresholds of the NEON profile on held-out shapes, with the other types and rank-k edges in subdirectories |
+| [M1 dense kernels, November 28](2026-11-28_m1_kernels/README.md) | Aligned copies of strided vectors for transposed triangular solves, scalar LU panels, IAMAX repeats and batch GEMV |
+| [M1 Float64 long vectors and symmetric products, November 28](2026-11-28_m1_float64_comparisons/README.md) | Eleven Level 1 operations at long lengths and SYMV by triangle and order against the libraries |
+| [M1 whole-kernel comparisons, November 28](2026-11-28_m1_drivers/README.md) | Row-panel load block in complete unpacked products and Float64 right solves |
+| [M1 compilation budget, November 28](2026-11-28_m1_compilation/README.md) | Image construction, load time, 268 first-call measurements and placement repeats on padded images |
+| [M1 library validation, November 28](2026-11-28_m1_backends/README.md) | BLIS numerical failures, Accelerate comparisons and Cholesky panel checks |
+| [M1 Enzyme budgets, November 28](2026-11-28_m1_ad_budgets/README.md) | Allocation and first-call cost of eight Enzyme matrix workloads at order 65 |
+| [M1 IAMAX forms, November 27](2026-11-27_m1_iamax/README.md) | Maximum against select form of IAMAX by type, length and stride, and its image cost |
+| [M1 native-code checks, November 27](2026-11-27_m1_codegen.md) | The eight native-code test items on the `apple-m1` target |
 | [M1 indexed views and Fast dispatch, November 28](2026-11-28_m1_indexed_views.md) | Allocation-free descending indices, stride-two triangular operands and Float64 dot products |
 | [Package image size, November 26](2026-11-26_image_size.md) | What the package image of `e2157bf` holds on a Xeon W-2145, its build time and memory by partitions, compression and debug level, its loading, the element types of the workload, first calls outside it, and Julia 1.14.0-beta1 |
+| [Calls without an algorithm against OpenBLAS and MKL, November 24](2026-11-24_xeon_comparison.md) | Every kernel family of `985449a` against OpenBLAS and MKL at one thread on a Xeon W-2145, with the tuned profile, and the changes that followed |
 | [Packing thresholds, November 22](2026-11-22_gemm_thresholds.md) | The packed against the unpacked driver of `gemm!` and the rank-k products on a Xeon W-2145 over shapes to 512 for the `default` and `:avx512` profiles, the 26 table entries changed, and their check on a third run |
 | [Shapes of the wide tile, November 22](2026-11-22_plain_shapes.md) | Both tiles of `gemm!` without an algorithm on a Xeon W-2145 for 35,152 combinations of dimensions and flags, the rule of the shapes that run the wide tile, and the losses that remain |
 | [Calls without an algorithm, November 21](2026-11-21_plain_calls.md) | `gemm!` without an algorithm on a Xeon W-2145: first call, warm calls, the workspace of the task, concurrent callers, the choice of the timed tile and its limits for transposed thin products |
+| [Placement in the package image, November 20](2026-11-20_placement.md) | How far a Level 3 call time moves between images of one source, and the acceptance limits for same-bits changes |
 | [M1 simplification audit, November 7](2026-11-07_m1_simplification/README.md) | Persistent triangle reuse, weighted row-shape tuning, paired Fast probes, library comparisons and compilation budgets; accepted and disturbed records retained |
+| [x86 performance audit, November 6](2026-11-06_x86_audit.md) | The default kernels of `d5ead8d` against `079f9e8`, MKL and OpenBLAS on bounded Level 1–3 grids |
+| [M1 audit follow-up, November 4](2026-11-04_m1_audit_followup.md) | Six audit actions with their measurements; SYMV/HEMV stepped-view allocation removed |
 | [M1 performance changes, November 4](2026-11-04_m1_performance_fixes.md) | Explicit Fast shape controls, exact-bit SYMV/HEMV row-driver changes, cache-block screening and bounded real triangular image coverage; failed caller calibrations retained |
 | [M1 Fast choices, November 4](2026-11-04_m1_current.md) | Level 1/2 at the recorded revision and factorization screens, adjacent paired ratio intervals, calibration flags and shape-specific gains/regressions |
 | [x86 Level 1 and Level 2, November 3](2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
 | [M1 Level 1, November 3](2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
+| [M1 triple-product operand reuse, November 2](2026-11-02_m1_triple_reuse.md) | Persistent packing of outer operands against the ordinary Fast selection |
+| [Xeon alignment peeling, November 1](2026-11-01_xeon_alignment_peeling.md) | Sizes from which Fast peels a misaligned head for reductions, GEMV and TRMV |
+| [M1 Cholesky panel widths, November 1](2026-11-01_m1_cholesky_panels.md) | Explicit vectorized diagonal panels for small dense factorizations |
 | [M1 sycong screening, November 1](2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
 | [M1 summary, October 30](2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
 | [M1 baseline, October 24](2026-10-24_m1_performance.md) and [Fast policy](2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |

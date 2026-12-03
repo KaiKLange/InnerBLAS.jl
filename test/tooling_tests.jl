@@ -382,3 +382,39 @@ end
     @test_throws ErrorException check_coverage()
     empty!(cases)
 end
+
+# Links between the Markdown documents of the repository that Documenter does
+# not check, and the index of the measurement reports.
+@testitem "documentation: local links and the report index" tags = [:other] begin
+    root = normpath(joinpath(@__DIR__, ".."))
+    function local_links(file)
+        # Brackets inside fenced code are code.
+        text = replace(read(file, String), r"```.*?```"s => "")
+        links = String[]
+        for m in eachmatch(r"\]\(([^)\s]+)\)", text)
+            target = first(split(m[1], '#'))
+            (isempty(target) || startswith(target, r"https?:|mailto:|@")) && continue
+            push!(links, target)
+        end
+        return links
+    end
+    files = [joinpath(root, "README.md"), joinpath(root, "CLAUDE.md"),
+             joinpath(root, "bench", "README.md"),
+             joinpath(root, "bench", "results", "README.md"),
+             joinpath(root, "doc", "design.md"),
+             joinpath(root, "doc", "implementation_plan.md")]
+    for (dir, _, names) in walkdir(joinpath(root, "doc", "src")), name in names
+        endswith(name, ".md") && push!(files, joinpath(dir, name))
+    end
+    for file in files
+        broken = filter(t -> !ispath(normpath(joinpath(dirname(file), t))), local_links(file))
+        @test isempty(broken) || (println(relpath(file, root), ": ", broken); false)
+    end
+    # Every report directory is listed in the index of the reports.
+    results = joinpath(root, "bench", "results")
+    index = read(joinpath(results, "README.md"), String)
+    for name in readdir(results)
+        isfile(joinpath(results, name, "README.md")) || continue
+        @test occursin("($name/README.md)", index)
+    end
+end

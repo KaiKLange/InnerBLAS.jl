@@ -15,21 +15,38 @@ explicit algorithm or an explicit `Fast` choice.
   blocks. The two-entry finite complex counterexample rules out a general
   dimension-only stability guarantee for the current reflector. A scaled
   construction would need an explicit algorithm and independent bounds.
-- Verify that the six other-domain shards complete within 90 minutes on hosted Linux, and obtain a generic-x86 arithmetic and package-image
-  result. The [November 28 run](history/ci_runtime_observations.md) records
-  completed items, worker restarts and the interruption points. Measure each weekly shard on hosted Linux, including package-image
-  construction, against the 90-minute job limit. The [M1 sweep after the NEON profile change](../bench/results/2026-11-28_m1_validation/README.md)
-  took 65–103 minutes per shard.
+- Obtain a result from the generic-x86 job on a hosted runner. It lost its
+  runner during package-image construction in four consecutive runs and now
+  builds the image of Float64 alone (`precompile_types`), which took 4
+  minutes and 2.6 GB on the Xeon W-2145; its log holds the peak memory
+  (`/usr/bin/time -v`). Give the push shards margin: on hosted Linux the `other` shards took 53–77 minutes on 2 December
+  2026, and `enzyme` 2/3 took 78.6 minutes one day and exceeded 90 the next
+  with the same items ([observations](history/ci_runtime_observations.md)).
+  Trim the slowest items (Enzyme `gemm!`/`trsm!` finite differences, strided
+  views, the mixed `potrf!`, `getrf!` and `potri!` items) before adding
+  shards. Observe one scheduled run of the weekly domain shards, the sweep
+  shards, the allocation shards, the digest comparison and the harness job.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
-  change. Profile the expensive AD items before changing shard sizes.
+  change.
+- Build the bounds-checked package image once per run with a fixed CPU
+  target and share it between the test jobs: each job spends about 18
+  minutes on it, 30% of a push run. Decide whether the weekly matrix keeps
+  three full configurations (Julia 1.13.0 with one and four threads, the
+  current release with one thread) or one full configuration plus the
+  concurrency items at four threads.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
 - Add targeted JET checks and a repeatable source audit for reassociation
   primitives. Extend reduction IR checks to the norm and matrix-vector loops.
-  Add a weekly seeded differential-fuzzing grid over
-  shapes, layouts, tiles, blocks and scalars, with independent norm oracles.
-- Generate the Xeon arithmetic digest at revision `c415069` and compare it
-  with the [archived Apple M1 baseline](../bench/results/2026-11-28_m1_validation/README.md).
+  Extend the weekly seeded differential items (`test/fuzz_tests.jl`), which
+  cover the matrix products, the structured Level 3 kernels and Level 2
+  with the four standard algorithms, to Level 1, the factorizations and the
+  compositions, to every `GEMM_TILES` tile and explicit blocks, to widened
+  algorithms with bounds that count stores, to pullbacks and `sumsq`, and to
+  nonfinite scalars and elements with the class rules of the design.
+- Generate Xeon and M1 arithmetic digests at one current revision and
+  compare them; the [archived Apple M1 baseline](../bench/results/2026-11-28_m1_validation/README.md)
+  is at `c415069`. Confirm the first result of the weekly digest comparison.
   Compare full grids on Zen 4 and Sapphire Rapids, including BFloat16.
   Explicit `Fast` lies outside the cross-machine bitwise contract.
 
@@ -52,15 +69,25 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements still needed
 
-- Measure transposed TRMV and TRSV with caller-owned scratch on a second
-  architecture. Distinguish an explicit Fast copy from copying inside the
-  selected vectorized kernel. Use the [M1 direct, supplied and forced-copy comparisons](../bench/results/2026-12-01_m1_seven/README.md)
-  to select orders near changes in the sign of the gain.
+- Validate the x86-64 orders from which Fast copies a strided vector for
+  transposed TRMV and TRSV (`fast_copy_order`,
+  [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
+  AVX2 CPU and a Zen CPU, and measure orders above 1024, where the Float64
+  solve lost. On the M1, test the lower candidates 256, 143 and 87 of the
+  [direct, supplied and forced-copy comparisons](../bench/results/2026-12-01_m1_seven/README.md)
+  and the types without a rule. Compare an explicit Fast copy with copying
+  inside the selected vectorized kernel.
 - Check the [matching-type strided AXPBY gains](../bench/results/2026-12-01_m1_seven/README.md)
   on another architecture before specializing unchanged-precision widening.
-- Measure small SYMM and HEMM on a second architecture before extending
-  automatic workspace borrowing. Measure the cost of first growth and reuse
-  for stepped arrays near the [M1 lower-triangle cases](../bench/results/2026-12-01_m1_seven/README.md).
+- Validate the x86-64 shapes at which small SYMM and HEMM borrow the task
+  workspace (`symm_task_shape`,
+  [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
+  AVX2 CPU, and measure rectangular products on the M1, whose rule holds
+  squares only. Above the general work threshold a product borrows whatever
+  its shape; on the Xeon right products of orders 64 and 96 with one eighth
+  as many rows lost 4 to 44% with the workspace: measure a shape condition
+  there. Measure the cost of first growth and reuse for stepped arrays near
+  the [M1 lower-triangle cases](../bench/results/2026-12-01_m1_seven/README.md).
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -97,8 +124,7 @@ explicit algorithm or an explicit `Fast` choice.
   the time and workspace tradeoff of forced packing with strided A.
 - Obtain independent calibrated comparisons of dense Float32 upper Cholesky.
   Repeat the dense two-caller and padded one-caller ComplexF32 measurements. [M1 panel measurements](../bench/results/2026-11-28_m1_panels/README.md) Profile HERK/TRSM stages for large matrices.
-- Validate weighted row-shape tuning on additional training distributions,
-  held-out shapes and CPUs before recommending it. Repeat the Float64 order-256 right normal solve on independent inputs and qualify left and transposed solves. Extend the [ComplexF64 order-64 comparison](../bench/results/2026-11-29_m1_triangle_reuse/README.md) beyond left normal solves.
+- Repeat the Float64 order-256 right normal solve on independent inputs and qualify left and transposed solves. Extend the [ComplexF64 order-64 comparison](../bench/results/2026-11-29_m1_triangle_reuse/README.md) beyond left normal solves.
 - Test the remaining Xeon-derived choices on M1 and, where missing, AVX2:
   elementwise alignment heads, norms of views, right TRSM tile width,
   transposed small-order solves, remainder order, small rank-k thresholds,
@@ -108,8 +134,8 @@ explicit algorithm or an explicit `Fast` choice.
 - Validate on the M1 and a rented x86 and AArch64 CPU the choices fitted only
   on the Xeon W-2145: `TRSV_REFERENCE_ORDERS`, `TRSV_FAST_BLOCK`,
   `FAST_SYMV_DEFAULT_ORDERS`, the Float64 `SYMV_ROW_VECTORS`, the narrow left
-  TRSM tiles, the partial row blocks of TRSM and TRMM tiles, `TRMM_RIGHT_PACK`
-  and the leftover blocks of the right TRMM groups, `TRTRI_FAST_UNBLOCKED_ORDER`,
+  TRSM tiles, the partial row blocks of TRSM and TRMM tiles, the leftover
+  blocks of the right TRMM groups, `TRTRI_FAST_UNBLOCKED_ORDER`,
   `SYMM_DENSE_PANELS` and `SYMM_DENSE_THIN`, `SWAP_GROUP_BYTES`, the column
   blocks of the GETRF panel, and the stride thresholds of the default and
   `:avx2` GEMM families. Time the small default `sycong!`/`hecong!` routes
@@ -121,9 +147,16 @@ explicit algorithm or an explicit `Fast` choice.
   their accumulators may spill), `TRMM_LEFT_PACK_ORDER`, the narrow complex
   GEMM tiles (`NARROW_COMPLEX_VECTORS`), the split masked complex edge load,
   the ComplexF64 row-panel gathers in pairs, `SYMM_THIN`, and the ComplexF64
-  `a_rows` and `rank_k_small` thresholds. Measure `BySize` and `Tuned()`
-  complex left TRMM, which keep the profile's tile for `op(A) = A`, against
-  the default tiles.
+  `a_rows` and `rank_k_small` thresholds.
+- Validate on a second AVX-512 CPU the orders from which a complex left TRMM
+  with `op(A) = A` keeps the default tile under an `:avx512` profile
+  (`TRMM_WIDE_PROFILE_ORDERS`,
+  [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)), and
+  measure the `:avx2` and `:neon` profiles and an explicit `BySize`, which
+  keep the profile's tile, in the same way. At order 8 the `:avx512` tile
+  took 1.2 to 1.4 times the time of the default tile for Float64 and
+  ComplexF32, with one order and one seed measured: measure orders 2 to 16
+  for every type.
 - Obtain a calibrated [short Float64 IAMAX repeat](../bench/results/2026-11-28_m1_kernels/iamax-repeats/README.md). Check the Float32 length and layout dependence before choosing a short-vector implementation.
   Repeat the checked scalar NRM2 measurements at large Float64 scales and
   confirm the Float64 crossover on fresh images and other CPUs before
@@ -229,10 +262,17 @@ explicit algorithm or an explicit `Fast` choice.
   the tests so that a small call leaves early.
 - Further gaps to MKL of calls without an algorithm in the Xeon comparison
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
-  `symv!` with β = 0 at order 127 (1.2 to 1.4), `ger!`, `her!` and `syr!`
-  held in L2 (1.2 to 1.5), and Float64 `dot` held in L1 (1.2 times
-  OpenBLAS). A call with `Fast` and strided vectors of length 0 takes 32 ns
-  against 18 ns with the default algorithm.
+  `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held
+  in L1 (1.2 times OpenBLAS).
+- Real `symv!` on the lower triangle takes 1.8 to 2.1 times the time of MKL
+  for `Float64` at orders 31 to 256 on the Xeon W-2145 at `a25cbd52`, for
+  both β = 0 and β ≠ 0, with or without a workspace (order 32: 254 ns
+  against 120 ns; order 128: 1549 against 850), and 1.5 to 2.2 times for
+  `Float32`; the upper triangle takes 1.24 to 1.66 times, and `hemv!` is at
+  parity. Order 127 is the most favourable (1.4). `Float32` order 63 costs
+  1.75 times order 64 in both triangles. Profile the lower fused-column
+  kernel at orders that are multiples of eight, where the upper kernel is
+  25% faster on the same data.
 
 ## Kernel and compilation experiments
 
@@ -260,12 +300,12 @@ explicit algorithm or an explicit `Fast` choice.
   noncontiguous matrix operands. Include the canonical drivers used by
   `gemm!`, `syrk!` and `gemmt!`. At orders 2–4, compare complex
   canonical addressing with a direct call on the view.
-- Measure image size, build time and peak memory on the current workload on x86.
-  The earlier [Xeon image study](../bench/results/2026-11-26_image_size.md)
-  used `e2157bf`, which precompiled implicit wide tiles for additional
-  Level 3 kernels. Compare the
-  remaining tile variants and heap compression against first-call time,
-  process memory and disk usage.
+- Repeat the breakdown of the [Xeon image study](../bench/results/2026-11-26_image_size.md)
+  on the current workload: that study used `e2157bf`, which precompiled
+  implicit wide tiles for additional Level 3 kernels, and the current native
+  image builds in 16 minutes with a peak of 9.7 GB and takes 0.66 GB.
+  Compare the remaining tile variants and heap compression against
+  first-call time, process memory and disk usage.
 - Send Julia a reproducible case for duplicated inlined `llvmcall` bodies
   across image partitions, with the counts from the Xeon image study.
 - On Julia 1.14.0-beta1 the workload of Float64 takes 47 minutes to build
@@ -285,15 +325,12 @@ explicit algorithm or an explicit `Fast` choice.
   on a quiet host for the disturbed MKL Level 1 and composition records,
   the missing OpenBLAS composition pairs, the full factorization suite,
   and incomplete two-caller Level 3 and composition runs. Extend to
-  non-focus grids and other CPUs.
-- Check the [plain GEMM shape rule](../bench/results/2026-11-22_plain_shapes.md)
-  on other x86 CPUs with `bench/plain_calls.jl grid`. Include transposed
-  operands where the faster tile depends on the inner dimension.
+  non-focus grids and other CPUs. Its factorization cell for Float64
+  `potrf!` of order 1024 (1.41 times MKL, a mean over both triangles in a
+  disturbed pass) did not reproduce on a quiet core at `a25cbd52`: 1.20 for
+  the upper and 0.77 for the lower triangle.
 - Add small contract cases for ignored components, zero scalars, mixed
-  activity and workspace thresholds. The remaining compilation of the
-  contract items is one entry specialization per kernel and array type: the
-  item for offset axes takes 61 s and the item for abstract element types
-  27 s on the Xeon, nearly all of it compilation.
+  activity and workspace thresholds.
 - Extend the TRSM suite to odd/power-of-two leading dimensions and more narrow
   and wide right-hand-side shapes.
 - Measure the limits of the acceptance rule for same-bits changes
@@ -310,9 +347,6 @@ explicit algorithm or an explicit `Fast` choice.
   compilation per type to the composition and factorization suites. Ensure
   each composition row records the workspace actually passed, including
   when the CLI requests a method without workspace.
-- Track the Enzyme items for strided views, factorizations, structured
-  triple chains and multiple ComplexF64 directions on CI. Split an item
-  if it approaches the 1,800-second timeout.
 - Extend the timing protocol for in-place Level 1 operations to collect
   at least 50 clock ticks per sample without changing their inputs.
 - Extend the [M1 comparison of Fast and the two measured-profile modes](../bench/results/2026-11-28_m1_validation/two-caller-and-neon/four-policies/README.md) beyond two-caller Float32 GEMM. Repeat the [M1 BLIS numerical check](../bench/results/2026-11-28_m1_backends/README.md)
@@ -333,12 +367,23 @@ explicit algorithm or an explicit `Fast` choice.
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
   for the other precisions and measure triangular tiles before setting stack-access limits. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
-- Add a persistent check of local documentation links outside Documenter.
-  Verify repository-side Pages configuration when deployment is requested.
-  The manual Docs workflow already builds and deploys the site.
-- Measure the current bounds-checked image build on a 16 GB CI runner
-  against the 90-minute job limit.
-- Choose the registration version and add citation metadata.
+- Verify repository-side Pages configuration when deployment is requested.
+  The manual Docs workflow already builds and deploys the site. The README
+  links to the Documenter sources until the site is deployed.
+- Choose the registration version and add citation metadata. Before
+  registration, decide the names of the workspace queries, which follow one
+  kernel of a family (`symm_workspace_size` serves `hemm!`,
+  `trsv_workspace_size` serves `trmv!`, `gemmt_workspace_size` serves the
+  rank-2k products) with `hegst_workspace_size` as the exception, and the
+  argument order `(T, n, m)` of the factor-solve queries, with the order
+  before the number of right-hand sides; the
+  [guide](src/guide.md#workspace) maps each kernel to its query.
+- Decide whether the measurement records stay in the package tree: 55 MB of
+  its 60 MB are `bench/results`, which every installation downloads. A
+  separate repository or branch would need the links of this plan, the
+  design and the source comments to follow.
+- Delete the stale `CompatHelper` and `dependabot` branches on the remote
+  (five and three on 2 December 2026).
 
 ## Defaults before publication
 
@@ -365,8 +410,20 @@ explicit algorithm or an explicit `Fast` choice.
   takes 1.17 times the earlier time at order 32 on the Xeon.
 - Compare the timed GEMM tile and explicit wide-product profiles on Zen 4
   or Zen 5, an AVX-512 CPU with one FMA unit and an AVX2 CPU. Use
-  `bench/plain_calls.jl grid` for GEMM and `bench/plain_kernels.jl` for
-  the other Level 3 kernels. Extend the [dense Float32 M1 tile comparison](../bench/results/2026-11-29_m1_float32_tiles/README.md) to the other BLAS types, padded operands and concurrent callers.
+  `bench/plain_calls.jl grid` for GEMM, which also checks the
+  [plain GEMM shape rule](../bench/results/2026-11-22_plain_shapes.md) and
+  the transposed operands where the faster tile depends on the inner
+  dimension, and `bench/plain_kernels.jl` for the other Level 3 kernels.
+  On the Xeon W-2145 at `a25cbd52` the calls of those kernels without an
+  algorithm take 1.4 to 2.3 times the time of MKL for Float64 (`syrk!`, left
+  `trsm!`, left `trmm!`) and 2.1 to 2.7 times for ComplexF64, and the
+  `:avx512` profile takes 0.48 to 0.84 of the plain time. Decide whether the
+  package image holds a second tile for them: the image of `e2157bf`, which
+  did, was 966 MB against 746 MB, and the calls then read the process tile
+  choice of `gemm!`. A first call with the `:avx512` profile compiles for 2 s
+  (`syrk!`) to 42 s (`symm!`, left `trsm!`) at order 96, because the image
+  holds no profile forms: measure a startup workload with explicit profiles
+  ([compilation guide](src/compilation.md)). Extend the [dense Float32 M1 tile comparison](../bench/results/2026-11-29_m1_float32_tiles/README.md) to the other BLAS types, padded operands and concurrent callers.
 - Validate explicit wide-product profiles for rectangular LU and QR and both
   triangles of the inverses on fresh shapes around the measured crossovers.
   Seed and record the inputs and alternate the order in which tiles are timed.
@@ -379,6 +436,44 @@ explicit algorithm or an explicit `Fast` choice.
   per lane ([design](design.md), section 3).
 - Write release notes that state the reproducibility rule per release and
   list the schedules of the defaults that depend on dimensions.
+
+## Measurements by machine
+
+The items above name the hardware that they need. This index groups them, so
+that one session on a machine can take all of its items
+([rented machines](../bench/README.md#3-rented-machines)).
+
+- Xeon W-2145 on a quiet host: the repeats of the Xeon comparison and the
+  full Level 1 and 2 grids against OpenBLAS and MKL; lower real SYMV; small
+  left solves with many right-hand sides and LU of orders 2 to 8; POTRI with
+  and without a workspace; the rectangular batch GEMV workspace comparison;
+  copy orders above 1024 and the general task-workspace shapes of SYMM; the
+  `:avx512` tile at orders 2 to 16; image size, build time and first-call
+  cost of the tile variants and of a startup workload with profiles.
+- Apple M1: the defaults and Fast thresholds fitted on the Xeon (the lists
+  under "Measurements still needed" and "Defaults before publication");
+  rectangular SYMM borrowing and the lower copy orders of transposed TRMV
+  and TRSV; upper Float32 SYMV remainders and the fused-column crossovers;
+  the Level 1 pairs, long vectors and two-caller Level 3 shapes still
+  missing; alignment heads; the limits of the same-bits acceptance rule on
+  padded images; the small `sycong!` and `hecong!` routes.
+- An AVX2 CPU: the x86-64 rules set on the Xeon (`fast_copy_order`,
+  `symm_task_shape`, right TRSM and TRMM packing, `TRSM_LEFT_ROWS`,
+  `TRSV_FAST_ORDER`, `SYMV_STACK_BYTES`, `GETRF_SCALAR_ORDER`); the `:avx2`
+  profile's tiles, thresholds and stride rules; three-column narrow complex
+  tiles; the timed GEMM tile.
+- Zen 4 or Zen 5: the arithmetic digests with BFloat16; the timed GEMM tile
+  and the wide-product profiles; the measured profile against `:avx512`;
+  the complex choices fitted on the Xeon; the ComplexF64 `nrm2` placement
+  question; the placement limits on a second x86 CPU.
+- A second AVX-512 CPU (Sapphire Rapids, or one with a single FMA unit): the
+  digests; the left TRSM thresholds of the default and of the `:avx512`
+  profile; `TRMM_WIDE_PROFILE_ORDERS`; the GEMM tile comparison.
+- Graviton 3 or 4, or another Neoverse CPU: the lowering of masked loads and
+  stores to SVE; the NEON profile's cutoffs (ComplexF32, the Float64 NN
+  packing boundary) and TRSM column-order thresholds; the narrow diagonal
+  tile of left lower Float32 TRMM; the complex choices fitted on the Xeon;
+  the ArmPL smoke test.
 
 ## Interfaces and research requiring a caller or a separate design
 

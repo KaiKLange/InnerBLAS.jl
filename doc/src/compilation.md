@@ -90,6 +90,17 @@ order. An empty list skips all type workloads. Remove the key to restore the
 four-type default. Julia selects a compatible cache for the preference and
 builds one when necessary. Other types still compile on demand.
 
+Julia keeps one package image per set of compilation flags. `Pkg.test` forces
+bounds checks unless told otherwise, so the tests of a package that depends
+on InnerBLAS build a second image, in every CI job without a cache; `-g2`,
+`--inline=no` and another `--cpu-target` do the same. The preference above,
+in a `LocalPreferences.toml` beside the `Project.toml` of the package under
+test, applies to its `Pkg.test` runs too and bounds this cost: the `Float64`
+image for a generic x86-64 target builds in 4 minutes on a Xeon W-2145 with
+a peak of 2.6 GB and takes 133 MB, where the native image of the four types
+builds in 16 minutes with a peak of 9.7 GB and takes 0.66 GB. `JULIA_MAX_NUM_PRECOMPILE_FILES` limits how many images of a
+package Julia keeps (10 by default).
+
 For development, the existing PrecompileTools preference
 `precompile_workload = false` disables the core workload. Restore it before
 checking image reuse. Preferences affect cached coverage; they do not change
