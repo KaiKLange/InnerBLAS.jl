@@ -94,6 +94,9 @@ flags, the arrays, the dimensions, the algorithm and the compute type are
 checked once, before any write. `X` must not alias `A`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
 the default of `trsv!` for the element types,
 [`default_algorithm(trsv_batch!, A, X)`](@ref default_algorithm).
+[`Widened`](@ref) is accepted over `Reference()` and over `Fast()`; a widened
+`Vectorized` raises an `ArgumentError`, because the batch has no workspace
+for the copy of `x` that it needs.
 
 Raises the errors of `trsv!`, with a `DimensionMismatch` unless the sizes
 and the batch counts fit.

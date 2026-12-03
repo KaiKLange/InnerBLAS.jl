@@ -133,6 +133,9 @@ function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Num
     f(C.uplo, trans, A.uplo, α, parent(A), basis, β, parent(C), ws, alg)
     return C
 end
+default_algorithm(::typeof(congruence!), A::AbstractMatrix, U::AbstractMatrix,
+                  C::AbstractMatrix) = default_algorithm(sycong!, A, U, C)
+array_kinds(::typeof(congruence!)) = (:matrix, :matrix, :matrix)
 
 function congruence_form(A::SymmetricWrapper, U::AbstractMatrix, C::SymmetricWrapper)
     herm = eltype(A) <: Real ? C isa LinearAlgebra.Hermitian : A isa LinearAlgebra.Hermitian

@@ -32,7 +32,13 @@ For example
 that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`. QR, factor-solve,
 three-matrix product and congruence queries also raise an `ArgumentError` if the depth exceeds `typemax(Int)`.
 """
-rounding_depth(f, alg::Algorithm, T::Type, dims...) = throw_algorithm(nameof(f), alg)
+rounding_depth(f, alg::Algorithm, T::Type, dims...) =
+    throw_accuracy_query(:rounding_depth, f, alg, length(dims))
+@noinline throw_accuracy_query(query::Symbol, f, alg::Algorithm, n::Int) =
+    throw(ArgumentError("$query: no method for $f with the algorithm " *
+                        "$(nameof(typeof(alg))) and $n arguments after the compute " *
+                        "type; the function, the algorithm or the number of scalars " *
+                        "and dimensions is not supported"))
 
 """
     underflow_weight(kernel, alg::Algorithm, T::Type, scalars..., dims...) -> Real
@@ -57,7 +63,8 @@ kernel rejects raises the kernel's `ArgumentError`. A weight that is not
 an integer is returned as a `Float64` upper bound: each operation is rounded
 to nearest and then increased by one unit in the last place.
 """
-underflow_weight(f, alg::Algorithm, T::Type, args...) = throw_algorithm(nameof(f), alg)
+underflow_weight(f, alg::Algorithm, T::Type, args...) =
+    throw_accuracy_query(:underflow_weight, f, alg, length(args))
 
 # Upper bounds in Float64. `up` returns a value at least `a` for `a >= 0`; the
 # arguments of `mul_up` and `add_up` must already be upper bounds, and the

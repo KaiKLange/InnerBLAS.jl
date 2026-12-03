@@ -32,8 +32,9 @@ is that of `default_algorithm(kernel, arrays...)` for arrays of these
 element types, which depends on the types alone, so a caller can choose an
 algorithm, or size a workspace with the default, before it has the arrays:
 `default_algorithm(gemm!, Float64)`. A number of types
-other than one or the number of array arguments raises an `ArgumentError`;
-`rotg` has no method.
+other than one or the number of array arguments raises an `ArgumentError`,
+as does a function without a default algorithm. `rotg`, whose arguments are
+numbers, returns `Reference()`.
 """
 function default_algorithm(kernel, T::Type, Ts::Type...)
     kinds = array_kinds(kernel)
@@ -44,8 +45,13 @@ function default_algorithm(kernel, T::Type, Ts::Type...)
     return default_algorithm(kernel, map(no_elements, kinds, types)...)
 end
 
+default_algorithm(::typeof(rotg), ::Type, ::Type...) = Reference()
+
 # The kinds of the array arguments of each kernel, in the order of its
 # arguments.
+array_kinds(kernel) = throw_no_default(kernel)
+@noinline throw_no_default(kernel) =
+    throw(ArgumentError("default_algorithm: $kernel has no default algorithm"))
 array_kinds(::Union{typeof(asum),typeof(iamax),typeof(nrm2),typeof(sumsq),typeof(scal!),
                     typeof(fill!)}) = (:vector,)
 array_kinds(::Union{DotKernel,typeof(axpy!),typeof(axpby!),typeof(rot!),typeof(copy!),

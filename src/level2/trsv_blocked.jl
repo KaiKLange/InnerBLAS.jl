@@ -17,7 +17,8 @@
 The algorithm of `trsv!` with `op(A)` transposed that [`Fast`](@ref) selects
 for a BLAS element type (src/level2/trsv_blocked.jl): blocks of
 `TRSV_FAST_BLOCK` unknowns, the terms of the unknowns before a block by
-`gemv!` with `Vectorized{W,U}`, the diagonal block by the default kernel.
+`gemv!` with `Vectorized{W,U}`, the diagonal block by the `trsv!` kernel of
+`Vectorized{W,U}`.
 Internal; it needs no workspace.
 """
 struct BlockedTrsv{W,U} <: Algorithm

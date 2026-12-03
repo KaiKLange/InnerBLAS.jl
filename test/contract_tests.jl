@@ -135,7 +135,12 @@ end
           IB.default_algorithm(IB.getrs!, ComplexF32)
     @test IB.default_algorithm(IB.ger!, Float32, Float32, Float64) === IB.Reference()
     @test_throws ArgumentError IB.default_algorithm(IB.gemm!, Float64, Float64)
-    @test_throws MethodError IB.default_algorithm(IB.rotg, Float64)
+    @test IB.default_algorithm(IB.rotg, Float64) === IB.Reference()
+    @test IB.default_algorithm(IB.congruence!, ComplexF32) ===
+          IB.default_algorithm(IB.sycong!, ComplexF32)
+    @test_throws ArgumentError IB.default_algorithm(sin, Float64)
+    @test_throws ArgumentError IB.rounding_depth(sin, IB.Reference(), Float64, 3)
+    @test_throws ArgumentError IB.rounding_depth(IB.asum, IB.Reference(), Float64, 3, 4)
     # The profile of the defaults.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         p = IB.gemm_profile(T, :default)
