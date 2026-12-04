@@ -1935,10 +1935,14 @@ columns, of which the orders 384 to 2048 are above `kc`
 [record](../bench/results/2026-12-04_xeon_trsm_left/README.md)): with the
 tiles of the `:avx512` profile and `op(A)` transposed, the packed solve of a
 `B` of 8 to 32 columns took 1.0 to 5.9 times the unpacked time above `kc`,
-so that profile packs such solves from 64 columns for Float64 and from 128
-for the other types. On this grid the driver that the tables select takes
-at most 1.6 times the time of the faster one; the largest losses are
-solves of 12 to 96 columns that the tables keep unpacked. Narrower solves need
+so that profile packs such solves from 56 columns for Float64, from 64 for
+Float32 and ComplexF64 and from 96 for ComplexF32, with a least work
+`m² n` for the last three. On this grid the driver that the tables select
+takes at most 1.25 times the time of the faster one, and at most 1.4 times
+at the other orders and column counts of the record, except for a Float64
+`B` of 8 columns with `op(A) = A` at orders 1664 to 1920 (up to 1.8
+times), below the order 2048 from which the unpacked solve takes the
+column form. Narrower solves need
 a matching threshold; below `kc`, the packing rules select transposed A. A power-of-two column
 stride of B still packs by the stride threshold. The threshold combines size,
 a stride-based cache-span estimate, and a condition for columns not aligned to

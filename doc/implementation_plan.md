@@ -190,15 +190,18 @@ explicit algorithm or an explicit `Fast` choice.
   Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
-- Refit the left thresholds of `TRSM_THRESHOLDS` where the
-  [Xeon grid](../bench/results/2026-12-04_xeon_trsm_left/README.md) shows
-  the selected driver at 1.2 to 1.6 times the time of the other: real
-  solves of 12 to 32 columns from order 768 with the default tiles,
-  Float32 and ComplexF64 transposed solves of 64 to 96 columns and
-  ComplexF32 solves of 8 to 16 columns with those of `:avx512`, and
-  ComplexF32 conjugated solves of at least 384 columns below `kc`. Check
-  candidates on held-out orders and column counts and on dense and padded
-  operands.
+- Left `trsm!` with a workspace, after the refit of the left thresholds
+  of `TRSM_THRESHOLDS`
+  ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):
+  a Float64 `B` of 8 columns with `op(A) = A` at orders 1664 to 1920 stays
+  unpacked at up to 1.8 times the packed time, because packing 8 columns
+  loses from order 2048, where the unpacked solve takes the column form;
+  test the column form below order 2048 and an upper order for the
+  packing rule. Time the other three types between 8 and 16 columns at
+  orders 1280 to 2048, where the Float64 solves changed most. Examine the
+  single orders at which the packed solve wins by more than at their
+  neighbors (448 for Float64 and ComplexF32, 640 for Float32). Validate
+  the refitted thresholds on the M1 and on an AVX2 CPU.
 - Measure the register-tile column blocks of the GETRF panel in the lower
   POTRF panel.
 - Validate `Fast(trmm_pack_columns=32)` with four Float64 callers and on other

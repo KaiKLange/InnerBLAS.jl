@@ -109,30 +109,34 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     # precision.
     r = PackThreshold(256, 320, 0, 0),
     complex_right(u=TRSM_NO_PACKING, k=96) = near(by_stride(640 * 1024, 128, r, u), k),
-    # Left solves of an order above kc, from timings on the Xeon W-2145 at
-    # orders 384 to 2048 and 8 to 1024 columns
-    # (`bench/trsm_left_thresholds.jl`). Where these thresholds do not
-    # pack, the packed solve took 0.6 to 2.9 times the unpacked time with
-    # the default tiles and 0.6 to 5.9 times with those of the `:avx512`
-    # profile with `op(A)` transposed; the selected driver took at most 1.6
-    # times the time of the faster one.
-    f32_large = PackThreshold(512, 12, 0, 18 * 10^6),
-    c32_large_t = PackThreshold(0, 48, 0, 6 * 10^6),
-    c64_large_t = PackThreshold(0, 8, 0, 128 * 10^6),
+    # Left solves, from timings on the Xeon W-2145 at orders 64 to 2048 and
+    # 8 to 1024 columns (`bench/trsm_left_thresholds.jl`), checked at other
+    # orders and column counts. Above kc, the packed solve of a `B` of 8
+    # columns took up to 2.9 times the unpacked time with the default tiles
+    # and up to 5.9 times with those of the `:avx512` profile with `op(A)`
+    # transposed. With these thresholds the selected driver took at most
+    # 1.25 times the time of the faster one on that grid and 1.4 times at
+    # the other shapes, except for a Float64 `B` of 8 columns at orders 1664
+    # to 1920 with `op(A) = A` (up to 1.8 times): from order 2048 the
+    # unpacked solve takes the column form (`TRSM_COLUMN_ORDERS`), and
+    # packing 8 columns there took 1.0 to 1.4 times its time.
+    f32_large = PackThreshold(512, 12, 0, 16 * 10^6),
+    c32_large_t = PackThreshold(0, 96, 0, 0),
+    c64_large_t = PackThreshold(0, 64, 0, 96 * 10^6),
     default = (Float32=(left=(large(by_size(PackThreshold(512, 64, 0, 0)),
-                                    PackThreshold(512, 12, 0, 60 * 10^6)),
-                              large(by_size(PackThreshold(0, 64, 0, 32^3)),
-                                    PackThreshold(0, 48, 0, 0))),
+                                    PackThreshold(512, 12, 0, 48 * 10^6)),
+                              large(by_size(PackThreshold(0, 48, 0, 32^3)),
+                                    PackThreshold(768, 32, 0, 0))),
                         right=both(near(by_stride(1024 * 1024, 64), 64))),
-               Float64=(left=(large(never, PackThreshold(384, 16, 0, 24 * 10^6)),
-                              large(by_size(PackThreshold(0, 128, 0, 32^3)),
-                                    PackThreshold(0, 32, 0, 32^3))),
+               Float64=(left=(large(never, PackThreshold(384, 9, 0, 20 * 10^6)),
+                              large(by_size(PackThreshold(0, 64, 0, 32^3)),
+                                    PackThreshold(0, 24, 0, 8 * 10^6))),
                         right=(near(by_stride(768 * 1024, 160, TRSM_NO_PACKING,
                                               PackThreshold(64, 256, 0, 0))),
                                near(by_stride(640 * 1024, 128, TRSM_NO_PACKING,
                                               PackThreshold(8, 128, 0, 0))))),
-               ComplexF32=(left=(large(never, PackThreshold(0, 24, 0, 8 * 10^6)),
-                                 large(never, c32_large_t)),
+               ComplexF32=(left=(large(never, PackThreshold(0, 16, 0, 3 * 10^6)),
+                                 large(by_size(PackThreshold(48, 128, 0, 0)), c32_large_t)),
                            right=(complex_right(PackThreshold(256, 192, 0, 0), 64),
                                   complex_right(PackThreshold(0, 64, 0, 0), 64))),
                ComplexF64=(left=(large(never, PackThreshold(0, 16, 0, 20 * 10^6)),
@@ -149,23 +153,23 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     (default=default, avx2=default,
      avx512=(Float32=(left=(large(never, f32_large),
                             large(by_size(PackThreshold(256, 256, 0, 0)),
-                                  PackThreshold(0, 128, 0, 0))),
+                                  PackThreshold(0, 64, 0, 24 * 10^6))),
                       right=both(near(tuned_real, 128))),
-             Float64=(left=(large(by_size(PackThreshold(96, 64, 96, 0)),
-                                  PackThreshold(384, 12, 0, 6 * 10^6)),
-                            large(by_size(PackThreshold(96, 128, 0, 0)),
-                                  PackThreshold(0, 64, 0, 0))),
+             Float64=(left=(large(by_size(PackThreshold(96, 48, 96, 0)),
+                                  PackThreshold(384, 9, 0, 6 * 10^6)),
+                            large(by_size(PackThreshold(96, 80, 0, 0)),
+                                  PackThreshold(0, 56, 0, 0))),
                       right=(near(tuned_real, 128), tuned_real)),
-             ComplexF32=(left=(large(by_size(PackThreshold(448, 48, 448, 0)),
-                                     PackThreshold(512, 12, 0, 4_500_000)),
-                               large(by_size(PackThreshold(384, 128, 0, 0)),
-                                     PackThreshold(384, 128, 0, 0))),
+             ComplexF32=(left=(large(by_size(PackThreshold(384, 64, 0, 0)),
+                                     PackThreshold(512, 8, 0, 3 * 10^6)),
+                               large(by_size(PackThreshold(48, 160, 0, 0)),
+                                     PackThreshold(384, 96, 0, 18 * 10^6))),
                          right=(tuned_complex(),
                                 tuned_complex(PackThreshold(0, 0, 0, 160^3)))),
              ComplexF64=(left=(large(by_size(PackThreshold(256, 0, 256, 160^3)),
                                      PackThreshold(384, 12, 0, 0)),
-                               large(by_size(PackThreshold(256, 256, 0, 0)),
-                                     PackThreshold(448, 128, 0, 0))),
+                               large(by_size(PackThreshold(384, 192, 0, 0)),
+                                     PackThreshold(0, 64, 0, 100 * 10^6))),
                          right=(near(tuned_complex(), 128), tuned_complex()))),
      neon=default)
 end

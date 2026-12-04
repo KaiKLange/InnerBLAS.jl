@@ -389,16 +389,25 @@ end
     @test !IB.trsm_packs(large, Float16, true, false, 2048, 64, 8, true)
     # The default thresholds, from TRSM_THRESHOLDS.
     f32, f64 = (IB.default_algorithm(IB.trsm!, T).left for T in (Float32, Float64))
-    @test IB.trsm_packs(f32, Float32, true, false, 2048, 16, 8, true)
-    @test !IB.trsm_packs(f32, Float32, true, false, 2048, 12, 8, true)
+    @test IB.trsm_packs(f32, Float32, true, false, 2048, 12, 8, true)
+    @test !IB.trsm_packs(f32, Float32, true, false, 2048, 8, 8, true)
     @test !IB.trsm_packs(f32, Float32, true, false, 1024, 12, 8, true)
     @test IB.trsm_packs(f32, Float32, true, false, 512, 64, 8, true)
     @test !IB.trsm_packs(f32, Float32, true, false, 448, 192, 8, true)
     @test !IB.trsm_packs(f32, Float32, true, true, 512, 47, 8, true)
     @test IB.trsm_packs(f32, Float32, true, true, 512, 48, 8, true)
+    @test !IB.trsm_packs(f32, Float32, true, true, 767, 32, 8, true)
+    @test IB.trsm_packs(f32, Float32, true, true, 768, 32, 8, true)
     @test !IB.trsm_packs(f64, Float64, true, false, 383, 256, 8, true)
     @test IB.trsm_packs(f64, Float64, true, false, 384, 256, 8, true)
     @test !IB.trsm_packs(f64, Float64, true, false, 448, 64, 8, true)
+    @test IB.trsm_packs(f64, Float64, true, false, 1536, 9, 8, true)
+    @test !IB.trsm_packs(f64, Float64, true, false, 1536, 8, 8, true)
+    @test !IB.trsm_packs(f64, Float64, true, false, 1280, 12, 8, true)
+    @test !IB.trsm_packs(f64, Float64, true, true, 512, 24, 8, true)
+    @test IB.trsm_packs(f64, Float64, true, true, 768, 24, 8, true)
+    @test IB.trsm_packs(f64, Float64, true, true, 64, 64, 8, true)
+    @test !IB.trsm_packs(f64, Float64, true, true, 64, 63, 8, true)
     forced = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(z), IB.TrsmThreshold(z))
     @test IB.trsm_packs(forced, Float64, true, true, 257, 1, 8, true)
     for k in (257, 600), n in 1:6
@@ -872,12 +881,17 @@ end
     const IB = InnerBLAS
     rng = StableRNG(20261107)
     left = IB.gemm_profile(ComplexF32, :avx512).trsm.left
-    # From 384 rows and 128 columns with op(A) transposed.
-    for (m, n, packs) in ((384, 128, true), (383, 128, false), (384, 127, false),
-                          (600, 300, true))
+    # With op(A) transposed: from order 48 with 160 columns, and from order
+    # 384 with 96 columns and a work m²n of 18e6.
+    for (m, n, packs) in ((384, 128, true), (384, 123, true), (384, 122, false),
+                          (383, 128, false), (48, 160, true), (47, 160, false),
+                          (48, 159, false), (600, 300, true))
         @test IB.trsm_packs(left, ComplexF32, true, true, m, n, 0, true) == packs
     end
-    @test !IB.trsm_packs(left, ComplexF32, true, false, 384, 128, 0, true)
+    # With op(A) = A: from order 384 with 64 columns.
+    @test IB.trsm_packs(left, ComplexF32, true, false, 384, 64, 0, true)
+    @test !IB.trsm_packs(left, ComplexF32, true, false, 383, 64, 0, true)
+    @test !IB.trsm_packs(left, ComplexF32, true, false, 384, 63, 0, true)
     A, B = trsm_operands(rng, ComplexF32, 'L', 'U', 'N', 384, 128)
     for flag in ('T', 'C')
         expected = IB.trsm!('L', 'U', flag, 'N', 0.7, A, copy(B), IB.Reference())
