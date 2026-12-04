@@ -1,7 +1,7 @@
 # Backend adapters (bench/README.md, section 2.1). Each adapter gives the
 # kernels the same calls, reports its version and configuration, confirms that
 # its configuration took effect, and states the rounding depth and underflow
-# weight that justify its accuracy bound (section 3.1). Standard library and
+# weight that justify its accuracy bound (section 1.3). Standard library and
 # InnerBLAS only, so that the test suite can include it; the MKL, AOCL and BLIS
 # backends load MKL.jl, AOCL.jl and BLISBLAS.jl from the benchmark environment
 # when they are prepared, and the ArmPL backend forwards to a library path.
@@ -57,8 +57,9 @@ InnerBLASBackend() = InnerBLASBackend{:default}()
     LibraryBackend <: Backend
 
 A BLAS library behind the `LinearAlgebra.BLAS` wrappers, which forward through
-libblastrampoline to one library per process: [`OpenBLASBackend`](@ref) or
-[`MKLBackend`](@ref), with one BLAS thread. The kernels are the same calls for
+libblastrampoline to one library per process: [`OpenBLASBackend`](@ref),
+[`MKLBackend`](@ref), [`AOCLBackend`](@ref), [`ArmPLBackend`](@ref) or
+[`BLISBackend`](@ref), with one BLAS thread. The kernels are the same calls for
 every library. Their bounds assume classical arithmetic in the input
 precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k`
@@ -231,7 +232,9 @@ end
 The backend with what its mode needs measured before the calibration: for
 `innerblas-tuned` and `innerblas-profile`, `tuned_profile(T)` of each BLAS
 type among `eltypes`, measured once in this process and stored in the
-backend; every other backend unchanged.
+backend; for `innerblas-plain`, the tile of `gemm!` that the process chose
+for each BLAS type among `eltypes` (`plain_tile`, which times the tiles when
+no earlier call has); every other backend unchanged.
 """
 resolve_backend(b::Backend, eltypes) = b
 function resolve_backend(::InnerBLASBackend{M}, eltypes) where {M}
@@ -770,9 +773,9 @@ end
 """
     depth_weight(backend, op::Symbol, T, α, dims...; β = 0) -> (D, μ, justified)
 
-The rounding depth `D` and underflow weight `μ` of the backend's `op`
-(`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2`, `:rot!`,
-`:gemv!`, `:gemm!`, `:gemmt!`, `:syrk!`, `:herk!`, `:syr2k!`, `:her2k!`, `:ger!` or `:gerc!`) in the compute type `T`, with the scalar `α` (ignored by kernels
+The rounding depth `D` and underflow weight `μ` of the backend's `op` (a
+kernel of the harness, such as `:dotc`, `:gemv!`, `:gemm!`, `:trsm!`,
+`:potrs!` or `:sycong!`) in the compute type `T`, with the scalar `α` (ignored by kernels
 without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
 whether the bound is justified. The
 dimensions are those of `InnerBLAS.rounding_depth`. For InnerBLAS, `alg` is
@@ -796,9 +799,10 @@ end
 # The compositions, whose kernels state a depth but no underflow weight.
 const COMPOSITION_OPS = (:sycong!, :hecong!, :sygst!, :hegst!)
 
-# The underflow weight of a composition: that of the classical product with
-# α applied after the accumulation, `|α| k + 2`, with `k` twice the largest
-# dimension for the two products of the composition. An assumption, as for
+# The underflow weight of a composition: an allowance above that of the
+# classical product with α applied after the accumulation,
+# `(|α| + 1) k + 2`, with `k` twice the largest dimension for the two
+# products of the composition, times `√2` for a complex type. An assumption, as for
 # the libraries: the inputs of the harness do not underflow, and the term
 # `μ η` of the bound is then far below the term of the depth.
 composition_weight(::Type{T}, α, dims::Integer...) where {T} =

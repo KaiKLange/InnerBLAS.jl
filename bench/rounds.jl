@@ -52,8 +52,8 @@ end
 
 """
     time_rounds(backend, case, make_ops, callers; rounds, seconds_per_round)
-        -> (; seconds_median, seconds_min, slowest_median, calls_per_second,
-             batch, results, allocated)
+        -> (; seconds_median, seconds_min, slowest_median, slowest_min,
+             calls_per_second, batch, results, allocated)
 
 Time `case` with `callers` concurrent callers, one per Julia thread, each with
 its own operands from `make_ops()`. Every round restores the operands, passes

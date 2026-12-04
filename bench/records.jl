@@ -84,8 +84,10 @@ end
 
 The number of partitions of the package image of InnerBLAS loaded in this
 process, read from the header that Julia writes into the image: the number of
-threads that compiled it, `JULIA_IMAGE_THREADS` if set and otherwise half the
-CPU threads available to the compiling process. Julia optimizes each partition
+threads that compiled it. The package sets one image thread for its own
+precompilation (`src/precompile.jl`), so the count is 1 on Julia 1.13
+whatever `JULIA_IMAGE_THREADS` holds; a system image that includes the
+package keeps the setting of its builder. Julia optimizes each partition
 on its own, and a function or a constant of another partition is an external
 declaration to it. Partition count can therefore change generated code and
 instruction placement without changing the arithmetic. Return 0 if InnerBLAS is not
@@ -126,11 +128,12 @@ end
     record_header(; suite, backend, backend_version, backend_config, callers, t_min,
                   input_seed, order_seed, compare_id = "", pass = 1, position = 1,
                   calibration_before = Dict(), calibration_after = Dict(),
-                  extra = Dict()) -> Dict
+                  extra = Dict(), source_state = git_state()) -> Dict
 
 The top-level fields of a measurement record: run identity, machine, source,
 dependencies, settings and seeds. `extra` adds run-specific fields, such as the
-calibration drift.
+calibration drift. `source_state` is the source identity of the record, by
+default the state of the repository at the call.
 """
 function record_header(; suite::AbstractString, backend::AbstractString,
                        backend_version::AbstractString, backend_config::AbstractString,

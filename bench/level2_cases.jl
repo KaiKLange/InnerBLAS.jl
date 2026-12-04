@@ -1,8 +1,8 @@
 # Shared full and bounded Level 2 grids. `layout_orders` are the orders whose
 # GEMV, GER, SYMV, SYR and SYR2 cases are repeated with stride-two vectors at
 # offset one and with generic vectors, and whose TRSV and TRMV cases are
-# repeated with generic vectors; `odd` are stored GEMV shapes m × n with an odd
-# column count, used as stored and transposed, as `tall` is.
+# repeated with generic vectors; `odd` are further stored GEMV shapes m × n,
+# most with an odd column count, used as stored and transposed, as `tall` is.
 function level2_cases(eltypes, square, tall; triangular_layouts=((1, 0), (2, 1)),
                       layout_orders=Int[], odd=Tuple{Int,Int}[])
     list = Case[]

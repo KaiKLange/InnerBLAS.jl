@@ -136,7 +136,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     share = composed ? callers : 1
     copies = reads_output(c) && row["policy"] in ("batch", "rounds") ? row["batch"] : 1
     timed_footprint = k.footprint / share + (copies - 1) * output_bytes(c, ops)
-    # Float16 arithmetic runs in Float32 or Float64 (doc/design.md, section 3),
+    # Float16 arithmetic runs in Float32 or Float64 (doc/design.md, section 2),
     # so a Float16 case takes the Float32 peak.
     realtype = real(T) === Float16 ? "Float32" : string(real(T))
     rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,

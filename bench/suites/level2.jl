@@ -1,5 +1,5 @@
 # Suite of level 2 kernels (bench/README.md, section 2.4): gemv! on square
-# matrices of every size from 1 to 64 and powers of two up to 4096, and on tall
+# matrices of every size from 0 to 64 and powers of two up to 4096, and on tall
 # matrices with m = 2^10, 2^14 and 2^18 rows and n in {1, 2, 4, 8, 16, 32}
 # columns, used as stored and transposed; every transpose flag, and β in
 # {0, 1, other}; the rank-one update ger! on the square and tall
