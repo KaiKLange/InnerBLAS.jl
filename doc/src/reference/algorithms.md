@@ -6,7 +6,7 @@ CurrentModule = InnerBLAS
 
 Algorithms select arithmetic schedules and carry their parameters. These
 docstrings define the constructors, supported combinations and default vector
-widths. The [guide](../guide.md#algorithms) explains how to choose an algorithm;
+widths. The [guide](../guide.md#Algorithms) explains how to choose an algorithm;
 [Fast policy](../fast_policy.md) lists Fast's schedule selections.
 
 ```@docs

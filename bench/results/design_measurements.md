@@ -54,7 +54,7 @@ nothing on larger matrices. Against OpenBLAS at orders 8 to 2048:
 | ComplexF64 | 0.52 to 1.25 | |
 | ComplexF32 | 0.86 to 1.7 | 5 to 12 |
 
-With `β != 0` and no workspace, the blocks of `SYMV_ROW_VECTORS` rows took
+With `β != 0` and no workspace, the blocks of `SYMV_ROW_VECTORS` vectors of rows took
 0.74 to 3.0 times OpenBLAS at orders 8 to 2048, the reference loops 10 to 25
 times.
 
@@ -148,7 +148,7 @@ routes of order 64 `Fast(Tuned())` took the time of `Fast()`, while
 same ratios. `Fast(tuned_profile(T))` took the time of `Fast(Tuned())`
 within a few percent at these sizes.
 
-## 11. Rank-k products, SYMM and HEMM
+## 11. `syrk`, `herk`, `gemmt`, `syr2k`, `her2k`, `symm` and `hemm`
 
 ### Rank-k crossings
 
@@ -286,7 +286,9 @@ times for the lower one; `potri!` took 0.25 to 0.4 times as long at orders
 256. Against OpenBLAS, a Float64 upper inverse takes 0.9 to 1.4 times as
 long from order 128 to 1024.
 
-## 14. Fast selections
+## 14. Rules for changing a kernel
+
+### Fast selections
 
 Time of the Fast selection divided by that of the default, with AVX-512
 code unless stated:

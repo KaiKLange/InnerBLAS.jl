@@ -6,7 +6,7 @@ CurrentModule = InnerBLAS
 
 A pullback maps a result cotangent to input cotangents. These entries define
 the in-place updates, required primal values, workspace and supported
-algorithms. The [guide](../guide.md#derivatives) explains the real inner-product
+algorithms. The [guide](../guide.md#Derivatives) explains the real inner-product
 convention and the Enzyme extension. Pullbacks of factorizations, inverses
 and factor solves are listed under
 [factorization derivatives](factorization_derivatives.md).

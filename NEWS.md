@@ -112,9 +112,11 @@ the default tile's time.
 
 ### Workspace queries
 
-Every kernel that takes a workspace has a query `<kernel>_workspace_size`.
-Kernels of one family share the query under several names, such as
-`symv_workspace_size` and `hemv_workspace_size`. The queries of the factor
+Every kernel that takes a workspace has a query `<kernel>_workspace_size`;
+the two pullbacks of a product share one query without the operand suffix,
+such as `gemm_pullback_workspace_size` for `gemm_pullback_a!` and
+`gemm_pullback_b!`. Kernels of one family share the query under several
+names, such as `symv_workspace_size` and `hemv_workspace_size`. The queries of the factor
 solves take the order before the number of right-hand sides, `(T, n, m)`.
 
 ### Known limits

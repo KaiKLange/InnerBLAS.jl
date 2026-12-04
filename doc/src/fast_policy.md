@@ -193,7 +193,7 @@ with Fast follow the selected algorithm. SYGST and HEGST from order 96 use a
 blocked reduction with block size 64 and the policy's update and solve tiles.
 Pivot and failure rules remain those of the public kernels.
 
-For SYCONG and HECONG, let A have order `m` and C order `n`. A tall basis uses
+For SYCONG and HECONG, let A have order `m` and C order `n`. The call uses
 the split composition under these conditions:
 
 - `'N'`: `m >= 2n` and `m >= 128`;

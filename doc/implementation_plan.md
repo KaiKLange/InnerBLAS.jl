@@ -72,8 +72,8 @@ explicit algorithm or an explicit `Fast` choice.
 - Validate the x86-64 orders from which Fast copies a strided vector for
   transposed TRMV and TRSV (`fast_copy_order`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
-  AVX2 CPU and a Zen CPU, and measure orders above 1024, where the Float64
-  solve lost. On the M1, test the lower candidates 256, 143 and 87 of the
+  AVX2 CPU and a Zen CPU, and measure orders above 1024; the Float64 solve
+  with the copy lost at orders 640 and 1024. On the M1, test the lower candidates 256, 143 and 87 of the
   [direct, supplied and forced-copy comparisons](../bench/results/2026-12-01_m1_seven/README.md)
   and the types without a rule. Compare an explicit Fast copy with copying
   inside the selected vectorized kernel.

@@ -278,8 +278,10 @@ orders where `Fast` composes: they compute `(U*A)*op(U)` in the order of
 the composition, with its bits, and skip the entry checks and packing of
 the composed calls. The workspace query covers these tiles. `Split(inner)` is the
 explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
-and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
-bits; `Fast()` selects it for a tall `U` of one BLAS element type. The
+and one `her2k!` or `syr2k!`, fewer flops when the order of `A` exceeds
+that of `C`, with other bits; `Fast()` selects it for arrays of one BLAS
+element type when the order of `C` is a small enough fraction of a large
+enough order of `A` ([Fast policy reference](fast_policy.md)). The
 weighted products `gemmw!`, `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
 once, and run `gemm!` or `gemmt!` on it, or, where that product packs, pack
@@ -564,8 +566,10 @@ profile, with the additional schedule choices allowed by Fast.
 
 For `geqrf!`, `vectorized_geqrf(T)` composes the vectorized `nrm2`, `gemv!`
 and `gerc!` column by column without a workspace; `blocked_geqrf(T)` groups
-reflector applications into matrix products when given a workspace. It falls
-back to `Reference()` without one. The two schedules can produce different bits. `Fast`, and so a call without an algorithm, takes the blocked
+reflector applications into matrix products and requires a workspace: a call
+with it and without one raises an `ArgumentError`. For an element type
+other than the BLAS types both are `Reference()`. The two schedules can
+produce different bits. `Fast`, and so a call without an algorithm, takes the blocked
 schedule when it has a workspace, its own or that of its task, and the
 vectorized one otherwise. Both can be named explicitly:
 
@@ -589,8 +593,10 @@ the calling task when the arrays share one BLAS element type and the call
 uses `Fast` or omits the algorithm. The usual threshold is
 `TASK_WORKSPACE_WORK` elementary products. For `syrk!`, `herk!`, `syr2k!`,
 `her2k!` and `gemmt!` the threshold is eight times as large, counting
-`n*n*k` products. Dense square symmetric and Hermitian products have lower,
-side- and type-dependent orders for unprofiled Fast, listed in the
+`n*n*k` products. Symmetric and Hermitian products on `Matrix` operands
+borrow below that threshold with unprofiled Fast, from orders that depend on
+the architecture, the side, the element type and the other dimension of the
+product, listed in the
 [Fast policy reference](fast_policy.md). A task allocates the vector on first use and grows it
 when it needs more bytes. Give each caller a workspace of sufficient size
 to avoid those allocations. Compositions with a non-bits compute type such
@@ -637,10 +643,11 @@ or the default tile. An explicit algorithm bypasses this tile choice.
 | `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])`, `herkw_workspace_size` |
 
 Every kernel with a workspace has a query under its own name. Kernels of
-one family share the query: the names of a row are the same function with
-the same arguments, and an error message of the query carries the first
-name. The factor-solve queries take the order `n` before the number of
-right-hand sides `m`, as LAPACK orders `n` and `nrhs`.
+one family share the query: the names of a row that shows one argument list
+are the same function, and an error message of the query carries the first
+name. `potrs_workspace_size` and `getrs_workspace_size` are separate
+functions with the same arguments: they take the order `n` before the number
+of right-hand sides `m`, as LAPACK orders `n` and `nrhs`.
 
 Pass the promoted array element type as `T`. Without widening this is the
 compute type; a `Widened` query derives its wider compute type from `T`.
@@ -797,10 +804,13 @@ shapes, layouts and caller counts that matter to the application.
 `Widened{F}(Fast())` chooses the compute type before selecting a schedule.
 When widening preserves the storage type, homogeneous BLAS ASUM, NRM2, SYMV
 and HEMV use ordinary Fast. ComplexF32 and ComplexF64 dot products do the
-same. SYMV and HEMV accept the zero-length buffer used by widened Reference
-and can use the native buffer returned by `symv_workspace_size`. Other
-supported vector and matrix paths select their widened implementation or
-widened Reference. Widening is unsupported for scalar `rotg`, primal
+same. With a workspace, these SYMV and HEMV calls need the native size that
+`symv_workspace_size` returns for the widened policy; a shorter buffer
+raises an `ArgumentError`. TRSV, TRMV, TRMM and TRSM also take the ordinary
+Fast selection when the widening keeps the promoted array type, and so do
+SYMM, HEMM, the rank-k and rank-2k products and GEMMT on arrays of one BLAS
+type that the widening keeps. The remaining supported vector and matrix
+paths select their widened implementation or widened Reference. Widening is unsupported for scalar `rotg`, primal
 factorizations and inverses, factor solves and their pullbacks, and QR
 pullbacks.
 

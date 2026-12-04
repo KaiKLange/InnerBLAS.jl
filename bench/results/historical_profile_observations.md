@@ -68,8 +68,8 @@ guarantees. Reproducible dated measurements are indexed in the
   exceed the registers of AVX2.
 - **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one
   lower bound of rows and of columns of `C`. Float64 products of 16 to 24
-  rows pack from about 1024 columns, where the bound of 32 rows leaves them
-  unpacked at up to 1.61 times the packed time, and ComplexF32 products of
+  rows packed from about 1024 columns, where the bound of 32 rows at the time
+  of the observation left them unpacked at up to 1.61 times the packed time, and ComplexF32 products of
   the AVX-512 profile pack for rows in multiples of 32. With the blocks of rows of `op(A) = A`,
   the unpacked driver is faster than the packed one for some thin products
   that the `a_columns` entries pack: Float64 4096 × 16 × 16 with the AVX-512

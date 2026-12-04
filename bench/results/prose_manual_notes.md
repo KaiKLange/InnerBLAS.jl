@@ -232,7 +232,7 @@ gives the same index in any grouping.
 The other Fast selections follow. Each is selected by fixed thresholds on the
 element type, flags, layout, shape and workspace; the measurements behind them
 are in the
-[results](design_measurements.md#14-fast-selections).
+[results](design_measurements.md#fast-selections).
 
 - `symv!` and `hemv!` of one BLAS element type with unit-stride `A` and `x`
   take `FusedSymv` (`src/level2/symv_fused.jl`) when `y` or the workspace

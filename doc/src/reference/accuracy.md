@@ -10,9 +10,9 @@ roundings. `check_environment` checks the floating-point conditions that those
 bounds require.
 
 For very large dimension-only queries, some composed depths can exceed the
-range of `Int` even when each dimension passes validation. The current QR and
-factor-solve queries can wrap in that case. A wrapped depth cannot be used
-in an error bound.
+range of `Int` even when each dimension passes validation. The QR,
+factor-solve, three-matrix product and congruence queries compute the depth
+in `Int128` and raise an `ArgumentError` when it exceeds `typemax(Int)`.
 
 ```@docs
 rounding_depth

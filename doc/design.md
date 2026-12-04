@@ -19,8 +19,9 @@ saturation bounds, first-NaN IAMAX selection, and storage rounding in
 mixed-precision triangular solves. Complex triangular division can overflow
 internally for extreme divisors. A statement about speed needs a measurement
 of the current source with the harness; records describe the revision they
-measured. Raw records are ignored by Git; selected dated summaries are
-kept under `bench/results/`. The structural limits of the
+measured. Ad hoc harness output is ignored by Git; dated reports are kept
+under `bench/results/`, and the data files of their records on the branch
+`records`. The structural limits of the
 defaults are the portable register tile of large GEMM, SYRK and TRSM
 products, the generic matrix layouts, the NEON edge masks, and the scalar
 parts of the factorization panels.
@@ -184,8 +185,12 @@ concurrency tests, profile-edge sweeps and randomized Tuned checks use the
 same convention. Scalar, Float16 arithmetic, SIMD, vectorized and tuning tests
 also use stable seeds, with explicit real components for complex samples.
 Contract regression inputs are pinned, and structural layout, wrapper and
-argument-error fixtures are deterministic. Harness fixtures also use StableRNG
-and explicit real components. A local seed alone is not a cross-version
+argument-error fixtures are deterministic. The fixtures of the main harness
+suites (`bench/kernels.jl` and the scripts that pass it a generator) also use
+StableRNG and explicit real components. The study and budget scripts of the
+harness, and the test items that drive them, use seeded Xoshiro or
+MersenneTwister generators and Julia's samplers; their inputs are not fixed
+across Julia versions. A local seed alone is not a cross-version
 stability claim; the RNG and component sampling convention are part of the
 fixture.
 
@@ -201,8 +206,8 @@ The depth `D`, factor `K` and underflow allowance `μ` follow the actual
 operations, as derived in `doc/theory/chapters/error_analysis.tex`.
 
 - Compute `C` and `S` in higher precision: Float64 for Float32 data, and
-  BigFloat for Float64 data. Float64 reference calls use the default
-  algorithm; BigFloat calls use the plain-loop reference of rule 2 on
+  BigFloat for Float64 data. Float64 reference calls pass no algorithm and
+  run `Fast()`; BigFloat calls use the plain-loop reference of rule 2 on
   converted operands. The reference error must be negligible beside the bound.
   Computing `S` in the kernel's type can overflow or round to zero.
 - Count every rounding on a path from an exact term to the output, including
@@ -468,7 +473,8 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   `Streaming` GEMV and the default GEMV column form. A zero-filled workspace
   holds data after each of these calls, which shows that the call took the
   path that uses it. With `alpha == 0` and NaN- and Inf-filled operands, the
-  same algorithms check the workspace and return `beta*C`, or zero for TRSM.
+  GEMM, SYRK, HERK and TRSM algorithms of this list check the workspace and
+  return `beta*C`, or zero for TRSM.
 
 ### Concurrent callers
 
@@ -580,11 +586,14 @@ this condition between arguments. Within a writable array, `check_written`
 uses `shares_elements` to reject repeated storage before computation.
 Examples include a zero-step range, duplicate integer indices, and a
 transpose or permutation of a view with repeated rows. Monotone integer
-indices need one scan. Unsorted vectors of at least 64 machine-integer indices use a 4 KiB bitmap
-per call. Each pass checks one occupied range of 32,768 values and finds the
-start of the next range. A shuffled permutation fitting one range takes
-linear time and no heap scratch. Widely spaced indices can need one pass per
-value. A nested view may
+indices need one scan. Unsorted vectors of at least 64 machine-integer indices
+use scratch on the stack of the call: 4 KiB for at most 1024 indices and
+32 KiB otherwise. Each bitmap pass checks one occupied range of 32,768 or
+262,144 values and finds the start of the next range. A shuffled permutation
+fitting one range takes linear time and no heap scratch. When a range holds
+few indices, a hash table in the same scratch checks the remaining `count`
+indices in about `4count / W` passes for `W` scratch words, whatever their
+spread. A nested view may
 select distinct elements from a parent that repeats them. When ranges and
 axis mappings leave that case ambiguous, the check compares the storage
 locations of the selected elements. Reinterpreting those elements at the same
@@ -1103,7 +1112,7 @@ a unit-stride `x`.
 The scalar tail of a transposed column uses unordered atomic loads for
 component-aligned strided real storage. These prevent LLVM from combining
 independent loads into hardware gathers. The opt-in codegen check
-`Codegen: GEMV, GER and batch kernels avoid gathers` checks this property.
+`Codegen: GEMV, GER, SYMV and batch kernels avoid gathers` checks this property.
 The scalar tail of column-streaming GEMV, also used by SYMV and HEMV, retains
 plain loads: its arithmetic is a chain across columns, and independent rows
 can overlap their loads with that chain. Historical comparisons are in the
@@ -1514,7 +1523,8 @@ A `PackThreshold(rows, cols, k, work)` requires all four lower bounds, including
 `rows * cols * k >= work`. Its row and column coordinates follow the unpacked
 tile orientation. For both-transposed GEMM they are the columns and rows of C,
 respectively. `GEMM_THRESHOLDS` has separate entries for column A, row A,
-both-transposed products, the two rank-k forms and the stride thresholds.
+both-transposed products, the three rank-k thresholds (`rank_k`,
+`rank_k_transposed` and `rank_k_small`) and the stride thresholds.
 Keep numerical values in that table and measurement records rather than
 duplicating them in prose. `bench/fit_thresholds.jl` refits the entries of
 one element type and profile on a host: it times the packed and unpacked
@@ -1588,9 +1598,11 @@ algorithm through a function boundary after resolving it at setup.
 
 `Fast(p)` carries a concrete `GemmProfile` in its type. Supported matrix roles
 use its tiles while the policy's fields continue to control schedule selection.
-Profiles must use BLAS compute types and `BySize` algorithms with
+A tiled profile must use `BySize` algorithms with
 `kc = PROFILE_KC` in `bysize` and both sides of `trsm`. This keeps the inner
-blocking compatible with Fast's accuracy queries. `Fast(Tuned())` resolves the
+blocking compatible with Fast's accuracy queries. An all-`Reference` profile,
+which `gemm_profile` returns for an element type other than the BLAS types,
+selects the portable defaults. `Fast(Tuned())` resolves the
 cached profile through `with_tuned` before constructing inner algorithms;
 `Fast(tuned_profile(T))` passed through a function boundary avoids that dynamic
 resolution. See [Fast policy](src/fast_policy.md) for family-specific choices,
@@ -1658,8 +1670,8 @@ schedule uses whole tiles on the transposed output.
 An untransposed BLAS operand can also trigger packing when its column spacing
 is a multiple of `RANK_K_CONFLICT_BYTES`, its order reaches
 `rank_k_conflict_rows`, and its depth is at least 32. This is an explicit
-stride-based cache-conflict heuristic. The thresholds are in the profile
-inputs; they do not inspect the host cache. Both drivers apply identical
+stride-based cache-conflict heuristic. The thresholds are package constants,
+the same for every profile; they do not inspect the host cache. Both drivers apply identical
 inner blocks and output stores, including storage rounding under Widened.
 
 `syrk_workspace_size(T, n, k, alg)` sizes both SYRK and HERK. For Packed it
@@ -2446,8 +2458,9 @@ order, so the result does not depend on the grouping.
 `Fast` covers the kernel families, supported wrappers, compositions and
 derivatives by selecting implementations. The guide and the Fast
 and Widened docstrings list the public combinations. Implementation lives in
-`src/fast.jl`, `src/fast_level1.jl`, `src/fast_level2.jl`, `src/fast_level3.jl`,
-`src/fast_congruence.jl`, `src/fast_packed.jl` and `src/fast_pullback.jl`;
+`src/fast.jl`, `src/fast_peel.jl`, `src/fast_level1.jl`, `src/fast_level2.jl`,
+`src/fast_level3.jl`, `src/fast_congruence.jl`, `src/fast_packed.jl` and
+`src/fast_pullback.jl`;
 `src/fast_widened.jl` and `src/fast_wrappers.jl` resolve precision and inner
 roles.
 
@@ -2476,8 +2489,10 @@ layouts, operand addresses, workspaces and package versions. This permission
 also applies inside wrappers and inner roles. Compute precision, robust
 arithmetic, exceptional values, zero-scalar access, structure, pivot rules and
 partial-output behavior remain required. Integer overflow and dual-number
-branches retain their separate contracts. The policy performs no host
-measurement or scratch allocation and does not enable compiler fast math.
+branches retain their separate contracts. Fast itself does not detect the
+host and does not enable compiler fast math. `Fast(Tuned())` measures a
+profile on first use, and an eligible Level 3 call without a workspace
+borrows the workspace of the task, which allocates on first use or growth.
 
 The [Fast policy reference](src/fast_policy.md) lists current selections,
 threshold fields, profile behavior and workspace requirements. The main
@@ -2523,7 +2538,7 @@ term `|X11| |A12| |X22| |A22|`. When `X12` contains cancellation, `|X| |A|`
 does not bound that term; the existing residual contract therefore does not
 justify this replacement. Historical experiments and selection measurements
 are retained in the [manual notes](../bench/results/prose_manual_notes.md#fast-implementation-observations)
-and [design measurements](../bench/results/design_measurements.md#14-fast-selections).
+and [design measurements](../bench/results/design_measurements.md#fast-selections).
 
 Compositions resolve inner Fast roles before validation and sizing. Explicit
 outer block sizes, crossovers and GEMM3 association remain caller inputs.
@@ -2546,8 +2561,9 @@ primal compute precision. The pullbacks of the factorizations, inverses and
 factor solves run every step with `Fast` on arrays of one BLAS type, the
 products of `trmm!` included, and without the profile of the policy; their
 workspace queries with `Fast` cover the workspace of those products. With
-another algorithm, the products of `trmm!` run the default algorithm of
-`trmm!`, and those from the left with `op(A) = A` (the product with `U` of
+another algorithm, the products of `trmm!` run that algorithm when it is the
+reference or a `Vectorized` algorithm and the default algorithm of `trmm!`
+when it is a tiled algorithm, and those from the left with `op(A) = A` (the product with `U` of
 `getrs_pullback!` and the upper factor of `potrs_pullback!`) take the
 workspace, which packs a large triangle with the same bits; the other
 products gain nothing from it. QR reverse reconstructs the primal's blocked,
@@ -2561,14 +2577,16 @@ retain their type restrictions and have no Enzyme rules.
 The public `Blocked` value records all caller parameters. Execution discards
 roles that the selected kernel does not use: `getrf!`, `sygst!` and `hegst!`
 discard `panel`, and `trtri!` discards `update`. Native factorization validation
-still rejects widened arguments in those roles. Normalization precedes tuning
+still rejects a widened argument in the discarded role of `getrf!` and
+`trtri!`; `sygst!` and `hegst!` accept any panel. Normalization precedes tuning
 and the internal execution boundary, so an ignored `Tuned()` argument does not
 start a measurement or multiply the internal algorithm types. Workspace and
 accuracy queries use the same normalization. Roles used by other factorizations
-retain their normal behavior. A value without a `Tuned` or `Fast` role, such as
-each default, resolves to itself: the entries pass it on without rebuilding
-or copying it, and a discarded role is replaced only when it could tune or
-resolve. Dimension errors are built out of line, so the checked entries set up
+retain their normal behavior. Each default resolves to itself: the entries
+pass it on without rebuilding or copying it. The
+discarded `update` of `trtri!` is replaced only when it is `Tuned` or holds a
+`Fast` role; the discarded `panel` of `getrf!`, `sygst!` and `hegst!` is
+replaced by `Reference()` unless it is the reference. Dimension errors are built out of line, so the checked entries set up
 no GC frame.
 
 ### Shared implementation layers
@@ -2659,9 +2677,12 @@ the following rules.
    Other kernels accept a tuned profile explicitly.
    The plain entry points share three decisions in `src/plain.jl`.
    `plain_algorithm` selects the policy. `takes_task_workspace` compares the
-   kernel's work with its threshold. Its array overload also recognizes dense
-   square SYMM and HEMM calls with unprofiled Fast, whose lower thresholds
-   depend on the operand side and element type. The flag methods, triangular
+   kernel's work with its threshold. Its array overload also recognizes SYMM
+   and HEMM calls on `Matrix` operands with unprofiled Fast by a shape rule
+   (`symm_task_shape`): on x86-64, an other dimension of at least the order
+   from order 8 (12 for Float32 on the right), or of at least half the order
+   from order 12; elsewhere, square products from an order that depends on
+   the side and the element type. The flag methods, triangular
    wrappers, Fast GEMM driver and Enzyme QR rule use the same workspace rules.
    `plain_scalar` converts machine scalars for BLAS array types before the
    checked method, including calls with workspace.
