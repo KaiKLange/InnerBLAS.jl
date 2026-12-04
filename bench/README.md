@@ -97,8 +97,9 @@ as `level1`, unit stride, stride two and offset views, and 17 lengths from zero
 through 65,536. It includes short-vector boundaries and cache-sized operands;
 the exhaustive `level1` suite reaches 2^24 elements. For longer inputs on a
 memory-limited machine, `level1_long` measures the same kernels at 65,537,
-131,071, 262,144 and 524,289 elements with strides one and two. Run one
-element type and one caller count per comparison.
+131,071, 262,144 and 524,289 elements with strides one and two. On such a
+machine, run `level1_long` with one element type and one caller count per
+comparison. `level1_focus` can take several of each in one command.
 For example, compare all four BLAS types with one and two callers:
 
 ```sh
@@ -150,8 +151,8 @@ sample or of one round (`sample_seconds`), in clock ticks (`clock_ticks`).
 A sample of fewer than 50 ticks (`CLOCK_TICK_FLOOR`) has a quantization error
 above 2 %, and the row is marked `clock_resolution_limited`; `bench/report.jl`
 leaves it out of the time ratios. On a coarse timer this marks the in-place
-Level 1 rows of 2 to 16 KiB, which the protocol times in batches of one to
-four calls (section 1.3).
+Level 1 rows of 2 to 16 KiB, which the protocol times in small batches of
+at most 16 KiB of timed storage (section 1.3).
 
 `bench/calibrate.jl` calibrates every caller count from 1 to the number of
 Julia threads. On a host with many cores, each count is another bandwidth
@@ -499,8 +500,9 @@ The weekly/manual harness job tests the Python queue runner and study export, th
 calibration command with two callers, measures the specialization budget and
 prints reports. Unit tests cover timing policies, summaries, case records,
 failure records and small calibration sweeps. Jobs have a 90-minute limit.
-CI does not measure performance targets
-or run AArch64 jobs; AArch64 correctness and generated code need local checks.
+CI does not measure performance targets. Its only AArch64 job is the weekly
+and manual digest comparison; the AArch64 test suite and generated code need
+local checks.
 
 ### 1.9 Concurrent callers
 
@@ -646,15 +648,17 @@ The suite source files are the executable definitions of the grids:
   against the default algorithm (`form = "default"`). Each row records its
   algorithm.
 - `level3_focus`: a bounded comparison of the Level 3 kernels. GEMM takes
-  every transpose pair on squares of orders 8, 24, 32, 64, 100, 128, 256, 512
+  the pairs NN, TN, NT and TT for real types and NN, TN, NT, CN and NC for
+  complex types on squares of orders 8, 24, 32, 64, 100, 128, 256, 512
   and 1024, NN at 2048, and NN and TN products with long dimension 1024 or
   4096 and short dimension 16 or 8: a small square with a long inner
   dimension, a tall product with a short inner dimension, and a large square
-  update of inner dimension 16 or 8 with `β = 1`. SYRK and HERK take both
-  triangles and the supported transpose flags, SYMM and HEMM both sides and
-  triangles, at orders 32, 128, 256, 512 and 1024; SYR2K, HER2K and GEMMT
-  take orders 64 and 512. TRMM and TRSM take eight flag combinations at the
-  same orders, and TRSM also the shapes 512 × 16 and 16 × 512. POTRF, TRTRI
+  update of inner dimension 16 or 8 with `β = 1`. SYRK takes both triangles
+  with N and T for real types and with N for complex types, HERK with N and
+  C, and SYMM and HEMM take both sides and triangles, at orders 32, 128, 256,
+  512 and 1024; SYR2K, HER2K and GEMMT take orders 64 and 512. TRMM and TRSM
+  take eight flag combinations at orders 32, 128, 256, 512 and 1024, and TRSM
+  also the shapes 512 × 16 and 16 × 512. POTRF, TRTRI
   and POTRI take both triangles; GETRF, the blocked GEQRF, POTRS and GETRS
   take orders 32 through 1024, GETRS also one right-hand side. It is not a
   substitute for the full grids.
@@ -1308,8 +1312,8 @@ Every job runs with `JULIA_IMAGE_THREADS=1`, one BLAS and OpenMP thread, and,
 after the setup, `JULIA_PKG_OFFLINE=true`. Timed jobs (calibration,
 comparisons and studies) run with `--compiled-modules=existing`. The runner uses `taskset` when
 `--cpus` is supplied and `numactl` when `--numa-node` is supplied. A timed
-job fails the image check if a retained calibrated performance record
-reports a partition count other than one or omits the count. A failed setup, correctness or digest job stops the queue; a
+job fails the image check if a retained calibration, calibrated performance
+or tuning record reports a partition count other than one or omits the count. A failed setup, correctness or digest job stops the queue; a
 failed measurement does not. The study scripts take the profile of the host's
 register file (`--register-file` overrides it). For the branch-alignment
 decision on x86, run the alignment studies again in a second checkout with

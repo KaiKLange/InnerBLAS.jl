@@ -262,7 +262,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
-    # checks; the other jobs force them on. Explicit allocation tags include
+    # checks; the other test jobs, except the generic-x86 job, force them on. Explicit allocation tags include
     # runtime @allocated checks as well as AllocCheck analysis. One worker
     # bounds retained compilation memory. The default-tier items took 179
     # minutes on hosted runners with forced bounds checks (2 December 2026),
@@ -305,7 +305,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: false
-      # The three selected items need one element type in the package image;
+      # The items selected by the three name patterns need one element type in the package image;
       # the image of all four exceeded the memory of the runner with this target.
       - name: Select the Float64 workload for the package image
         run: printf '[InnerBLAS]\nprecompile_types = ["Float64"]\n' > LocalPreferences.toml
