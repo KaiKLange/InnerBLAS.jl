@@ -284,12 +284,19 @@ intermediates by other operands.
 
 ### Reproducible test inputs
 
-Randomized regression inputs use explicit StableRNGs seeds and draw only
-through samplers that StableRNGs keeps stable: real normal and uniform values,
-integer ranges and index draws, never Julia's complex samplers or samples from
-a tuple. `TestUtils.test_randn` builds complex arrays from alternating real
-component draws in column-major order, normalized by `sqrt(real(T)(2))`.
-Error tests whose result does not depend on element values use fixed inputs.
+Randomized regression inputs use explicit seeds, in the kernel tests those of
+StableRNGs. StableRNGs keeps real normal and uniform values, integer ranges
+and index draws the same on every Julia version; a sample from a tuple and
+Julia's complex samplers follow Julia's `Random`, as the streams of `Xoshiro`
+(the harness tests, as the harness scripts that they run) and of
+`MersenneTwister` do, and can change with the Julia version. A test that
+draws through one of these asserts only what holds for every draw: a
+comparison with a reference, a bound, or equal bits of two calls on the same
+input. A test that needs the same values on every Julia version draws
+through the stable samplers only; `TestUtils.test_randn` builds its complex
+arrays from alternating real component draws in column-major order, divided
+by `sqrt(real(T)(2))`. Error tests whose result does not depend on element
+values use fixed inputs or unseeded draws.
 
 ### Floating-point environment
 
