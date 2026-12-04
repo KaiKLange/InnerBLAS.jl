@@ -3,14 +3,18 @@
 The packed against the unpacked left solve of `trsm!` with a workspace, at
 orders 64 to 2048 and 8 to 1024 columns, with the default tiles and with
 those of the `:avx512` profile, compared with the choice of the table
-`TRSM_THRESHOLDS`. The thresholds change the time of a solve and not its
-bits. This record changes no threshold.
+`TRSM_THRESHOLDS`, and the left thresholds refitted from these timings and
+checked at other orders and column counts. The thresholds change the time
+of a solve and not its bits.
 
 ## Environment
 
 - Intel Xeon W-2145 (Skylake-SP, AVX-512, 8 cores, 16 threads), Linux 6.8,
   Julia 1.13.4, native package image with automatic bounds checks.
-- Source: `src/` of `60e45061`.
+- Source: `src/` of `60e45061`, whose table the sections on results and
+  findings describe; the section on the refit gives the thresholds that
+  replace it. The timings of the forced drivers do not depend on the
+  table.
 - One Julia process per element type and profile, one thread, pinned with
   `taskset` to one logical CPU of an otherwise idle machine; one process at
   a time.
@@ -22,8 +26,15 @@ taskset -c 4 julia --startup-file=no --project=bench --check-bounds=auto -t1 \
 
 The files `<profile>_<type>_padded_1.tsv` and `_padded_2.tsv` are two runs
 of this command for each BLAS type and for `--profile=default` and
-`--profile=avx512`; `_dense.tsv` is one run with `--pad=0`. The summary of a
-set of files is printed again, with the table of the current source, by
+`--profile=avx512`; `_dense.tsv` is one run with `--pad=0`. The files
+`_heldout_padded.tsv` and `_heldout_dense.tsv` are one run each with
+`--pad=16` and `--pad=0` and
+`--orders=32,48,80,160,224,320,448,640,896,1280,1792
+--columns=10,20,28,40,56,80,112,160,320,640`, and the Float64 files
+`_narrow_padded.tsv` and `_narrow_dense.tsv` one run each with
+`--orders=1280,1408,1536,1664,1792,1920,2048 --columns=8,9,10,11,12,14`.
+The summary of a set of files is printed again, with the table of the
+current source, by
 
 ```
 julia --project=bench bench/trsm_left_thresholds.jl Float64 --profile=default \
@@ -52,7 +63,7 @@ orders above it. A Float32 solve of 9 to 448 rows and at least 32 columns
 takes the row form with every threshold and is left out, which leaves 198
 Float32 cases of 330.
 
-## Results
+## Results with the table of `60e45061`
 
 | Type, `op(A)` | Orders | Packs: cases, ratio | Keeps: cases, ratio | Largest loss, padded | Largest loss, dense |
 |:--|:--|:--|:--|:--|:--|
@@ -112,7 +123,7 @@ where the table packs every order):
 | 192 | 0.55 to 0.76 (packs) | 0.57 to 0.73 (packs) | 0.59 to 0.93 (packs) | 0.56 to 0.99 (packs 5 of 6) |
 | 256 | 0.52 to 0.74 (packs) | 0.54 to 0.72 (packs) | 0.52 to 0.84 (packs) | 0.53 to 0.92 (packs) |
 
-## Findings
+## Findings with the table of `60e45061`
 
 - The packed solve of a narrow `B` is slower at every order above `kc`:
   with 8 columns, 0.94 to 2.13 times the unpacked time with the default
@@ -150,3 +161,88 @@ where the table packs every order):
   near the crossovers. They differ most for the real transposed solves of
   24 to 96 columns that the tables keep unpacked, which lose more in the
   padded runs.
+
+## Refit
+
+The thresholds `size` and `large` of each BLAS type and flag of `op(A)`
+were chosen from the ratios of the grid, in both layouts, as the simplest
+`PackThreshold(rows, cols, k, work)` that packs where the packed solve is
+the faster one in both layouts and keeps the other shapes unpacked; the
+work of a left solve of order `m` with `n` columns is `m² n`. They were then
+checked on the held-out orders and column counts, and the Float64
+thresholds with `op(A) = A` on the narrow shapes. The cases count the
+padded and the dense layout separately: 2376 grid cases and 1564 other
+shapes per tile set.
+
+### Default tiles
+
+| Type, `op(A)` | `size` | `large` | Grid: cases above 1.10, largest loss | Other shapes: cases above 1.10, largest loss |
+|:--|:--|:--|:--|:--|
+| Float32, A | (512, 64, 0, 0) | (512, 12, 0, 60e6) → (512, 12, 0, 48e6) | 7, 1.62 → 4, 1.17 | 4, 1.30 → 4, 1.30 |
+| Float32, Aᵀ | (0, 64, 0, 32768) → (0, 48, 0, 32768) | (0, 48, 0, 0) → (768, 32, 0, 0) | 10, 1.42 → 4, 1.18 | 12, 1.35 → 6, 1.17 |
+| Float64, A | never | (384, 16, 0, 24e6) → (384, 9, 0, 20e6) | 4, 1.32 → 1, 1.14 | 10, 1.66 → 6, 1.40 |
+| Float64, Aᵀ | (0, 128, 0, 32768) → (0, 64, 0, 32768) | (0, 32, 0, 32768) → (0, 24, 0, 8e6) | 15, 1.34 → 1, 1.11 | 19, 1.42 → 2, 1.24 |
+| ComplexF32, A | never | (0, 24, 0, 8e6) → (0, 16, 0, 3e6) | 5, 1.17 → 0, 1.05 | 6, 1.19 → 0, 1.04 |
+| ComplexF32, Aᴴ | never → (48, 128, 0, 0) | (0, 48, 0, 6e6) → (0, 96, 0, 0) | 61, 1.22 → 0, 1.06 | 25, 1.16 → 0, 1.09 |
+| ComplexF64, A | never | (0, 16, 0, 20e6) | 0, 1.07 → 0, 1.07 | 1, 1.13 → 1, 1.13 |
+| ComplexF64, Aᴴ | never | (0, 8, 0, 128e6) → (0, 64, 0, 96e6) | 4, 1.18 → 1, 1.18 | 3, 1.11 → 2, 1.11 |
+
+### Tiles of the `:avx512` profile
+
+| Type, `op(A)` | `size` | `large` | Grid: cases above 1.10, largest loss | Other shapes: cases above 1.10, largest loss |
+|:--|:--|:--|:--|:--|
+| Float32, A | never | (512, 12, 0, 18e6) → (512, 12, 0, 16e6) | 3, 1.19 → 1, 1.17 | 4, 1.23 → 0, 1.08 |
+| Float32, Aᵀ | (256, 256, 0, 0) | (0, 128, 0, 0) → (0, 64, 0, 24e6) | 18, 1.58 → 4, 1.24 | 21, 1.50 → 5, 1.22 |
+| Float64, A | (96, 64, 96, 0) → (96, 48, 96, 0) | (384, 12, 0, 6e6) → (384, 9, 0, 6e6) | 4, 1.13 → 1, 1.10 | 8, 2.05 → 2, 1.15 |
+| Float64, Aᵀ | (96, 128, 0, 0) → (96, 80, 0, 0) | (0, 64, 0, 0) → (0, 56, 0, 0) | 8, 1.17 → 2, 1.12 | 18, 1.25 → 2, 1.11 |
+| ComplexF32, A | (448, 48, 448, 0) → (384, 64, 0, 0) | (512, 12, 0, 4.5e6) → (512, 8, 0, 3e6) | 21, 1.33 → 1, 1.10 | 11, 1.61 → 4, 1.36 |
+| ComplexF32, Aᴴ | (384, 128, 0, 0) → (48, 160, 0, 0) | (384, 128, 0, 0) → (384, 96, 0, 18e6) | 45, 1.29 → 0, 1.05 | 26, 1.29 → 1, 1.11 |
+| ComplexF64, A | (256, 0, 256, 4.096e6) | (384, 12, 0, 0) | 1, 1.11 → 1, 1.11 | 2, 1.15 → 2, 1.15 |
+| ComplexF64, Aᴴ | (256, 256, 0, 0) → (384, 192, 0, 0) | (448, 128, 0, 0) → (0, 64, 0, 100e6) | 13, 1.45 → 5, 1.18 | 7, 1.41 → 1, 1.15 |
+
+Over all types, the cases with a loss above 1.10 fall from 106 to 11 on the
+grid and from 80 to 21 at the other shapes with the default tiles, and from
+113 to 15 and from 97 to 17 with those of the profile. The largest loss
+falls from 1.62 to 1.18 and from 1.66 to 1.40 with the default tiles, and
+from 1.58 to 1.24 and from 2.05 to 1.36 with those of the profile.
+
+Float64 with `op(A) = A` and 8 to 14 columns, packed over unpacked time in
+the padded and the dense run:
+
+| Order | Default tiles: 8, 9, 10, 11, 12, 14 columns | `:avx512` tiles: 8, 9, 10, 11, 12, 14 columns |
+|--:|:--|:--|
+| 1280 | 1.06/1.06, 1.07/1.05, 1.02/1.03, 1.01/1.11, 0.94/1.05, 0.83/0.78 | 1.23/1.13, 1.21/1.10, 1.09/0.99, 1.04/0.96, 0.96/0.90, 0.93/0.85 |
+| 1408 | 1.06/1.01, 1.02/1.00, 1.10/0.99, 1.04/0.96, 1.07/0.91, 0.81/0.79 | 1.30/1.14, 1.16/0.99, 1.01/0.93, 0.74/1.01, 0.94/0.89, 0.64/0.90 |
+| 1536 | 1.00/0.91, 0.81/0.84, 0.78/0.83, 0.65/0.70, 0.63/0.71, 0.59/0.63 | 0.83/0.90, 1.02/0.80, 0.66/0.82, 0.65/0.72, 0.68/0.67, 0.60/0.64 |
+| 1664 | 0.73/0.77, 0.61/0.69, 0.68/0.71, 0.51/0.59, 0.50/0.56, 0.48/0.52 | 0.65/0.71, 0.62/0.66, 0.60/0.63, 0.62/0.62, 0.55/0.55, 0.54/0.55 |
+| 1792 | 0.60/0.74, 0.60/0.72, 0.61/0.70, 0.45/0.55, 0.42/0.52, 0.42/0.48 | 0.57/0.67, 0.54/0.62, 0.51/0.58, 0.49/0.56, 0.49/0.48, 0.47/0.46 |
+| 1920 | 0.60/0.67, 0.58/0.64, 0.58/0.63, 0.44/0.48, 0.42/0.46, 0.40/0.44 | 0.57/0.59, 0.52/0.54, 0.50/0.49, 0.48/0.48, 0.46/0.46, 0.45/0.44 |
+| 2048 | 1.21/1.42, 0.86/0.99, 0.84/1.02, 0.87/0.99, 0.83/0.98, 0.72/0.82 | 1.03/1.08, 0.74/0.76, 0.72/0.76, 0.73/0.75, 0.72/0.76, 0.60/0.62 |
+
+The unpacked solve of five or more Float64 columns takes the column form
+from order 2048 (`TRSM_COLUMN_ORDERS`); below it, from order 1536, the
+packed solve of 9 to 14 columns takes 0.40 to 1.02 of the unpacked time, so
+both tables now pack from 9 columns. With 8 columns the packed solve takes
+0.57 to 1.00 of the unpacked time at orders 1536 to 1920 and 1.03 to 1.42
+times at order 2048; a threshold of 8 columns would need an upper order,
+which `PackThreshold` does not have, and the tables keep 8 columns unpacked
+(a loss of up to 1.77 at orders 1664 to 1920).
+
+## Remaining losses
+
+- Float64 with `op(A) = A` and 8 columns at orders 1664 to 1920, as above.
+- Shapes at single orders that the neighboring orders do not share:
+  Float64 with `op(A) = A` at order 448 and 40 to 80 columns with the
+  default tiles (packed 0.71 to 0.97 of unpacked; the table packs that
+  order from 100 columns), Float32 with `op(A) = A` at order 640 and 28
+  to 56 columns (0.77 to 0.93), and ComplexF32 with `op(A) = A` at order
+  448 with the `:avx512` tiles (0.74 to 1.41 below 64 columns).
+- Transposed Float32 solves just below the column threshold, where the
+  padded and the dense layout disagree: with the default tiles, 24
+  columns from order 768 (packed 0.85 to 0.89 of unpacked padded, 1.06 to
+  1.34 dense) and 28 columns from order 896 (0.85 to 0.88 and 0.90 to
+  0.92); with the `:avx512` tiles, 48 columns from order 768 (0.81 to
+  0.84 and 1.02 to 1.19) and 56 columns from order 640 (0.82 to 0.90 and
+  0.91 to 1.04).
+- The other types were not timed between the columns of the two grids at
+  large orders, where the Float64 solves changed most.

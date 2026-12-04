@@ -12,7 +12,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
-| [Xeon left TRSM packing thresholds, December 4](2026-12-04_xeon_trsm_left/README.md) | Packed against unpacked left `trsm!` with a workspace at orders 64–2048 and 8–1024 columns, default and `:avx512` tiles, four BLAS types, padded and dense operands, against the choice of `TRSM_THRESHOLDS` |
+| [Xeon left TRSM packing thresholds, December 4](2026-12-04_xeon_trsm_left/README.md) | Packed against unpacked left `trsm!` with a workspace at orders 64–2048 and 8–1024 columns, default and `:avx512` tiles, four BLAS types, padded and dense operands, against the choice of `TRSM_THRESHOLDS`; refit of the left thresholds with held-out orders and column counts |
 | [Xeon fused SYMV by blocks of rows, December 3](2026-12-03_xeon_symv_blocks/README.md) | Real `symv!` of Fast with the same blocks of rows for every pair of columns against vectors from the first row of each pair, against OpenBLAS and MKL at orders 8–512, and the orders of the fused columns |
 | [Xeon small symmetric products, strided triangular vectors and complex TRMM tiles, December 3](2026-12-03_xeon_small_rules/README.md) | Task-workspace borrowing of SYMM by shape, copies of strided vectors for transposed TRMV and TRSV by order, and the default against the AVX-512 profile tile for left TRMM |
 | [M1 lower Float32 SYMV on a second image, December 2](2026-12-02_m1_symv_second_image/README.md) | Fused columns against Fast and the 16-row remainder at orders 29–33 with one and two callers |
