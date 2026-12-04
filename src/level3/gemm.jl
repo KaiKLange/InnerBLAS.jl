@@ -316,8 +316,10 @@ end
     throw(DimensionMismatch("gemm!: op(A) has size $(sa[1]) × $(sa[2]), op(B) has size " *
                             "$(sb[1]) × $(sb[2]), C has size $(sc[1]) × $(sc[2])"))
 
-# Concrete native GEMM algorithms: `Reference`, and `Vectorized`, `Unpacked`,
-# `Packed` and `BySize` for one BLAS element type. An entry point calls this before its quick paths, so
+# Concrete native GEMM algorithms: the reference algorithms
+# (`ReferenceAlgorithm`); `Vectorized`, `Unpacked`, `Packed` and `BySize` for
+# one BLAS element type; and `Widened{F}` over `Unpacked`, `Packed` or
+# `BySize` for the arrays of `check_tiled`. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
 check_gemm_algorithm(alg::ReferenceAlgorithm, arrays::AbstractArray...) =
     check_reference_elements(alg, arrays...)

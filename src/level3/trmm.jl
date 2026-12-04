@@ -162,10 +162,11 @@ for `side = 'L'` and `n` for `side = 'R'`: for
 `B` in the compute type `promote_type(F, T)`, each at a 64-byte boundary;
 for [`Packed`](@ref), its packed blocks of `op(A)` and `B` and for
 `side = 'L'` a copy of a diagonal block of 64 columns; for `Vectorized`,
-those of the default `gemm!` for the products that it packs, and 0 for the
+those of the default `gemm!`, and for [`BySize`](@ref), those of its own
+packed algorithm, for the products that they pack, and 0 for the
 others. For [`Fast`](@ref), the query covers every path that its thresholds
 can select at these dimensions, including paths for other transpose flags
-or layouts. Other algorithms need no workspace. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
+or layouts. [`Reference`](@ref) needs no workspace. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
 default algorithm for arrays of element type `T`. Negative dimensions, an
 invalid side, or a byte count that does not fit `Int` raise an
 `ArgumentError`, and an algorithm that `trmm!` rejects for arrays of

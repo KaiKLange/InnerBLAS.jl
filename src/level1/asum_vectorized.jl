@@ -68,8 +68,8 @@ end
     return s + asum_tail(S, x, i, n)
 end
 # Fewer than W elements: the sum of the zero accumulators is +0, and the
-# result `+0 + t` of the tail alone. Not inlined, so that `asum_kernel`
-# keeps its other code as before.
+# result `+0 + t` of the tail alone. Not inlined, so that the short path
+# stays out of the code of `asum_kernel`.
 @noinline asum_short(::Type{S}, x, n::Int) where {S} = zero(real(S)) + asum_tail(S, x, 1, n)
 
 # The serial tail: the absolute components of the elements i:n added in

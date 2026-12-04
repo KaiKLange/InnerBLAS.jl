@@ -15,8 +15,10 @@ abstract type Layout end
 """
     UnitStride() <: Layout
 
-Strided storage with a first stride of 1, an element type in
-[`BlasFloat`](@ref) and aligned components ([`components_aligned`](@ref)). A
+Strided storage with a first stride of 1 and aligned components
+([`components_aligned`](@ref)); the element type is in [`BlasFloat`](@ref)
+for [`layout`](@ref) and in [`StorageType`](@ref) for
+[`storage_layout`](@ref). A
 vector is contiguous; a matrix has contiguous columns and any column stride
 (the leading dimension). This is the layout of the fast paths.
 """
@@ -25,8 +27,8 @@ struct UnitStride <: Layout end
 """
     NonUnitStride() <: Layout
 
-Strided storage with an element type in [`BlasFloat`](@ref), aligned
-components and a first stride other than 1, including negative strides.
+Strided storage with aligned components and a first stride other than 1,
+including negative strides, with the element types of [`UnitStride`](@ref).
 Elements are loaded one at a time through their addresses.
 """
 struct NonUnitStride <: Layout end
@@ -34,9 +36,10 @@ struct NonUnitStride <: Layout end
 """
     GenericLayout() <: Layout
 
-Any other array: element types outside [`BlasFloat`](@ref), such as `BigFloat`,
-arrays without strided storage, and strided arrays whose components are not
-aligned. Elements are accessed by indexing only.
+Any other array: element types outside [`BlasFloat`](@ref) for
+[`layout`](@ref), or outside [`StorageType`](@ref) for
+[`storage_layout`](@ref), such as `BigFloat`, arrays without strided storage,
+and strided arrays whose components are not aligned. Elements are accessed by indexing only.
 """
 struct GenericLayout <: Layout end
 
@@ -280,9 +283,9 @@ aligned_by_type(::AbstractArray) = false
     rows_contiguous_by_type(A) -> Bool
 
 Whether the type of the strided matrix `A` fixes the stride of its rows at
-one: an `Array`, a view of one whose first index is a range of step one or a
-whole dimension, and a reshape of a contiguous vector, such as a matrix in a
-workspace. The drivers of the products compile the path of an output with
+one: an `Array` or a `PointerMatrix`, a view of one whose first index is a
+range of step one or a whole dimension, such as a matrix in a workspace
+(`CanonicalMatrix`), and a reshape of a contiguous vector. The drivers of the products compile the path of an output with
 strided rows (`OutputPanel`) only for the other types, since the layout of
 an array is decided at run time and both paths would otherwise be compiled
 for every output type.

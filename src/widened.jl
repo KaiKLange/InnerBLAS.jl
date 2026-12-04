@@ -106,8 +106,9 @@ element in two calls of `gemmt!`,
 `max(1, cld(k, kc))`, where every
 block sum is scaled by `α` and stored before the next block adds to it. The
 tests compose it with `rounding_depth` in the bound `storage_bound` of the
-test utilities. The dimensions are those of `rounding_depth`, with the side
-of `trsm!` before them. A triangular solve reuses each stored unknown; the
+test utilities. The dimensions are those of `rounding_depth`, except for
+`trsm!`, which takes the side and the rows and columns of `B`:
+`(side, m, n)`. A triangular solve reuses each stored unknown; the
 count covers the store of each unknown, 1 for every algorithm of `trsm!`,
 whose widened blocked drivers keep the partial sums in the compute type,
 not the propagation of its rounding through later unknowns. `Sided` resolves

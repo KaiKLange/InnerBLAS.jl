@@ -50,8 +50,9 @@ matrix of the reflectors of rows `j0:m` and `T` their triangular factor,
 and the steps above run on the panel `J` alone, its columns to the right
 ending at `j1`. Before the panel, for nonempty `K`, with the rows `j0:m` of
 `S` and `G` in the columns `K`, `V` copied in the compute type and `T`
-formed as by `geqrf!`, by `gemm!` with `update`, `trmm!` with `solve`,
-`gemv!`, `trmv!` and `gerc!` with the inner algorithms of `panel`:
+formed as by `geqrf!`, by `gemm!` with `update`, `trmm!` and `trmv!` with
+`solve`, `gemv!` with the `product` and `gerc!` with the `update` of `panel`
+(the reference algorithms for a `Reference` panel):
 
 1. `X = Sᴴ V`, `X = X Tᴴ`, `S = S - V Xᴴ`, the state before the block;
    then `X = Sᴴ V` and `Y = Gᴴ V`.
@@ -77,7 +78,8 @@ block; it is required, must be exclusive to the call and must not alias
 the arrays. `alg` is `Reference()`, for the reference `gemv!` and `gerc!`,
 an [`Unblocked`](@ref) algorithm of `geqrf!`, whose `product` runs `gemv!`
 and whose `update` runs `gerc!`, or a `Blocked` algorithm of `geqrf!`; it
-defaults to `default_algorithm(geqrf!, F, tau)`. `F̄` must not alias `F`,
+defaults to `default_algorithm(geqrf_pullback!, F, tau, F̄, τ̄)`, the default
+of `geqrf!` for four arrays of one BLAS type and `Reference()` otherwise. `F̄` must not alias `F`,
 `tau` or `τ̄`. With [`Fast`](@ref), specify `primal_workspace=true` if
 the primal `geqrf!` call received workspace, or `false` otherwise. The same
 keyword is required for `geqrf_pullback_workspace_size`. Use the same Fast

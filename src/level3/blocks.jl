@@ -3,8 +3,9 @@
 # arithmetic contract: the sum of each block of `kc` steps is stored into `C`
 # with `fma(α, s, β*C)`, with `β` for the first block and a real 1 for the
 # later ones, so `α` multiplies each block sum, and each block adds the
-# rounding of its store. Only an `Unpacked` algorithm with `kc = k` stores
-# once; `herk!` makes the diagonal real after all blocks. With an output
+# rounding of its store. A driver stores each element once when one block
+# covers the inner dimension, `kc >= k`, as `Unpacked` always does; `herk!`
+# makes the diagonal real after all blocks. With an output
 # narrower than the compute type, each store rounds to the storage type
 # (doc/design.md, section 9).
 

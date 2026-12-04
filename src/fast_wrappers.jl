@@ -1,10 +1,10 @@
 # Ignore unused roles only after checking their native-precision contract.
 # The kernel argument `f` is only compared and passed on, never called, so
 # its type is a static parameter: Julia otherwise compiles these methods for
-# `Function` beside each kernel. An unused role that cannot tune or resolve
-# stays as it is, so that the entry does not copy a large default; the
-# unused update of `trtri!` becomes the reference only when it is `Tuned` or
-# holds a `Fast` policy.
+# `Function` beside each kernel. The unused update of `trtri!` becomes the
+# reference only when it is `Tuned` or holds a `Fast` policy, so that the
+# entry does not copy a large default; the unused panel of `getrf!`, `sygst!`
+# and `hegst!` becomes the reference unless it is the reference.
 factorization_roles(f::F, alg::Algorithm) where {F} = alg
 @inline function factorization_roles(f::F, alg::Blocked) where {F}
     if f === trtri!

@@ -18,9 +18,10 @@
 Minimum inner dimensions for Fast to use vectorized inner products in a
 triangle: `RANK_K_DOTS_INNER`, and `RANK_K_DOTS_FLOAT64` for a Float64
 triangle with more than four rows. Other eligibility checks are shared with
-Fast GEMM: one BLAS storage type, columns with unit stride, transposed or
-conjugated `op(A)`, stored `op(B)`, at most `alg.gemm_dots_max` output rows,
-and the GEMM byte limit. SYRK and HERK use `B = A`. Each selected triangle
+Fast GEMM: one BLAS storage type, columns with unit stride, stored `op(B)`,
+transposed or conjugated `op(A)`, or `op(A) = A` for a triangle of order 1
+(`gemmt!` only), at most `alg.gemm_dots_max` output rows, and the GEMM byte
+limit. SYRK and HERK use `B = A`. Each selected triangle
 element follows the corresponding Fast GEMM inner-product order.
 """
 const RANK_K_DOTS_INNER = 256

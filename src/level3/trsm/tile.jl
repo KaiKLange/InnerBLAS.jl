@@ -69,7 +69,7 @@ const ElementPanel{T} = Union{StridedPanel{T},TransposedRead{T}}
 
 # The panels of the vector operand: a `ColumnPanel`, possibly with a negative
 # column stride, read by vectors, a `TransposedPanel`, possibly converted,
-# read by transposed blocks in one-column tiles over whole row blocks and one
+# read by transposed blocks in tiles over whole row blocks and one
 # element at a time otherwise, or a `StridedPanel` read one element at a time.
 const TrsmPanel{T} = Union{ColumnPanel{T},ElementPanel{T}}
 
@@ -401,17 +401,18 @@ the broadcast operand.
 end
 
 """
-    trsm_tile_update!(tile::RegisterTile{W,R,NR,KU}, k, α, a, b, c, rows)
+    trsm_tile_update!(tile::RegisterTile{W,R,NR,KU}, k, α, a, b, c, rows[, form])
 
 Overwrite the tile of `R W` rows and `NR` columns of `B` at `c` with `α`
-times its elements minus the products of column `p` of the packed
-micro-panel `a` and row `p` of the packed micro-panel `b` for
+times its elements minus the products of column `p` of the panel `a` and
+row `p` of the panel `b` for
 `p = 1, ..., k`, each subtracted by `fma` in the order of `p` as in
 `trsm_tile_left!`, and then stored as they are: the update of the packed
 driver of `trsm!`, which continues the substitution of every element where
 the solves of earlier blocks left it. Only the first `rows <= R W` rows
-exist. The operands are packed with their conjugations, so the products have
-the plain form.
+exist. The packed driver of `trsm!` packs the operands with their
+conjugations and takes the default plain `form`; the blocks in place of the
+unpacked driver and the packed `trmm!` pass the form of their products.
 """
 @noinline function trsm_tile_update!(::RegisterTile{W,R,NR,KU}, k::Int, α,
                                      a::Union{ColumnPanel{T},SplitPanel},

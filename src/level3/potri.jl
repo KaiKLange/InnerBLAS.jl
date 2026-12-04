@@ -47,8 +47,8 @@ Size the optional byte workspace with [`potri_workspace_size`](@ref).
 An inner algorithm that requires workspace raises an error without it;
 only the right side of a Sided solve is used. A call without an algorithm runs [`Fast`](@ref). The reproducible default is TRTRI's default
 algorithm. [`Fast`](@ref) keeps its singularity check and workspace contract,
-but for lower Float32/Float64 factors with workspace it multiplies the
-block rows on copies at every block size, which can change the product
+but for lower Float32/Float64 factors with unit-stride columns and a
+workspace it multiplies the block rows on copies at every block size, which can change the product
 association, and inverts the factor unblocked through the same type-specific
 orders as [`trtri!`](@ref). A
 profile supplies its update, solve and BySize panel algorithms.
@@ -310,9 +310,9 @@ lauum_row_order(::Type{T}) where {T} =
     is_blas_type(T) ? type_entry(LAUUM_ROW_PRODUCT.order, T) : 24
 
 # The blocked product, the order of LAPACK's lauum, on disjoint views of A.
-# With `copied`, or with a workspace where the copies keep the bits
-# (`lauum_copies`) and the columns of A have unit stride, the lower product
-# of the block row before a diagonal block runs on copies in the workspace
+# With a workspace and unit-stride columns of A, when `copied` is set or the
+# copies keep the bits (`lauum_copies`), the lower product of the block row
+# before a diagonal block runs on copies in the workspace
 # (`lauum_row_product!`). With a workspace, the lower product of a diagonal
 # block can run on a transposed copy (`lauum_block!`).
 lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
@@ -819,7 +819,8 @@ end
 # The product of `Fast` for the lower triangle of a real type
 # (`TransposedLauum`): the blocks of the order of `lauum_kernel!` with the
 # product of the block row before the diagonal block on copies in the
-# workspace (`lauum_row_product!`) at every block size and panel, in place
+# workspace (`lauum_row_product!`) at every block size and panel, for a
+# matrix with unit-stride columns, in place
 # of `trmm!('L', 'L', 'T')` on the block, whose inner products the default
 # keeps in its lane order beyond order 384. The other steps are those of
 # the inner `Blocked` algorithm.
@@ -827,8 +828,9 @@ end
     TransposedLauum(inner::Blocked)
 
 Internal lower-triangle POTRI algorithm selected by Fast for Float32 and
-Float64 with a workspace. Multiply each block row before a diagonal block
-on copies in the workspace, at every block size. The copies change the
+Float64 with a workspace. For a matrix with unit-stride columns, multiply
+each block row before a diagonal block on copies in the workspace, at every
+block size; other layouts keep the product on the block. The copies change the
 product's association under Fast where the default keeps the product on
 the block, while retaining `inner`'s factorization and workspace checks.
 """

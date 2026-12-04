@@ -221,7 +221,9 @@ Whether the conversion of a scalar of type `S` to the real compute type `R`
 drops components of the scalar, so that `convert_scalar` raises an
 `ArgumentError` before any element of an output is written. `false` for
 every pair of types unless a type defines otherwise: a dual number type
-defines it as `true` for a compute type other than itself.
+defines it as `true` unless the compute type is itself, a dual of the same
+tag and partial count whose value type keeps the components of the scalar's
+value, or a dual nested over such a type.
 """
 drops_components(::Type{S}, ::Type{R}) where {S,R} = false
 """

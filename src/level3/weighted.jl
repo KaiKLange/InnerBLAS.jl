@@ -100,7 +100,8 @@ the same with adjoints, `'N'` and `'C'`, with `herkw!`, whose weights `d`,
 `α` and `β` are real and which writes a real diagonal. `op(A)` is `n × k`,
 `d` has length `k` and `C` is `n × n`; a real element type accepts `'T'` and
 `'C'` for both kernels. The compute type `T` is the promotion of the
-element types of `A`, `d` and `C`, and each weight converts to `real(T)`.
+element types of `A`, `d` and `C`; a real weight converts to `real(T)` and
+a complex weight, which `syrkw!` accepts for a complex `T`, to `T`.
 
 The update is the weighted copy `W = Diagonal(d)*op(A)ᵀ` (`op(A)ᴴ` for
 `herkw!`), each element `scale(d[p], a)` rounded once, in the workspace,
@@ -113,13 +114,15 @@ written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
 are filled with the elements of `W` as they are computed, with the same
 bits, and `W` is not formed. The workspace, of at least
 [`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
-is an algorithm of `gemmt!`, a call without it runs [`Fast`](@ref), and the reproducible default is
+is `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref); the widened tiled
+algorithms of `gemmt!` raise an `ArgumentError`. A call without it runs [`Fast`](@ref), and the reproducible default is
 [`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm); the tiled
 algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for
-complex weights of `herkw!` and the errors of `gemmt!`.
+complex weights of `herkw!` or of a real compute type, and the errors of `gemmt!`.
 
 A compute type that is not a bits type, such as `BigFloat`, whose
 arithmetic allocates on every operation, keeps the intermediate in an array

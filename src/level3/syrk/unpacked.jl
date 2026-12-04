@@ -82,10 +82,11 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
     (n < rank_k_small_rows(T) && packs(alg.rank_k_small, n, n, k))
 
-# Pack stored-A products at large power-of-two column strides once they
-# reach the conflict-size threshold. Unpacked tiles revisit many columns,
-# which can map to the same cache sets; contiguous packed blocks avoid that
-# spacing. Both drivers use the same reduction blocks and give the same bits.
+# Pack stored-A products whose column stride is a multiple of
+# `RANK_K_CONFLICT_BYTES` bytes, from 32 steps and `rank_k_conflict_rows`
+# rows, when the workspace holds the packed blocks. Unpacked tiles revisit
+# many columns, which can map to the same cache sets at such strides;
+# contiguous packed blocks avoid that spacing. Both drivers use the same reduction blocks and give the same bits.
 const RANK_K_CONFLICT_BYTES = 1024
 @inline function packs_conflicting(alg::BySize, ws::Workspace, fa::OpFlag,
                                    A::AbstractMatrix{T}, n::Int, k::Int) where {T}

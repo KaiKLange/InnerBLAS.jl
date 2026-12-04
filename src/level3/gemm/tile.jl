@@ -20,8 +20,8 @@
 # vectors, a tile of `R NR = 6` holds 384 bytes of accumulators, the register
 # budget of the elementwise kernels, and is the largest tile of 64-byte
 # vectors without spills in the 16 registers of AVX2. With AVX-512 code it
-# leaves arithmetic throughput unused, which the tiles of 18 to 24
-# accumulators of the `:avx512` profile recover.
+# leaves arithmetic throughput unused, which the tiles of 24 accumulators of
+# the `:avx512` profile recover.
 #
 # Complex types: `W` counts complex elements, as for the other kernels
 # (`default_width`). Each vector accumulator of the real tile becomes two, of

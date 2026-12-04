@@ -271,8 +271,9 @@ function underflow_weight(f::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm,
     αT = product_scalar(nameof(f), :α, S, α)
     return underflow_weight(gemm!, rank_k_depth_algorithm(alg), S, αT, n, n, k)
 end
-# The blocks of BySize are those of its packed algorithm; the others take the
-# whole of k.
+# The blocks of BySize are those of its packed algorithm; the other
+# algorithms are passed unchanged: Reference and an explicit Unpacked take
+# the whole of k, Packed its own blocks.
 rank_k_depth_algorithm(alg::BySize) = alg.packed
 rank_k_depth_algorithm(alg::Algorithm) = alg
 

@@ -322,7 +322,9 @@ tile. The spans change the speed only; their defaults are
 `R*W <= 256` and `R*NR <= 64`, `KU` in `1:8`, all `Int`s, and the spans
 positive integers that fit `Int`. Other parameters raise an `ArgumentError`. `symm!`, `hemm!`, `syrk!`, `herk!`,
 `gemmt!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!` and the weighted products run
-the same tiles; other kernels, `trmm!` among them, do not accept it.
+the same tiles, and compositions of these kernels, such as `potrs!`,
+`getrs!`, the congruences, `sygst!` and `hegst!`, accept it for their inner
+calls; `trmm!` does not accept it.
 """
 struct Unpacked{W,R,NR,KU,KB} <: Algorithm
     row_span::Int
@@ -395,8 +397,9 @@ generic layout runs the loops of the reference kernel on the same blocks.
 limits of [`Unpacked`](@ref). Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
 `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`,
-`trmm!`, `gemm3!` and the weighted products accept it as well; other kernels
-do not. For `trsm!`, blocking preserves substitution order, and for `trmm!` the
+`trmm!`, `gemm3!` and the weighted products accept it as well, and so do
+compositions of these kernels, such as `potrs!`, `getrs!`, the congruences,
+`sygst!` and `hegst!`. For `trsm!`, blocking preserves substitution order, and for `trmm!` the
 reference order of each sum, so `kc` does not change the reference result.
 """
 struct Packed{W,R,NR,KU} <: Algorithm

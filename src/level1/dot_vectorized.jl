@@ -1,6 +1,6 @@
 # The Vectorized kernel of `dotc`, `dotu` and `dot`.
 #
-# Evaluation (theory, algorithm "Dot product with A vector accumulators"):
+# Evaluation (theory, algorithm "Dot product with U vector accumulators"):
 #
 # 1. `U` vector accumulators of `W` lanes start at zero. Each main-loop
 #    iteration adds `U` consecutive vectors of products, vector `u` to
@@ -175,8 +175,8 @@ end
 end
 
 # Fewer than W elements: the sum of the zero accumulators is +0, and the
-# result `+0 + t` of the tail alone. Not inlined, so that the callers of
-# `dot_vectorized` inline its other code as before.
+# result `+0 + t` of the tail alone. Not inlined, so that the short path
+# stays out of line in the callers that inline `dot_vectorized`.
 @noinline dot_short(flag, ::Type{S}, x, y, n::Int) where {S} =
     zero(S) + dot_tail(flag, S, x, y, 1, n)
 

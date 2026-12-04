@@ -219,8 +219,9 @@ end
     out && throw_column_overflow(T)
     return c
 end
-# The other types, Int128 and UInt128, and Saturating 64-bit integers: the
-# operations of the compute type, element by element.
+# The other types, Int128 and UInt128, Saturating 64-bit integers, and the
+# scaling of Checked 64-bit integers: the operations of the compute type,
+# element by element.
 @inline function scale_column!(::IntegerArithmetic, ::Type{S}, c::AbstractVector, b,
                                m::Int) where {S}
     @inbounds for i in 1:m

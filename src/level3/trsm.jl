@@ -39,8 +39,10 @@ handling.
 and subtracts the solved terms with GEMM tiles. [`BySize`](@ref) selects
 between these paths using [`TRSM_THRESHOLDS`](@ref). A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
 of one BLAS element type is a [`Sided`](@ref) pair of BySize algorithms;
-other arrays use [`Reference`](@ref). Single right-hand sides use TRSV,
-with factor order adjusted for complex right solves. Layouts unsupported
+other arrays use [`Reference`](@ref). On the unpacked path, single
+right-hand sides use TRSV, with factor order adjusted for complex right
+solves; BySize with a workspace packs them when its thresholds select the
+packed path. Layouts unsupported
 by a tiled path use reference loops.
 
 [`Widened{F}`](@ref Widened) over Unpacked, Packed, BySize or a Sided pair

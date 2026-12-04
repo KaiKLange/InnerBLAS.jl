@@ -48,13 +48,18 @@ end
     check_algorithm(kernel::Symbol, alg, arrays...)
 
 Raise an `ArgumentError` unless a kernel with optimized implementations can
-run `alg` on `arrays`: `Reference` and `Widened{F}(Reference())` always,
-`Vectorized` for arrays of one element type among the BLAS types
-(`check_vectorized`), `Widened{F}(Vectorized{W,U}())` for the kernels of
+run `alg` on `arrays`: the reference algorithms (`Reference`,
+`Widened{F}(Reference())`, and `Checked` and `Saturating` for machine
+integers and their complex types) unless signed and unsigned machine
+integers are mixed; `Vectorized` for arrays of one element type among the
+BLAS types (`check_vectorized`); `Streaming` for `copy!`, `fill!`, `gemv!`,
+`gemv_batch!`, `symv!` and `hemv!` on such arrays;
+`Widened{F}(Vectorized{W,U}())` for the kernels of
 `WIDENED_VECTORIZED_KERNELS` and `Widened{F}(Streaming{W,U}(bytes))` for
 `gemv!` and `gemv_batch!`, on arrays of one supported storage type (the BLAS
 types, Float16, ComplexF16 or supported BFloat16 storage), computed in a BLAS
-type (`check_vectorized` with the compute type), and no other algorithm. An entry point calls it before its quick paths, so that an
+type (`check_vectorized` with the compute type). Internal algorithms add
+their own methods; every other algorithm raises. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
 check_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
@@ -106,7 +111,8 @@ end
                         "the arrays to one integer type"))
 
 # The algorithms of `trsv!`, `trmv!` and `trmm!`: those of `check_algorithm`,
-# and `Widened{F}` over `Vectorized`, which runs on copies in a workspace.
+# `Widened{F}` over `Vectorized`, which runs on copies in a workspace, and,
+# for `trmm!` only, `Packed` and `BySize` on arrays of one BLAS type.
 check_triangular_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     check_algorithm(kernel, alg, arrays...)
 check_triangular_algorithm(kernel::Symbol, alg::WidenedTriangular, arrays::AbstractArray...) =
@@ -651,8 +657,10 @@ end
     scale_output!(alg, y::AbstractVector, β, n)
 
 The quick path of a product whose other term vanishes: set `y = β*y` for `y`
-of length `n`, by the `fill_kernel!` and `scal_kernel!` of the loop of
-`alg` (`loop_algorithm`). With
+of length `n`, by the `fill_kernel!` and `scal_kernel!` of
+`quick_algorithm(alg)`: the loop of `alg` (`loop_algorithm`), or
+`Widened{F}(Reference())` for a widening algorithm over `Vectorized` or
+`Streaming`. With
 `β == 0` the elements are set to zero without being read, so NaN or
 uninitialized values in `y` do not propagate; with `β == 1`, `y` is not
 written. `β` is the converted scalar of the entry point.

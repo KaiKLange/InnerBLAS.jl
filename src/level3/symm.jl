@@ -118,8 +118,10 @@ Hermitian view, and the diagonal of a Hermitian view is the real part of
 the converted diagonal of `A`. The conversion precedes the conjugation, so
 that a component that the storage type cannot negate, such as the smallest
 value of a narrow signed integer, takes its value in `T`. The view has the
-generic layout, so the drivers of `gemm!` read it by indexing, and the
-other triangle of `A` is never read.
+generic layout. The reference loops and the element-wise packers of `gemm!`
+read it by indexing; the unpacked tiles and the structured packers read the
+stored triangle of `A` directly, with the same values. The other triangle of
+`A` is never read.
 """
 struct SymmetricView{T,H,M<:AbstractMatrix} <: AbstractMatrix{T}
     data::M
@@ -359,8 +361,9 @@ end
 # of `'N'`; the steps whose elements all lie in the other triangle, packed
 # from the transposed positions with the packer of `'T'`, or of `'C'` for a
 # Hermitian view, which conjugates; and the steps that cross the diagonal,
-# at most one fewer than the rows or columns of the micro-panel, packed one
-# element at a time through the view. A partial last micro-panel and a
+# at most one fewer than the rows or columns of the micro-panel, or as many
+# for a Hermitian view, whose diagonal element is read through the view,
+# packed one element at a time through the view. A partial last micro-panel and a
 # stored matrix without unit stride down columns take the element-wise packer
 # of the view. Packing copies values, so the bits are those of the dense
 # matrix.

@@ -109,7 +109,7 @@ fast_profiled(::Fast) = true
 # With `profiled`, for `Fast` with a profile, the orders that
 # `congruence_profile_composition` selects also take `:composition`.
 # Larger orders use `:composition` with `FAST_CONGRUENCE_PANEL`, or `:split`
-# for a tall basis. The split form uses `m²n + 2mn²` flops, compared with
+# when the order of A is a large enough multiple of that of C. The split form uses `m²n + 2mn²` flops, compared with
 # `2m²n + mn²` for the composition, but the triangular and symmetric kernels
 # have different data reuse. Explicit cutoffs select the route on every target.
 function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int,
@@ -509,7 +509,9 @@ pocong_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
 
 Minimum order and block size for Fast generalized symmetric or Hermitian
 reduction on arrays of one BLAS element type. The selected algorithm is
-`Blocked(HEGST_FAST_BLOCK, d, d)`, with `d` supplied by the Fast profile.
+`Blocked(HEGST_FAST_BLOCK, d, d)`, where `d` is the default `gemm!`
+algorithm of the element type, or the `gemm!` algorithm of the profile for a
+Fast policy with a profile.
 It avoids forming the full two-product composition and has its own
 accumulation order. Fast accuracy queries include the blocked reduction.
 """

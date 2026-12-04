@@ -10,9 +10,10 @@
 # the blocks of `kc` steps of its packed driver (`gemm_unpacked_blocks!`), so
 # that both give the same bits.
 #
-# Traversal: groups of `NR` columns of `C`, then the columns left by a tile of
-# `NR` columns over the group before them, or, for `n < NR`, tiles of `n`
-# columns (`gemm_narrow!`), over all rows or over blocks of rows
+# Traversal: groups of `NR` columns of `C`, then the `n % NR` columns left by
+# tiles of that many columns (`gemm_narrow!`), or, on a zero-padded
+# micro-panel of the packed driver, by a tile of `NR` columns that stores only
+# those columns (`gemm_rows_last!`), over all rows or over blocks of rows
 # (`gemm_row_blocks!`, `column_block_rows`). In a group, tiles of `R` vectors of `W` rows
 # while they fit, then the remaining rows: for `A` by columns one tile of as
 # many vectors as they need, masked to them; for `A` by rows tiles of

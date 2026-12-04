@@ -114,9 +114,10 @@ end
 """
     DOTS_COLUMNS = 2
 
-The columns of `C` that the Vectorized `gemm!` takes at once: each vector
-of the rows of `op(A)` is loaded once for all of them. It changes the speed,
-not the bits.
+The columns of `C` that the Vectorized `gemm!` takes at once, except with
+the transposed row blocks of a real `A` (`TransposedRows`), which take
+`DOTS_ROW_COLUMNS` columns: each vector of the rows of `op(A)` is loaded
+once for all of them. It changes the speed, not the bits.
 """
 const DOTS_COLUMNS = 2
 
