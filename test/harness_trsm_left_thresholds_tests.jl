@@ -1,0 +1,58 @@
+@testsetup module TrsmLeftThresholdsHarness
+include(joinpath(@__DIR__, "..", "bench", "trsm_left_thresholds.jl"))
+end
+
+@testitem "harness: left trsm! threshold sweep forces the drivers and scores the table" tags = [:other] setup = [TrsmLeftThresholdsHarness] begin
+    const H = TrsmLeftThresholdsHarness
+    const IB = InnerBLAS
+    d = IB.gemm_profile(Float64, :default).trsm.left
+    # The forced algorithms differ from the profile in the thresholds of
+    # trsm! only, and decide every shape alike.
+    for (t, packs) in ((H.NEVER, false), (H.ALWAYS, true))
+        f = H.with_trsm(d, t)
+        @test f.unpacked === d.unpacked && f.packed === d.packed
+        @test f.a_columns === d.a_columns && f.strides === d.strides
+        @test f.trsm === f.trsm_transposed === IB.TrsmThreshold(t)
+        for (m, n) in ((64, 8), (384, 64), (2048, 8)), transposed in (false, true)
+            @test IB.trsm_packs(f, Float64, true, transposed, m, n, 8 * (m + 8), true) == packs
+        end
+    end
+    @test H.left_row_form(Float32, 64, 32)
+    @test !H.left_row_form(Float32, 64, 8) && !H.left_row_form(Float64, 64, 32)
+    P0, P = reshape(collect(1.0:12.0), 4, 3), zeros(4, 3)
+    H.restore_columns!(P, P0, 3, 2)
+    @test P[1:3, 1:2] == P0[1:3, 1:2] && all(iszero, P[4, :]) && all(iszero, P[:, 3])
+    # The ratios are those of the times without the restoring copy; the
+    # cases of the row form are left out.
+    case(n, u, p, packs; rows=false) = H.LeftCase('N', 64, n, 72, u, p, 0.5, packs, rows)
+    cases = [case(8, 1.5, 2.5, false), case(64, 2.5, 1.5, true), case(32, 1.5, 3.5, true),
+             case(16, 9.0, 1.0, false; rows=true)]
+    s = H.summarize(cases)
+    @test (s.packed, s.unpacked) == (2, 1)
+    @test s.packed_range == (0.5, 3.0) && s.unpacked_range == (2.0, 2.0)
+    @test s.worst === cases[3] && H.loss(cases[3]) == 3.0
+    @test H.loss(cases[1]) == 1.0 && H.loss(cases[2]) == 1.0
+    @test H.summarize(H.LeftCase[]).worst === nothing
+    mktempdir() do dir
+        out = joinpath(dir, "left.tsv")
+        timed = redirect_stdout(devnull) do
+            H.trsm_left_thresholds_main(["Float64", "--quick", "--rounds=1", "--seconds=1e-5",
+                                         "--out=$out"])
+        end
+        @test length(timed) == 8
+        @test all(c -> c.unpacked > 0 && c.packed > 0 && !c.row_form, timed)
+        @test [c.trans for c in timed] == [fill('N', 4); fill('T', 4)]
+        lines = filter(l -> !startswith(l, '#'), readlines(out))
+        @test length(lines) == 9 && startswith(lines[1], "trans\torder\tcolumns")
+        # A replay reads the saved times and decides by the current table.
+        replay(T, files) = redirect_stdout(devnull) do
+            H.trsm_left_thresholds_main([T, "--from=$files"])
+        end
+        again = replay("Float64", "$out,$out")
+        @test again == timed
+        @test_throws ArgumentError replay("Float32", out)
+        @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--from=$out",
+                                                                "--out=$out"])
+    end
+    @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--orders=0"])
+end

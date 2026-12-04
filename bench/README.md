@@ -55,6 +55,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
 | `bench/trsm_callers.jl` | Validate right-solve candidates with concurrent callers and dense, padded or row-strided matrices |
 | `bench/trsm_profiles.jl` | Compare portable, profile (`--profile=`, by default the host's register file), packed and unpacked TRSM algorithms, one type/side/transpose batch per process |
+| `bench/trsm_left_thresholds.jl` | Time the packed against the unpacked left TRSM of a profile over orders and column counts, and compare the choice of `TRSM_THRESHOLDS` with the faster of the two |
 | `bench/m1_focus.jl` | Default algorithms on a fixed single-caller set of GEMM, GEMV, SYMV, POTRF, GEQRF, SYRK and TRMM cases |
 | `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
 | `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
@@ -961,6 +962,25 @@ family. Replays retain the measurement identity and name the refit host
 separately. Use a distinct output path. The fitter replaces its destination
 after fitting succeeds. The tables of `default` and `:avx512` follow
 [two repeats and a check on the Xeon W-2145](results/2026-11-22_gemm_thresholds.md).
+
+`bench/trsm_left_thresholds.jl` measures the left thresholds of
+`TRSM_THRESHOLDS` in the same way, without fitting:
+
+```sh
+julia --project=bench bench/trsm_left_thresholds.jl Float64 --profile=avx512 --out=left_f64.tsv
+julia --project=bench bench/trsm_left_thresholds.jl Float64 --profile=avx512 --from=left_f64.tsv
+```
+
+For `op(A) = A` and for `op(A)` transposed, it times the left `BySize`
+algorithm of the profile's `trsm!` forced to its packed driver and to its
+unpacked driver, at orders 64 to 2048 and 8 to 1024 columns (`--orders`,
+`--columns`), on operands with `--pad` (8) more parent rows. It prints, for
+the orders up to `kc` and above it, the range of the packed time over the
+unpacked time where the table packs and where it does not, the largest
+ratio of the time of the table's choice to the lesser time, and for the
+orders above `kc` the ratios by column count. `--from` prints the summary
+of saved times, with the least time of each case over the files and the
+table of the current source.
 
 ### Explicit Fast choices and triangular preparation
 
