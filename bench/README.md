@@ -981,6 +981,7 @@ ratio of the time of the table's choice to the lesser time, and for the
 orders above `kc` the ratios by column count. `--from` prints the summary
 of saved times, with the least time of each case over the files and the
 table of the current source.
+[Xeon W-2145 record](results/2026-12-04_xeon_trsm_left/README.md).
 
 ### Explicit Fast choices and triangular preparation
 

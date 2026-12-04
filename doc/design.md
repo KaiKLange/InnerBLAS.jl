@@ -1930,10 +1930,15 @@ with those of the `:avx512` profile. The threshold `large` of a left solve
 applies above order `kc`, where packed A serves several row blocks. Each
 profile supplies this value through `TRSM_THRESHOLDS`. The left thresholds
 follow timings on the Xeon W-2145 at orders 64 to 2048 and 8 to 1024
-columns: with the tiles of the `:avx512` profile and `op(A)` transposed, the
-packed solve of a `B` of 8 to 32 columns took 1.2 to 5.7 times the unpacked
-time, so that profile packs such solves from 64 columns for Float64 and
-from 128 for the other types. Narrower solves need
+columns, of which the orders 384 to 2048 are above `kc`
+(`bench/trsm_left_thresholds.jl`,
+[record](../bench/results/2026-12-04_xeon_trsm_left/README.md)): with the
+tiles of the `:avx512` profile and `op(A)` transposed, the packed solve of a
+`B` of 8 to 32 columns took 1.0 to 5.9 times the unpacked time above `kc`,
+so that profile packs such solves from 64 columns for Float64 and from 128
+for the other types. On this grid the driver that the tables select takes
+at most 1.6 times the time of the faster one; the largest losses are
+solves of 12 to 96 columns that the tables keep unpacked. Narrower solves need
 a matching threshold; below `kc`, the packing rules select transposed A. A power-of-two column
 stride of B still packs by the stride threshold. The threshold combines size,
 a stride-based cache-span estimate, and a condition for columns not aligned to

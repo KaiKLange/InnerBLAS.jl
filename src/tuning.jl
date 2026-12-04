@@ -110,10 +110,12 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     r = PackThreshold(256, 320, 0, 0),
     complex_right(u=TRSM_NO_PACKING, k=96) = near(by_stride(640 * 1024, 128, r, u), k),
     # Left solves of an order above kc, from timings on the Xeon W-2145 at
-    # orders 384 to 2048 and 8 to 1024 columns. Where these thresholds do
-    # not pack, the packed solve took up to 1.3 times the unpacked time with
-    # the default tiles and up to 5.7 times with those of the `:avx512`
-    # profile with `op(A)` transposed.
+    # orders 384 to 2048 and 8 to 1024 columns
+    # (`bench/trsm_left_thresholds.jl`). Where these thresholds do not
+    # pack, the packed solve took 0.6 to 2.9 times the unpacked time with
+    # the default tiles and 0.6 to 5.9 times with those of the `:avx512`
+    # profile with `op(A)` transposed; the selected driver took at most 1.6
+    # times the time of the faster one.
     f32_large = PackThreshold(512, 12, 0, 18 * 10^6),
     c32_large_t = PackThreshold(0, 48, 0, 6 * 10^6),
     c64_large_t = PackThreshold(0, 8, 0, 128 * 10^6),
