@@ -11,7 +11,7 @@ returns or throws; neither the vector nor its views may escape the callback.
 The opposite edge can have page-rounding slack. This checks storage boundaries,
 not reads of the unused elements between entries of a strided view. With
 `writable=false`, the zero-filled storage is read-only during the callback,
-so any attempted store terminates the subprocess.
+so any attempted store raises a `ReadOnlyMemoryError`.
 """
 function with_guarded_vector(f, ::Type{T}, n::Int; step::Int=1,
                              edge::Symbol=:end, writable::Bool=true) where {T}
@@ -63,8 +63,8 @@ stored_element(uplo::Char, unit::Bool, i::Int, j::Int) =
 
 Call `f` with an `n × n` view whose stored elements, the triangle `uplo` of
 `values` without the diagonal if `unit`, lie on accessible pages, and whose
-other elements lie on inaccessible ones, so that a read or write of any of
-them terminates the process. Column starts are two pages minus one element
+other elements lie on inaccessible ones, so that a read of any of them
+terminates the process and a write raises a `ReadOnlyMemoryError`. Column starts are two pages minus one element
 apart, placing each triangle boundary on a page boundary. The column length
 `n * sizeof(T)` must not exceed one page. With
 `writable=false` the stored elements are read-only during the callback. The

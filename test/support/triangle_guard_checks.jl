@@ -4,8 +4,9 @@ using .GuardPages
 const IB = InnerBLAS
 
 # Every kernel that takes a triangle, with the elements outside it (and a
-# unit diagonal) on inaccessible pages: a read or write of one of them
-# terminates this process. Each result is compared with the call on an
+# unit diagonal) on inaccessible pages: a read of one of them terminates
+# this process, and a write raises a `ReadOnlyMemoryError`, which fails the
+# item. Each result is compared with the call on an
 # ordinary matrix whose other triangle holds NaN.
 
 const SWEEP = "--sweep" in ARGS
@@ -56,9 +57,9 @@ function level2_orders(::Type{T}) where {T}
     return filter(n -> fits(T, n), unique(orders))
 end
 const LEVEL3_ORDERS = SWEEP ? (1, 3, 8, 17, 33, 70, 130) : (3, 17)
-# Those of the triangular products, by default also 33, from which the complex
-# left trmm! of ComplexF64 with op(A) transposed takes its groups of 64-byte
-# vectors (`trmm_wide_tile`).
+# Those of the triangular products, by default also 33, an order at which the
+# complex left trmm! of ComplexF64 with op(A) transposed takes its groups of
+# 64-byte vectors (from order 32, `trmm_wide_tile`).
 const TRIANGULAR_PRODUCT_ORDERS = SWEEP ? LEVEL3_ORDERS : (LEVEL3_ORDERS..., 33)
 
 if FAMILY in ("all", "symv")

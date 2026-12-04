@@ -83,7 +83,7 @@ residual_ratio(res, bound) =
 
 Normal test samples from an explicit RNG. Use `StableRNG` for reproducible
 inputs across Julia versions. Complex samples use alternating real component
-draws in column-major order, scaled by `sqrt(real(T)(2))`; they do not depend
+draws in column-major order, divided by `sqrt(real(T)(2))`; they do not depend
 on Random's complex sampler.
 """
 function test_randn(rng::AbstractRNG, ::Type{T}, dims::Integer...) where {T}
@@ -689,8 +689,8 @@ Whether `computed` agrees with `reference`, a result of the same call by
 another schedule, up to the rounding of sums of `terms` terms in another
 order: numbers, or arrays of the same size compared element by element. Two
 elements agree when they are equal (`isequal`, so an element that neither
-call wrote and a NaN in both agree) or differ by at most `4 (terms + 2) ε`
-times the largest finite magnitude of `reference`, or times one when that is
+call wrote and a NaN in both agree) or differ by at most
+`min(4 (terms + 2) ε, 0.05)` times the largest finite magnitude of `reference`, or times one when that is
 smaller, where `ε` is the epsilon of the real type of the elements. With a
 tuple of operands, `terms` is the largest dimension of its arrays.
 

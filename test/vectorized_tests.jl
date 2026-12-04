@@ -1,5 +1,5 @@
 # Tests of the Vectorized kernels of level 1 (doc/design.md, sections 1
-# and 3.4): every size up to three times U W, with larger random sizes, for
+# and 4): every size up to three times U W, with larger random sizes, for
 # several widths and unroll counts, every layout, and the defaults' code.
 
 @testsetup module VectorizedCases
