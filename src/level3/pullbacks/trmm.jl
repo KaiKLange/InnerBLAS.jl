@@ -154,12 +154,17 @@ pullback_product_algorithm(alg::Algorithm, ::Type{T}) where {T} =
 pullback_product_algorithm(::WidenedTiled, ::Type{T}) where {T} =
     Widened{real(T)}(default_triangular(T))
 
-@noinline throw_triangular_pullback_dims(kernel::Symbol, sa, sb, sxb, sab, left::Bool) =
-    throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *
-                            "$(sb[1]) × $(sb[2]), X̄ has size $(sxb[1]) × $(sxb[2]), Ā has " *
-                            "size $(sab[1]) × $(sab[2]); X̄ must have the size of B, and A " *
-                            "and Ā must be square of the order of the " *
-                            (left ? "rows" : "columns") * " of B"))
+# `names` are the names of the triangular matrix, of the other operand and
+# of the cotangent of the triangular matrix in the signature of `kernel`.
+@noinline function throw_triangular_pullback_dims(kernel::Symbol, sa, sb, sxb, sab,
+                                                  left::Bool, names=("A", "B", "Ā"))
+    a, b, ab = names
+    throw(DimensionMismatch("$kernel: $a has size $(sa[1]) × $(sa[2]), $b has size " *
+                            "$(sb[1]) × $(sb[2]), X̄ has size $(sxb[1]) × $(sxb[2]), $ab has " *
+                            "size $(sab[1]) × $(sab[2]); X̄ must have the size of $b, and $a " *
+                            "and $ab must be square of the order of the " *
+                            (left ? "rows" : "columns") * " of $b"))
+end
 
 default_algorithm(::typeof(trmm_pullback!), ::AbstractMatrix, ::AbstractMatrix,
                   ::AbstractMatrix, ::AbstractMatrix) = Reference()
