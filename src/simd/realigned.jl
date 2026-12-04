@@ -147,6 +147,9 @@ end
     return (nxt, realign(prev, nxt, Val(O)), bytes ÷ sizeof(T))
 end
 
+# The offset `k` of `Val(k)`.
+@inline offset_value(::Val{k}) where {k} = k
+
 """
     offset_dispatch(f, O, Val(N))
 
@@ -154,7 +157,6 @@ Call `f(Val(O))` for the lane offset `O` in `1:(N - 1)`, where `N` is the
 number of elements of the realignment unit. The loop of `f` is compiled for
 each offset.
 """
-@inline offset_value(::Val{k}) where {k} = k
 @generated function offset_dispatch(f::F, O::Int, ::Val{N}) where {F,N}
     ex = :(throw(ArgumentError(string("lane offset ", O,
                                       " must be between 1 and ", $(N - 1)))))
