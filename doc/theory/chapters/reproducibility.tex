@@ -4,8 +4,9 @@
 A kernel is \emph{reproducible} if it returns bitwise identical results
 whenever it is called with the same input values and types and the same
 arithmetic schedule under the same floating-point environment. Explicit
-parameters select this schedule; a documented fallback, such as blocked QR
-without workspace, is also part of the selection. Ordinary primal calls use \code{Fast} when the algorithm is omitted. This policy
+parameters select this schedule; a documented fallback, such as the widened
+reference that a widened \code{BySize} \code{trsm!} runs without a workspace,
+is also part of the selection. Ordinary primal calls use \code{Fast} when the algorithm is omitted. This policy
 permits other schedules and has the narrower guarantees stated below.
 The sign and payload of arithmetic NaNs are unspecified; their classification is preserved. The
 contract requires round-to-nearest,
@@ -99,10 +100,10 @@ and parameters. Layout paths preserve the arithmetic of the selected algorithm,
 including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
 different algorithm can change the order, as for transposed \code{trmv!}
 with \code{Reference} instead of \code{Vectorized}. An explicit
-\code{Blocked} QR call also documents a workspace-dependent schedule: it
-runs the block composition with workspace and the scalar reference without
-one (\cref{sec:qr-conventions}). Both schedules are reproducible, but their
-bits need not agree. The default unblocked QR does not have this dependency.
+\code{Blocked} QR call requires a workspace and raises an
+\code{ArgumentError} without one (\cref{sec:qr-conventions}), so each
+reproducible QR algorithm has one schedule. Only \code{Fast} chooses between
+blocked QR with a workspace and the default unblocked QR without one.
 
 An ordinary primal kernel call without an algorithm uses \code{Fast}. On x86-64 the plain GEMM
 entry point can time two tiles once per process and element type. Both

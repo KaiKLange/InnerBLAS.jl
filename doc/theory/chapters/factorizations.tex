@@ -441,8 +441,8 @@ remove underflow and overflow restrictions from the whole factorization.
 \code{Reference} and \code{Unblocked} apply one reflector at a time. The
 latter states the norm, product and update algorithms. \code{Blocked}
 forms a triangular factor of each block's reflectors and applies the block
-with matrix products. A supplied workspace selects this block computation;
-without one the explicit blocked algorithm runs the scalar reference. The
+with matrix products. An explicit \code{Blocked} algorithm requires a
+workspace and raises an \code{ArgumentError} without one. The
 default unblocked algorithm uses no workspace and retains its schedule
 whether a workspace is supplied or not.
 

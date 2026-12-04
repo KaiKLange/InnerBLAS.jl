@@ -312,9 +312,9 @@ default has six logical accumulator chains. On a core with eight chains
 needed to hide FMA latency, six do not saturate the arithmetic pipelines;
 on a narrower core, splitting supplies more hardware chains. This explains
 why one portable default cannot maximize throughput on every target.
-The supplied profiles use different tiles with the same blocked arithmetic
-as the default: their \code{Packed} and \code{BySize} algorithms all use
-$\kc=256$. Their explicit \code{Unpacked} algorithm instead accumulates the
+The AVX2 and NEON profiles use the tiles of the default, and the AVX-512
+profile uses wider tiles. All have the blocked arithmetic of the default:
+their \code{Packed} and \code{BySize} algorithms all use $\kc=256$. Their explicit \code{Unpacked} algorithm instead accumulates the
 whole inner dimension. Broadcast costs and compiler temporaries require native
 code inspection and timings, not register counts alone.
 

@@ -33,9 +33,10 @@ bound and how much room a defect has to hide.
 \paragraph{The reference result.} The mathematical $C$ is exact; the test
 approximates $C$ and $S$ in higher precision:
 \code{Float64} for \code{Float32} data, and \code{BigFloat} for \code{Float64}
-data, by running the kernel on operands converted to that type: its default
-algorithm for \code{Float64} operands, and for \code{BigFloat} the reference
-implementation, plain loops with a fixed evaluation. The reference must be
+data, by running the kernel without an algorithm on operands converted to
+that type: the \code{Fast} policy for \code{Float64} operands, which for
+\code{BigFloat} operands selects the reference implementation, plain loops
+with a fixed evaluation. The reference must be
 accurate enough that its own error is negligible beside the bound; otherwise
 add an allowance for it. A \code{Float64} computation of a \code{Float32}
 problem has a unit roundoff $2^{29}$ times smaller. At equal logical byte
@@ -83,8 +84,10 @@ as inconclusive, because the stated bound is undefined. The probabilistic bound 
 alone do not justify its assumptions. Smaller cases with useful bounds remain
 necessary.
 
-\paragraph{Projection check.} The harness samples output entries and does not
-use projections. A projection check covers all entries at a lower cost.
+\paragraph{Projection check.} The harness samples output entries and, for a
+product output with a dimension above 24, also checks a fixed-seed sign
+projection of every stored row. A projection check covers all entries at a
+lower cost.
 Checking every element of a large product in \code{BigFloat} costs $O(mnk)$
 operations in slow arithmetic. A projection check instead multiplies by a
 random vector $x$ and compares $\hat Cx$ with
@@ -101,7 +104,7 @@ random $x$ with a continuous distribution avoids with probability 1 in exact
 arithmetic. Actual floating-point draws are discrete, and a nonzero projected
 error can still lie below the tolerance. This motivates randomized identity
 checks such as Freivalds' algorithm \cite{freivalds1977}; it does not prove a
-detection probability for this proposed numerical test. An error close to
+detection probability for this numerical test. An error close to
 the bound can cancel in $Ex$, so the
 check complements, not replaces, the elementwise checks on smaller sizes.
 
