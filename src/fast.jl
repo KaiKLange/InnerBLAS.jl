@@ -1,3 +1,7 @@
+# The default of the field `gemm_dots_max` of `Fast` (the other limits of the
+# route are in src/fast_level3.jl).
+const GEMM_DOTS_OUTPUT = 32
+
 """
     Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=4,
          trmm_pack_columns=128, gemv_batch_rows=0, gemm_dots_max=32) <: Algorithm
@@ -38,8 +42,10 @@ The nonnegative `Int` thresholds control these choices:
 - `qr_crossover`: remaining reflector count for switching blocked QR to its panel;
 - `trmm_pack_order` and `trmm_pack_columns`: packing cutoffs for real left TRMM;
 - `gemv_batch_rows`: minimum output rows for the shared-matrix GEMM batch route;
-- `gemm_dots_max`: maximum output rows and columns for the GEMM inner-product
-  route; zero disables it for nonempty outputs.
+- `gemm_dots_max`: maximum output rows for the inner-product routes of GEMM
+  and of the products on a triangle, and maximum output columns, except for a
+  single output row with untransposed `A` and a small enough `B`; zero
+  disables these routes for nonempty outputs.
 
 Pass the same policy to execution and its workspace query. Queries cover all
 selected routes and reference fallbacks; some calls use fewer bytes. Accuracy
@@ -63,7 +69,7 @@ struct Fast{P} <: Algorithm
     function Fast(profile::Union{Nothing,Tuned,GemmProfile}=nothing;
                   qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=4,
                   trmm_pack_columns::Integer=128, gemv_batch_rows::Integer=0,
-                  gemm_dots_max::Integer=32)
+                  gemm_dots_max::Integer=GEMM_DOTS_OUTPUT)
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, gemv_batch_rows,
                   gemm_dots_max)
         all(v -> 0 <= v <= typemax(Int), values) ||

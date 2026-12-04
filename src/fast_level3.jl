@@ -48,12 +48,12 @@ row of `A` has unit stride, as in a `1 × k` matrix, from an inner dimension
 of `GEMM_DOTS_ROW.inner`, for at most `alg.gemm_dots_max` output columns or
 a `B` of at most `GEMM_DOTS_ROW.bytes` bytes. Other layouts keep the
 matrix driver. SIMD inner products and register tiles use different
-accumulation orders; Fast accuracy queries cover both.
+accumulation orders; Fast accuracy queries cover both. `GEMM_DOTS_OUTPUT`,
+defined beside `Fast`, is the default of `alg.gemm_dots_max`.
 """
 const GEMM_DOTS_INNER = 128
 const GEMM_DOTS_NARROW = (rows=4, inner=64, columns=4, small=32)
 const GEMM_DOTS_ROW = (inner=16, bytes=2097152)
-const GEMM_DOTS_OUTPUT = 32
 const GEMM_DOTS_BYTES = 524288
 @inline function gemm_dots_inner(m::Int, n::Int)
     m <= GEMM_DOTS_NARROW.rows || return GEMM_DOTS_INNER
