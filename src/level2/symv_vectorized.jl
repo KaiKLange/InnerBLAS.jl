@@ -19,8 +19,9 @@
 # the order of the reference; a lane-grouped sum would be another algorithm.
 # The columns run in groups of `SYMV_COLUMNS` (`symv_upper_group!` and
 # `symv_lower_group!`): the sums of their own elements run as independent
-# chains, each in its order, in the lanes of a vector for a real type, and
-# the group updates the other accumulators column by column in order.
+# chains, each in its order, in the lanes of a vector for a real type or of
+# a pair of vectors of parts for a complex type, and the group updates the
+# other accumulators column by column in order.
 #
 # The accumulators are `y` itself when `β == 0`, `y` has unit stride and its
 # element type is the compute type; otherwise the workspace, and without one
@@ -128,8 +129,8 @@ registers, and the columns update the other elements together. A width `W`
 of the algorithm above 8 takes 8. Their number changes the speed and not the
 bits.
 """
-const SYMV_COLUMNS = Val(8)
-@inline symv_lanes(::Val{W}) where {W} = Val(min(W, 8))
+const SYMV_COLUMNS = 8
+@inline symv_lanes(::Val{W}) where {W} = Val(min(W, SYMV_COLUMNS))
 
 # Groups of C columns from column j, then the n - j + 1 < C columns left:
 # for the upper triangle of a real type as one group (`symv_upper_last!`),
@@ -456,11 +457,12 @@ end
 end
 
 # Rows r0, ..., r1 of the C sums of the columns from j, in increasing order:
-# one row at a time for each sum, and for a real type with unit-stride
-# columns and C = W, the sums in the lanes of one vector, the rows in blocks
-# of W loaded as W parts of the columns and transposed in registers
-# (`transposed_block`), and the rows left one element per lane. A lane takes
-# the operations of its scalar sum.
+# one row at a time for each sum, and for unit-stride columns and C = W,
+# the sums in the lanes of one vector for a real type, or of a pair of
+# vectors of parts for a complex type, the rows in blocks of W loaded as W
+# parts of the columns and transposed in registers (`transposed_block`), and
+# the rows left one element per lane. A lane takes the operations of its
+# scalar sum.
 @inline function symv_row_sums(::Val{W}, herm::Val, ::Type{S}, A::GemvMatrix, x,
                                sums::NTuple{C}, r0::Int, r1::Int, j::Int) where {W,S,C}
     @inbounds for i in r0:r1
