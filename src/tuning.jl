@@ -335,8 +335,11 @@ default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
 
 # The default left TRSM uses the portable GEMM tile. The right solve uses
 # two row vectors and three columns: independent row vectors provide parallel
-# chains while substitution advances through columns. Packed complex right
-# solves use a wider vector from `TRSM_RIGHT_WIDE_ORDER`.
+# chains while substitution advances through columns. Unpacked complex right
+# solves hold the rows of their two 32-byte vectors in one 64-byte vector from
+# order `TRSM_RIGHT_WIDE_ORDER`, and at every order with a unit diagonal; the
+# packed complex right algorithm uses the 64-byte vector at every order
+# (`complex_packed`).
 const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1),
                           complex_packed=(64, 1, 3, 1))
 
@@ -449,6 +452,8 @@ defers other pairs until used. Warm the chosen entry form before timing.
 function gemm_profile(::Type{T}, register_file::Symbol; blocks...) where {T}
     check_blocks(blocks)
     register_file === :default && return default_profile(T; blocks...)
+    register_file in keys(GEMM_TILES) ||
+        throw_register_file(register_file, (:default, keys(GEMM_TILES)...))
     entry = gemm_tiles(register_file)
     is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
@@ -505,13 +510,15 @@ function trsm_left_unpacked(::Type{T}, register_file::Symbol) where {T}
 end
 
 function gemm_tiles(register_file::Symbol)
-    register_file in keys(GEMM_TILES) || throw_register_file(register_file)
+    register_file in keys(GEMM_TILES) ||
+        throw_register_file(register_file, keys(GEMM_TILES))
     return GEMM_TILES[register_file]
 end
 
-@noinline throw_register_file(register_file) =
+# `names` are the names that the lookup accepts.
+@noinline throw_register_file(register_file, names) =
     throw(ArgumentError("unknown register file :$register_file; known: " *
-                        join((":$k" for k in keys(GEMM_TILES)), ", ")))
+                        join((":$k" for k in names), ", ")))
 
 """
     gemm_tiles(T, register_file) -> Tuple
@@ -575,7 +582,7 @@ trsm_thresholds(::Type{T}, register_file::Symbol) where {T} =
 
 complex_entry(entry::NamedTuple, ::Type{T}) where {T} = T <: Complex ? entry.complex : entry.real
 function table_entry(table::NamedTuple, register_file::Symbol)
-    register_file in keys(table) || throw_register_file(register_file)
+    register_file in keys(table) || throw_register_file(register_file, keys(table))
     return table[register_file]
 end
 function blas_type(::Type{T}) where {T}
@@ -635,8 +642,9 @@ row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
 Time every tile of [`GEMM_TILES`](@ref) for the given register files on this
 host, and return the profile of the fastest, with `register_file = :measured`,
 and the time per multiply-add of each tile, its time per call divided by its
-`R W × NR` elements and `PROFILE_KC` steps, as a vector of `tile => seconds`
-pairs in the order of the table. A tile is timed alone, on packed panels of
+`R W × NR` elements and `PROFILE_KC` steps, as a vector of
+`unpacked => seconds` pairs in the order of the table, where `unpacked` is
+the [`Unpacked`](@ref) algorithm of the tile. A tile is timed alone, on packed panels of
 `PROFILE_KC` steps that stay in the cache, as the packed algorithm runs it;
 each time is the least of `rounds` rounds, in which the tiles take turns, so
 that a change of clock speed during the measurement affects them alike.
