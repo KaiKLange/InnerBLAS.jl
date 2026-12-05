@@ -22,6 +22,14 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         alg = trsm_derivative_algorithm(
             derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest), s)
         T = IB.compute_type(alg, value(A), X)
+        # A zero α gives the solution zero without reading A or B. With a
+        # zero or constant dα the tangent is then zero also for a singular
+        # or nonfinite A and for nonfinite dA, B and dB, without a solve.
+        if IB.exact_zero(convert(T, value(α))) &&
+           !(α isa Dup && !IB.exact_zero(convert(T, α.dval)))
+            fill!(dX, zero(eltype(dX)))
+            return forward_return(config, B)
+        end
         # The tiled widened algorithms take arrays of one storage type, and
         # the right-hand side below has the compute type: a widened primal
         # other than the widened reference solves with `Widened{F}(Fast())`,

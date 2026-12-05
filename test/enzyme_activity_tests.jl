@@ -192,6 +192,25 @@ end
                             Const('N'), Const('N'), Const(α),
                             Duplicated(A, fill(T(NaN), n, n)), B)
         @test all(iszero, B.val) && all(iszero, B.dval)
+        # With a zero or constant dα the tangent is zero without a solve:
+        # for a nonfinite or singular A and for nonfinite dA, B and dB.
+        for bad in (T(NaN), zero(T)), αarg in (Const(α), Duplicated(α, 0.0))
+            B = Duplicated(fill(T(NaN), n, 2), fill(T(NaN), n, 2))
+            EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
+                                Const('N'), Const('N'), αarg,
+                                Duplicated(fill(bad, n, n), fill(T(NaN), n, n)), B)
+            @test all(iszero, B.val) && all(iszero, B.dval)
+        end
+        # A nonzero dα keeps the solve: dX = dα op(A)⁻¹ B, without dB and dA.
+        L = randn(rng, T, n, n)
+        foreach(i -> (L[i, i] += 3), 1:n)
+        B0 = randn(rng, T, n, 2)
+        B = Duplicated(copy(B0), fill(T(NaN), n, 2))
+        EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
+                            Const('N'), Const('N'), Duplicated(α, 2.0),
+                            Duplicated(L, fill(T(NaN), n, n)), B)
+        @test all(iszero, B.val)
+        @test B.dval ≈ IB.trsm!('L', 'L', 'N', 'N', 2.0, L, copy(B0), IB.Reference())
     end
     # The α of her! is real: a complex number that carries it has a real
     # cotangent, equal to that of the real number.
