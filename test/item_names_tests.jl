@@ -53,6 +53,19 @@
     @test count("matrix.domain.shard", workflow) == 4
     @test !occursin("matrix.group.filter", workflow)
     @test occursin("--tag=allocation", workflow)
+    # The image job builds the package image of every cache that a job
+    # restores, the weekly minimum version included, and each job that
+    # restores one waits for the image job.
+    built = Set((m[1], m[2]) for m in
+                eachmatch(r"\{\"version\":\"([\d.]+)\",\"bounds\":\"(\w+)\"\}", workflow))
+    restored = [(m[1], m[2]) for m in
+                eachmatch(r"restore-keys: image-julia-([\d.]+)-bounds-(\w+)-", workflow)]
+    @test length(restored) == 3 && issubset(restored, built)
+    @test ("1.13.0", "yes") in built
+    @test count("needs: image", workflow) == 4
+    @test count("actions/cache/restore@v4", workflow) == 4
+    @test count("path: *image-paths", workflow) == 4
+    @test count("\"--load-only\"", workflow) == 2
     @test TestSelection.selected([:other, :allocation], :default, :other, :allocation)
     @test !TestSelection.selected([:sweep, :other], :default, nothing, nothing)
     @test TestSelection.selected([:sweep, :other], :sweep, nothing, nothing)

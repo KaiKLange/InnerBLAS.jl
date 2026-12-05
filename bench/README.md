@@ -429,14 +429,48 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the correctness and allocation suite on Linux with the current Julia release
-and four threads. Sixteen parallel jobs cover the seven test domains, with
+and four threads. Eighteen parallel jobs cover the seven test domains, with
 a 90-minute limit per job. The `other` domain uses six shards, `structured`
-and `enzyme` use three each, and `products`, `compositions`, `contracts` and
-`enzyme_factorizations` use one each. The test name determines its shard.
+and `enzyme` use three each, `products` and `enzyme_factorizations` use two
+each, and `compositions` and `contracts` use one each. The test name
+determines its shard.
 To reproduce one selection locally, pass, for example,
 `test_args=["--workers=1", "--group=structured", "--shard=2/3"]` to
 `Pkg.test`. Changes to documentation and to archived measurement records
 (`bench/results`) alone skip the push and pull-request suite.
+
+The test jobs do not build the package image. One job per Julia version and
+bounds-check setting of the trigger builds it, with the command line of the
+test jobs and the test argument `--load-only`, which stops the test runner
+after it has loaded the package. The job saves the depot and the resolved
+manifest in a cache of the run, and the test jobs restore it; a job that
+finds no cache builds the image itself. The image takes 15 to 23 minutes on
+a hosted runner. The runners have several CPU models, and an image for the
+model of one runner does not load on a model that lacks one of its
+features, so these jobs set `JULIA_CPU_TARGET=haswell`, which every x86-64
+runner supports. The kernels fix their vector width in bytes, so the target
+changes the instruction selection and no result; the code of an AVX-512
+target is tested on a local host.
+
+A hosted runner of a private repository has two cores and 8 GB. One test
+item can leave 4 GB in the worker process that a full collection does not
+return, the memory of compilation, beside 3 GB of garbage (measured for
+`Fast congruences: small routes of ComplexF64` in a group limited to 8 GB on
+a Xeon W-2145). The worker therefore restarts before an item when more than
+35% of the memory is in use (`RETESTITEMS_MEMORY_THRESHOLD`), and
+`JULIA_HEAP_SIZE_HINT=4G` makes the collector run before the garbage adds to
+that memory. To run a selection under the limits of a runner:
+
+```sh
+JULIA_NUM_THREADS=4 RETESTITEMS_NWORKER_THREADS=4 \
+RETESTITEMS_MEMORY_THRESHOLD=0.35 JULIA_HEAP_SIZE_HINT=4G \
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=4G taskset -c 1,9 \
+julia --project -e 'using Pkg; Pkg.test(test_args=["--workers=1", "--group=other", "--shard=3/6"], julia_args=["--check-bounds=yes"])'
+```
+
+The two CPUs of `taskset` are the hardware threads of one core of that host.
+Julia reads the limit of the group as the memory of the host. The group
+counts the file cache, so the worker restarts earlier there than on a runner.
 Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same domain shards as a push, so every default test item runs once per configuration;

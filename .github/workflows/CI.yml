@@ -8,6 +8,8 @@ name: CI
 # bounds checks, the parameter sweeps (test_args --sweep) and the harness
 # smoke run are covered weekly and on a manual trigger. Changes to documentation
 # and to archived measurement records (bench/results) alone skip CI.
+# One job per Julia version and bounds-check setting builds the package image
+# and saves the depot in a cache of the run; the test jobs restore it.
 on:
   push:
     branches:
@@ -38,9 +40,62 @@ env:
 permissions:
   contents: read
 jobs:
+  image:
+    name: Package image - Julia ${{ matrix.version }} - bounds ${{ matrix.bounds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The package image takes 15 to 23 minutes on a hosted runner. One job
+    # builds it for each Julia version and bounds-check setting of the
+    # trigger, with the command line of the jobs that load it and the test
+    # argument --load-only, which runs no test item. The cache holds the
+    # depot and the resolved manifest, so the test jobs load the same
+    # package versions.
+    # The runners have several CPU models, and an image for the model of one
+    # runner does not load on a model that lacks one of its features, so
+    # the image and the test processes use the target haswell, which every
+    # x86-64 runner supports. The kernels fix their vector width in bytes,
+    # so the target changes instruction selection and never a result.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[{"version":"1.13.0","bounds":"yes"},{"version":"1","bounds":"yes"},{"version":"1","bounds":"auto"}]' || '[{"version":"1","bounds":"yes"}]') }}
+    env:
+      JULIA_CPU_TARGET: haswell
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        if: matrix.bounds == 'yes'
+        with:
+          annotate: true
+          coverage: false
+          test_args: "--load-only"
+      - name: Build the image with automatic bounds checks
+        if: matrix.bounds == 'auto'
+        run: >-
+          julia --startup-file=no --check-bounds=auto --project=.
+          -e 'using Pkg; Pkg.test(test_args=["--load-only"], julia_args=["--check-bounds=auto"])'
+      - uses: actions/cache/save@v4
+        with:
+          path: &image-paths |
+            ~/.julia/artifacts
+            ~/.julia/compiled
+            ~/.julia/packages
+            ~/.julia/registries
+            Manifest.toml
+          key: image-julia-${{ matrix.version }}-bounds-${{ matrix.bounds }}-${{ github.run_id }}-${{ github.run_attempt }}
   test:
     name: Julia 1 - ubuntu-latest - 4 threads - ${{ matrix.domain.group }} ${{ matrix.domain.shard }}
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    needs: image
+    # A job runs also when the image job failed, and then builds the image.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # Separate runners bound compilation memory; each item has one domain tag.
@@ -48,12 +103,14 @@ jobs:
       fail-fast: false
       matrix:
         domain: &domain-shards
-          - {group: products, shard: "1/1"}
+          - {group: products, shard: "1/2"}
+          - {group: products, shard: "2/2"}
           - {group: structured, shard: "1/3"}
           - {group: structured, shard: "2/3"}
           - {group: structured, shard: "3/3"}
           - {group: compositions, shard: "1/1"}
-          - {group: enzyme_factorizations, shard: "1/1"}
+          - {group: enzyme_factorizations, shard: "1/2"}
+          - {group: enzyme_factorizations, shard: "2/2"}
           - {group: enzyme, shard: "1/3"}
           - {group: enzyme, shard: "2/3"}
           - {group: enzyme, shard: "3/3"}
@@ -65,23 +122,31 @@ jobs:
           - {group: other, shard: "5/6"}
           - {group: other, shard: "6/6"}
     # A restartable worker bounds retained compilation memory. It uses the
-    # job's thread count and restarts above the configured memory threshold.
+    # job's thread count. A hosted runner has 8 GB, and one test item can
+    # leave 4 GB in the worker that a full collection does not return, the
+    # memory of compilation, beside 3 GB of garbage. The worker restarts
+    # before an item when more than 35% of the memory is in use, and the
+    # heap size hint makes the collector run before the garbage adds to it.
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
       # thread in `test/runtests.jl`; this covers the driver process as well.
       JULIA_NUM_THREADS: 4
       RETESTITEMS_NWORKER_THREADS: 4
-      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
+      RETESTITEMS_MEMORY_THRESHOLD: '0.35'
+      JULIA_HEAP_SIZE_HINT: 4G
       OPENBLAS_NUM_THREADS: 1
+      JULIA_CPU_TARGET: haswell
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - uses: julia-actions/cache@v3
+      - uses: actions/cache/restore@v4
         with:
-          save-always: false
+          path: *image-paths
+          key: image-julia-1-bounds-yes-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: image-julia-1-bounds-yes-${{ github.run_id }}-
       - uses: julia-actions/julia-buildpkg@v1
       # Coverage prevents the use of precompiled native code, whose reuse
       # is checked by the precompilation test.
@@ -92,7 +157,8 @@ jobs:
           test_args: "--workers=1 --group=${{ matrix.domain.group }} --shard=${{ matrix.domain.shard }}"
   weekly-test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads - ${{ matrix.domain.group }} ${{ matrix.domain.shard }}
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: image
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # One-thread jobs check serial execution of concurrency fixtures. Four
@@ -110,16 +176,20 @@ jobs:
     env:
       JULIA_NUM_THREADS: ${{ matrix.threads }}
       RETESTITEMS_NWORKER_THREADS: ${{ matrix.threads }}
-      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
+      RETESTITEMS_MEMORY_THRESHOLD: '0.35'
+      JULIA_HEAP_SIZE_HINT: 4G
       OPENBLAS_NUM_THREADS: 1
+      JULIA_CPU_TARGET: haswell
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v3
+      - uses: actions/cache/restore@v4
         with:
-          save-always: false
+          path: *image-paths
+          key: image-julia-${{ matrix.version }}-bounds-yes-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: image-julia-${{ matrix.version }}-bounds-yes-${{ github.run_id }}-
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
         with:
@@ -212,7 +282,8 @@ jobs:
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
   sweeps:
     name: Parameter sweeps - ubuntu-latest - shard ${{ matrix.shard }}
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: image
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The checks of the default algorithms repeated for every tuning candidate
@@ -230,16 +301,20 @@ jobs:
       INNERBLAS_FUZZ_SEED: ${{ github.run_number }}
       JULIA_NUM_THREADS: 4
       RETESTITEMS_NWORKER_THREADS: 4
-      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
+      RETESTITEMS_MEMORY_THRESHOLD: '0.35'
+      JULIA_HEAP_SIZE_HINT: 4G
       OPENBLAS_NUM_THREADS: 1
+      JULIA_CPU_TARGET: haswell
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - uses: julia-actions/cache@v3
+      - uses: actions/cache/restore@v4
         with:
-          save-always: false
+          path: *image-paths
+          key: image-julia-1-bounds-yes-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: image-julia-1-bounds-yes-${{ github.run_id }}-
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
         with:
@@ -248,7 +323,8 @@ jobs:
           test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/8"
   allocation-auto-bounds:
     name: Allocation checks with automatic bounds - ${{ matrix.tier }} ${{ matrix.shard }}
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: image
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     strategy:
       fail-fast: false
       matrix:
@@ -272,15 +348,19 @@ jobs:
       TEST_SHARD: ${{ matrix.shard }}
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
-      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
+      JULIA_CPU_TARGET: haswell
+      RETESTITEMS_MEMORY_THRESHOLD: '0.35'
+      JULIA_HEAP_SIZE_HINT: 4G
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - uses: julia-actions/cache@v3
+      - uses: actions/cache/restore@v4
         with:
-          save-always: false
+          path: *image-paths
+          key: image-julia-1-bounds-auto-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: image-julia-1-bounds-auto-${{ github.run_id }}-
       - name: Test allocation with automatic bounds checks
         run: >-
           julia --startup-file=no --check-bounds=auto --project=.
