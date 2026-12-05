@@ -17,6 +17,15 @@ using .FPEnvironment: assert_fp_environment
 BLAS.set_num_threads(1)
 assert_fp_environment()
 
+# --load-only stops here. Pkg.test has then built the package images of
+# InnerBLAS and of the test dependencies for the flags of this process, and
+# this process has loaded InnerBLAS. A CI job uses it to build the images
+# that the test jobs of the run load.
+if "--load-only" in ARGS
+    println("Loaded InnerBLAS from ", Base.pkgorigins[Base.PkgId(InnerBLAS)].cachepath)
+    exit(0)
+end
+
 # Name arguments are regular expressions combined with OR. Domain tags
 # (--group=products) and optional tags (--tag=allocation) further restrict the
 # selected tier: default, --sweep, or --codegen. Sweeps compile every tuning
