@@ -45,11 +45,12 @@ workspace must not alias any array and must be exclusive to this call.
 """
 function syr2k!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B, C)
+    if fast isa Fast
         n = size(C, 1)
         dims = (n, length(A) ÷ max(n, 1))
-        takes_task_workspace(syr2k!, alg, dims, A, B, C) &&
-            return with_task_workspace(syr2k!, alg, eltype(C), dims, uplo, trans, α, A, B,
+        takes_task_workspace(syr2k!, fast, dims, A, B, C) &&
+            return with_task_workspace(syr2k!, fast, eltype(C), dims, uplo, trans, α, A, B,
                                        β, C)
     end
     return rank_2k!(:syr2k!, Val(false), uplo_flag(uplo),
@@ -79,11 +80,12 @@ end
 @doc (@doc syr2k!) function her2k!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                    A::AbstractMatrix, B::AbstractMatrix, β::Number,
                                    C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B, C)
+    if fast isa Fast
         n = size(C, 1)
         dims = (n, length(A) ÷ max(n, 1))
-        takes_task_workspace(her2k!, alg, dims, A, B, C) &&
-            return with_task_workspace(her2k!, alg, eltype(C), dims, uplo, trans, α, A, B,
+        takes_task_workspace(her2k!, fast, dims, A, B, C) &&
+            return with_task_workspace(her2k!, fast, eltype(C), dims, uplo, trans, α, A, B,
                                        β, C)
     end
     return rank_2k!(:her2k!, Val(true), uplo_flag(uplo),

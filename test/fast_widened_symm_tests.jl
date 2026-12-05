@@ -69,7 +69,10 @@
         @test out == C
         for T in (Float16, Float64, ComplexF16, ComplexF64)
             M = Matrix{T}
-            @test isempty(allocations(f, Char, Char, Int, M, M, Int, M, typeof(alg)))
+            # A BLAS type that the widening keeps takes the selection of
+            # Fast, whose call without a workspace can take that of the task.
+            IB.task_algorithm(alg, M(undef, 0, 0)) isa IB.Fast ||
+                @test isempty(allocations(f, Char, Char, Int, M, M, Int, M, typeof(alg)))
             @test isempty(allocations(f, Char, Char, Int, M, M, Int, M,
                                      Vector{UInt8}, typeof(alg)))
         end

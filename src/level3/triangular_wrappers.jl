@@ -114,10 +114,11 @@ function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::Abstract
                alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     # The workspace of the task, as in the flag form.
-    if alg isa Fast
+    fast = task_algorithm(alg, P, B)
+    if fast isa Fast
         dims = (side, size(B)...)
-        takes_task_workspace(trsm!, alg, dims, P, B) &&
-            return with_task_workspace(trsm!, alg, eltype(B), dims, side, α, A, B)
+        takes_task_workspace(trsm!, fast, dims, P, B) &&
+            return with_task_workspace(trsm!, fast, eltype(B), dims, side, α, A, B)
     end
     return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end
@@ -149,10 +150,11 @@ function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::Abstract
                alg::Algorithm)
     upper, fa, unit, P = unwrap_triangle(A)
     # The workspace of the task, as in the flag form.
-    if alg isa Fast
+    fast = task_algorithm(alg, P, B)
+    if fast isa Fast
         dims = (side, size(B)...)
-        takes_task_workspace(trmm!, alg, dims, P, B) &&
-            return with_task_workspace(trmm!, alg, eltype(B), dims, side, α, A, B)
+        takes_task_workspace(trmm!, fast, dims, P, B) &&
+            return with_task_workspace(trmm!, fast, eltype(B), dims, side, α, A, B)
     end
     return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
 end

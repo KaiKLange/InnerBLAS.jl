@@ -44,11 +44,12 @@ exclusive to this call.
 """
 function gemmt!(uplo::AbstractChar, transA::AbstractChar, transB::AbstractChar, α::Number,
                 A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B, C)
+    if fast isa Fast
         n = size(C, 1)
         dims = (n, length(A) ÷ max(n, 1))
-        takes_task_workspace(gemmt!, alg, dims, A, B, C) &&
-            return with_task_workspace(gemmt!, alg, eltype(C), dims, uplo, transA, transB,
+        takes_task_workspace(gemmt!, fast, dims, A, B, C) &&
+            return with_task_workspace(gemmt!, fast, eltype(C), dims, uplo, transA, transB,
                                        α, A, B, β, C)
     end
     return gemmt_flag_a!(uplo_flag(uplo), transA, transB, α, A, B, β, C, nothing, alg)

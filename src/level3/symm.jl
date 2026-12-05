@@ -45,10 +45,11 @@ computation, or an output type that cannot represent the result's kind.
 """
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B, C)
+    if fast isa Fast
         dims = (side, size(C)...)
-        takes_task_workspace(symm!, alg, dims, A, B, C) &&
-            return with_task_workspace(symm!, alg, eltype(C), dims, side, uplo, α, A, B, β,
+        takes_task_workspace(symm!, fast, dims, A, B, C) &&
+            return with_task_workspace(symm!, fast, eltype(C), dims, side, uplo, α, A, B, β,
                                        C)
     end
     return symm_checked!(:symm!, Val(false), side_flag(side), uplo_flag(uplo), α, A, B, β, C,
@@ -74,10 +75,11 @@ function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMa
 end
 function hemm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B, C)
+    if fast isa Fast
         dims = (side, size(C)...)
-        takes_task_workspace(hemm!, alg, dims, A, B, C) &&
-            return with_task_workspace(hemm!, alg, eltype(C), dims, side, uplo, α, A, B, β,
+        takes_task_workspace(hemm!, fast, dims, A, B, C) &&
+            return with_task_workspace(hemm!, fast, eltype(C), dims, side, uplo, α, A, B, β,
                                        C)
     end
     return symm_checked!(:hemm!, Val(true), side_flag(side), uplo_flag(uplo), α, A, B, β, C,

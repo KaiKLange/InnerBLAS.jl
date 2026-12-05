@@ -54,11 +54,12 @@ must not alias either array and must be exclusive to this call.
 """
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, C)
+    if fast isa Fast
         n = size(C, 1)
         dims = (n, length(A) ÷ max(n, 1))
-        takes_task_workspace(syrk!, alg, dims, A, C) &&
-            return with_task_workspace(syrk!, alg, eltype(C), dims, uplo, trans, α, A, β, C)
+        takes_task_workspace(syrk!, fast, dims, A, C) &&
+            return with_task_workspace(syrk!, fast, eltype(C), dims, uplo, trans, α, A, β, C)
     end
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
                    rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, nothing,
@@ -85,11 +86,12 @@ end
 
 @doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                  A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, C)
+    if fast isa Fast
         n = size(C, 1)
         dims = (n, length(A) ÷ max(n, 1))
-        takes_task_workspace(herk!, alg, dims, A, C) &&
-            return with_task_workspace(herk!, alg, eltype(C), dims, uplo, trans, α, A, β, C)
+        takes_task_workspace(herk!, fast, dims, A, C) &&
+            return with_task_workspace(herk!, fast, eltype(C), dims, uplo, trans, α, A, β, C)
     end
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
                    rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, nothing,

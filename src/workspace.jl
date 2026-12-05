@@ -39,7 +39,10 @@ The level 3 kernels with an optional workspace (`gemm!`, `symm!`, `hemm!`,
 without a workspace and without an algorithm or with [`Fast`](@ref) on arrays
 of one BLAS type, take this vector when their work reaches
 `TASK_WORKSPACE_WORK`, eight times that for the products on a triangle, and
-then run with the acquired workspace. First use creates the vector, and
+then run with the acquired workspace. So does a call of `symm!`, `hemm!`,
+`syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!` or `trmm!` with
+[`Widened{F}`](@ref Widened)`(Fast())` on arrays of one BLAS type that the
+widening keeps, which runs the selection of `Fast`. First use creates the vector, and
 a call that exceeds its current capacity can allocate again. A supplied
 workspace bypasses task-local storage. Code that holds the vector must not call
 such a kernel while it uses the vector.

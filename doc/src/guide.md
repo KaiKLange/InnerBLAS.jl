@@ -590,7 +590,10 @@ the required byte count for the dimensions and algorithm.
 
 Level 3 kernels with an optional workspace can borrow a byte vector from
 the calling task when the arrays share one BLAS element type and the call
-uses `Fast` or omits the algorithm. The usual threshold is
+uses `Fast` or omits the algorithm. `Widened{F}(Fast())` on arrays of one
+BLAS type that it keeps takes the selection of `Fast` in `symm!`, `hemm!`,
+`syrk!`, `herk!`, `syr2k!`, `her2k!`, `gemmt!`, `trmm!` and `trsm!`, and
+borrows as `Fast` does. The usual threshold is
 `TASK_WORKSPACE_WORK` elementary products. For `syrk!`, `herk!`, `syr2k!`,
 `her2k!` and `gemmt!` the threshold is eight times as large, counting
 `n*n*k` products. Symmetric and Hermitian products on `Matrix` operands

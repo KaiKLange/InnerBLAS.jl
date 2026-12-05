@@ -63,10 +63,11 @@ real or complex kind.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
-    if alg isa Fast
+    fast = task_algorithm(alg, A, B)
+    if fast isa Fast
         dims = (side, size(B)...)
-        takes_task_workspace(trsm!, alg, dims, A, B) &&
-            return with_task_workspace(trsm!, alg, eltype(B), dims, side, uplo, transA,
+        takes_task_workspace(trsm!, fast, dims, A, B) &&
+            return with_task_workspace(trsm!, fast, eltype(B), dims, side, uplo, transA,
                                        diag, α, A, B)
     end
     upper = uplo_flag(uplo) isa Upper

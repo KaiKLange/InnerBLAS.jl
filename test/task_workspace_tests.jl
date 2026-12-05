@@ -120,6 +120,51 @@ end
     end
 end
 
+@testitem "task workspace: a widening that keeps the type takes it as Fast does" tags = [:structured] setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261205)
+    held() = get(task_local_storage(), :InnerBLAS_task_workspace, nothing)
+    # The result and the vector of a fresh task after the call.
+    fresh(f, args...) = fetch(Threads.@spawn (f(args...), held()))
+    for T in (Float32, ComplexF32)
+        fast, kept = IB.Fast(), IB.Widened{real(T)}(IB.Fast())
+        wider = IB.Widened{widen(real(T))}(IB.Fast())
+        # Orders below and above the work of the task for every kernel; the
+        # dense symmetric products also borrow at the smaller one.
+        for n in (16, 160)
+            A = test_randn(rng, T, n, n) + n * I
+            B, C = test_randn(rng, T, n, n), test_randn(rng, T, n, n)
+            @test IB.task_algorithm(kept, A, B, C) === fast
+            @test IB.task_algorithm(fast, A, B, C) === fast
+            @test IB.task_algorithm(wider, A, B, C) === wider
+            @test IB.task_algorithm(kept, A, B, Matrix{widen(T)}(C)) === kept
+            calls = ((IB.symm!, ('L', 'U', 0.7, A, B, 0.3), C),
+                     (IB.hemm!, ('R', 'L', 0.7, A, B, 0.3), C),
+                     (IB.syrk!, ('U', 'N', 0.7, A, 0.3), C),
+                     (IB.herk!, ('L', 'C', 0.7, A, 0.3), C),
+                     (IB.syr2k!, ('U', 'N', 0.7, A, B, 0.3), C),
+                     (IB.her2k!, ('L', 'N', 0.7, A, B, 0.3), C),
+                     (IB.gemmt!, ('U', 'N', 'T', 0.7, A, B, 0.3), C),
+                     (IB.trmm!, ('L', 'U', 'N', 'N', 0.7, A), B),
+                     (IB.trsm!, ('R', 'L', 'T', 'U', 0.7, A), B),
+                     (IB.trmm!, ('R', 0.7, UpperTriangular(A)), B),
+                     (IB.trsm!, ('L', 0.7, LowerTriangular(A)), B))
+            for (f, args, out) in calls
+                expected, vector = fresh(f, args..., copy(out), fast)
+                got, kept_vector = fresh(f, args..., copy(out), kept)
+                # One task, one selection and one workspace: the same bits.
+                @test bits_equal(got, expected)
+                @test (kept_vector === nothing) == (vector === nothing)
+                vector === nothing || @test length(kept_vector) == length(vector)
+                n == 160 && @test vector !== nothing
+                # A widening of the type leaves the storage of the task alone.
+                @test last(fresh(f, args..., copy(out), wider)) === nothing
+            end
+        end
+    end
+end
+
 # The rule of the workspace of the task is stated once (`takes_task_workspace`)
 # for the entry points, the wrappers and the derivative rules.
 @testitem "task workspace: one rule per kernel for the work and the query" tags = [:other] setup = [TestUtils] begin

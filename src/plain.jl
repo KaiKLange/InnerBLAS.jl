@@ -87,6 +87,16 @@ end
     return takes_task_workspace(f, alg, T, dims) && all(a -> eltype(a) === T, arrays)
 end
 
+# The algorithm by which the entry of a kernel decides on the workspace of
+# the task. In the symmetric, rank-k, rank-2k and triangle products, `trmm!`
+# and `trsm!`, `Widened{F}(Fast())` on arrays of one BLAS type that it keeps
+# (`keeps_storage`) runs the selection of `Fast`, and its call without a
+# workspace takes the workspace of the task as that of `Fast` does. Every
+# other algorithm stands for itself.
+@inline task_algorithm(alg::Algorithm, arrays::AbstractArray...) = alg
+@inline task_algorithm(alg::Widened{F,<:Fast}, arrays::AbstractArray...) where {F} =
+    keeps_storage(alg, arrays...) ? alg.inner : alg
+
 # Warm task scratch pays for the dense copy of the symmetric matrix below the
 # general threshold, from an order that depends on the side and on the other
 # dimension of the product (`symm_task_shape`). Other shapes follow the
