@@ -51,6 +51,42 @@ end
         again = replay("Float64", "$out,$out")
         @test again == timed
         @test_throws ArgumentError replay("Float32", out)
+        # The files of a replay have one host, Julia version and source.
+        text = read(out, String)
+        for key in ("host", "julia", "source")
+            other = joinpath(dir, "other_$key.tsv")
+            changed = replace(text, Regex("^# $key = .*\$", "m") => "# $key = another")
+            @test changed != text
+            write(other, changed)
+            @test_throws ArgumentError replay("Float64", "$out,$other")
+            @test replay("Float64", other) == timed
+        end
+        write(joinpath(dir, "bare.tsv"), replace(text, r"^# source = .*\n"m => ""))
+        @test_throws ArgumentError replay("Float64", joinpath(dir, "bare.tsv"))
+        # The output of a replay keeps the source of the measurements and
+        # adds that of the table, and replays as the measurements do.
+        scored = joinpath(dir, "scored.tsv")
+        redirect_stdout(devnull) do
+            H.trsm_left_thresholds_main(["Float64", "--from=$(joinpath(dir, "other_source.tsv"))",
+                                         "--out=$scored"])
+        end
+        head = filter(l -> startswith(l, "# "), readlines(scored))
+        @test "# source = another" in head
+        @test "# table_source = $(H.fit_source())" in head
+        @test count(startswith("# replay_host = "), head) == 1
+        @test replay("Float64", scored) == timed
+        @test_throws ArgumentError replay("Float64", "$out,$scored")
+        # A row with a flag of another type, a dimension that is not
+        # positive or a leading dimension below the order is rejected.
+        row = findfirst(l -> startswith(l, "N\t64\t8\t72\t"), split(text, '\n'))
+        @test row !== nothing
+        for (old, new) in ("N\t64\t8\t72" => "C\t64\t8\t72", "N\t64\t8\t72" => "n\t64\t8\t72",
+                           "N\t64\t8\t72" => "N\t0\t8\t72", "N\t64\t8\t72" => "N\t64\t0\t72",
+                           "N\t64\t8\t72" => "N\t64\t8\t63", "N\t64\t8\t72" => "N\t64\tx\t72")
+            bad = joinpath(dir, "bad.tsv")
+            write(bad, replace(text, old => new; count=1))
+            @test_throws ArgumentError replay("Float64", bad)
+        end
         @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--from=$out",
                                                                 "--out=$out"])
     end

@@ -30,12 +30,18 @@
 #
 # With `--from`, the script times nothing: it reads the cases from files that
 # `--out` wrote for this type and profile, with the least time of each case
-# over the files, and decides each case by the table of this source.
+# over the files, and decides each case by the table of this source. The
+# files must have one header: the host, the Julia version, the source, the
+# type, the profile and the algorithms of one measurement, so that the least
+# times compare runs of one program on one machine.
 #
 # `--profile` names a register file of `GEMM_TILES` or `default`. `--quick`
 # takes a short grid, for a smoke test. With `--out`, the times go to a
 # tab-separated file with a header of `#` lines: the host, the Julia version,
-# the profile, the algorithms and the options.
+# the type, the profile, the hash of the source, the algorithms and the
+# options. With `--from`, the host, the Julia version and `source` are those
+# of the measurements, and the header adds `table_source`, the hash of the
+# source whose table decides the cases, and `replay_host`.
 include("fit_thresholds.jl")
 
 const LEFT_ORDERS = [64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048]
@@ -167,11 +173,18 @@ end
 function read_left_cases(files, T, alg::IB.BySize)
     least = Dict{Tuple{Char,Int,Int,Int},NTuple{3,Float64}}()
     order = Tuple{Char,Int,Int,Int}[]
+    flags = ("N", T <: Complex ? "C" : "T")
     for file in files, line in eachline(file)
         (startswith(line, '#') || startswith(line, "trans")) && continue
         f = split(line, '\t')
         length(f) == 9 || throw(ArgumentError("expected nine measurement columns in $file"))
+        f[1] in flags ||
+            throw(ArgumentError("flag $(f[1]) of op(A) in $file is not one of $(join(flags, ", "))"))
         key = (only(f[1]), parse(Int, f[2]), parse(Int, f[3]), parse(Int, f[4]))
+        # A positive order and column count, and a leading dimension of at
+        # least the order.
+        (key[2] > 0 && key[3] > 0 && key[4] >= key[2]) ||
+            throw(ArgumentError("invalid dimensions in $file"))
         t = (parse(Float64, f[5]), parse(Float64, f[6]), parse(Float64, f[7]))
         all(v -> isfinite(v) && v > 0, t) || throw(ArgumentError("invalid timing in $file"))
         haskey(least, key) || push!(order, key)
@@ -185,14 +198,21 @@ function read_left_cases(files, T, alg::IB.BySize)
     end
 end
 
-# The value of the header line `key` of a file that `--out` wrote.
-function left_header(path, key)
-    for line in eachline(path)
-        startswith(line, "# ") || break
-        k, v = split(line[3:end], " = "; limit=2)
-        k == key && return String(v)
+# The header of the measurements of the files that `--out` wrote: one host,
+# Julia version, source, type, profile and pair of algorithms, which are
+# those of `T`, `profile` and `alg`. The least times of a replay then compare
+# runs of one program on one machine.
+function left_measurement_header(files, T, profile, alg::IB.BySize)
+    header = measurement_header(first(files))
+    haskey(header, "source") || throw(ArgumentError("$(first(files)) has no source header"))
+    all(f -> measurement_header(f) == header, files) ||
+        throw(ArgumentError("incompatible measurement headers"))
+    for (key, value) in ("type" => string(T), "profile" => profile,
+                         "unpacked" => string(alg.unpacked), "packed" => string(alg.packed))
+        header[key] == value ||
+            throw(ArgumentError("the files were measured with another $key"))
     end
-    throw(ArgumentError("$path has no $key header"))
+    return header
 end
 
 function write_left_cases(io, cases)
@@ -219,19 +239,21 @@ function trsm_left_thresholds_main(args)
     files, dest = opts["from"], opts["out"]
     any(f -> ispath(dest) && Base.Filesystem.samefile(f, dest), files) &&
         throw(ArgumentError("output refers to an input measurement"))
-    for f in files, (key, value) in ("type" => string(T), "profile" => opts["profile"],
-                                     "unpacked" => string(alg.unpacked),
-                                     "packed" => string(alg.packed))
-        left_header(f, key) == value ||
-            throw(ArgumentError("$f was measured with another $key"))
-    end
+    timed = isempty(files)
+    measured = timed ? nothing : left_measurement_header(files, T, opts["profile"], alg)
     readback = read_left_cases(files, T, alg)
-    isempty(files) || !isempty(readback) || throw(ArgumentError("input contains no measurements"))
+    timed || !isempty(readback) || throw(ArgumentError("input contains no measurements"))
     out = IOBuffer()
-    for (k, v) in ("host" => isempty(files) ? machine_identity() : left_header(files[1], "host"),
-                   "julia" => isempty(files) ? VERSION : left_header(files[1], "julia"),
-                   "type" => T, "profile" => opts["profile"], "source" => fit_source(),
-                   "unpacked" => alg.unpacked, "packed" => alg.packed, "options" => opts)
+    # The host, the Julia version and the source of the measurements; a
+    # replay adds the source of the table that decides them and its host.
+    header = Pair{String,Any}[
+        "host" => timed ? machine_identity() : measured["host"],
+        "julia" => timed ? VERSION : measured["julia"],
+        "type" => T, "profile" => opts["profile"],
+        "source" => timed ? fit_source() : measured["source"],
+        "unpacked" => alg.unpacked, "packed" => alg.packed, "options" => opts]
+    timed || push!(header, "table_source" => fit_source(), "replay_host" => machine_identity())
+    for (k, v) in header
         println(out, "# ", k, " = ", v)
         println("# ", k, " = ", v)
     end
