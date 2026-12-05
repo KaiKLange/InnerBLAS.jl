@@ -20,13 +20,18 @@
 #       latexmk is missing, and add the PDF to the branch in one commit
 #       whose message names the source revision.
 #
-# The paths are directories or files under bench/results. The branch is the
-# local `records`, or `origin/records` where there is no local one; `archive`
-# then creates the local branch from it. Nothing is pushed.
+# The paths are directories or files under bench/results, taken literally:
+# a path with a `..` component is rejected, and `*` or `?` match only
+# themselves. The branch is the local `records`, or `origin/records` where
+# there is no local one; `archive` then creates the local branch from it.
+# `archive` and `theory` build their commit on the commit that the branch
+# held when they started and fail, without a change, where the local branch
+# has another value by the time they move it, as after another `archive`
+# that ran meanwhile; run the command again then. Nothing is pushed.
 set -eu
 
 usage() {
-    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -48,10 +53,30 @@ source_ref() {
 check_paths() {
     for path in "$@"; do
         case "$path" in
+            */.. | */../*)
+                echo "records: $path has a parent directory component" >&2; exit 1 ;;
             bench/results | bench/results/*) ;;
             *) echo "records: $path is not under bench/results" >&2; exit 1 ;;
         esac
     done
+}
+
+# Move the local branch to the commit `$1`, built on the commit `$2` that the
+# branch `$3` held at the start of the command. The update requires that the
+# local branch still holds that commit, or still does not exist where the
+# command read origin/records, so that a commit that another command added
+# meanwhile stays on the branch.
+move_branch() {
+    if [ "$3" = refs/heads/records ]; then
+        expected=$2
+    else
+        expected=""
+    fi
+    git update-ref -m "$4" refs/heads/records "$1" "$expected" 2>/dev/null || {
+        echo "records: the branch records changed during the command; run it again" >&2
+        exit 1
+    }
+    echo "records: $(git rev-parse --short "$1") on the branch records"
 }
 
 # Write to stdout the tree of the branch with the data files of the working
@@ -62,7 +87,8 @@ tree_with() {
     index=$(mktemp)
     rm -f "$index"
     GIT_INDEX_FILE=$index git read-tree "$ref"
-    git ls-files -z --others --ignored --exclude-from="$patterns" -- "$@" |
+    git --literal-pathspecs ls-files -z --others --ignored \
+        --exclude-from="$patterns" -- "$@" |
         GIT_INDEX_FILE=$index git update-index --add -z --stdin
     GIT_INDEX_FILE=$index git write-tree
     rm -f "$index"
@@ -79,7 +105,7 @@ case "$command" in
         for path in "$@"; do
             path=${path%/}
             if git cat-file -e "$ref:$path" 2>/dev/null; then
-                git archive "$ref" -- "$path" | tar -xf -
+                git --literal-pathspecs archive "$ref" -- "$path" | tar -xf -
             else
                 echo "records: the branch holds no data under $path" >&2
             fi
@@ -97,20 +123,20 @@ case "$command" in
         shift
         check_paths "$@"
         ref=$(source_ref)
-        tree=$(tree_with "$ref" "$@")
-        if [ "$tree" = "$(git rev-parse "$ref^{tree}")" ]; then
+        base=$(git rev-parse --verify "$ref^{commit}")
+        tree=$(tree_with "$base" "$@")
+        if [ "$tree" = "$(git rev-parse "$base^{tree}")" ]; then
             echo "records: the branch holds every data file under the paths"
             exit 0
         fi
-        git diff --name-status "$ref" "$tree"
-        commit=$(git commit-tree "$tree" -p "$ref" -m "$message")
-        git update-ref -m "records: archive" refs/heads/records "$commit" \
-            "$(git rev-parse -q --verify refs/heads/records || echo "")"
-        echo "records: $(git rev-parse --short "$commit") on the branch records"
+        git diff --name-status "$base" "$tree"
+        commit=$(git commit-tree "$tree" -p "$base" -m "$message")
+        move_branch "$commit" "$base" "$ref" "records: archive"
         ;;
     theory)
         [ $# -eq 0 ] || usage
         ref=$(source_ref)
+        base=$(git rev-parse --verify "$ref^{commit}")
         revision=$(git rev-parse --short HEAD)
         [ -z "$(git status --porcelain -- doc/theory)" ] ||
             revision="$revision with uncommitted changes of doc/theory"
@@ -128,17 +154,15 @@ case "$command" in
         ) || { echo "records: the build failed; see doc/theory/build/theory.log" >&2; exit 1; }
         index=$(mktemp)
         rm -f "$index"
-        GIT_INDEX_FILE=$index git read-tree "$ref"
+        GIT_INDEX_FILE=$index git read-tree "$base"
         blob=$(git hash-object -w doc/theory/build/theory.pdf)
         GIT_INDEX_FILE=$index git update-index --add \
             --cacheinfo "100644,$blob,doc/theory/theory.pdf"
         tree=$(GIT_INDEX_FILE=$index git write-tree)
         rm -f "$index"
-        commit=$(git commit-tree "$tree" -p "$ref" \
+        commit=$(git commit-tree "$tree" -p "$base" \
             -m "Build the theory from main at $revision")
-        git update-ref -m "records: theory" refs/heads/records "$commit" \
-            "$(git rev-parse -q --verify refs/heads/records || echo "")"
-        echo "records: $(git rev-parse --short "$commit") on the branch records"
+        move_branch "$commit" "$base" "$ref" "records: theory"
         ;;
     *) usage ;;
 esac

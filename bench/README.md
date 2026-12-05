@@ -373,7 +373,10 @@ dev/records.sh archive "Add the data of the record" bench/results/<record>
 
 `fetch` replaces data files of the same paths in the working tree.
 `archive` commits to the local branch `records` and pushes nothing; the
-links of a report resolve once the branch is on the remote.
+links of a report resolve once the branch is on the remote. The paths are
+literal paths under `bench/results`, without `..` components or patterns.
+An `archive` that another one overtakes fails without a change of the
+branch and is run again.
 
 Package-image partitioning can affect generated code and instruction placement.
 The package builds its own image with one image thread (`src/precompile.jl`),
