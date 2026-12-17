@@ -316,9 +316,6 @@ explicit algorithm or an explicit `Fast` choice.
   and check size, first use and warmed throughput. Compare the Enzyme
   forward-rule boundary against a completed baseline, including allocations,
   complex data, batched activity and nested differentiation.
-- Keep the compilation budget parent free of the package import. Check the
-  floating-point environment in the image-inspection child and record its
-  precompiled element types. Verify that a cold run builds only one image.
 - Repeat the breakdown of the [Xeon image study](../bench/results/2026-11-26_image_size.md)
   on the current workload: that study used `e2157bf`, which precompiled
   implicit wide tiles for additional Level 3 kernels, and the current native

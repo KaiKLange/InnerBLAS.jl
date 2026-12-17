@@ -1,26 +1,31 @@
 # Measurement records: the settings check, the Git and Julia state of a run,
 # the record header, its path and the TOML writer.
 
+# The compilation budget needs these helpers before any process loads InnerBLAS.
+using Dates
+using LinearAlgebra
+using SHA
+using TOML
+using UUIDs
+
 include("source.jl")
+include("machine.jl")
 
 """
-    check_measurement_settings()
+    check_compiler_settings()
 
 Raise an error if the process runs with settings under which timings are not
 valid: coverage or allocation instrumentation, disabled inlining or
 compilation, optimization below `-O2`, bounds checking forced on, which
-disables `@inbounds` (as in CI and under `--check-bounds=yes`), or
-flush-to-zero or a rounding mode other than round-to-nearest on the calling
-thread or on any thread of the default pool.
+disables `@inbounds` (as in CI and under `--check-bounds=yes`).
 """
-function check_measurement_settings()
+function check_compiler_settings()
     opts = Base.JLOptions()
     (opts.code_coverage == 0 && opts.malloc_log == 0 && opts.can_inline == 1 &&
      opts.compile_enabled in (1, 2) && opts.opt_level >= 2) ||
         error("measurements require optimized native code, inlining, and no coverage or allocation instrumentation")
     opts.check_bounds == 1 &&
         error("measurements must not run with --check-bounds=yes")
-    InnerBLAS.check_environment(threads=true)
     return nothing
 end
 

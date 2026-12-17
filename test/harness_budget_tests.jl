@@ -29,9 +29,20 @@ end
         write(joinpath(cache, "image.ji"), zeros(UInt8, 7))
         write(joinpath(cache, "image.dylib"), zeros(UInt8, 11))
         @test B.image_bytes(depot) == Dict(".ji" => 7, ".dylib" => 11)
-        # A child program longer than one command-line argument can be.
+        # Load the parent in a fresh process. The test process itself has
+        # already imported InnerBLAS, which would hide an accidental import.
+        parent = """
+        id = Base.identify_package("InnerBLAS")
+        loaded = haskey(Base.loaded_modules, id)
+        include($(repr(joinpath(@__DIR__, "..", "bench", "budget.jl"))))
+        @assert haskey(Base.loaded_modules, id) == loaded
+        @assert !isdefined(Main, :InnerBLAS)
+        @assert !isempty(budget_calls(DEFAULTS))
+        """
+        # Use the same child to check programs above the command-line limit.
         long = "x = 0\n" * "x += 1\n"^40_000 * "print(x)"
-        @test sizeof(long) > 1 << 17 && B.run_fresh(long, depot) == "40000"
+        @test sizeof(long) > 1 << 17 && B.run_fresh(parent * long, depot) == "40000"
+        @test B.image_bytes(depot) == Dict(".ji" => 7, ".dylib" => 11)
     end
 end
 

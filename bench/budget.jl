@@ -30,7 +30,10 @@
 # times scale with the clock: a record made in a low-power mode, which the
 # header states, understates the machine.
 
-include("common.jl")
+# common.jl imports InnerBLAS. A cold parent would build a second image in
+# the user's depot before the timed child can select its temporary depot.
+include("records.jl")
+include("cli.jl")
 
 const DEFAULTS = Dict{String,Any}("repeats" => 3, "image-threads" => 1,
                                   "eltypes" => ["Float32", "Float64", "ComplexF32", "ComplexF64"],
@@ -117,15 +120,33 @@ end
 # user's.) `env` adds environment variables. The code runs from a script
 # file: the workload of every element type exceeds the length that the
 # operating system accepts for one command-line argument (128 KiB on Linux).
-function run_fresh(code::AbstractString, depot::AbstractString, env::Pair...)
+function run_fresh(code::AbstractString, depot::AbstractString, env::Pair...; reuse=false)
     sep = Sys.iswindows() ? ";" : ":"
     return mktempdir() do dir
         script = joinpath(dir, "budget_call.jl")
         write(script, code)
-        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) $script`
+        flags = reuse ? ["--compiled-modules=strict"] : String[]
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) $flags $script`
         strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep),
                           env...), String))
     end
+end
+
+# Fail if a probe would have to build an image. Its time would include the
+# rebuild and its code might differ from the image whose size we report.
+probe(code, depot) = run_fresh(code, depot; reuse=true)
+
+function budget_image_info(depot)
+    code = """
+    include($(repr(joinpath(@__DIR__, "common.jl"))))
+    check_measurement_settings()
+    cache = Base.pkgorigins[Base.PkgId(InnerBLAS)].cachepath
+    startswith(realpath(cache), realpath(first(DEPOT_PATH)) * Base.Filesystem.path_separator) ||
+        error("budget probe loaded InnerBLAS outside the temporary depot")
+    TOML.print(stdout, Dict("image_threads" => image_threads(), "image_target" => image_target(),
+                           "precompile_types" => [string(T) for T in InnerBLAS.PRECOMPILE_TYPES]))
+    """
+    return TOML.parse(probe(code, depot))
 end
 
 # The regular compiled files of InnerBLAS in `depot`, by extension, in bytes.
@@ -205,7 +226,7 @@ function image_sections(depot::AbstractString; find_tool=Sys.which,
 end
 
 function main(args)
-    check_measurement_settings()
+    check_compiler_settings()
     opts = parse_args(args, String[], DEFAULTS)
     # The children load the tree as it is now; a later edit marks the record
     # disturbed rather than attributing their code to the edited tree.
@@ -214,21 +235,16 @@ function main(args)
     image_threads = opts["image-threads"]
     calls = budget_calls(opts)
     eltypes = opts["eltypes"]
-    observed_image_threads = 0
-    observed_image_target = "unknown"
     rows = Dict{String,Any}[]
-    mktempdir() do depot
+    image = mktempdir() do depot
         precompile = parse(Float64, run_fresh(
             "t = @elapsed Base.compilecache(Base.identify_package(\"InnerBLAS\")); " *
             "print(t)",
             depot, "JULIA_IMAGE_THREADS" => string(image_threads)))
         push!(rows, Dict{String,Any}("quantity" => "precompile", "seconds" => precompile))
         println("precompile: $(round(precompile; digits=2)) s")
-        # Read the loaded image in a child; the parent never loads InnerBLAS.
-        threads_line, observed_image_target = split(run_fresh(
-            "using InnerBLAS; include($(repr(joinpath(@__DIR__, "common.jl")))); " *
-            "print(image_threads(), '\\n', image_target())", depot), '\n'; limit=2)
-        observed_image_threads = parse(Int, threads_line)
+        info = budget_image_info(depot)
+        observed_image_threads = info["image_threads"]
         observed_image_threads == image_threads ||
             @warn "Image partition count is unknown or differs from the request" requested=image_threads observed=observed_image_threads
         for (ext, bytes) in image_bytes(depot)
@@ -239,7 +255,7 @@ function main(args)
         for composition in image_sections(depot)
             push!(rows, merge(Dict{String,Any}("quantity" => "image_sections"), composition))
         end
-        loads = [parse(Float64, run_fresh(
+        loads = [parse(Float64, probe(
                      "using LinearAlgebra; t = @elapsed (@eval using InnerBLAS); print(t)",
                      depot))
                  for _ in 1:repeats]
@@ -249,7 +265,7 @@ function main(args)
         for T in eltypes, case in calls
             name, call, setup = case
             code = budget_first_call_code(T, case)
-            timing = TOML.parse(run_fresh(code, depot))
+            timing = TOML.parse(probe(code, depot))
             t1, t2 = timing["seconds_first"], timing["seconds_second"]
             push!(rows, merge(Dict{String,Any}("quantity" => "first_call", "kernel" => name,
                 "eltype" => T, "phase" => CompilationProbes.probe_phase(name)), timing))
@@ -263,9 +279,10 @@ function main(args)
         code = "using InnerBLAS, LinearAlgebra, Random, TOML; Random.seed!(0); $workload; " *
                "include($(repr(joinpath(@__DIR__, "budget_specializations.jl")))); " *
                "TOML.print(stdout, merge(budget_specialization_counts(InnerBLAS), Dict(\"inferred_code\" => budget_inferred_code(InnerBLAS))))"
-        counts = TOML.parse(run_fresh(code, depot))
+        counts = TOML.parse(probe(code, depot))
         push!(rows, merge(Dict{String,Any}("quantity" => "specializations"), counts))
         println("method specializations retained after the calls: ", counts["count"])
+        return info
     end
     source = Dict{String,Any}()
     try
@@ -285,14 +302,12 @@ function main(args)
                            backend_config="",
                            callers=1, t_min=0.0, input_seed=0, order_seed=0,
                            source_state=source_at_start,
-                           extra=Dict{String,Any}(source...,
-                                                  "image_target" => String(observed_image_target),
+                           extra=Dict{String,Any}(source..., image...,
                                                   "power_mode" => power_mode(),
                                                   "machine_settings" => machine_settings(),
                                                   "repeats" => repeats,
                                                   "image_threads_requested" => image_threads,
-                                                  "image_threads" => observed_image_threads,
-                                                  "image_threads_verified" => observed_image_threads > 0 && observed_image_threads == image_threads,
+                                                  "image_threads_verified" => image["image_threads"] == image_threads,
                                                   "image_size_scope" => "regular_files_excluding_debug_bundles_v1",
                                                   "eltypes" => eltypes,
                                                   "first_call_workload" => CompilationWorkloads.CATALOGUE_VERSION * "_probes_v1",

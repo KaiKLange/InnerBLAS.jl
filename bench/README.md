@@ -755,8 +755,18 @@ protocol and limits.
 The core call descriptions in `src/precompile/workloads.jl` are shared by
 package-image construction, the fresh-process reuse test and the core Fast
 budget probes. The optional first-use catalogue lives in
-`bench/compilation_probes.jl`, outside the package workload;
-`--kernels` selects measurements, not the package's compiled coverage.
+`bench/compilation_probes.jl`. The `--kernels` and `--eltypes` options select
+which calls to measure. Set `precompile_types` in `bench/LocalPreferences.toml`
+to change the build workload.
+
+The parent process checks the compiler flags without importing InnerBLAS.
+One child builds the package in a temporary depot. A second child checks the
+floating-point environment, verifies that the image came from that depot,
+and records its target, partition count and configured `precompile_types`.
+All probes require existing compiled modules so a missing cache fails the
+run before a rebuild can enter the timings. The `--repeats` option controls
+the number of fresh load measurements. Each first-call case runs once in
+its own process.
 
 `budget.jl` records setup wall time and compilation, then first- and second-call
 wall time and compilation. A `profile_resolution` row measures tuning alone;
