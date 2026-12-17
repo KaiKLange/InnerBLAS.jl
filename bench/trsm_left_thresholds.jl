@@ -168,27 +168,35 @@ function print_columns(io, cases)
     end
 end
 
+const LEFT_COLUMNS_HEADER = "trans\torder\tcolumns\tld\tunpacked_s\tpacked_s\trestore_s\ttable_packs\trow_form"
+
 # The cases of the files that `--out` wrote, each with its least times over
 # the files and the decision of the table of `alg`.
 function read_left_cases(files, T, alg::IB.BySize)
     least = Dict{Tuple{Char,Int,Int,Int},NTuple{3,Float64}}()
     order = Tuple{Char,Int,Int,Int}[]
     flags = ("N", T <: Complex ? "C" : "T")
-    for file in files, line in eachline(file)
-        (startswith(line, '#') || startswith(line, "trans")) && continue
-        f = split(line, '\t')
-        length(f) == 9 || throw(ArgumentError("expected nine measurement columns in $file"))
-        f[1] in flags ||
-            throw(ArgumentError("flag $(f[1]) of op(A) in $file is not one of $(join(flags, ", "))"))
-        key = (only(f[1]), parse(Int, f[2]), parse(Int, f[3]), parse(Int, f[4]))
-        # A positive order and column count, and a leading dimension of at
-        # least the order.
-        (key[2] > 0 && key[3] > 0 && key[4] >= key[2]) ||
-            throw(ArgumentError("invalid dimensions in $file"))
-        t = (parse(Float64, f[5]), parse(Float64, f[6]), parse(Float64, f[7]))
-        all(v -> isfinite(v) && v > 0, t) || throw(ArgumentError("invalid timing in $file"))
-        haskey(least, key) || push!(order, key)
-        least[key] = min.(get(least, key, (Inf, Inf, Inf)), t)
+    for file in files
+        lines = Iterators.dropwhile(startswith("# "), eachline(file))
+        rows = Iterators.Stateful(lines)
+        !isempty(rows) && popfirst!(rows) == LEFT_COLUMNS_HEADER ||
+            throw(ArgumentError("invalid measurement header in $file"))
+        isempty(rows) && throw(ArgumentError("no measurements in $file"))
+        for line in rows
+            f = split(line, '\t')
+            length(f) == 9 || throw(ArgumentError("expected nine measurement columns in $file"))
+            f[1] in flags ||
+                throw(ArgumentError("flag $(f[1]) of op(A) in $file is not one of $(join(flags, ", "))"))
+            key = (only(f[1]), parse(Int, f[2]), parse(Int, f[3]), parse(Int, f[4]))
+            # A positive order and column count, and a leading dimension of at
+            # least the order.
+            (key[2] > 0 && key[3] > 0 && key[4] >= key[2]) ||
+                throw(ArgumentError("invalid dimensions in $file"))
+            t = (parse(Float64, f[5]), parse(Float64, f[6]), parse(Float64, f[7]))
+            all(v -> isfinite(v) && v > 0, t) || throw(ArgumentError("invalid timing in $file"))
+            haskey(least, key) || push!(order, key)
+            least[key] = min.(get(least, key, (Inf, Inf, Inf)), t)
+        end
     end
     return map(order) do (trans, m, n, ld)
         bytes = ld * sizeof(T)
@@ -216,7 +224,7 @@ function left_measurement_header(files, T, profile, alg::IB.BySize)
 end
 
 function write_left_cases(io, cases)
-    println(io, "trans\torder\tcolumns\tld\tunpacked_s\tpacked_s\trestore_s\ttable_packs\trow_form")
+    println(io, LEFT_COLUMNS_HEADER)
     for c in cases
         println(io, join((c.trans, c.order, c.columns, c.ld, c.unpacked, c.packed, c.restore,
                           c.table_packs, c.row_form), '\t'))

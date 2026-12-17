@@ -60,6 +60,13 @@ end
             write(other, changed)
             @test_throws ArgumentError replay("Float64", "$out,$other")
             @test replay("Float64", other) == timed
+            joined = joinpath(dir, "joined.tsv")
+            write(joined, text * changed)
+            @test_throws ArgumentError replay("Float64", joined)
+        end
+        for bad in (text * lines[1], replace(text, lines[1] => "transposed"))
+            write(joinpath(dir, "header.tsv"), bad)
+            @test_throws ArgumentError replay("Float64", joinpath(dir, "header.tsv"))
         end
         write(joinpath(dir, "bare.tsv"), replace(text, r"^# source = .*\n"m => ""))
         @test_throws ArgumentError replay("Float64", joinpath(dir, "bare.tsv"))
