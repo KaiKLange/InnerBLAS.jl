@@ -39,38 +39,6 @@
             imports_ad(ex.args[end]) && @test :ad in tags
         end
     end
-    workflow = read(joinpath(@__DIR__, "..", ".github", "workflows", "CI.yml"), String)
-    # Push and weekly jobs consume the same complete partition.
-    @test count("domain: &domain-shards", workflow) == 1
-    @test count("domain: *domain-shards", workflow) == 1
-    @test count(raw"--group=${{ matrix.domain.group }} --shard=${{ matrix.domain.shard }}", workflow) == 2
-    push_shards = Dict(domain => Tuple{Int,Int}[] for domain in TestSelection.DOMAINS)
-    for entry in eachmatch(r"- \{group: (\w+), shard: \"(\d+/\d+)\"\}", workflow)
-        push!(push_shards[Symbol(entry[1])], TestSelection.parse_shard(entry[2]))
-    end
-    for domain in TestSelection.DOMAINS
-        shards = sort(push_shards[domain])
-        n = length(shards)
-        @test n > 0 && shards == [(i, n) for i in 1:n]
-    end
-    # The sweeps job has its own matrix of eight shards, without domains.
-    @test count(raw"--sweep --workers=1 --shard=${{ matrix.shard }}/8", workflow) == 1
-    @test count("matrix.domain.shard", workflow) == 4
-    @test !occursin("matrix.group.filter", workflow)
-    @test occursin("--tag=allocation", workflow)
-    # The image job builds the package image of every cache that a job
-    # restores, the weekly minimum version included, and each job that
-    # restores one waits for the image job.
-    built = Set((m[1], m[2]) for m in
-                eachmatch(r"\{\"version\":\"([\d.]+)\",\"bounds\":\"(\w+)\"\}", workflow))
-    restored = [(m[1], m[2]) for m in
-                eachmatch(r"restore-keys: image-julia-([\d.]+)-bounds-(\w+)-", workflow)]
-    @test length(restored) == 3 && issubset(restored, built)
-    @test ("1.13.0", "yes") in built
-    @test count("needs: image", workflow) == 4
-    @test count("actions/cache/restore@v4", workflow) == 4
-    @test count("path: *image-paths", workflow) == 4
-    @test count("\"--load-only\"", workflow) == 2
     @test TestSelection.selected([:other, :allocation], :default, :other, :allocation)
     @test !TestSelection.selected([:sweep, :other], :default, nothing, nothing)
     @test TestSelection.selected([:sweep, :other], :sweep, nothing, nothing)

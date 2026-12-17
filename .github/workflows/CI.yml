@@ -265,6 +265,7 @@ jobs:
           save-always: false
       - name: Test the measurement queue and study export
         run: |
+          ruby dev/check_workflow.rb
           python3 -m unittest discover -s dev -p 'test_*.py'
           python3 -m unittest discover -s bench -p 'test_*.py'
       - name: Instantiate the benchmark environment
@@ -377,6 +378,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Test the measurement queue and study export
         run: |
+          ruby dev/check_workflow.rb
           python3 -m unittest discover -s dev -p 'test_*.py'
           python3 -m unittest discover -s bench -p 'test_*.py'
       - uses: julia-actions/setup-julia@v3
