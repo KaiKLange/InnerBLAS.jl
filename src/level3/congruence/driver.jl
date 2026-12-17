@@ -1,7 +1,7 @@
 # Selection fixes the summation schedule and panel width before this call.
 # Only the split route needs a triangular product algorithm.
 function congruence_kernel!(::Type{T}, herm::Val, uploC::UpLo, uploA::UpLo, αT,
-                            A, U, βT, C, ws, inner, route::Symbol, left::Bool,
+                            A, U, βT, C, ws, inner, route::Union{Symbol,Val{:split}}, left::Bool,
                             m::Int, n::Int, panel::Int, trmm=nothing) where {T}
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
@@ -9,11 +9,12 @@ function congruence_kernel!(::Type{T}, herm::Val, uploC::UpLo, uploA::UpLo, αT,
         scale_triangle!(inner, h, uploC, C, βT, n)
         return C
     end
-    if route === :composition || route === :split
+    split = route isa Val{:split} || route === :split
+    if split || route === :composition
         # Canonical views let different layouts share compiled product kernels.
         GC.@preserve A U C ws begin
             a, u, c = canonical_matrix(A), canonical_matrix(U), canonical_matrix(C)
-            if route === :split
+            if split
                 p = trmm === nothing ? triangular_product_algorithm(inner, T) : trmm
                 split_congruence!(T, h, left, uploC, uploA, αT, a, u, βT, c, ws, inner, m, n, p)
             else

@@ -194,7 +194,9 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     check_congruence_algorithm(kernel, inner_algorithm(alg), A, U, C)
     alg isa Split && check_split_type(kernel, T)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, policy))
-    route = alg isa Split ? :split : congruence_small_route(alg, T, left, m, n)
+    # Preserve an explicit Split across the driver boundary so inference can
+    # skip the panel and small-matrix kernels. Fast still selects by shape.
+    route = alg isa Split ? Val(:split) : congruence_small_route(alg, T, left, m, n)
     return congruence_kernel!(T, herm, uploC, uploA, αT, A, U, βT, C, ws,
                               inner_algorithm(alg), route, left, m, n, CONGRUENCE_PANEL)
 end
