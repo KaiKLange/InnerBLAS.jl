@@ -82,12 +82,11 @@ explicit algorithm or an explicit `Fast` choice.
 - Validate the x86-64 shapes at which small SYMM and HEMM borrow the task
   workspace (`symm_task_shape`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
-  AVX2 CPU, and measure rectangular products on the M1, whose rule holds
-  squares only. Above the general work threshold a product borrows whatever
-  its shape; on the Xeon right products of orders 64 and 96 with one eighth
-  as many rows lost 4 to 44% with the workspace: measure a shape condition
-  there. Measure the cost of first growth and reuse for stepped arrays near
-  the [M1 lower-triangle cases](../bench/results/2026-12-01_m1_seven/README.md).
+  AVX2 CPU. Check a shape condition above the general work threshold for
+  thin right products of orders 64 and 96 on Xeon. On the M1, validate
+  [separate dense and stepped borrowing rules](../bench/results/2026-12-16_m1_workspace_symv/README.md)
+  with a release image and new inputs. Include step-two views near order 16
+  and dense widths between one eighth and one half of the order.
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -101,11 +100,10 @@ explicit algorithm or an explicit `Fast` choice.
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers.
-- Check upper Float32 SYMV remainders independently and locate the upper
-  and lower fused-column crossovers above order 33 before selecting a Fast
-  rule. Include a full row block as a control and cover dense and padded
-  matrices, where the [lower-triangle comparisons](../bench/results/2026-12-02_m1_symv_second_image/README.md)
-  give different margins.
+- Test [fused Float32 SYMV from order 33](../bench/results/2026-12-16_m1_workspace_symv/README.md)
+  on a release image with independent inputs and all intervening orders
+  through 80. Recheck dense upper orders 33 and 48, the upper final block
+  at 31 and both layouts at 32 before changing the AArch64 Fast rule.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
@@ -463,8 +461,8 @@ that one session on a machine can take all of its items
   cost of the tile variants and of a startup workload with profiles.
 - Apple M1: the defaults and Fast thresholds fitted on the Xeon (the lists
   under "Measurements still needed" and "Defaults before publication");
-  rectangular SYMM borrowing and the lower copy orders of transposed TRMV
-  and TRSV; upper Float32 SYMV remainders and the fused-column crossovers;
+  release-image validation of SYMM borrowing and Float32 SYMV selection,
+  the lower copy orders of transposed TRMV and TRSV,
   the Level 1 pairs, long vectors and two-caller Level 3 shapes still
   missing; alignment heads; the limits of the same-bits acceptance rule on
   padded images; the small `sycong!` and `hecong!` routes.
