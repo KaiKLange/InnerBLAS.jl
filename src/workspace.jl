@@ -53,7 +53,9 @@ below that work. On x86-64 they borrow from order 8 of the symmetric matrix
 least that order, and from order 12 when it is at least half the order. On
 other architectures they borrow for square products from order 16 on the
 left, and on the right from 24 for Float32, 48 for ComplexF32 and 16 for
-Float64 and ComplexF64.
+Float64 and ComplexF64. On AArch64, unprofiled Fast also borrows from
+order 16 when the other dimension reaches twice the order for dense matrices,
+or half the order for three strided matrices with row stride two.
 """
 @noinline function task_workspace(bytes::Integer)
     ws = get!(() -> UInt8[], task_local_storage(), :InnerBLAS_task_workspace)::Vector{UInt8}

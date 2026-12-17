@@ -113,8 +113,9 @@ end
 # other dimension of at least the order from order 8, or 12 for Float32 on
 # the right, and at most 0.9 for an other dimension of at least half the
 # order from order 12; a thinner product gains nothing or loses
-# (bench/results/2026-12-03_xeon_small_rules). Elsewhere the rule holds the
-# squares measured on the M1.
+# (bench/results/2026-12-03_xeon_small_rules). On AArch64 a wide product
+# amortizes the dense copy. A stepped product can avoid scalar loops even
+# at half width when all the operands have row stride two.
 @static if Sys.ARCH === :x86_64
     @inline symm_task_shape(::Type{T}, left::Bool, order::Integer,
                             other::Integer) where {T} =
@@ -123,7 +124,20 @@ end
 else
     @inline symm_task_shape(::Type{T}, left::Bool, order::Integer,
                             other::Integer) where {T} =
+        (Sys.ARCH === :aarch64 && order >= 16 && other ÷ 2 >= order) ||
         other == order >= (left ? 16 : T === ComplexF32 ? 48 : T === Float32 ? 24 : 16)
+end
+
+@static if Sys.ARCH === :aarch64
+    @inline function takes_task_workspace(f::SymmKernel, alg::Fast{Nothing}, dims::Tuple,
+                                          A::StridedMatrix{T}, B::StridedMatrix{T},
+                                          C::StridedMatrix{T}) where {T<:BlasFloat}
+        side, m, n = dims
+        order, other = (side == 'L' || side == 'l') ? (m, n) : (n, m)
+        return takes_task_workspace(f, alg, T, dims) ||
+               (order >= 16 && other >= order - other &&
+                stride(A, 1) == stride(B, 1) == stride(C, 1) == 2)
+    end
 end
 
 # The call `f(args..., ws, alg)` with the workspace of the task, of the bytes

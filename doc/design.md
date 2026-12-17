@@ -2712,7 +2712,10 @@ the following rules.
    (`symm_task_shape`): on x86-64, an other dimension of at least the order
    from order 8 (12 for Float32 on the right), or of at least half the order
    from order 12; elsewhere, square products from an order that depends on
-   the side and the element type. `task_algorithm` gives the algorithm of
+   the side and the element type. AArch64 adds two cases from order 16
+   with unprofiled Fast. The other dimension must reach twice the order
+   for dense matrices or half the order for three strided matrices with
+   row stride two. `task_algorithm` gives the algorithm of
    the decision: `Fast` for a `Widened{F}(Fast())` on arrays of one BLAS
    type that it keeps, in the kernels where that call takes the selection
    of `Fast` (`symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`,

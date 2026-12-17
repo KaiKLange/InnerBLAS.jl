@@ -318,6 +318,14 @@ end
         f('U', 'C', 'N', A, x, ws, IB.Fast())
         return @allocated f('U', 'C', 'N', A, x, ws, IB.Fast())
     end
+    if Sys.ARCH === :aarch64
+        for (f, T, n) in ((IB.trsv!, ComplexF64, 87), (IB.trmv!, Float32, 256),
+                          (IB.trmv!, Float64, 143))
+            @test !IB.fast_copy_order(f, T, n - 1)
+            @test IB.fast_copy_order(f, T, n)
+        end
+        @test !IB.fast_copy_order(IB.trmv!, ComplexF32, 512)
+    end
     # Orders at which the call copies the vector on every architecture.
     for (f, T, n) in ((IB.trsv!, ComplexF64, 128), (IB.trmv!, Float64, 193))
         @test IB.fast_copy_order(f, T, n)
@@ -344,7 +352,8 @@ end
     rng = StableRNG(7343)
     timed_bytes(f, u, t, d, A, x, ws) = @allocated f(u, t, d, A, x, ws, IB.Fast())
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
-        for n in vcat(0:24, [47, 48, 63, 64, 94, 95, 111, 112, 127, 128, 159, 160, 192, 193,
+        for n in vcat(0:24, [47, 48, 63, 64, 86, 87, 94, 95, 111, 112, 127, 128, 142, 143,
+                             159, 160, 192, 193, 255, 256,
                              510, 511, 512, 513]), uplo in ('U', 'L')
             S = randn(rng, T, n, n) / max(n, 1)
             A = Matrix{T}(I, n, n) + (uplo == 'U' ? triu(S, 1) : tril(S, -1))

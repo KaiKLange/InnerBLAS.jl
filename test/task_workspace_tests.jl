@@ -361,13 +361,30 @@ end
     end
     # The other dimension of the product: the rows of a right product, the
     # columns of a left one. On x86-64 a product of half the order borrows
-    # from order 12; elsewhere only squares borrow below the general work.
+    # from order 12. These narrow cases stay below the other cutoffs.
     for (T, side) in ((Float64,'L'), (ComplexF32,'R')), (order, other) in ((12,6), (12,5), (11,10), (8,32), (16,15))
         m, n = side == 'L' ? (order, other) : (other, order)
         A = zeros(T, order, order); B = zeros(T, m, n)
         expected = Sys.ARCH === :x86_64 &&
                    (other >= order >= 8 || (order >= 12 && 2other >= order))
         @test IB.takes_task_workspace(IB.symm!, IB.Fast(), (side,m,n), A,B,copy(B)) == expected
+    end
+    if Sys.ARCH === :aarch64
+        stepped(m,n) = view(zeros(2m,2n), 1:2:2m, 1:2:2n)
+        for (k,w,step,borrow) in ((16,31,false,false), (16,32,false,true),
+                                  (15,8,true,false), (16,7,true,false), (16,8,true,true))
+            mat = step ? stepped : zeros
+            A, B, C = mat(k,k), mat(k,w), mat(k,w)
+            @test IB.takes_task_workspace(IB.symm!, IB.Fast(), ('L',k,w), A,B,C) == borrow
+            @test IB.takes_task_workspace(IB.hemm!, IB.Fast(), ('R',w,k), A,mat(w,k),mat(w,k)) == borrow
+        end
+        for f in (IB.symm!, IB.hemm!)
+            A = stepped(16,16)
+            A .= Matrix{Float64}(I,16,16)
+            B, C = stepped(8,16), stepped(8,16)
+            fill!(B, 1)
+            check_call(f, ('R',8,16), 'R','L',1,A,B,0,C)
+        end
     end
     # A shape outside the rule borrows from the general work on.
     let A = zeros(128, 128)

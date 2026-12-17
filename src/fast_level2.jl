@@ -29,19 +29,17 @@ end
 
 The orders up to which `symv!` and `hemv!` with [`Fast`](@ref) keep the
 default algorithm for a BLAS element type, for the upper and the lower
-triangle; larger orders take `FusedSymv`. At these orders the default takes
-blocks of rows (`SYMV_ROW_ORDERS`), which cost less than the setup, the lane
-sums and the rows left of each pair of fused columns. The default has the
-reference depth, within the Fast bound. The values are the crossovers
-measured on AVX-512 (Xeon W-2145). On x86-64 the real types take those of
-the fused columns by blocks of rows (`fused_by_blocks`): 32 for `Float32`
-and 16 for `Float64`, where the other architectures have 64 and 80, and 24.
+triangle; larger orders take `FusedSymv`. Full row blocks can still
+beat fused columns when neighboring orders have expensive remainders.
+Float32 keeps two complete 16-row blocks on AArch64 and x86-64. The
+default has reference depth, within the Fast bound.
 """
 const FAST_SYMV_DEFAULT_ORDERS = @static if Sys.ARCH === :x86_64
     (Float32=(upper=32, lower=32), Float64=(upper=16, lower=16),
      ComplexF32=(upper=64, lower=64), ComplexF64=(upper=16, lower=16))
 else
-    (Float32=(upper=64, lower=80), Float64=(upper=24, lower=24),
+    (Float32=Sys.ARCH === :aarch64 ? (upper=32, lower=32) : (upper=64, lower=80),
+     Float64=(upper=24, lower=24),
      ComplexF32=(upper=64, lower=64), ComplexF64=(upper=16, lower=16))
 end
 @inline function fast_symv_default_order(::Type{T}, uplo::UpLo) where {T}
@@ -93,6 +91,12 @@ end
         n >= (T === Float32 ? 95 : T === ComplexF64 ? 128 : 160)
     fast_copy_order(::typeof(trmv!), T, n) =
         n >= (T === Float64 ? 64 : T === ComplexF64 ? 112 : 48)
+elseif Sys.ARCH === :aarch64
+    # Below these orders the vectorized multiply can already use scratch.
+    # The explicit copy also lets a strided solve enter the blocked driver.
+    fast_copy_order(::typeof(trsv!), T, n) = n >= 87
+    fast_copy_order(::typeof(trmv!), T, n) =
+        (T === Float64 && n >= 143) || (T === Float32 && n >= 256)
 else
     fast_copy_order(::typeof(trsv!), T, n) = n >= 95
     fast_copy_order(::typeof(trmv!), T, n) =

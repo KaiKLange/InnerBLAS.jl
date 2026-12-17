@@ -20,6 +20,9 @@
         W = typeof(d).parameters[1]
         C = IB.SYMV_FUSED_COLUMNS
         orders = values(IB.type_entry(IB.FAST_SYMV_DEFAULT_ORDERS, T))
+        if Sys.ARCH === :aarch64 && T === Float32
+            @test orders == (32, 32)
+        end
         for n in [0:(3W + 1); (C * W - 1):(C * W + 1); random_sizes(rng, 3, 40, 200);
                   orders...; (orders .+ 1)...],
             uplo in ('U', 'L'), f in (IB.symv!, IB.hemv!), (α, β) in symv_scalars(T)
