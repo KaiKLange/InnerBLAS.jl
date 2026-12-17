@@ -1,5 +1,5 @@
 # The tiles of the small congruences of `Fast` (`tiled_congruence!` in
-# `src/fast_congruence.jl`): `C = α*V*S*op(V) + β*C` on the triangle of `C`,
+# `src/level3/congruence/small.jl`): `C = α*V*S*op(V) + β*C` on the triangle of `C`,
 # for `V` of `n × m` with columns with unit stride and `S` the dense symmetric or
 # Hermitian matrix of order `m`. `sycong!` and `hecong!` with `trans = 'N'`
 # take `V = U`, and with `'T'` or `'C'` a copy of `op(U)`, `transpose(U)` or
@@ -105,7 +105,7 @@ end
 """
     congruence_product!(Val(W), Val(NR), Val(H), upper, dense, y, v, s, n, m)
 
-Store `Y = V*S` (`src/level3/congruence_tiles.jl`) into the columns
+Store `Y = V*S` (`src/level3/congruence/tiles.jl`) into the columns
 `1, ..., max(m, NR)` of `y`, for `V` of `n × m` at `v` and `S` given by the
 triangle `upper` of `A` at `s`, or with `dense` by its dense matrix at `s`
 with `max(m, NR)` columns, zero after `m`. `H` states a Hermitian `S` of a
@@ -188,7 +188,7 @@ end
 """
     congruence_triangle!(Val(W), Val(NR), Val(KU), form, upper, α, β, c, y, b, n, m)
 
-Store the triangle `upper` of `α*Y*B + β*C` (`src/level3/congruence_tiles.jl`)
+Store the triangle `upper` of `α*Y*B + β*C` (`src/level3/congruence/tiles.jl`)
 into `c`, a `ColumnPanel` or a `ColumnAddress` of `C` of order `n`, for `Y`
 of `n × m` at `y` and the `m × n` operand `B` at `b`, which the tiles of
 `gemm!` read with the form `form`. `α` and `β` are the scalars of the tile;
@@ -276,7 +276,7 @@ end
         upper ? (1, min(W, j + q - i)) : (max(1, j + q - i), min(W, n - i + 1))
     end
 
-# The column form (`column_congruence!` in `src/fast_congruence.jl`), for a
+# The column form (`column_congruence!` in `src/level3/congruence/small.jl`), for a
 # real type and C of order `w` of at most `CONGRUENCE_COLUMN_ORDER`:
 # `Yt = S*B` with `B = op(V)` of `m × w`, the transpose of `Y`, by vectors of
 # the rows of S, then each element of the triangle of C as
@@ -364,7 +364,7 @@ end
 """
     congruence_columns!(Val(P), Val(w), upper, dense, yt, s, b, m)
 
-Store `Yt = S*B` (the column form of `src/level3/congruence_tiles.jl`) into
+Store `Yt = S*B` (the column form of `src/level3/congruence/tiles.jl`) into
 the first `w` columns of `yt`, `m × w`, for a real `S` of order `m` given
 by the triangle `upper` of `A` at `s`, or with `dense` by its dense matrix,
 and `B` of `m × w` read by `b[q, j]`. The rows go by four vectors of `P`

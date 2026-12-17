@@ -17,14 +17,8 @@ end
 function tuned_congruence_entry(kernel::Symbol, herm::Val, trans::AbstractChar, α::Number,
                                 A::AbstractMatrix, U::AbstractMatrix, β::Number,
                                 C::AbstractMatrix, ws::Workspace, alg::Algorithm)
-    check_arrays(kernel, A, U, C)
-    left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
-    check_congruence_dims(kernel, left, A, U, C)
-    T = compute_type(A, U, C)
+    _, _, _, T, _, _ = congruence_entry(kernel, herm, trans, α, A, U, β, C, alg)
     alg isa Split && check_split_type(kernel, T)
-    check_result_type(kernel, T, C, :C)
-    product_scalar(kernel, :α, T, α, herm)
-    product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, 0)
     return nothing
 end

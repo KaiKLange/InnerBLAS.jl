@@ -4,7 +4,7 @@
 # of A and `n` of C up to 64. Each line prints the minimum time of `gemm3!`
 # in microseconds, the ratios of the minimum times of each route to it, and
 # the route that `Fast` selects; a ratio below one is faster. The routes are
-# called through `fast_congruence!`, past the entry checks, which take about
+# called through `congruence_kernel!`, past the entry checks, which take about
 # 0.05 us. The variants are timed interleaved, by loops of calls through a
 # function that is not inlined, which time only the call. Run one type and
 # flag per process, pinned to one core:
@@ -22,10 +22,11 @@
 using InnerBLAS, Printf, Random
 const IB = InnerBLAS
 
-@noinline function route_call(route::Symbol, kernel::Symbol, h::Val, left::Bool, A, U, C,
+@noinline function route_call(route::Symbol, h::Val, left::Bool, A, U, C,
                               ws, inner, m::Int, n::Int)
-    IB.fast_congruence!(kernel, h, IB.Lower(), IB.Lower(), 0.75, A, U, 0.5, C, ws, inner,
-                        route, left, m, n)
+    T = eltype(C)
+    IB.congruence_kernel!(T, h, IB.Lower(), IB.Lower(), real(T)(0.75), A, U,
+                          real(T)(0.5), C, ws, inner, route, left, m, n, IB.FAST_CONGRUENCE_PANEL)
     return nothing
 end
 @noinline function gemm3_call(tv::Char, tu::Char, A, U, C, ws)
@@ -59,7 +60,6 @@ function main(args)
     routes = T <: Complex ? [:tiled, :composition] :
              profile ? [:tiled, :columns, :composition] : [:tiled, :columns]
     f = herm ? IB.hecong! : IB.sycong!
-    kernel = herm ? :hecong! : :sycong!
     tt = herm ? 'C' : 'T'
     tv, tu = left ? (tt, 'N') : ('N', tt)
     println("# $T trans=$trans ", herm ? "hecong!" : "sycong!",
@@ -80,7 +80,7 @@ function main(args)
         wg = zeros(UInt8, IB.gemm3_workspace_size(T, 'L', n, m, m, n))
         # The column form takes C of order at most CONGRUENCE_COLUMN_ORDER.
         valid = [r !== :columns || n <= IB.CONGRUENCE_COLUMN_ORDER for r in routes]
-        variants = Any[(route_call, (r, kernel, Val(herm), left, A, U, C, ws, inner, m, n))
+        variants = Any[(route_call, (r, Val(herm), left, A, U, C, ws, inner, m, n))
                     for r in routes]
         push!(variants, (gemm3_call, (tv, tu, A, U, C, wg)))
         push!(valid, true)
