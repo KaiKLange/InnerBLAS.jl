@@ -28,9 +28,9 @@ explicit algorithm or an explicit `Fast` choice.
   shards, the allocation shards, the digest comparison and the harness job.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change.
-- Build the bounds-checked package image once per run with a fixed CPU
-  target and share it between the test jobs: each job spends about 18
-  minutes on it, 30% of a push run. Decide whether the weekly matrix keeps
+- Verify that hosted shards load the shared package image for each Julia
+  version and bounds setting. Compare image hashes, worker restarts and
+  shard durations against the 90-minute limit. Decide whether the weekly matrix keeps
   three full configurations (Julia 1.13.0 with one and four threads, the
   current release with one thread) or one full configuration plus the
   concurrency items at four threads.

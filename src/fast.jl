@@ -24,7 +24,10 @@ defaults, pass a [`GemmProfile`](@ref) for explicit parameters, or pass
 `BySize` with `kc = PROFILE_KC` for GEMM and both TRSM sides. An all-reference
 profile selects the portable defaults. Profiles do not change level 1 or 2
 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
-kernels, or widened Fast selection.
+kernels.
+When `Widened{F}(Fast(profile))` increases precision, the widened kernels
+ignore the profile. Calls that keep the storage type and delegate to the
+inner `Fast` use its profile and workspace rules.
 
 `Fast(Tuned())` measures on first use and can allocate through dynamic dispatch.
 For allocation-free repeated calls, build `Fast(tuned_profile(T))` once and

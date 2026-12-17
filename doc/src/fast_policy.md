@@ -50,7 +50,10 @@ file from order 32 for ComplexF64 and 96 for ComplexF32 up to order 2047,
 where the default tile is faster; the bits are the same. Profiles do not
 change level 1 or 2
 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
-kernels, widened Fast selection, or QR's vectorized solve role.
+kernels, or QR's vectorized solve role.
+When `Widened{F}(Fast(profile))` increases precision, the widened kernels
+ignore the profile. Calls that keep the storage type and delegate to the
+inner `Fast` use its profile and workspace rules.
 
 Current accepted profiles preserve the arithmetic of the corresponding
 `Fast()` call except for small congruences: a profile can select the default
