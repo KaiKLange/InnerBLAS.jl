@@ -135,9 +135,12 @@ dynamic dispatch and scalar boxing. Resolve the concrete algorithm before a
 repeated loop and pass it through a function boundary.
 
 Warm each signature the application will use. A warmed character-form GEMM
-does not establish coverage for every wrapper, view, precision or derivative
-signature. Ordinary warmup compiles code for the current process; it does not
-save that code for a later process.
+can still require compilation for a new wrapper, view, precision or derivative
+signature. For example, `view(A, 1:2:m, 1:n)` and `view(A, 1:2:m, 1:1:n)`
+select the same elements but have different column index types. If both
+steps vary, using a step range for both indices can let calls reuse one
+specialization across step values. Unit ranges can take a faster path when
+the layout permits it. Warmup only compiles code for the current process.
 
 For persistent application-specific coverage, put representative calls in a
 local startup package's PrecompileTools workload. Use explicit profiles there:
@@ -178,6 +181,8 @@ resident memory at load time. A debug-level change can require a separate
 cache for applications using another setting. For measured costs, see the
 [workload comparisons](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/prose_manual_notes.md#xeon-precompile-workload-costs-in-november-2026) and the
 [Xeon image study](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-11-26_image_size.md).
+The [M1 compression comparison](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-17_m1_compilation_followup/README.md#heap-compression)
+measures disk size, loading time and resident memory separately.
 
 Julia keeps up to ten images of a package, for different flags and
 environments (`JULIA_MAX_NUM_PRECOMPILE_FILES`).
@@ -186,6 +191,9 @@ environments (`JULIA_MAX_NUM_PRECOMPILE_FILES`).
 
 `bench/budget.jl` records image construction and size, loading, fixture/setup
 time, first and second call times, and Julia's cumulative compilation counters.
+The parent starts the build in a temporary depot without importing InnerBLAS.
+The record reports the image's configured `precompile_types` separately from
+the `--eltypes` selected for the probes.
 Its rows distinguish profile resolution, combined selection and execution,
 and calls with an already prepared profile. Second-call timings include
 public dispatch overhead and are not throughput benchmarks.

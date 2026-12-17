@@ -309,19 +309,23 @@ explicit algorithm or an explicit `Fast` choice.
   pairs, wrappers and full AD calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records, using the [268 first-call measurements on the M1](../bench/results/2026-11-28_m1_compilation/README.md) as a baseline.
 - Measure the incremental image cost of covering complex compositions and
-  noncontiguous matrix operands. Extend the stepped GEMM first-use probes to
-  `syrk!` and `gemmt!`. At orders 2–4, compare complex
-  canonical addressing with a direct call on the view.
-- Rebuild the image with the [explicit Split tag](../bench/results/2026-12-17_m1_compilation/README.md#explicit-split-and-enzyme)
-  and check size, first use and warmed throughput. Compare the Enzyme
-  forward-rule boundary against a completed baseline, including allocations,
-  complex data, batched activity and nested differentiation.
+  noncontiguous matrix operands. Compare normalizing the [stepped index types](../bench/results/2026-12-17_m1_compilation_followup/README.md#stepped-operands)
+  with compiling each layout separately, including warmed throughput.
+  At orders 2–4, compare complex canonical addressing with direct view access.
+- Test the [Enzyme rule boundary](../bench/results/2026-12-17_m1_compilation_followup/README.md#enzyme)
+  with active scalars, multiple directions and nested differentiation.
+  Measure warmed costs on larger matrices and remove the added allocations
+  before changing the rules.
+- Test sharing the [complex left TRSM solve](../bench/results/2026-12-17_m1_compilation_followup/README.md#sharing-the-complex-trsm-solve)
+  for N and T while keeping C specialized. Recheck ComplexF32 orders 33
+  and 37 with six right-hand sides, public calls and full image size.
+  Repeat the M1 throughput comparisons on AC with Low Power Mode off.
 - Repeat the breakdown of the [Xeon image study](../bench/results/2026-11-26_image_size.md)
   on the current workload: that study used `e2157bf`, which precompiled
   implicit wide tiles for additional Level 3 kernels, and the current native
   image builds in 16 minutes with a peak of 9.7 GB and takes 0.66 GB.
-  Compare the remaining tile variants and heap compression against
-  first-call time, process memory and disk usage.
+  Compare the remaining tile variants and heap compression on Xeon
+  against first-call time, process memory and disk usage.
 - Send Julia a reproducible case for duplicated inlined `llvmcall` bodies
   across image partitions, with the counts from the Xeon image study.
 - On Julia 1.14.0-beta1 the workload of Float64 takes 47 minutes to build
