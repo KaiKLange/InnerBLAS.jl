@@ -780,6 +780,10 @@ added to the ordinary benchmark environment. Its LLVM work is included in wall
 time but not necessarily in Julia's cumulative compilation counter. This small
 probe does not characterize differentiation of every matrix kernel or caller.
 
+The [M1 image breakdown and first-use experiments](results/2026-12-17_m1_compilation/README.md)
+compare the four-type, real-only and empty workloads, including the cost of
+stepped operands and complex congruences.
+
 The [M1 catalogue comparison](results/2026-10-29_m1_compilation.md) records
 image-build time and cache size before and after sharing the core workload.
 The [explicit-choice first-use probes](results/2026-10-30_m1_choice_latency.md)
