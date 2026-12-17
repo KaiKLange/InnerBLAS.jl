@@ -22,10 +22,10 @@ explicit algorithm or an explicit `Fast` choice.
   (`/usr/bin/time -v`). Give the push shards margin: on hosted Linux the `other` shards took 53–77 minutes on 2 December
   2026, and `enzyme` 2/3 took 78.6 minutes one day and exceeded 90 the next
   with the same items ([observations](history/ci_runtime_observations.md)).
-  Trim the slowest items (Enzyme `gemm!`/`trsm!` finite differences, strided
-  views, the mixed `potrf!`, `getrf!` and `potri!` items) before adding
-  shards. Observe one scheduled run of the weekly domain shards, the sweep
-  shards, the allocation shards, the digest comparison and the harness job.
+  Check how moving the extra Enzyme activity cases and factorization
+  signatures to sweeps affects both tiers on hosted runners. Observe one
+  scheduled run of the weekly domain shards, sweep shards, allocation
+  shards, digest comparison and harness job.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change.
 - Verify that hosted shards load the shared package image for each Julia
@@ -57,9 +57,10 @@ explicit algorithm or an explicit `Fast` choice.
   first-call cost of workspace-free plain GEMM on x86. Extend shared operand
   access and algorithm-support checks to compositions and their derivatives,
   with mixed storage types and inactive operands.
-- Evaluate one structured matrix–vector product with a diagonal correction
-  for the cotangents of `syr!`, `her!`, `syr2!` and `her2!`, in place of the
-  two triangular products of `triangle_sum_product`.
+- Measure end-to-end reverse calls for `syr!`, `her!`, `syr2!` and
+  `her2!` on AC power. Check the [dense double-precision helper](../bench/results/2026-12-16_m1_native/README.md)
+  against two triangular products on a second architecture. Include
+  conjugation and tape allocations before extending it to other layouts.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
   weighted and inverse-congruence calls. Define
@@ -73,20 +74,20 @@ explicit algorithm or an explicit `Fast` choice.
   transposed TRMV and TRSV (`fast_copy_order`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
   AVX2 CPU and a Zen CPU, and measure orders above 1024; the Float64 solve
-  with the copy lost at orders 640 and 1024. On the M1, test the lower candidates 256, 143 and 87 of the
-  [direct, supplied and forced-copy comparisons](../bench/results/2026-12-01_m1_seven/README.md)
-  and the types without a rule. Compare an explicit Fast copy with copying
-  inside the selected vectorized kernel.
+  with the copy lost at orders 640 and 1024. On the M1, repeat the
+  [copy comparison](../bench/results/2026-12-16_m1_native/README.md) on AC
+  through the public entry points. Compare complex TRMV with the copy
+  inside the vectorized kernel and verify orders around 87, 143 and 256.
 - Check the [matching-type strided AXPBY gains](../bench/results/2026-12-01_m1_seven/README.md)
   on another architecture before specializing unchanged-precision widening.
 - Validate the x86-64 shapes at which small SYMM and HEMM borrow the task
   workspace (`symm_task_shape`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
   AVX2 CPU. Check a shape condition above the general work threshold for
-  thin right products of orders 64 and 96 on Xeon. On the M1, validate
-  [separate dense and stepped borrowing rules](../bench/results/2026-12-16_m1_workspace_symv/README.md)
-  with a release image and new inputs. Include step-two views near order 16
-  and dense widths between one eighth and one half of the order.
+  thin right products of orders 64 and 96 on Xeon. On the M1, measure
+  [dense and stepped borrowing](../bench/results/2026-12-16_m1_native/README.md)
+  on AC through the public entry points. Separate first growth from reuse,
+  test widths beyond twice the order and vary the column stride.
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -100,10 +101,9 @@ explicit algorithm or an explicit `Fast` choice.
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers.
-- Test [fused Float32 SYMV from order 33](../bench/results/2026-12-16_m1_workspace_symv/README.md)
-  on a release image with independent inputs and all intervening orders
-  through 80. Recheck dense upper orders 33 and 48, the upper final block
-  at 31 and both layouts at 32 before changing the AArch64 Fast rule.
+- Confirm the [Float32 SYMV crossover](../bench/results/2026-12-16_m1_native/README.md)
+  on AC with a fresh image of the updated dispatch and on a second AArch64
+  CPU. Include both triangles, orders 29–80 and one and two callers.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
@@ -461,8 +461,8 @@ that one session on a machine can take all of its items
   cost of the tile variants and of a startup workload with profiles.
 - Apple M1: the defaults and Fast thresholds fitted on the Xeon (the lists
   under "Measurements still needed" and "Defaults before publication");
-  release-image validation of SYMM borrowing and Float32 SYMV selection,
-  the lower copy orders of transposed TRMV and TRSV,
+  AC validation of SYMM borrowing, Float32 SYMV selection and the copy
+  orders of transposed TRMV and TRSV,
   the Level 1 pairs, long vectors and two-caller Level 3 shapes still
   missing; alignment heads; the limits of the same-bits acceptance rule on
   padded images; the small `sycong!` and `hecong!` routes.
