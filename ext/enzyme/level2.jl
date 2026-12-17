@@ -76,7 +76,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,
     policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
     if y isa Dup
         dy = tangent_buffer(tangent_alg, T, y.dval, value(β))
-        yold = β isa Dup ? copy(y.val) : nothing
+        db, yold = output_tangent_term(:gemv!, T, β, y)
         s = value(β)
         if A isa Dup
             IB.gemv!(t, value(α), A.dval, value(x), s, dy, policy...)
@@ -91,7 +91,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,
             s = one(s)
         end
         !(A isa Dup) && !(x isa Dup) && !(α isa Dup) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
-        β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
+        yold !== nothing && IB.axpy!(db, yold, dy, compute_policy(T, rest, yold, dy)...)
         store_tangent!(y.dval, dy)
     end
     primal_call() do

@@ -25,5 +25,13 @@
         EnzymeRules.forward(cfg, Const(IB.gemmt!), Duplicated, Const('L'), N, N,
                             Const(1.), B, B, Duplicated(0., db), Y)
         @test iszero(only(Y.dval))
+        for (f, flags) in ((IB.gemm!, (N, N)), (IB.symm!, (Const('L'), Const('U'))),
+                           (IB.gemv_batch!, (N,)), (IB.gemv!, (N,)))
+            operand = f === IB.gemv! ? ones(Float32, 1) : ones(Float32, 1, 1)
+            shadow = Duplicated(fill(NaN32, size(operand)), fill(NaN32, size(operand)))
+            EnzymeRules.forward(cfg, Const(f), Duplicated, flags..., Const(1.), B,
+                                Const(operand), Duplicated(0., db), shadow, Const(IB.Reference()))
+            @test iszero(only(shadow.dval))
+        end
     end
 end
