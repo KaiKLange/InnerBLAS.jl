@@ -38,7 +38,8 @@ is never hidden behind a larger finite entry; implementations of the BLAS
 differ on NaN. A complex key can overflow to `Inf` for finite parts, as in
 the BLAS; such keys are equal. Fixed-width integer keys can also overflow,
 including `abs(typemin(T))` for a signed integer type `T`. Comparisons of the
-computed keys are exact, and every algorithm selects the same index. The
+computed keys are exact, so algorithms using the same key arithmetic agree. Widening
+can change the keys and the selected index. The
 keys of dual numbers compare by their values: the partials never select an
 index.
 

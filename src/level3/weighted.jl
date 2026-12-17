@@ -54,7 +54,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
     m, n, k = check_gemmw_dims(fa, fb, A, d, B, C)
     T = compute_type(policy, A, d, B, C)
     alg = policy isa Fast ? fast_tiles(policy, default_algorithm(gemmw!, A, d, B, C), T) : policy
-    check_weighted_algorithm(:gemmw!, alg, A, B, C)
+    check_weighted_algorithm(:gemmw!, alg, d, A, B, C)
     check_weight_type(:gemmw!, alg, T, A, d)
     check_weights(:gemmw!, T, d)
     check_result_type(:gemmw!, T, C, :C)
@@ -165,7 +165,7 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     fa = rank_k_flag(kernel, herm, trans, eltype(A))
     n, k = check_weighted_rank_k_dims(kernel, fa, A, d, C)
     herm === Val(true) && eltype(d) <: Complex && throw_complex_weights(kernel)
-    check_weighted_algorithm(kernel, alg, A, C)
+    check_weighted_algorithm(kernel, alg, d, A, C)
     T = compute_type(alg, A, d, C)
     check_weight_type(kernel, alg, T, A, d)
     check_weights(kernel, T, d)
@@ -217,8 +217,10 @@ end
 function check_weighted_rank_k_dims(kernel::Symbol, fa::OpFlag, A::AbstractMatrix,
                                     d::AbstractVector, C::AbstractMatrix)
     n, k = op_size(fa, A)
-    (vector_length(d) == k && size(C) == (n, n)) ||
-        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    vector_length(d) == k || throw(DimensionMismatch(
+        "$kernel: d has length $(vector_length(d)), expected $k"))
+    size(C) == (n, n) || throw(DimensionMismatch(
+        "$kernel: C has size $(size(C)), expected ($n, $n)"))
     return n, k
 end
 @noinline throw_weighted_dims(kernel::Symbol, sa, nd, sb, sc) =
@@ -256,6 +258,8 @@ check_weighted_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::Abstra
     check_reference_elements(alg, arrays...)
 check_weighted_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
+check_weighted_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize}, d::AbstractVector,
+                         A::AbstractMatrix, rest::AbstractMatrix...) = check_vectorized(kernel, A, rest...)
 check_weighted_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 

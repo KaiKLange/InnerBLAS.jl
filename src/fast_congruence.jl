@@ -5,10 +5,7 @@
 function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
                             uploA::UpLo, alpha::Number, A::AbstractMatrix, U::AbstractMatrix,
                             beta::Number, C::AbstractMatrix, ws::Workspace, alg::Fast)
-    check_arrays(kernel, A, U, C)
-    left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
-    m, n = check_congruence_dims(kernel, left, A, U, C)
-    T = compute_type(A, U, C)
+    left, m, n, T, alpha, beta = congruence_entry(kernel, herm, trans, alpha, A, U, beta, C, alg)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     f = herm === Val(true) ? hecong! : sycong!
     inner = fast_tiles(alg, default_algorithm(f, A, U, C), T)
@@ -139,8 +136,7 @@ function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, a
                           C::AbstractMatrix{T}, ws::Workspace, inner::Algorithm,
                           route::Symbol, left::Bool, m::Int, n::Int,
                           trmm::Algorithm=triangular_product_algorithm(inner, T)) where {T}
-    αT = product_scalar(kernel, :α, T, alpha, herm)
-    βT = product_scalar(kernel, :β, T, beta, herm)
+    αT, βT = alpha, beta
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
     if m == 0 || exact_zero(αT)
@@ -437,7 +433,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         return paired_congruence!(kernel, herm, uploC, trans, uploA, alpha, A, U, V, beta, C,
                                   ws, d)
     check_arrays(kernel, A, U, V, C)
-    left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
+    left = !(congruence_flag(kernel, herm, trans, promote_type(eltype(U), eltype(V))) isa NoTrans)
     m, n = check_congruence_dims(kernel, left, A, U, C, V)
     T = compute_type(A, U, V, C)
     check_workspace(kernel, ws, sy2cong_workspace_size(T, trans, m, n, alg))

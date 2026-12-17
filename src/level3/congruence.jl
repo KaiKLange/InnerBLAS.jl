@@ -175,20 +175,23 @@ end
     throw(ArgumentError("$kernel: the flag $(repr(c)) is not defined for a complex type; " *
                         "use 'N' or $(herm ? "'C'" : "'T'")"))
 
+@inline function congruence_entry(kernel, herm, trans, α, A, U, β, C, alg)
+    check_arrays(kernel, A, U, C)
+    left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
+    m, n = check_congruence_dims(kernel, left, A, U, C)
+    T = compute_type(alg, A, U, C)
+    check_result_type(kernel, T, C, :C)
+    return left, m, n, T, product_scalar(kernel, :α, T, α, herm),
+           product_scalar(kernel, :β, T, β, herm)
+end
+
 function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
                             uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
                             β::Number, C::AbstractMatrix, ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
-    check_arrays(kernel, A, U, C)
-    fu = congruence_flag(kernel, herm, trans, eltype(U))
-    left = !(fu isa NoTrans)
-    m, n = check_congruence_dims(kernel, left, A, U, C)
+    left, m, n, T, αT, βT = congruence_entry(kernel, herm, trans, α, A, U, β, C, alg)
     check_congruence_algorithm(kernel, inner_algorithm(alg), A, U, C)
-    T = compute_type(alg, A, U, C)
     alg isa Split && check_split_type(kernel, T)
-    check_result_type(kernel, T, C, :C)
-    αT = product_scalar(kernel, :α, T, α, herm)
-    βT = product_scalar(kernel, :β, T, β, herm)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
@@ -406,8 +409,9 @@ const CONGRUENCE_PANEL = 256
 function check_congruence_dims(kernel::Symbol, left::Bool, A::AbstractMatrix,
                                U::AbstractMatrix, C::AbstractMatrix, V::AbstractMatrix=U)
     m, n = size(A, 1), size(C, 1)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m)) &&
-     size(V) == size(U)) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    size(V) == size(U) || throw(DimensionMismatch(
+        "$kernel: V has size $(size(V)), expected $(size(U)) to match U"))
     return m, n
 end
 @noinline throw_congruence_dims(kernel::Symbol, sa, su, sc, left::Bool) =
@@ -731,7 +735,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             alg::Algorithm)
     alg = reference_precision(alg)
     check_arrays(kernel, A, U, V, C)
-    fu = congruence_flag(kernel, herm, trans, eltype(U))
+    fu = congruence_flag(kernel, herm, trans, promote_type(eltype(U), eltype(V)))
     left = !(fu isa NoTrans)
     m, n = check_congruence_dims(kernel, left, A, U, C, V)
     check_congruence_algorithm(kernel, alg, A, U, V, C)

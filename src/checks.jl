@@ -62,8 +62,11 @@ type (`check_vectorized` with the compute type). Internal algorithms add
 their own methods; every other algorithm raises. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
-check_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
-    check_reference_elements(alg, arrays...)
+function check_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...)
+    # Movement uses element assignment, without a promoted arithmetic type.
+    alg isa Reference && kernel in (:copy!, :swap!, :fill!) && return nothing
+    return check_reference_elements(alg, arrays...)
+end
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 function check_algorithm(kernel::Symbol, alg::Streaming, arrays::AbstractArray...)
