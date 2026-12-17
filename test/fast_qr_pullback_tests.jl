@@ -35,3 +35,26 @@
         @test isempty(allocations(f, Matrix{T}, Vector{T}, Matrix{T}, Vector{T}, Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+@testitem "QR finite reflector derivatives" tags = [:enzyme_factorizations, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    const IB = InnerBLAS
+    M = floatmax(Float64)
+    function direction(z)
+        A = Duplicated(reshape([1e305, 6e306, 8e306] ./ z, 3, 1),
+                       reshape((M .* [-0.2, 0.99, -0.9]) ./ z, 3, 1))
+        t = Duplicated(zeros(1), zeros(1))
+        cfg = EnzymeRules.FwdConfig{false,false,1,false,false}()
+        EnzymeRules.forward(cfg, Const(IB.geqrf!), Duplicated, A, t, Const(IB.Reference()))
+        return [A.dval[2:3]; t.dval]
+    end
+    @test direction(1.0) ≈ direction(1e307)
+    F, t = IB.geqrf!(reshape([3., 4.], 2, 1), zeros(1), IB.Reference())
+    G = reshape([0.8M, 0.], 2, 1)
+    ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(Float64, 2, 1, IB.Reference()))
+    IB.geqrf_pullback!(F, t, G, zeros(1), ws, IB.Reference())
+    @test vec(G) ./ M ≈ [-0.48, -0.64]
+    policy = IB.Fast(qr_crossover=0)
+    @test IB.fast_qr_pullback(Float64, policy, false, 128, 128) ==
+          IB.fast_qr_blocked(Float64, policy, 128, 128)
+end

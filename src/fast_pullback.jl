@@ -116,7 +116,8 @@ function fast_qr_pullback(::Type{T}, alg::Fast, primal_workspace::Union{Bool,Not
                           m::Integer, n::Integer) where {T}
     primal_workspace === nothing && throw(ArgumentError(
         "Fast QR pullback: specify primal_workspace=true or false to match the primal call"))
-    return primal_workspace ? fast_qr_blocked(T, alg, m, n) : default_geqrf(T)
+    blocked = primal_workspace || takes_task_workspace(geqrf!, alg, T, (m, n))
+    return blocked ? fast_qr_blocked(T, alg, m, n) : default_geqrf(T)
 end
 function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, Fbar::AbstractMatrix,
                          taubar::AbstractVector, ws::Workspace, alg::Fast;

@@ -24,7 +24,10 @@ function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
         dβ = norm_tangent(view(S, j:m, j), view(dA, j:m, j), β)
         # Scale very large direction components before subtracting them. Apply
         # the same factor to the divisor when it has room to scale down.
-        large = max(abs(real(dα)), abs(imag(dα)), abs(dβ)) > floatmax(real(T)) / 4
+        limit = floatmax(real(T)) / 4
+        # Both the tail subtraction and the primal divisor α - β can overflow.
+        large = max(abs(real(dα)), abs(imag(dα)), abs(dβ), abs(β)) > limit ||
+                any(x -> max(abs(real(x)), abs(imag(x))) > limit, dx)
         scale = large && abs(β) >= 4 * floatmin(real(T)) ? o / 4 : o
         da, db = scale * dα, scale * dβ
         dt = ((α / β) * db - da) / (scale * β)
@@ -51,8 +54,7 @@ function qr_pullback_algorithm(::Type{T}, rest::Tuple, m::Integer, n::Integer) w
     alg = derivative_algorithm(IB.plain_algorithm(IB.geqrf!), rest)
     ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
     if alg isa IB.Fast
-        blocked = ws !== nothing || IB.takes_task_workspace(IB.geqrf!, alg, T, (m, n))
-        return blocked ? IB.fast_qr_blocked(T, alg, m, n) : IB.default_geqrf(T)
+        return IB.fast_qr_pullback(T, alg, ws !== nothing, m, n)
     end
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end

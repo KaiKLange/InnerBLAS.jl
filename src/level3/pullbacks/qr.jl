@@ -81,7 +81,8 @@ and whose `update` runs `gerc!`, or a `Blocked` algorithm of `geqrf!`; it
 defaults to `default_algorithm(geqrf_pullback!, F, tau, F̄, τ̄)`, the default
 of `geqrf!` for four arrays of one BLAS type and `Reference()` otherwise. `F̄` must not alias `F`,
 `tau` or `τ̄`. With [`Fast`](@ref), specify `primal_workspace=true` if
-the primal `geqrf!` call received workspace, or `false` otherwise. The same
+the caller passed workspace to `geqrf!`, or `false` otherwise. The latter
+includes calls that borrow task-local workspace automatically. The same
 keyword is required for `geqrf_pullback_workspace_size`. Use the same Fast
 policy as the primal, including its crossover; all factors and cotangents
 must have the same element type. The pullback workspace itself is always
@@ -197,8 +198,11 @@ function qr_reverse_columns!(F::AbstractMatrix, tau::AbstractVector, τs::Abstra
         G[j, j] = conj(c) - tbar / β + βbar * (one(T) - t)
         S[j, j] = β * (one(T) - t)
         bt = βbar * t
+        # The tail of the reflector can bring an overflowing product back in range.
+        regroup = !isfinite(bt) && isfinite(βbar) && isfinite(t)
         for i in (j + 1):m
-            G[i, j] = G[i, j] / conj(γ) - bt * u[i - j + 1]
+            v = u[i - j + 1]
+            G[i, j] = G[i, j] / conj(γ) - (regroup ? βbar * (t * v) : bt * v)
             S[i, j] = -(β * t) * u[i - j + 1]
         end
     end
