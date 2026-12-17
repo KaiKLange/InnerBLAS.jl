@@ -2,70 +2,26 @@
     InnerBLAS.hegst!(itype, uplo, A, B, ws[, alg]) -> A
     InnerBLAS.sygst!(itype, uplo, A, B, ws[, alg]) -> A
 
-The reduction of the generalized eigenproblem with the Hermitian `A` and
-the Cholesky factor in `B` of a positive definite matrix, as
-[`potrf!`](@ref) leaves it in the triangle `uplo` (`B = L*Lᴴ` for `'L'`,
-`B = Uᴴ*U` for `'U'`), to a standard one, as the LAPACK `hegst`: the
-triangle `uplo` of `A` is overwritten with `inv(L)*A*inv(Lᴴ)` or
-`inv(Uᴴ)*A*inv(U)` for `itype == 1` (`A x = λ B x`), and with `Lᴴ*A*L` or
-`U*A*Uᴴ` for `itype == 2` or `3` (`A B x = λ x`, `B A x = λ x`). `A` is
-given by its triangle `uplo` and the other triangle is not read or written;
-`hegst!` writes a real diagonal.
+Reduce a generalized eigenproblem to standard form. Supply square matrices
+of the same order and the factor of `B` in the triangle selected by `uplo`.
+Only that triangle of `A` is read and overwritten.
 
-`sygst!` takes transposes in place of adjoints, for a real or a complex
-symmetric `A`. Its factor represents `B = L*Lᵀ` or `B = Uᵀ*U`, so that the
-same reduction of the problem with that `B` results: for a real type this is
-the factor of `potrf!` and the two kernels are the same, but for a complex
-type it is a factorization with transposes, which `potrf!`, whose factor
-gives `L*Lᴴ`, does not compute; with the factor of `potrf!` the complex
-`sygst!` does not reduce the problem with that `B`. The diagonal of the
-complex result is not made real.
+| `itype` | Problem | `'L'` with B = L Lᴴ | `'U'` with B = Uᴴ U |
+|:---|:---|:---|:---|
+| 1 | A x = λ B x | inv(L) A inv(Lᴴ) | inv(Uᴴ) A inv(U) |
+| 2 | A B x = λ x | Lᴴ A L | U A Uᴴ |
+| 3 | B A x = λ x | Lᴴ A L | U A Uᴴ |
 
-The reduction copies the full matrix of the triangle of `A` into an `n × n`
-matrix `Y` of the compute type in the workspace, applies the two
-triangular solves of [`trsm!`](@ref) (`itype == 1`: from the left, then
-from the right) or the two products of [`trmm!`](@ref) (from the right,
-then from the left) to `Y`, and stores the triangle `uplo` of `Y` into `A`
-with one rounding. The result has the bits of these calls; it costs twice
-the multiplications of the LAPACK reduction, which uses the symmetry of the
-intermediate. `alg` is, for `itype == 1`, an algorithm of `trsm!` with the
-parameters of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`; for `itype == 2` and `3`, an algorithm
-of `trmm!`, `Reference()`, `Widened{F}(Reference())` or `Vectorized`,
-where `Unpacked`, `Packed` and `BySize` select the default algorithm of
-`trmm!` for the compute type. `Fast()` resolves the existing default for
-the array types for every `itype`, and for arrays of one BLAS element type
-from order `HEGST_FAST_ORDER` (96) takes the blocked reduction below,
-`Blocked(64, d, d)` with `d` that default or the `bysize` of the policy's
-profile; `Widened{F}(Fast())` selects the widened reference composition.
-A call without `alg` runs [`Fast`](@ref). The reproducible default is
-[`default_algorithm(hegst!, A, B)`](@ref default_algorithm), that of
-`gemm!`. The workspace, of at least
-[`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes, holds `Y` and the
-workspace of `trsm!` or `trmm!`; it is required and must be exclusive to
-the call.
-The depth is that of the two calls
-([`rounding_depth`](@ref)`(hegst!, alg, T, itype, n)`).
+`hegst!` uses the Cholesky factor from [`potrf!`](@ref) and writes a real
+diagonal. For symmetric `sygst!`, replace adjoints by transposes throughout.
+With complex data this requires a symmetric factorization of B and preserves
+a complex diagonal.
 
-`alg = Blocked(nb, update, solve)` is the blocked reduction of LAPACK's
-`hegst`, an explicit choice with other bits, about half the
-multiplications and an intermediate of `nb × nb` elements: the triangle of
-`A` is taken in blocks of `nb` columns (`'L'`) or rows (`'U'`) in
-increasing order, each diagonal block reduced by the composition above with
-the algorithm `solve`, with its bits and its `Y` in the compute type of
-`solve`, and the block beside it, for `itype == 1` the rows or
-columns after it, by [`trsm!`](@ref) with its diagonal block of the factor
-and `solve`, [`hemm!`](@ref) with `-1/2` and the reduced diagonal block,
-[`her2k!`](@ref) with `-1` into the trailing triangle, `hemm!` again and
-`trsm!` with the trailing factor, each with the algorithm `update` for
-`hemm!` and `her2k!`; for `itype == 2` and `3` the block's rows or columns
-before it take the products of LAPACK with [`trmm!`](@ref) and `1/2` before
-the reduction of the diagonal block. `sygst!` takes transposes, `symm!`
-and `syr2k!`. The other calls work in place on `A`, so each of their
-stores rounds to the element type of `A`, and the bits are those of the
-composition; `panel` is ignored. An integer compute type, which cannot hold
-the halves, raises an `ArgumentError` before any write. The depth adds those of the calls along
-the path of an element, including one `her2k!` per earlier block.
+Supply an exclusive workspace of at least
+[`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes. The plain call
+uses [`Fast`](@ref). Use `default_algorithm(hegst!, A, B)` for reproducible
+arithmetic. `Blocked` reduces diagonal blocks separately and requires a
+compute type that can represent halves.
 
 Raises an `ArgumentError` for an `itype` other than 1, 2 or 3, an invalid
 flag or algorithm, or a workspace of fewer bytes than the query, a

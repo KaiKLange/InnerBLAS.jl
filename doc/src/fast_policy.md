@@ -82,8 +82,10 @@ The pullbacks of the factorizations, inverses and factor solves run every
 step with `Fast`, the triangular products included, on arrays of one BLAS
 type, and the default otherwise; their workspace queries with `Fast` cover
 those steps.
-The QR pullback requires `primal_workspace=true` or `false` to match the primal
-call and requires factors and cotangents of one element type.
+For the QR pullback and its workspace query, set `primal_workspace=true`
+when you passed a buffer to the primal call. Otherwise pass `false`, even
+when QR borrowed task-local workspace. The pullback applies the same borrowing
+threshold. All factors and cotangents must have one element type.
 
 For SYMM and HEMM on `Matrix` operands with unprofiled Fast, warm task scratch
 can pay for expanding the stored triangle below the general Level 3 work

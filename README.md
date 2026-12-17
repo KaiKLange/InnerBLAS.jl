@@ -14,6 +14,56 @@ can also allocate. On x86-64, plain GEMM keeps one choice of register tile
 per process and BLAS element type. Types such as `BigFloat` retain the
 allocation costs of their arithmetic.
 
+## Quick start
+
+These calls all overwrite `C` with `A * B`. Use qualified names to avoid
+clashes with Base and LinearAlgebra.
+
+```julia
+using InnerBLAS
+
+A = [1.0 2.0; 3.0 4.0]
+B = [2.0 0.0; 1.0 2.0]
+C = similar(A)
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C)       # Fast
+
+alg = InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64)
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, alg)  # reproducible
+
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2, alg))
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
+@assert C == [4.0 4.0; 10.0 8.0]
+```
+
+Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
+operands. Products with beta zero overwrite their output without reading it.
+
+Reuse the workspace across sequential calls. Give concurrent calls separate
+buffers. A reproducible GEMM without a buffer cannot pack its inputs.
+
+## Installation
+
+InnerBLAS requires Julia 1.13. The default package image covers selected
+signatures for all four BLAS element types. Other signatures can compile on
+first use. To reduce the initial build, put this preference in
+`LocalPreferences.toml` beside the project's `Project.toml` before installing
+and start a new Julia process.
+
+```toml
+[InnerBLAS]
+precompile_types = ["Float64"]
+```
+
+Install the unregistered package in the active project.
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/KaiKLange/InnerBLAS.jl")
+```
+
+The [compilation guide](doc/src/compilation.md) covers image size, build
+time and compilation flags. The preference leaves all element types available.
+
 ## Operations
 
 - Vector movement and updates: `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`,
@@ -50,58 +100,7 @@ Read-only inputs may share memory; outputs and workspace must be exclusive
 unless a kernel's docstring permits aliasing. The
 [user guide](doc/src/guide.md#conventions) defines these conventions.
 
-## Installation
-
-InnerBLAS requires Julia 1.13 and is not registered:
-
-```julia
-using Pkg
-Pkg.add(url="https://github.com/KaiKLange/InnerBLAS.jl")
-```
-
-The first load builds a package image with the kernels of the four BLAS
-element types, so that their first calls do not compile. On a Xeon W-2145
-with Julia 1.13.4 the build takes 16 minutes with a peak of 9.7 GB of memory,
-and the image takes 0.66 GB on disk; on an Apple M1 the image takes 0.48 GB.
-Julia builds another image for other compilation flags, such as the forced
-bounds checks of `Pkg.test`.
-
-An application that uses fewer element types can build a smaller image. Add
-this to the `LocalPreferences.toml` beside its `Project.toml` and start a new
-Julia process:
-
-```toml
-[InnerBLAS]
-precompile_types = ["Float64"]
-```
-
-The `Float64` image for a generic x86-64 target builds in 4 minutes with a
-peak of 2.6 GB and takes 0.13 GB. The other types then compile on first use.
-The [compilation guide](doc/src/compilation.md) describes the preference and
-the cost for packages that depend on InnerBLAS.
-
-## Usage
-
-Names are qualified to avoid clashes with Base and LinearAlgebra:
-
-```julia
-using InnerBLAS
-
-x = [1.0, 2.0]
-y = [3.0, 4.0]
-InnerBLAS.dot(x, y)                     # 11.0
-InnerBLAS.axpy!(2.0, x, y)              # y = [5.0, 8.0]
-A = [1.0 2.0; 3.0 4.0]
-fill!(y, NaN)
-InnerBLAS.gemv!('N', 1.0, A, x, 0.0, y) # y = [5.0, 11.0]
-
-B = [2.0 0.0; 1.0 2.0]
-C = Matrix{Float64}(undef, 2, 2)
-InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C)
-```
-
-Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
-operands. Products with beta zero overwrite their output without reading it.
+## Algorithms and workspace
 
 A plain GEMM call runs `Fast()`, which selects a schedule using the dimensions,
 element types and layout. Large Level 3 calls with an optional workspace can
@@ -122,18 +121,7 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
 ```
 
 `Fast` permits differences in the last bits between machines, layouts and
-releases. For the same bits everywhere, pass the reproducible algorithm of
-the kernel as the last argument:
-
-```julia
-alg = InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64)
-ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k, alg))
-InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
-```
-
-The call without `ws` gives the same bits, but an explicit algorithm borrows
-no scratch space and cannot pack its operands, which costs time on larger
-products.
+releases. For reproducible results, use the explicit algorithm in the quick start.
 
 Workspace queries return byte counts including alignment slack; reuse one buffer across
 sequential calls, and give each concurrent call its own. The

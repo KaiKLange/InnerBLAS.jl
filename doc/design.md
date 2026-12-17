@@ -2115,7 +2115,7 @@ complex left groups with `op(A)` transposed took 0.3-0.85 of the packed time
 at orders 65-1536 and 0.96-1.03 at 2048, and do not pack. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
 for every side and flag, with the bits of `Reference`, and the reference
-loops for other layouts. The packed driver (`src/level3/trmm_packed.jl`)
+loops for other layouts. The packed driver (`src/level3/trmm/packed.jl`)
 takes blocks of `kc` steps in the order of the terms: block `K` adds its
 terms to the rows (left) or columns (right) before it by the update tiles
 of TRSM on packed operands, the broadcast operand negated so that the
@@ -2601,6 +2601,27 @@ unblocked or reference schedule, including workspace availability and the
 crossover. A direct Fast QR pullback therefore requires `primal_workspace`;
 its factors and cotangents must have the same element type. Packed operands
 retain their type restrictions and have no Enzyme rules.
+
+### Generalized eigenproblem reductions
+
+The full `hegst!` schedule expands the stored triangle into an n × n
+workspace matrix. For type 1 it solves from the left and then the right
+with `trsm!`. Types 2 and 3 multiply from the right and then the left with
+`trmm!`. Only the requested triangle rounds back to storage. The depth
+query follows the two operations.
+
+For homogeneous BLAS arrays from order 96, Fast uses blocks of 64.
+`Blocked(nb, update, solve)` visits lower block columns or upper block rows
+in increasing order. Each diagonal block uses the full schedule with
+`solve` and an intermediate of at most nb × nb elements. The panel field
+is unused. For type 1 the adjacent block first undergoes a triangular
+solve. Two `hemm!` updates with coefficient −½ surround a `her2k!` update
+of the trailing triangle with coefficient −1. A solve with the trailing
+factor completes the block. Types 2 and 3 update the preceding blocks
+with triangular products and positive half steps before reducing the
+diagonal block. Each in-place store rounds to the precision of A.
+The symmetric reduction substitutes transposes, `symm!` and `syr2k!`.
+Integer arithmetic cannot represent the half steps.
 
 ### Internal factorization roles
 
