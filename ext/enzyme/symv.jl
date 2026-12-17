@@ -95,13 +95,9 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                               y::Annotation{<:AbstractVector},
                                               rest::Annotation...)
             ow = overwritten(config)
-            keepA = ow[4] && (active_array(x) || α isa Active) ? copy(value(A)) : nothing
-            keepx = ow[5] && (active_array(A) || α isa Active) ? copy(value(x)) : nothing
-            yold = β isa Active && y isa Dup ? copy(y.val) : nothing
+            tape = product_tape((ow[4], ow[5]), α, A, x, β, y)
             IB.$f(uplo.val, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
-            primal = needs_primal(config) ? y.val : nothing
-            shadow = needs_shadow(config) && y isa Dup ? y.dval : nothing
-            return AugmentedReturn(primal, shadow, (keepA, keepx, yold))
+            return augmented_array_return(config, y, tape)
         end
         function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.$f)}, dret, tape,
                                      uplo::Const{<:AbstractChar}, α, A, x, β,
@@ -111,8 +107,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             dβ = β isa Active ? zero(β.val) : nothing
             y isa Dup || return (nothing, dα, nothing, nothing, dβ, nothing,
                                         map(_ -> nothing, rest)...)
-            Av = keepA === nothing ? value(A) : keepA
-            xv = keepx === nothing ? value(x) : keepx
+            Av = saved_value(A, keepA)
+            xv = saved_value(x, keepx)
             u = uplo.val
             ȳ = y.dval
             T = IB.compute_type(precision_algorithm(rest), Av, xv, ȳ)
@@ -120,8 +116,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 P = IB.$f(u, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)), precision_policy(rest)...)
                 dα = scalar_cotangent(α.val, IB.dotc(P, ȳ, precision_policy(rest)...))
             end
-            β isa Active &&
-                (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
+            dβ = beta_cotangent(β, yold, ȳ, T, rest)
             n = length(ȳ)
             # A complex symmetric product has no default kernel for conj(A) ȳ.
             if ($herm || T <: Real) &&
@@ -183,7 +178,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             dα = α isa Active ? zero(α.val) : nothing
             A isa Dup || return (nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
-            xv = keepx === nothing ? value(x) : keepx
+            xv = saved_value(x, keepx)
             u = uplo.val
             lower = is_lower(u)
             Ā = A.dval
@@ -257,7 +252,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             dα = α isa Active ? zero(α.val) : nothing
             A isa Dup || return (nothing, dα, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
-            xv = keepx === nothing ? value(x) : keepx
+            xv = saved_value(x, keepx)
             yv = keepy === nothing ? value(y) : keepy
             lower = is_lower(uplo.val)
             Ā = A.dval

@@ -39,3 +39,30 @@
         end
     end
 end
+
+@testitem "product tapes preserve overwritten inputs and active beta" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Active, Const, Duplicated
+    const IB = InnerBLAS
+    N, L = Const('N'), Const('L')
+    for (f, flags) in ((IB.gemv!, (N,)), (IB.symv!, (L,)), (IB.hemv!, (L,)),
+                       (IB.gemv_batch!, (N,)), (IB.gemmt!, (L, N, N)))
+        dims = f in (IB.gemv!, IB.symv!, IB.hemv!) ? (1,) : (1, 1)
+        A = Duplicated(fill(2., 1, 1), zeros(1, 1))
+        x = Duplicated(fill(3., dims), zeros(dims))
+        y = Duplicated(fill(5., dims), ones(dims))
+        args = (flags..., Active(1.), A, x, Active(2.), y, Const(IB.Reference()))
+        # Simulate writes to both inputs between the primal and reverse passes.
+        first_input = length(flags) + 3
+        ow = ntuple(i -> i in (first_input, first_input + 1), length(args) + 1)
+        cfg = EnzymeRules.RevConfig{false,false,1,ow,false,false}()
+        aug = EnzymeRules.augmented_primal(cfg, Const(f), Const, args...)
+        fill!(A.val, NaN)
+        fill!(x.val, NaN)
+        grads = EnzymeRules.reverse(cfg, Const(f), Const, aug.tape, args...)
+        @test grads[length(flags) + 1] == 6
+        @test grads[length(flags) + 4] == 5
+        @test only(A.dval) == 3
+        @test only(x.dval) == 2
+        @test only(y.dval) == 2
+    end
+end

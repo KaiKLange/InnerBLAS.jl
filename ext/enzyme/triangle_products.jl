@@ -85,14 +85,10 @@ function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.gemmt!)}, 
                                       tB::Const{<:AbstractChar}, α, A, B, β,
                                       C::Annotation{<:AbstractMatrix}, rest::Annotation...)
     ow = overwritten(config)
-    keepA = ow[6] && (active_array(B) || α isa Active) ? copy(value(A)) : nothing
-    keepB = ow[7] && (active_array(A) || α isa Active) ? copy(value(B)) : nothing
-    Cold = β isa Active && C isa Dup ? copy(C.val) : nothing
+    tape = product_tape((ow[6], ow[7]), α, A, B, β, C)
     IB.gemmt!(uplo.val, tA.val, tB.val, value(α), value(A), value(B), value(β), C.val,
               map(value, rest)...)
-    primal = needs_primal(config) ? C.val : nothing
-    shadow = needs_shadow(config) && C isa Dup ? C.dval : nothing
-    return AugmentedReturn(primal, shadow, (keepA, keepB, Cold))
+    return augmented_array_return(config, C, tape)
 end
 function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemmt!)}, dret, tape,
                              uplo::Const{<:AbstractChar}, tA::Const{<:AbstractChar},
@@ -103,8 +99,8 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemmt!)}, dret, tap
     dβ = β isa Active ? zero(β.val) : nothing
     C isa Dup || return (nothing, nothing, nothing, dα, nothing, nothing, dβ, nothing,
                                 map(_ -> nothing, rest)...)
-    Av = keepA === nothing ? value(A) : keepA
-    Bv = keepB === nothing ? value(B) : keepB
+    Av = saved_value(A, keepA)
+    Bv = saved_value(B, keepB)
     u, a, b = uplo.val, tA.val, tB.val
     lower = is_lower(u)
     C̄ = C.dval
@@ -199,8 +195,8 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
             dβ = β isa Active ? zero(β.val) : nothing
             C isa Dup || return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                                         map(_ -> nothing, rest)...)
-            Av = keepA === nothing ? value(A) : keepA
-            Bv = keepB === nothing ? value(B) : keepB
+            Av = saved_value(A, keepA)
+            Bv = saved_value(B, keepB)
             u = uplo.val
             lower = is_lower(u)
             C̄ = C.dval

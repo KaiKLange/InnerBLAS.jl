@@ -40,14 +40,10 @@ function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.gemv_batch
                                       ::Type, trans::Const{<:AbstractChar}, α, A, X, β,
                                       Y::Annotation{<:AbstractMatrix}, rest::Annotation...)
     ow = overwritten(config)
-    keepA = ow[4] && (active_array(X) || α isa Active) ? copy(value(A)) : nothing
-    keepX = ow[5] && (active_array(A) || α isa Active) ? copy(value(X)) : nothing
-    Yold = β isa Active && Y isa Dup ? copy(Y.val) : nothing
+    tape = product_tape((ow[4], ow[5]), α, A, X, β, Y)
     IB.gemv_batch!(trans.val, value(α), value(A), value(X), value(β), Y.val,
                    map(value, rest)...)
-    primal = needs_primal(config) ? Y.val : nothing
-    shadow = needs_shadow(config) && Y isa Dup ? Y.dval : nothing
-    return AugmentedReturn(primal, shadow, (keepA, keepX, Yold))
+    return augmented_array_return(config, Y, tape)
 end
 function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv_batch!)}, dret, tape,
                              trans::Const{<:AbstractChar}, α, A, X, β,
@@ -57,8 +53,8 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv_batch!)}, dret
     dβ = β isa Active ? zero(β.val) : nothing
     Y isa Dup || return (nothing, dα, nothing, nothing, dβ, nothing,
                                 map(_ -> nothing, rest)...)
-    Av = keepA === nothing ? value(A) : keepA
-    Xv = keepX === nothing ? value(X) : keepX
+    Av = saved_value(A, keepA)
+    Xv = saved_value(X, keepX)
     t = uppercase(trans.val)
     Ȳ = Y.dval
     T, alg = pullback_algorithm(IB.gemv_batch!, (Av, Xv, Y.val), rest)
@@ -68,10 +64,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv_batch!)}, dret
         P = IB.gemv_batch!(t, one(real(T)), Av, Xv, zero(real(T)), zeros(T, m, b))
         dα = scalar_cotangent(α.val, inner(P, Ȳ))
     end
-    if β isa Active
-        beta_inner = IB.dotc(vec(Yold), vec(Ȳ), compute_policy(T, rest, Yold, Ȳ)...)
-        dβ = scalar_cotangent(β.val, beta_inner)
-    end
+    dβ = beta_cotangent(β, Yold, Ȳ, T, rest)
     if A isa Dup || X isa Dup
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, b, n, alg))
         A isa Dup && pull_into!(T, A.dval) do Ā
@@ -124,7 +117,7 @@ for (f, conj_y) in ((:ger_batch!, false), (:gerc_batch!, true))
             dα = α isa Active ? zero(α.val) : nothing
             A isa Dup || return (dα, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
-            Xv = keepX === nothing ? value(X) : keepX
+            Xv = saved_value(X, keepX)
             Yv = keepY === nothing ? value(Y) : keepY
             g = zero(IB.compute_type(precision_algorithm(rest), Xv, Yv, A.dval))
             arrays = (value(X), value(Y), A.val)
@@ -179,7 +172,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.trsv_batch!)}, dret
     keepA, Xsol = tape
     X isa Dup || return (nothing, nothing, nothing, nothing, nothing,
                                 map(_ -> nothing, rest)...)
-    Av = keepA === nothing ? value(A) : keepA
+    Av = saved_value(A, keepA)
     Xv = Xsol === nothing ? X.val : Xsol
     T, alg = pullback_algorithm(IB.trsv_batch!, (Av, X.dval), rest)
     n = size(X.dval, 1)
@@ -248,7 +241,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.nrm2_batch!)}, dret
     keepX, keepr = tape
     if r isa Dup
         if X isa Dup
-            Xv = keepX === nothing ? value(X) : keepX
+            Xv = saved_value(X, keepX)
             # X̄[:, j] += r̄[j] X[:, j] / r[j], nothing where the norm is zero.
             for j in eachindex(keepr)
                 iszero(keepr[j]) && continue

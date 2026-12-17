@@ -103,13 +103,9 @@ function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.gemv!)}, :
                                       trans::Const{<:AbstractChar}, α, A, x, β,
                                       y::Annotation{<:AbstractVector}, rest::Annotation...)
     ow = overwritten(config)
-    keepA = ow[4] && (active_array(x) || α isa Active) ? copy(value(A)) : nothing
-    keepx = ow[5] && (active_array(A) || α isa Active) ? copy(value(x)) : nothing
-    yold = β isa Active && y isa Dup ? copy(y.val) : nothing
+    tape = product_tape((ow[4], ow[5]), α, A, x, β, y)
     IB.gemv!(trans.val, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
-    primal = needs_primal(config) ? y.val : nothing
-    shadow = needs_shadow(config) && y isa Dup ? y.dval : nothing
-    return AugmentedReturn(primal, shadow, (keepA, keepx, yold))
+    return augmented_array_return(config, y, tape)
 end
 function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv!)}, dret, tape,
                              trans::Const{<:AbstractChar}, α, A, x, β,
@@ -119,8 +115,8 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv!)}, dret, tape
     dβ = β isa Active ? zero(β.val) : nothing
     y isa Dup || return (nothing, dα, nothing, nothing, dβ, nothing,
                                 map(_ -> nothing, rest)...)
-    Av = keepA === nothing ? value(A) : keepA
-    xv = keepx === nothing ? value(x) : keepx
+    Av = saved_value(A, keepA)
+    xv = saved_value(x, keepx)
     t = uppercase(trans.val)
     ȳ = y.dval
     T, alg = pullback_algorithm(IB.gemv!, (Av, xv, y.val), rest)
@@ -128,10 +124,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv!)}, dret, tape
         P = IB.gemv!(t, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)))
         dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
     end
-    if β isa Active
-        beta_inner = IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)
-        dβ = scalar_cotangent(β.val, beta_inner)
-    end
+    dβ = beta_cotangent(β, yold, ȳ, T, rest)
     # The cotangents of A and x: those of gemm! with x and y as columns.
     m, n = length(ȳ), length(xv)
     if A isa Dup || x isa Dup
@@ -210,7 +203,7 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
             dα = α isa Active ? zero(α.val) : nothing
             A isa Dup || return (dα, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
-            xv = keepx === nothing ? value(x) : keepx
+            xv = saved_value(x, keepx)
             yv = keepy === nothing ? value(y) : keepy
             arrays = (value(x), value(y), A.val)
             αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
@@ -293,7 +286,7 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             keepA, xold, xsol = tape
             x isa Dup || return (nothing, nothing, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
-            Av = keepA === nothing ? value(A) : keepA
+            Av = saved_value(A, keepA)
             u, t, d = uplo.val, trans.val, diag.val
             if $(f === :trmv!) && direct_cotangents(eltype(x.dval), rest, Av, x.dval,
                                                     (A isa Dup ? (A.dval, xold) : ())...)
