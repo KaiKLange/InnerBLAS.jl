@@ -1,5 +1,10 @@
 @testitem "test metadata: domains, allocation and AD coverage" tags = [:other] begin
     include("support/test_selection.jl")
+    @test TestSelection.load_only(["--load-only"])
+    @test !TestSelection.load_only(["--sweep"])
+    for arg in ("--sweeps", "--group=products", "--load-only", "gemm")
+        @test_throws ArgumentError TestSelection.load_only([arg, "--load-only"])
+    end
     function has_call(ex, names)
         ex isa Expr || return false
         direct = ex.head in (:call, :macrocall) && first(ex.args) in names

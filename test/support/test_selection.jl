@@ -2,6 +2,12 @@ module TestSelection
 const DOMAINS = (:products, :structured, :compositions, :enzyme_factorizations,
                  :enzyme, :contracts, :other)
 
+function load_only(args)
+    "--load-only" in args || return false
+    length(args) == 1 || throw(ArgumentError("--load-only must be the only argument"))
+    return true
+end
+
 function name_patterns(args)
     patterns = String[]
     for arg in args

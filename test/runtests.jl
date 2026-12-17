@@ -21,7 +21,8 @@ assert_fp_environment()
 # InnerBLAS and of the test dependencies for the flags of this process, and
 # this process has loaded InnerBLAS. A CI job uses it to build the images
 # that the test jobs of the run load.
-if "--load-only" in ARGS
+include("support/test_selection.jl")
+if TestSelection.load_only(ARGS)
     println("Loaded InnerBLAS from ", Base.pkgorigins[Base.PkgId(InnerBLAS)].cachepath)
     exit(0)
 end
@@ -48,7 +49,6 @@ end
 
 codegen = "--codegen" in ARGS
 sweep = "--sweep" in ARGS
-include("support/test_selection.jl")
 group = codegen ? :codegen : sweep ? :sweep : :default
 function selection_option(prefix)
     values = filter(startswith(prefix), ARGS)
