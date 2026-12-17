@@ -56,6 +56,17 @@ def record(suite, baseline='default', candidate='current', count=3, paired=False
 
 
 class ExportStudies(unittest.TestCase):
+    def test_explicit_baseline(self):
+        from export_studies import pair_record
+        data = record("level2-test", "named-reference", "default")
+        for row in data["rows"]:
+            row["baseline"] = "named-reference"
+        pairs = pair_record(data, "fixture")
+        self.assertEqual([p["variant"] for p in pairs], ["default", "default"])
+        data["rows"][0]["baseline"] = "default"
+        with self.assertRaises(ValueError):
+            pair_record(data, "fixture")
+
     def test_level2_pairs_and_evidence(self):
         from export_studies import validate, pair_record
         for base in ("default-workspace", "default-no-workspace", "gemv-batch"):

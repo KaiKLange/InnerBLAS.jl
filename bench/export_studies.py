@@ -90,36 +90,47 @@ def write_table(path, observations, empty_fields):
     path.write_bytes(gzip.compress(buffer.getvalue().encode(), mtime=0))
 
 
+def baseline_for(variants, path, key):
+    declared = {row['baseline'] for series in variants.values()
+                for row in series.values() if 'baseline' in row}
+    require(len(declared) <= 1, (path, key, 'conflicting baselines'))
+    if declared:
+        return declared.pop()
+
+    # Older producers identified the reference only by its variant name.
+    profiles = [name for name in variants if name.startswith('baseline-')]
+    require(len(profiles) <= 1, (path, 'multiple baseline profiles'))
+    names = ('portable-fast', 'unpeeled', 'default', 'default-workspace',
+             'default-no-workspace', 'gemv-batch', *profiles)
+    return next((name for name in names if name in variants), None)
+
+
 def pair_record(r, p):
-    comparisons=[]
-    # Pair within a recorded pass/block; observations from different sessions
-    # are not interchangeable replicates even when their case fields match.
-    groups=collections.defaultdict(lambda:collections.defaultdict(dict))
-    paired=r['suite'] in ('paired-fast','fast-selections') or r['suite'].startswith('audit-')
-    replication='block' if paired else 'pass'
-    count=r.get('blocks',30) if paired else r.get('passes',3)
-    require(isinstance(count,int) and count>=1, (p,'invalid replication count'))
-    if paired:require(count>=2 and count%2==0, (p,'unbalanced block count'))
-    for x in r['rows']:
-        key=tuple(x.get(k,'') for k in keys)
-        require(x[replication] not in groups[key][x['variant']], (p,key,x['variant']))
-        groups[key][x['variant']][x[replication]]=x
-    for key,vs in groups.items():
-        profiles=[name for name in vs if name.startswith('baseline-')]
-        require(len(profiles)<=1, (p,'multiple baseline profiles'))
-        base=('portable-fast' if 'portable-fast' in vs else 'unpeeled' if 'unpeeled' in vs else
-                                next((v for v in ('default','default-workspace','default-no-workspace','gemv-batch') if v in vs), profiles[0] if profiles else None))
-        declared={x['baseline'] for ts in vs.values() for x in ts.values() if 'baseline' in x}
-        require(len(declared)<=1,(p,key,'conflicting baselines'))
-        if declared:base=declared.pop()
-        if base not in vs or len(vs)<2:
-            print(f'{p}: unpaired group {key}',file=sys.stderr)
+    comparisons = []
+    # Keep pass and block IDs local to one session.
+    groups = collections.defaultdict(lambda: collections.defaultdict(dict))
+    paired = r['suite'] in ('paired-fast', 'fast-selections') or r['suite'].startswith('audit-')
+    replication = 'block' if paired else 'pass'
+    count = r.get('blocks', 30) if paired else r.get('passes', 3)
+    require(type(count) is int and count >= 1, (p, 'invalid replication count'))
+    if paired:
+        require(count >= 2 and count % 2 == 0, (p, 'unbalanced block count'))
+    for row in r['rows']:
+        key = tuple(row.get(k, '') for k in keys)
+        series = groups[key][row['variant']]
+        require(row[replication] not in series, (p, key, row['variant']))
+        series[row[replication]] = row
+    for key, vs in groups.items():
+        base = baseline_for(vs, p, key)
+        if base not in vs or len(vs) < 2:
+            print(f'{p}: unpaired group {key}', file=sys.stderr)
             continue
-        ids=sorted(vs[base])
-        require(ids==list(range(1,count+1)), (p,key,'incomplete baseline'))
-        for name,ts in vs.items():
-            if name==base:continue
-            require(sorted(ts)==ids, p)
+        ids = sorted(vs[base])
+        require(ids == list(range(1, count + 1)), (p, key, 'incomplete baseline'))
+        for name, ts in vs.items():
+            if name == base:
+                continue
+            require(sorted(ts) == ids, (p, key, name, 'incomplete candidate'))
             if paired:
                 orders=[ts[i]['order'] for i in ids]
                 require(orders==[vs[base][i]['order'] for i in ids], p)

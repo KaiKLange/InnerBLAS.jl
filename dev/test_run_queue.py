@@ -10,6 +10,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("run_queue", Path(__file__).with_name("run_queue.py"))
 queue = importlib.util.module_from_spec(spec)
@@ -128,6 +129,23 @@ class Digests(unittest.TestCase):
 
 
 class Checks(unittest.TestCase):
+    def test_untracked_identity(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(queue, "ROOT", Path(directory)):
+            def fingerprint(name, content, link=False):
+                path = queue.ROOT / name
+                if link:
+                    path.symlink_to(content)
+                else:
+                    path.write_text(content)
+                with patch.object(queue.subprocess, "check_output",
+                                  side_effect=[b"", name.encode() + b"\0", b"commit"]):
+                    result = queue.source_identity()
+                path.unlink()
+                return result
+
+            self.assertNotEqual(fingerprint("a", "bc"), fingerprint("ab", "c"))
+            self.assertNotEqual(fingerprint("a", "bc"), fingerprint("a", "bc", link=True))
+
     def test_portable_records(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
