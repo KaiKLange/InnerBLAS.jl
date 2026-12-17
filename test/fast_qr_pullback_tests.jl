@@ -40,20 +40,36 @@ end
     using EnzymeCore: EnzymeRules, Const, Duplicated
     const IB = InnerBLAS
     M = floatmax(Float64)
-    function direction(z)
-        A = Duplicated(reshape([1e305, 6e306, 8e306] ./ z, 3, 1),
-                       reshape((M .* [-0.2, 0.99, -0.9]) ./ z, 3, 1))
-        t = Duplicated(zeros(1), zeros(1))
-        cfg = EnzymeRules.FwdConfig{false,false,1,false,false}()
+    cfg = EnzymeRules.FwdConfig{false,false,1,false,false}()
+    for T in (Float64, ComplexF64)
+        x = T[1e305, 6e306, 8e306]
+        dx = M .* T[-0.2, 0.99, -0.9]
+        if T <: Complex
+            x[1] += 2e305im
+            dx[3] += 0.1M * im
+        end
+        # Differentiate the defining reflector equations with enough exponent
+        # range for the unscaled products, including the tail subtraction.
+        v, dv = big.(x), big.(dx)
+        b = -sqrt(sum(abs2, v))
+        db = real(sum(conj.(v) .* dv)) / b
+        u = v[2:end] ./ (v[1] - b)
+        du = (dv[2:end] .- u .* (dv[1] - db)) ./ (v[1] - b)
+        dt = (v[1] * db - b * dv[1]) / b^2
+        A = Duplicated(reshape(x, 3, 1), reshape(dx, 3, 1))
+        t = Duplicated(zeros(T, 1), zeros(T, 1))
         EnzymeRules.forward(cfg, Const(IB.geqrf!), Duplicated, A, t, Const(IB.Reference()))
-        return [A.dval[2:3]; t.dval]
+        @test A.dval[1] ≈ T(db) rtol=16eps(Float64)
+        @test A.dval[2:3] ≈ T.(du) rtol=16eps(Float64)
+        @test only(t.dval) ≈ T(dt) rtol=16eps(Float64)
     end
-    @test direction(1.0) ≈ direction(1e307)
     F, t = IB.geqrf!(reshape([3., 4.], 2, 1), zeros(1), IB.Reference())
-    G = reshape([0.8M, 0.], 2, 1)
     ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(Float64, 2, 1, IB.Reference()))
-    IB.geqrf_pullback!(F, t, G, zeros(1), ws, IB.Reference())
-    @test vec(G) ./ M ≈ [-0.48, -0.64]
+    for scale in (M, 4floatmin(Float64))
+        G = reshape([0.8scale, 0.], 2, 1)
+        IB.geqrf_pullback!(F, t, G, zeros(1), ws, IB.Reference())
+        @test vec(G) ./ scale ≈ [-0.48, -0.64] rtol=8eps(Float64)
+    end
     policy = IB.Fast(qr_crossover=0)
     for n in (63, 64, 128)
         blocked = n^3 >= IB.TASK_WORKSPACE_WORK
