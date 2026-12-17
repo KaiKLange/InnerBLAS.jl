@@ -1341,7 +1341,11 @@ On Arm, `--backends innerblas,innerblas-fast,innerblas-tuned,openblas,armpl`.
 `--list` prints the jobs; `--phases` selects some of the phases; `--resume`
 continues an interrupted queue on the same source tree. A passed job is
 skipped when its command, settings and recorded environment match and every
-retained record matches its saved SHA-256 digest. The environment includes
+retained record matches its saved SHA-256 digest. Resume also requires the
+same host, CPU, Julia executable and version, and dependency manifests.
+Record paths in the status file are relative to the queue directory. The
+queue copies external tuning records into its bundle. A comparison must
+retain one record per backend, caller count and pass. The environment includes
 thread counts, library selection, the Julia depot and test workers. The
 digest phase also compares its retained file with the current baselines.
 A changed or missing local digest runs again. `status.json` holds

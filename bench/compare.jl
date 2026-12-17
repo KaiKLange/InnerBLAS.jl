@@ -94,7 +94,8 @@ function main(args)
         println(rpad(backend, 11), " callers $c pass $pass  ", ok ? "ok    " : "FAILED",
                 "  ", path)
     end
-    all(r -> r[4], results) || exit(1)
+    isempty(results) && error("no comparisons ran")
+    all(r -> r[4] && !isempty(r[5]), results) || exit(1)
     return results
 end
 

@@ -56,6 +56,19 @@ def record(suite, baseline='default', candidate='current', count=3, paired=False
 
 
 class ExportStudies(unittest.TestCase):
+    def test_level2_pairs_and_evidence(self):
+        from export_studies import validate, pair_record
+        for base in ("default-workspace", "default-no-workspace", "gemv-batch"):
+            data = record("level2-test", base)
+            validate(data, "fixture")
+            pairs = pair_record(data, "fixture")
+            self.assertEqual([r["baseline"] for r in pairs], [base, base])
+            for field in ("check_passed", "allocated", "error_ratio"):
+                bad = copy.deepcopy(data)
+                del bad["rows"][0][field]
+                with self.assertRaises(ValueError):
+                    validate(bad, "fixture")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -65,7 +78,7 @@ class ExportStudies(unittest.TestCase):
         self.bench.mkdir()
         self.measurements.mkdir(parents=True)
         source = pathlib.Path(__file__).resolve().parent
-        for name in ('export_studies.py', 'study_statistics.py'):
+        for name in ('export_studies.py', 'study_statistics.py', 'record_checks.py'):
             shutil.copyfile(source / name, self.bench / name)
 
     def write_record(self, filename, data):

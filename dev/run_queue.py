@@ -34,6 +34,9 @@ import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bench"))
+from record_checks import checked_row
+
 PHASES = ("setup", "correctness", "digests", "calibrate", "compare", "tuning")
 BLAS_TYPES = ("Float32", "Float64", "ComplexF32", "ComplexF64")
 COMPARE_SUITES = ("level1_focus", "level2_focus", "level3_focus", "factorization",
@@ -45,12 +48,19 @@ def source_identity():
     # alone cannot distinguish two runs over different uncommitted changes.
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT)
-    digest = hashlib.sha256(git("diff", "HEAD", "--binary"))
+    digest = hashlib.sha256()
+
+    def field(value):
+        digest.update(len(value).to_bytes(8, "big"))
+        digest.update(value)
+
+    field(git("diff", "HEAD", "--binary"))
     for raw in git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
         if raw:
             path = ROOT / os.fsdecode(raw)
-            digest.update(raw)
-            digest.update(path.read_bytes())
+            field(raw)
+            field(b"link" if path.is_symlink() else b"file")
+            field(os.readlink(os.fsencode(path)) if path.is_symlink() else path.read_bytes())
     return {"commit": git("rev-parse", "HEAD").decode().strip(), "diff_sha256": digest.hexdigest()}
 
 
@@ -82,21 +92,10 @@ def record_qualification(data):
              and data.get("failures", 0) == 0 and has_rows)
     if not valid:
         return "calibrated_performance", False
-    byte_counts = (data.get("backend_config") == "explicit study variants"
-                   and isinstance(suite, str) and suite.startswith("level1-"))
-    for row in rows:
-        if byte_counts and "allocated" not in row:
-            # The Level 1 study records the measured byte count directly.
-            count = row.get("allocated_bytes")
-            allocation_free = type(count) is int and count == 0
-        else:
-            allocation_free = row.get("allocated") is False
-        if row.get("check_passed") is not True or not allocation_free or "error" in row:
-            return "calibrated_performance", False
-    return "calibrated_performance", True
+    return "calibrated_performance", all(checked_row(data, row) for row in rows)
 
 
-def retained_records(log):
+def retained_records(log, output):
     """The measurement records that a job's log names, with their qualification."""
     records = []
     names = re.findall(r"[Rr]ecord: ([^\r\n]+?\.toml)(?=[;\s]|$)", Path(log).read_text())
@@ -108,6 +107,14 @@ def retained_records(log):
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
             records.append({"path": str(path), "qualified": False, "error": str(error)})
             continue
+        # Some tuning scripts write to the shared measurement directory.
+        # Keep those bytes with the queue even after the host is released.
+        if not path.is_relative_to(output):
+            target = output / "records" / hashlib.sha256(contents).hexdigest() / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(contents)
+            path = target
+        path = path.relative_to(output)
         kind, qualified = record_qualification(data)
         rows = data.get("rows")
         records.append({"path": str(path), "rows": len(rows) if isinstance(rows, list) else 0,
@@ -117,13 +124,15 @@ def retained_records(log):
     return records
 
 
-def records_intact(entry):
+def records_intact(entry, output):
     """A job can reuse each retained file only while its bytes match the manifest."""
     if "records" not in entry:
         return False
+    if "expected_records" in entry and len(entry["records"]) != entry["expected_records"]:
+        return False
     for record in entry["records"]:
         try:
-            with open(record["path"], "rb") as stream:
+            with open(output / record["path"], "rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != record.get("sha256"):
                     return False
         except OSError:
@@ -279,6 +288,10 @@ def queue_jobs(args, output, cpu_name):
             f"--eltypes={eltypes}", f"--backends={','.join(args.backends)}",
             f"--callers={caller_list}", "--passes=2", f"--seconds={args.seconds}",
             "--rounds=20", f"--out={records}"], timeout=6 * 3600, timed=True)
+
+    for job in jobs:
+        if job["phase"] == "compare":
+            job["expected_records"] = 2 * len(callers) * len(args.backends)
 
     file = args.register_file
     one = timed + ["--threads=1"]
@@ -446,6 +459,10 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
         if status_path.exists():
             raise SystemExit("Output already contains a run; use --resume or a new directory.")
         state = {"source": identity, "started": timestamp(), "jobs": {}, "complete": False}
+    if resume and extra_state:
+        for key in ("cpu_name", "machine_label", "runtime"):
+            if key in extra_state and state.get(key) != extra_state[key]:
+                raise SystemExit(f"{key} changed. Start a new queue.")
     state.update(extra_state or {})
     # A resumed run is complete again only when its last job has finished.
     state["complete"] = False
@@ -485,7 +502,7 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                     if earlier["status"] != "passed":
                         return 1
                     continue
-        elif same_job and earlier["status"] in ("passed", "failed_allowed") and records_intact(earlier):
+        elif same_job and earlier["status"] in ("passed", "failed_allowed") and records_intact(earlier, output):
             continue
         # The first attempt writes <name>.log, attempt k writes <name>.attempt<k>.log.
         attempt = earlier.get("attempt", 1 if earlier else 0) + 1
@@ -521,7 +538,9 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                                    else "interrupted")
             entry["seconds"] = time.monotonic() - start
             entry["finished"] = timestamp()
-            entry["records"] = retained_records(entry["log"])
+            entry["records"] = retained_records(entry["log"], output)
+            if entry["status"] == "passed" and not records_intact(entry, output):
+                entry["status"] = "records_invalid"
             if job.get("timed") and entry["status"] == "passed":
                 wrong = image_threads_failures(entry["records"])
                 if wrong:
@@ -529,6 +548,9 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                     entry["image_threads_records"] = wrong
             if "digest_reference_dir" in job and entry["status"] == "passed":
                 verify_digests(entry, identity["commit"])
+            # Instantiation may create the manifests that later phases consume.
+            if job["phase"] == "setup" and "runtime" in state and entry["status"] == "passed":
+                state["runtime"]["manifests"] = manifests()
             if source_identity() != identity:
                 entry["status"] = "source_changed"
             if entry["status"] == "failed" and job.get("allow_failure"):
@@ -584,7 +606,9 @@ def parse(argv=None):
     unknown = set(args.phases) - set(PHASES)
     if unknown:
         parser.error(f"unknown phases {sorted(unknown)}; known: {', '.join(PHASES)}")
-    args.backends = [b for b in args.backends.split(",") if b]
+    args.backends = [b.strip() for b in args.backends.split(",")]
+    if not all(args.backends) or len(set(args.backends)) != len(args.backends) or args.callers < 1:
+        parser.error("provide unique nonempty backends and a positive caller count")
     args.suites = [s for s in args.suites.split(",") if s]
     args.eltypes = [t for t in args.eltypes.split(",") if t]
     args.register_file = args.register_file or register_file()
@@ -595,6 +619,12 @@ def parse(argv=None):
     if "digests" in args.phases and args.digest_reference_dir == (args.out / "digests").resolve():
         parser.error("the digest baseline and output directories must be separate")
     return args
+
+
+def manifests():
+    return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for folder in (ROOT, ROOT / "bench", ROOT / "test")
+            for path in folder.glob("*Manifest*.toml")}
 
 
 def main(argv=None):
@@ -616,7 +646,11 @@ def main(argv=None):
         print("preflight failed; fix the host or pass --allow-preflight-problems", flush=True)
         return 2
 
-    extra = {"machine_label": args.machine_label, "cpu_name": cpu_name,
+    runtime = {"julia": julia_value(args.julia, "joinpath(Sys.BINDIR, Base.julia_exename())"),
+               "version": julia_value(args.julia, "VERSION"), "host": platform.node(),
+               "machine": platform.machine()}
+    runtime["manifests"] = manifests()
+    extra = {"runtime": runtime, "machine_label": args.machine_label, "cpu_name": cpu_name,
              "register_file": args.register_file, "preflight": check,
              "phases": args.phases, "backends": args.backends}
     return run_jobs(jobs, args.out, args.resume, identity, extra)

@@ -927,6 +927,11 @@ end
 end
 
 @testitem "harness: invalid options and partial cache metadata" tags = [:other] setup = [Harness] begin
+    lists = Dict{String,Any}("backends" => ["innerblas"], "callers" => ["1"])
+    for arg in ("--backends=", "--callers=", "--callers=0", "--callers=1,01",
+                "--backends=a,a", "--backends=a,,b")
+        @test_throws ErrorException Harness.parse_args([arg], String[], lists)
+    end
     defaults = Dict("seconds" => 0.1, "rounds" => 3, "eltypes" => ["Float64"],
                     "input-seed" => 1, "drift" => 0.05)
     for args in (["--seconds=0"], ["--seconds=NaN"], ["--rounds=0"],
@@ -1333,4 +1338,11 @@ end
     @test isnan(Harness.level_values(a, [], 1)["memory"])
     @test isnan(Harness.level_values(b, [], 1)["memory"])
     @test isinf(Harness.calibration_drift(before, after))
+end
+
+@testitem "harness: component precision for roundoff" tags = [:other] setup = [Report] begin
+    for T in (Float16, Float32, Float64)
+        @test Report.unit_roundoff(string(T)) == Float64(eps(T)) / 2
+        @test Report.unit_roundoff(string(Complex{T})) == Float64(eps(T)) / 2
+    end
 end

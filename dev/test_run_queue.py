@@ -128,6 +128,32 @@ class Digests(unittest.TestCase):
 
 
 class Checks(unittest.TestCase):
+    def test_portable_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "bundle"
+            source = root / "study.toml"
+            source.write_text("suite = 'defaults'")
+            log = root / "log"
+            log.write_text(f"Record: {source}")
+            records = queue.retained_records(log, bundle)
+            source.unlink()
+            moved = root / "retrieved"
+            bundle.rename(moved)
+            entry = {"records": records, "expected_records": 1}
+            self.assertTrue(queue.records_intact(entry, moved))
+            self.assertFalse(queue.records_intact(dict(entry, records=[]), moved))
+            (moved / records[0]["path"]).write_text("changed")
+            self.assertFalse(queue.records_intact(entry, moved))
+
+    def test_host_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            identity = queue.source_identity()
+            queue.run_jobs([], out, False, identity, {"runtime": {"version": "a"}})
+            with self.assertRaises(SystemExit):
+                queue.run_jobs([], out, True, identity, {"runtime": {"version": "b"}})
+
     def test_qualification(self):
         fixture = queue.ROOT / "test/fixtures/comparison_checks.toml"
         header = {"complete": True, "disturbed": False}

@@ -33,7 +33,7 @@ function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{S
             elseif d isa AbstractFloat
                 parse(Float64, value)
             elseif d isa AbstractVector
-                String.(split(value, ','; keepempty=false))
+                String.(split(value, ','; keepempty=key in ("callers", "backends")))
             else
                 String(value)
             end
@@ -78,6 +78,17 @@ function validate_options(opts)
     end
     if haskey(opts, "input-seed")
         opts["input-seed"] <= typemax(Int) ÷ 1_000_003 || error("--input-seed is too large")
+    end
+    for key in ("backends", "callers")
+        haskey(opts, key) && opts[key] isa AbstractVector || continue
+        values = opts[key]
+        !isempty(values) && all(v -> !isempty(strip(v)), values) ||
+            error("--$key requires a nonempty list")
+        if key == "callers"
+            values = parse.(Int, values)
+            all(>(0), values) || error("--callers must be positive")
+        end
+        allunique(values) || error("--$key must be unique")
     end
     if haskey(opts, "eltypes")
         types = opts["eltypes"]
@@ -124,5 +135,5 @@ function profile_option(args::AbstractVector{<:AbstractString})
             push!(rest, String(a))
         end
     end
-    return (something(file, default_register_file()), rest)
+    return (file === nothing ? default_register_file() : file, rest)
 end

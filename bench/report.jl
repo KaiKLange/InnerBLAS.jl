@@ -200,8 +200,12 @@ end
 
 category(row) = row["class"] == "latency" ? "latency" : row["level"]
 
-unit_roundoff(eltype::AbstractString) = occursin("32", eltype) ? eps(Float32) / 2 :
-                                        eps(Float64) / 2
+function unit_roundoff(eltype::AbstractString)
+    eltype in ("Float16", "ComplexF16") && return Float64(eps(Float16)) / 2
+    eltype in ("Float32", "ComplexF32") && return Float64(eps(Float32)) / 2
+    eltype in ("Float64", "ComplexF64") && return eps(Float64) / 2
+    throw(ArgumentError("unsupported element type $eltype"))
+end
 
 """
     tables(records) -> Dict

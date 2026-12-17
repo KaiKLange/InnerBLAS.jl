@@ -76,7 +76,7 @@ function symv_trials(T; sizes=(31,128,512))
         for w in (2,4)
             width = Val(w)
             run=()->lane_symv!(uplo,herm,c.alpha,o.A,o.x,c.beta,o.y,width)
-            push!(list,trial(c,o,"lane-reduction$w",run))
+            push!(list,trial(c,o,"lane-reduction$w",run;extra=Dict("workspace"=>false)))
         end
     end
     return list
@@ -187,6 +187,18 @@ function level2_study_main(args;
     println("Validate and compile $(length(list)) variants");flush(stdout)
     start=time_ns()
     for c in list
+        if prefix == "level2"
+            # Compare widths at fixed workspace and batch methods at fixed column count.
+            base = if part == "symv"
+                c.fields["workspace"] ? "default-workspace" : "default-no-workspace"
+            elseif part == "batch"
+                "gemv-batch"
+            else
+                "default"
+            end
+            c.fields["baseline"] = base
+            c.fields["pair"] = base
+        end
         c.reset(); first=@timed trial_call(c.f)
         c.fields["first_call_seconds"]=first.time
         c.fields["first_call_compile_seconds"]=first.compile_time
