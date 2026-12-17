@@ -57,10 +57,9 @@ explicit algorithm or an explicit `Fast` choice.
   first-call cost of workspace-free plain GEMM on x86. Extend shared operand
   access and algorithm-support checks to compositions and their derivatives,
   with mixed storage types and inactive operands.
-- Measure end-to-end reverse calls for `syr!`, `her!`, `syr2!` and
-  `her2!` on AC power. Check the [dense double-precision helper](../bench/results/2026-12-16_m1_native/README.md)
-  against two triangular products on a second architecture. Include
-  conjugation and tape allocations before extending it to other layouts.
+- Check the [dense double-precision rank-update rules](../bench/results/2026-12-17_m1_ac/README.md)
+  on a second architecture before extending the structured product to
+  other layouts. Include tape copies, conjugation and active scalars.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
   weighted and inverse-congruence calls. Define
@@ -74,20 +73,18 @@ explicit algorithm or an explicit `Fast` choice.
   transposed TRMV and TRSV (`fast_copy_order`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
   AVX2 CPU and a Zen CPU, and measure orders above 1024; the Float64 solve
-  with the copy lost at orders 640 and 1024. On the M1, repeat the
-  [copy comparison](../bench/results/2026-12-16_m1_native/README.md) on AC
-  through the public entry points. Compare complex TRMV with the copy
-  inside the vectorized kernel and verify orders around 87, 143 and 256.
+  with the copy lost at orders 640 and 1024. Check the [AArch64
+  copy thresholds](../bench/results/2026-12-17_m1_ac/README.md) on a second
+  CPU, including negative steps and both complex transpose flags.
 - Check the [matching-type strided AXPBY gains](../bench/results/2026-12-01_m1_seven/README.md)
   on another architecture before specializing unchanged-precision widening.
 - Validate the x86-64 shapes at which small SYMM and HEMM borrow the task
   workspace (`symm_task_shape`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)) on an
   AVX2 CPU. Check a shape condition above the general work threshold for
-  thin right products of orders 64 and 96 on Xeon. On the M1, measure
-  [dense and stepped borrowing](../bench/results/2026-12-16_m1_native/README.md)
-  on AC through the public entry points. Separate first growth from reuse,
-  test widths beyond twice the order and vary the column stride.
+  thin right products of orders 64 and 96 on Xeon. On a second AArch64 CPU,
+  check [dense and stepped borrowing](../bench/results/2026-12-17_m1_ac/README.md)
+  with fresh and reused task buffers.
 - Complete the remaining Level 3 shapes and layouts beyond the
   [dense two-caller Float32 comparisons](../bench/results/2026-11-30_m1_product_followup/README.md).
   Fill the missing Level 1 type/caller pairs and repeat the [one-caller Float64 grid](../bench/results/2026-11-28_m1_float64_comparisons/level1-focus/README.md) on new inputs. Extend the [long-vector comparison](../bench/results/2026-11-28_m1_float64_comparisons/README.md)
@@ -101,9 +98,9 @@ explicit algorithm or an explicit `Fast` choice.
   width. Include both one and two callers.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers.
-- Confirm the [Float32 SYMV crossover](../bench/results/2026-12-16_m1_native/README.md)
-  on AC with a fresh image of the updated dispatch and on a second AArch64
-  CPU. Include both triangles, orders 29–80 and one and two callers.
+- Confirm the [Float32 SYMV crossover](../bench/results/2026-12-17_m1_ac/README.md)
+  on a second AArch64 CPU. Check orders 29–32 separately before adding a
+  remainder rule for incomplete blocks.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
   second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
@@ -461,8 +458,6 @@ that one session on a machine can take all of its items
   cost of the tile variants and of a startup workload with profiles.
 - Apple M1: the defaults and Fast thresholds fitted on the Xeon (the lists
   under "Measurements still needed" and "Defaults before publication");
-  AC validation of SYMM borrowing, Float32 SYMV selection and the copy
-  orders of transposed TRMV and TRSV,
   the Level 1 pairs, long vectors and two-caller Level 3 shapes still
   missing; alignment heads; the limits of the same-bits acceptance rule on
   padded images; the small `sycong!` and `hecong!` routes.
