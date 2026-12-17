@@ -13,12 +13,22 @@ function real_diagonal!(M::AbstractMatrix)
     return M
 end
 
-# (Ct + op(Ct)) v for the cotangent Ct of the triangle `u` of a symmetric or,
-# for `herm`, Hermitian update, with op the transpose or the adjoint: two
-# products of trmv!. A Hermitian update does not read the imaginary diagonal
-# of Ā: the caller makes that diagonal real first (`real_diagonal!`), because
-# the two products cancel an imaginary diagonal only up to rounding, and not
-# at all for one that is infinite or NaN.
+# The stored triangle and its transpose (adjoint for Hermitian updates)
+# contribute twice on the diagonal. The caller projects a Hermitian
+# diagonal before either product when the update reads it.
+function triangle_sum_product(u::AbstractChar, herm::Bool, A::Matrix{T},
+                              v::Vector{T}) where {T<:Union{Float64,ComplexF64}}
+    w = Vector{T}(undef, length(v))
+    f = herm ? IB.hemv! : IB.symv!
+    f(u, 1.0, A, v, 0.0, w)
+    @inbounds for i in eachindex(w)
+        d = herm ? real(A[i,i]) : A[i,i]
+        w[i] += d * v[i]
+    end
+    return w
+end
+
+# Two copies keep both triangular products contiguous for a strided input.
 function triangle_sum_product(u::AbstractChar, herm::Bool, Ā::AbstractMatrix,
                               v::AbstractVector)
     w = IB.trmv!(u, 'N', 'N', Ā, copy(v))

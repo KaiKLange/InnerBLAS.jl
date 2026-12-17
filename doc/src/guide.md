@@ -399,6 +399,12 @@ their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
 `trmv!`, `trsm!` and `trmm!`. The `congruence!` wrapper uses the rule
 for its symmetric or Hermitian flag form. The rules use the package’s arithmetic kernels.
 
+In the direct reverse rules for `syr!`, `her!`, `syr2!` and `her2!`, a dense
+Float64 or ComplexF64 triangle and vector use one structured product plus
+a diagonal correction. The correction counts the diagonal once for each
+of the two contributions. Other layouts and precisions use two triangular
+products.
+
 Use `nrm2` to differentiate norms and ordinary matrices to differentiate
 products. `sumsq` has no rule. Packed operands raise `ArgumentError` under
 differentiation. Enzyme differentiates scalar `rotg` directly. The Enzyme rule for `asum` uses the sign of each

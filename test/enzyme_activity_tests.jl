@@ -227,3 +227,42 @@ end
                       Duplicated(copy(H), copy(G)))[2]
     @test dc isa ComplexF64 && imag(dc) == 0 && real(dc) == dr
 end
+
+@testitem "Enzyme rules: rank updates count the stored diagonal twice" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(7645)
+    function pull(f, args...)
+        config = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 1 + length(args)),
+                                       false,false}()
+        aug = EnzymeRules.augmented_primal(config, Const(f), Const, args...)
+        EnzymeRules.reverse(config, Const(f), Const, aug.tape, args...)
+    end
+    for T in (Float64, ComplexF64), u in "LU", n in (1, 17, 81), herm in (false, true)
+        herm && T === Float64 && continue
+        x, y = randn(rng, T, n), randn(rng, T, n)
+        S = randn(rng, T, n, n)
+        C = u == 'L' ? tril(S) : triu(S)
+        # Poison both the unused half and the discarded imaginary diagonal.
+        for j in 1:n, i in 1:n
+            (u == 'L' ? i < j : i > j) && (S[i,j] = T(NaN))
+            if herm && i == j
+                C[i,i] = real(C[i,i])
+                S[i,i] = complex(real(S[i,i]), NaN)
+            end
+        end
+        M = C + (herm ? C' : transpose(C))
+        op(v) = herm ? v : conj(v)
+        X = Duplicated(x, ones(T, n))
+        Y = Duplicated(y, ones(T, n))
+        seed() = Duplicated(zeros(T,n,n), copy(S))
+        pull(herm ? IB.her! : IB.syr!, Const(u), Const(0.5), X, seed())
+        @test X.dval ≈ ones(T,n) + 0.5 * M * op(x) rtol = 16n * eps()
+        fill!(X.dval, one(T))
+        a = T === Float64 ? 0.5 : 0.5 + 0.25im
+        pull(herm ? IB.her2! : IB.syr2!, Const(u), Const(a), X, Y, seed())
+        @test X.dval ≈ ones(T,n) + conj(a) * M * op(y) rtol = 16n * eps()
+        @test Y.dval ≈ ones(T,n) + (herm ? a : conj(a)) * M * op(x) rtol = 16n * eps()
+    end
+end
