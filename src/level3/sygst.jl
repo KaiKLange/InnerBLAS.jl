@@ -332,6 +332,7 @@ end
 # others.
 function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                                       alg::Blocked) where {T}
+    real(T) <: Union{Integer,ArithmeticInt} && throw_blocked_integer(:hegst!, T)
     solve = check_itype(:hegst!, itype)
     n >= 0 || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())

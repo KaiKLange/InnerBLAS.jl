@@ -374,6 +374,7 @@ function geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
         throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
     total = 2 * (bytes_product(m, n, sizeof(T)) + 63) + (Int128(m) * sizeof(T) + 63) +
             2 * (Int128(n) * sizeof(T) + 63)
+    total <= typemax(Int) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
     alg isa Blocked && (total += qr_block_bytes(T, Int(m), Int(n), alg))
     total <= typemax(Int) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
     return Int(total)

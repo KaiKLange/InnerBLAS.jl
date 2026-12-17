@@ -16,7 +16,7 @@ function getrf_kernel!(alg::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m:
     deferred = vector_panel(A, m, n)
     j0 = 1
     while j0 <= k
-        j1 = min(j0 + nb - 1, k)
+        j1 = block_end(j0, nb, k)
         info = getrf_block_panel!(A, ipiv, m, n, j0, j1, info, deferred)
         if j1 < n
             block, right = j0:j1, (j1 + 1):n
@@ -27,7 +27,7 @@ function getrf_kernel!(alg::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m:
         end
         j0 = j1 + 1
     end
-    deferred && swap_left_rows!(A, ipiv, k, nb)
+    deferred && nb < k && swap_left_rows!(A, ipiv, k, nb)
     return info
 end
 
@@ -37,7 +37,9 @@ end
 # column is in cache.
 function swap_left_rows!(A::AbstractMatrix, ipiv::AbstractVector, k::Int, nb::Int)
     @inbounds for c in 1:k
-        for j in (((c - 1) ÷ nb + 1) * nb + 1):k
+        last = block_end(c - (c - 1) % nb, nb, k)
+        last == k && break
+        for j in (last + 1):k
             p = ipiv[j]
             p == j && continue
             x = A[j, c]

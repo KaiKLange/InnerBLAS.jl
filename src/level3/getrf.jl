@@ -128,7 +128,7 @@ function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     bytes = 0
     j0 = 1
     while j0 <= k
-        j1 = min(j0 + nb - 1, k)
+        j1 = block_end(j0, nb, k)
         cols = j1 - j0 + 1
         rows, right = Int(m) - j1, Int(n) - j1
         right == 0 && break

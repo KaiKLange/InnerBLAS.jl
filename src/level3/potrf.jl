@@ -208,7 +208,7 @@ function potrf_workspace_size(::Type{T}, n::Integer,
     bytes = 0
     j0 = 1
     while j0 <= n
-        j1 = min(j0 + nb - 1, n)
+        j1 = block_end(j0, nb, Int(n))
         rest, cols = Int(n) - j1, j1 - j0 + 1
         rest == 0 && break
         bytes = max(bytes, trsm_workspace_size(T, 'R', rest, cols, alg.solve),
