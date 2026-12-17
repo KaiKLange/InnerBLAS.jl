@@ -6,8 +6,10 @@
     for args in ((), (IB.Fast(),), (IB.Reference(),))
         storage = fill(9., 1, 2)
         C = view(storage, [1, 1], :)
-        for f in (IB.sycong!, IB.hecong!)
-            @test_throws ArgumentError f('L', 'N', 'L', 1., A, U, 0., C, ws, args...)
+        repeated = reshape(view(vec(storage), [1, 1, 2, 2]), 2, 2)
+        for f in (IB.sycong!, IB.hecong!), uplo in ('L', 'U'), alpha in (0., 1.),
+            dest in (C, repeated)
+            @test_throws ArgumentError f(uplo, 'N', 'L', alpha, A, U, 0., dest, ws, args...)
             @test all(==(9.), storage)
         end
         Z = fill(9. + 0im, 2, 2)
@@ -18,10 +20,15 @@
         end
         B = ones(UInt8, 2, 2)
         D = fill(UInt8(7), 2, 2)
-        @test_throws ArgumentError IB.gemmw!('N', 'N', 1, B, Int8[1,-1], B, 0, D, ws, args...)
-        @test_throws ArgumentError IB.syrkw!('L', 'N', 1, B, Int8[1,-1], 0, D, ws, args...)
+        for weights in (Int8[1, 1], Int8[1, -1])
+            @test_throws ArgumentError IB.gemmw!('N', 'N', 1, B, weights, B, 0, D, ws, args...)
+            @test_throws ArgumentError IB.syrkw!('L', 'N', 1, B, weights, 0, D, ws, args...)
+        end
         @test all(==(7), D)
     end
+    B = ones(UInt8, 2, 2)
+    wide = IB.Widened{Float64}(IB.Reference())
+    @test IB.gemmw!('N', 'N', 1, B, Int8[1, -1], B, 0, zeros(Float64, 2, 2), ws, wide) == zeros(2, 2)
     @test_throws ["V", "(3, 2)", "(2, 2)"] IB.sy2cong!(
         'L', 'N', 'L', 1., A, U, ones(3, 2), 0., zeros(2, 2), ws)
     @test_throws ["d", "length 3", "expected 2"] IB.syrkw!(

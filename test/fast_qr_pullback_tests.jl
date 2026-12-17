@@ -55,6 +55,11 @@ end
     IB.geqrf_pullback!(F, t, G, zeros(1), ws, IB.Reference())
     @test vec(G) ./ M ≈ [-0.48, -0.64]
     policy = IB.Fast(qr_crossover=0)
-    @test IB.fast_qr_pullback(Float64, policy, false, 128, 128) ==
-          IB.fast_qr_blocked(Float64, policy, 128, 128)
+    for n in (63, 64, 128)
+        blocked = n^3 >= IB.TASK_WORKSPACE_WORK
+        expected = blocked ? IB.fast_qr_blocked(Float64, policy, n, n) : IB.default_geqrf(Float64)
+        @test IB.fast_qr_pullback(Float64, policy, false, n, n) == expected
+        @test IB.geqrf_pullback_workspace_size(Float64, n, n, policy; primal_workspace=false) ==
+              IB.geqrf_pullback_workspace_size(Float64, n, n, expected)
+    end
 end
