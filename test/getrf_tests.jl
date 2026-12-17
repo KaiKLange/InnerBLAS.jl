@@ -325,23 +325,21 @@ end
     end
 end
 
+@testitem "getrf!: allocation on Float32 and ComplexF64" tags = [:structured, :allocation, :sweep] setup = [TestUtils] begin
+    include("support/factor_allocations.jl")
+    for T in (Float32, ComplexF64)
+        check_factor_allocations(InnerBLAS.getrf!, T)
+    end
+end
+
 @testitem "getrf!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, GetrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
+    include("support/factor_allocations.jl")
     rng = StableRNG(2505)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M, V, Ws = Matrix{T}, Vector{Int}, Vector{UInt8}
-        default = IB.default_algorithm(IB.getrf!, zeros(T, 0, 0), zeros(Int, 0))
-        @test isempty(allocations(IB.getrf!, M, V,
-                                  typeof(IB.default_algorithm(IB.getrf!, T))))
-        @test isempty(allocations(IB.getrf!, M, V, Ws))
-        @test isempty(allocations(IB.getrf!, M, V, IB.Reference))
-        @test isempty(allocations(IB.getrf!, M, V, Ws, typeof(default)))
-        # The algorithms of a profile, which give the bits of the default.
-        p = IB.gemm_profile(T, :avx512)
-        profiled = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
-        @test isempty(allocations(IB.getrf!, M, V, Ws, typeof(profiled)))
-        @test isempty(allocations(IB.getrf!, typeof(view(zeros(T, 4, 4), 1:2:3, :)), V, Ws))
+        T in (Float64, ComplexF32) && check_factor_allocations(IB.getrf!, T)
+        default = IB.default_algorithm(IB.getrf!, T)
         m, n = 100, 80
         A = test_randn(rng, T, m, n)
         ws = zeros(UInt8, IB.getrf_workspace_size(T, m, n))

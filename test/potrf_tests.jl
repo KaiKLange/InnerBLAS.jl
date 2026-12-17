@@ -303,23 +303,21 @@ end
     end
 end
 
+@testitem "potrf!: allocation on Float32 and ComplexF64" tags = [:structured, :allocation, :sweep] setup = [TestUtils] begin
+    include("support/factor_allocations.jl")
+    for T in (Float32, ComplexF64)
+        check_factor_allocations(InnerBLAS.potrf!, T)
+    end
+end
+
 @testitem "potrf!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, PotrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
+    include("support/factor_allocations.jl")
     rng = StableRNG(2405)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M, Ws = Matrix{T}, Vector{UInt8}
-        default = IB.default_algorithm(IB.potrf!, zeros(T, 0, 0))
-        @test isempty(allocations(IB.potrf!, Char, M,
-                                  typeof(IB.default_algorithm(IB.potrf!, T))))
-        @test isempty(allocations(IB.potrf!, Char, M, Ws))
-        @test isempty(allocations(IB.potrf!, Char, M, IB.Reference))
-        @test isempty(allocations(IB.potrf!, Char, M, Ws, typeof(default)))
-        # The algorithms of a profile, which give the bits of the default.
-        p = IB.gemm_profile(T, :avx512)
-        profiled = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
-        @test isempty(allocations(IB.potrf!, Char, M, Ws, typeof(profiled)))
-        @test isempty(allocations(IB.potrf!, Char, typeof(view(zeros(T, 4, 4), 1:2:3, :)), Ws))
+        T in (Float64, ComplexF32) && check_factor_allocations(IB.potrf!, T)
+        default = IB.default_algorithm(IB.potrf!, T)
         n = 100
         A = spd_matrix(rng, T, 'L', n)
         ws = zeros(UInt8, IB.potrf_workspace_size(T, n))

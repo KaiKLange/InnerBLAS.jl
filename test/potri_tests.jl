@@ -288,19 +288,21 @@ end
     end
 end
 
+@testitem "potri!: allocation on Float32 and ComplexF64" tags = [:structured, :allocation, :sweep] setup = [TestUtils] begin
+    include("support/factor_allocations.jl")
+    for T in (Float32, ComplexF64)
+        check_factor_allocations(InnerBLAS.potri!, T)
+    end
+end
+
 @testitem "potri!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, PotriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
+    include("support/factor_allocations.jl")
     rng = StableRNG(2605)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        M, Ws = Matrix{T}, Vector{UInt8}
-        default = IB.default_algorithm(IB.potri!, zeros(T, 0, 0))
-        @test isempty(allocations(IB.potri!, Char, M,
-                                  typeof(IB.default_algorithm(IB.potri!, T))))
-        @test isempty(allocations(IB.potri!, Char, M, Ws))
-        @test isempty(allocations(IB.potri!, Char, M, IB.Reference))
-        @test isempty(allocations(IB.potri!, Char, M, Ws, typeof(default)))
-        @test isempty(allocations(IB.potri!, Char, typeof(view(zeros(T, 4, 4), 1:2:3, :)), Ws))
+        T in (Float64, ComplexF32) && check_factor_allocations(IB.potri!, T)
+        default = IB.default_algorithm(IB.potri!, T)
         n = 100
         F = cholesky_factor(rng, T, 'U', n)
         ws = zeros(UInt8, IB.potri_workspace_size(T, n))

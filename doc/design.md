@@ -511,6 +511,20 @@ seed, the case and the draw. The items cover the matrix products, the
 products on a triangle, `symm!`, `hemm!`, `trmm!`, `trsm!` and the Level 2
 kernels.
 
+### Test coverage by tier
+
+The default finite-difference checks for GEMM and TRSM exercise active
+operands for Float64 and ComplexF64. Sweeps
+cover the partially inactive calls and complex shared operands. Strided
+tests compare dense and strided rule results and check padding in both
+modes. The default suite calls Enzyme on strided DOT, GEMM and HEMV.
+The sweep runs the remaining strided signatures through Enzyme.
+
+For POTRF, GETRF and POTRI, the contract table covers allocation with
+the explicit default algorithm and workspace. The other entry signatures
+use Float64 and ComplexF32 in the default suite and Float32 and ComplexF64
+in the sweep. Concurrency and depth checks cover all four types by default.
+
 ### Rules generated from the contract table
 
 The kernel contract table (`test/contracts_testsetup.jl`) has one entry per
