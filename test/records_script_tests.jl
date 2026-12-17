@@ -60,6 +60,21 @@
         g("update-ref", "refs/heads/records", start)
         bin = joinpath(dir, "bin")
         mkpath(bin)
+        # Enumeration may fail after writing part of the list.
+        write(joinpath(bin, "git"), """
+            #!/bin/sh
+            if [ "\$2" = ls-files ]; then
+                printf 'bench/results/one/a.tsv\\000'
+                exit 128
+            fi
+            exec "\$REAL_GIT" "\$@"
+            """)
+        chmod(joinpath(bin, "git"), 0o755)
+        for cmd in (("archive", "partial"), ("status",))
+            @test first(records(cmd..., "bench/results"; path=bin * ":" * ENV["PATH"],
+                                REAL_GIT=git)) != 0
+            @test g("rev-parse", "refs/heads/records") == start
+        end
         write(joinpath(bin, "git"), """
             #!/bin/sh
             if [ "\$1" = commit-tree ] && [ ! -e "\$OVERTAKEN" ]; then

@@ -81,18 +81,18 @@ move_branch() {
 
 # Write to stdout the tree of the branch with the data files of the working
 # tree under the paths added.
-tree_with() {
+tree_with() (
     ref=$1
     shift
-    index=$(mktemp)
-    rm -f "$index"
-    GIT_INDEX_FILE=$index git read-tree "$ref"
+    tmp=$(mktemp -d) || exit 1
+    index=$tmp/index
+    trap 'rm -f "$index" "$tmp/files"; rmdir "$tmp"' EXIT
+    GIT_INDEX_FILE=$index git read-tree "$ref" || exit 1
     git --literal-pathspecs ls-files -z --others --ignored \
-        --exclude-from="$patterns" -- "$@" |
-        GIT_INDEX_FILE=$index git update-index --add -z --stdin
+        --exclude-from="$patterns" -- "$@" > "$tmp/files" || exit 1
+    GIT_INDEX_FILE=$index git update-index --add -z --stdin < "$tmp/files" || exit 1
     GIT_INDEX_FILE=$index git write-tree
-    rm -f "$index"
-}
+)
 
 [ $# -ge 1 ] || usage
 command=$1
@@ -115,7 +115,8 @@ case "$command" in
         [ $# -ge 1 ] || set -- bench/results
         check_paths "$@"
         ref=$(source_ref)
-        git diff --name-status "$ref" "$(tree_with "$ref" "$@")"
+        tree=$(tree_with "$ref" "$@")
+        git diff --name-status "$ref" "$tree"
         ;;
     archive)
         [ $# -ge 2 ] || usage
