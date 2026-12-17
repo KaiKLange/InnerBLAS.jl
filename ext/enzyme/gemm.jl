@@ -95,7 +95,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemm!)}, dret, tape
         pull_into!(B̄ -> IB.gemm_pullback_b!(a, b, value(α), Av, C̄, one(real(T)), B̄, ws, alg),
                    T, B.dval)
     # The cotangent of the C before the call.
-    scale_matrix!(T, conj(convert(T, value(β))), C̄)
+    scale_matrix!(T, reverse_beta(T, β), C̄)
     return (nothing, nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 

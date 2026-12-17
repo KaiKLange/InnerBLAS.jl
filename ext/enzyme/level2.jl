@@ -145,7 +145,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv!)}, dret, tape
                                 as_column(x̄), ws, alg)
         end
     end
-    scale_matrix!(T, conj(convert(T, value(β))), as_column(ȳ))
+    scale_matrix!(T, reverse_beta(T, β), as_column(ȳ))
     return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 

@@ -51,7 +51,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
         precision = precision_algorithm(rest)
         Tc = IB.compute_type(precision, value(A), value(B), C.val)
         dC = tangent_buffer(precision, Tc, C.dval, value(β))
-        Cold = β isa Dup ? copy(C.val) : nothing
+        db, Cold = output_tangent_term(:gemmt!, Tc, β, C)
         s = value(β)
         if A isa Dup
             IB.gemmt!(u, a, b, value(α), A.dval, value(B), s, dC, precision_policy(rest)...)
@@ -66,11 +66,11 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
             s = one(s)
         end
         !(A isa Dup) && !(B isa Dup) && !(α isa Dup) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
-        if β isa Dup
+        if Cold !== nothing
             n = size(dC, 1)
-            T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
+            T = Tc
             for j in 1:n, i in triangle_rows(lower, j, n)
-                dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, Cold[i, j])
+                dC[i, j] = convert(T, dC[i, j]) + IB.scale(db, convert(T, Cold[i, j]))
             end
         end
         dC === C.dval || store_triangle!(C.dval, dC, lower)

@@ -81,7 +81,7 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.gemv_batch!)}, dret
             IB.gemm_pullback_b!(t, 'N', value(α), Av, Ȳ, one(real(T)), X̄, ws, alg)
         end
     end
-    scale_matrix!(T, conj(convert(T, value(β))), Ȳ)
+    scale_matrix!(T, reverse_beta(T, β), Ȳ)
     return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 

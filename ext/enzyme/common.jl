@@ -86,6 +86,15 @@ function forward_return(config, out::Annotation)
     return nothing
 end
 
+# Keep real factors real. Complex multiplication would form 0 * Inf
+# in the other component of a nonfinite cotangent.
+reverse_beta(T, β) = conj(IB.convert_scalar(:pullback, :β, T, value(β)))
+
+function output_tangent_term(kernel, T, β, C)
+    db = β isa Dup ? IB.product_scalar(kernel, :β, T, β.dval) : zero(real(T))
+    return db, IB.exact_zero(db) ? nothing : copy(C.val)
+end
+
 # X = s X with each element in the compute type T, rounded once.
 function scale_matrix!(::Type{T}, s::Number, X::AbstractMatrix) where {T}
     if IB.exact_zero(s)

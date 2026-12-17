@@ -359,14 +359,15 @@ function triple_cotangents!(kernel, region::Region, chains, vals, Cold, α, β, 
         dβ = scalar_cotangent(β.val, IB.scalar_role(kernel, :β, T) <: Real ? real(g) : g)
     end
     a = IB.product_scalar(kernel, :α, T, value(α))
-    for (c, (kind, fs)) in enumerate(chains)
-        chain_pullback!(vals[c], fs, conj(chain_scalar(kind, a)) .* Ḡ,
-                        products === nothing ? nothing : products[c])
+    if !IB.exact_zero(a)
+        for (c, (kind, fs)) in enumerate(chains)
+            chain_pullback!(vals[c], fs, conj(chain_scalar(kind, a)) .* Ḡ,
+                            products === nothing ? nothing : products[c])
+        end
     end
     b = IB.product_scalar(kernel, :β, T, value(β))
     if region.full
-        b̄ = conj(convert(T, b))
-        C.dval .= IB.exact_zero(b̄) ? zero(T) : b̄ .* C.dval
+        scale_matrix!(T, conj(b), C.dval)
     else
         scale_triangle_cotangent!(T, b, C.dval, region.lower, region.herm)
     end

@@ -1,0 +1,29 @@
+@testitem "product shadows with zero and real scalars" tags = [:enzyme, :ad] begin
+    using EnzymeCore: EnzymeRules, Const, Duplicated
+    const IB = InnerBLAS
+    function pull(f, args...)
+        cfg = EnzymeRules.RevConfig{false,false,1,ntuple(_ -> false, 1 + length(args)),false,false}()
+        aug = EnzymeRules.augmented_primal(cfg, Const(f), Const, args...)
+        EnzymeRules.reverse(cfg, Const(f), Const, aug.tape, args...)
+    end
+    ws = zeros(UInt8, IB.gemmw_workspace_size(Float64, 1, 1, 1))
+    A = Duplicated(ones(1, 1), fill(7., 1, 1))
+    C = Duplicated(ones(1, 1), ones(1, 1))
+    N = Const('N')
+    pull(IB.gemmw!, N, N, Const(0.), A, Const([2.]), Const(fill(floatmax(Float64), 1, 1)),
+         Const(0.), C, Const(ws))
+    @test only(A.dval) == 7
+    @test iszero(only(C.dval))
+    X = Const(ones(ComplexF64, 1, 1))
+    Z = Duplicated(zeros(ComplexF64, 1, 1), fill(complex(Inf, 3.), 1, 1))
+    pull(IB.gemm!, N, N, Const(1.), X, X, Const(2.), Z)
+    @test only(Z.dval) == complex(Inf, 6.)
+    for db in (0., 1e-100)
+        Y = Duplicated(fill(NaN32, 1, 1), fill(NaN32, 1, 1))
+        B = Const(ones(Float32, 1, 1))
+        cfg = EnzymeRules.FwdConfig{false,false,1,false,false}()
+        EnzymeRules.forward(cfg, Const(IB.gemmt!), Duplicated, Const('L'), N, N,
+                            Const(1.), B, B, Duplicated(0., db), Y)
+        @test iszero(only(Y.dval))
+    end
+end

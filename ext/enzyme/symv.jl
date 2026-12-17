@@ -130,7 +130,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 αT = convert(T, value(α))
                 A isa Dup && symv_cotangent_a!(u, $herm && T <: Complex, αT, xv, ȳ, A.dval)
                 x isa Dup && IB.$f(u, conj(αT), Av, ȳ, one(real(T)), x.dval)
-                IB.scal!(conj(convert(T, value(β))), ȳ)
+                IB.scal!(reverse_beta(T, β), ȳ)
                 return (nothing, dα, nothing, nothing, dβ, nothing,
                         map(_ -> nothing, rest)...)
             end
@@ -143,7 +143,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             x isa Dup && pull_into!(T, as_column(x.dval)) do X̄
                 IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)), X̄, ws, alg)
             end
-            IB.scal!(conj(convert(T, value(β))), ȳ, compute_policy(T, rest, ȳ)...)
+            IB.scal!(reverse_beta(T, β), ȳ, compute_policy(T, rest, ȳ)...)
             return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
 

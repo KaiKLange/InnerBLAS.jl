@@ -93,7 +93,7 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             B isa Dup &&
                 pull_into!(B̄ -> IB.$fb(sd, u, value(α), Av, C̄, one(real(T)), B̄, ws, alg), T,
                            B.dval)
-            scale_matrix!(T, conj(convert(T, value(β))), C̄)
+            scale_matrix!(T, reverse_beta(T, β), C̄)
             return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                     map(_ -> nothing, rest)...)
         end
