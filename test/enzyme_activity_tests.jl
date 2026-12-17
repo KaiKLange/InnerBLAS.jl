@@ -201,6 +201,11 @@ end
                                 Duplicated(fill(bad, n, n), fill(T(NaN), n, n)), B)
             @test all(iszero, B.val) && all(iszero, B.dval)
         end
+        # A nonzero primal scale does not make a zero dα read the infinite B.
+        B = Duplicated(fill(T(Inf), 1, 1), ones(T, 1, 1))
+        EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
+                            Const('N'), Const('N'), Duplicated(1.0, α), Const(ones(T, 1, 1)), B)
+        @test only(B.dval) == one(T)
         # A nonzero dα keeps the solve: dX = dα op(A)⁻¹ B, without dB and dA.
         L = randn(rng, T, n, n)
         foreach(i -> (L[i, i] += 3), 1:n)

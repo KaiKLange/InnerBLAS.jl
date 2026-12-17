@@ -11,22 +11,23 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    Bold = B isa Dup && α isa Dup ? copy(B.val) : nothing
+    if B isa Dup
+        alg = trsm_derivative_algorithm(
+            derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), B.val), rest), s)
+        T = IB.compute_type(alg, value(A), B.val)
+        # Preserve the original right-hand side only for a nonzero tangent.
+        dα = α isa Dup ? convert(T, α.dval) : zero(T)
+        Bold = IB.exact_zero(dα) ? nothing : copy(B.val)
+    end
     primal_call(() -> IB.trsm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
     if B isa Dup
         # dX = M⁻¹ (α dB + dα B - dM X) (left) or (α dB + dα B - X dM) M⁻¹
         # (right), with X the solution now in B.
         X, dX = B.val, B.dval
-        # The algorithm of the call, which may widen, and its compute type
-        # for the tangent.
-        alg = trsm_derivative_algorithm(
-            derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest), s)
-        T = IB.compute_type(alg, value(A), X)
         # A zero α gives the solution zero without reading A or B. With a
         # zero or constant dα the tangent is then zero also for a singular
         # or nonfinite A and for nonfinite dA, B and dB, without a solve.
-        if IB.exact_zero(convert(T, value(α))) &&
-           !(α isa Dup && !IB.exact_zero(convert(T, α.dval)))
+        if IB.exact_zero(convert(T, value(α))) && Bold === nothing
             fill!(dX, zero(eltype(dX)))
             return forward_return(config, B)
         end
@@ -41,7 +42,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         R = convert(Matrix{T}, dX)
         R === dX && (R = copy(R))
         scale_matrix!(T, convert(T, value(α)), R)
-        α isa Dup && (R .+= convert(T, α.dval) .* Bold)
+        Bold === nothing || (R .+= dα .* Bold)
         # A zero α gives the solution zero without reading A, so the term of
         # dA is zero also for a nonfinite dA.
         if A isa Dup && !IB.exact_zero(convert(T, value(α)))
