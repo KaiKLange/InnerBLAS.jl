@@ -171,7 +171,9 @@ end
 const LEFT_COLUMNS_HEADER = "trans\torder\tcolumns\tld\tunpacked_s\tpacked_s\trestore_s\ttable_packs\trow_form"
 
 # The cases of the files that `--out` wrote, each with its least times over
-# the files and the decision of the table of `alg`.
+# the files and the decision of the table of `alg`. A file holds every case
+# once and the same cases for both flags of `op(A)`, as a sweep and a replay
+# write them: a file that repeats a case, or one cut short, is rejected.
 function read_left_cases(files, T, alg::IB.BySize)
     least = Dict{Tuple{Char,Int,Int,Int},NTuple{3,Float64}}()
     order = Tuple{Char,Int,Int,Int}[]
@@ -182,6 +184,7 @@ function read_left_cases(files, T, alg::IB.BySize)
         !isempty(rows) && popfirst!(rows) == LEFT_COLUMNS_HEADER ||
             throw(ArgumentError("invalid measurement header in $file"))
         isempty(rows) && throw(ArgumentError("no measurements in $file"))
+        seen = Set{Tuple{Char,Int,Int,Int}}()
         for line in rows
             f = split(line, '\t')
             length(f) == 9 || throw(ArgumentError("expected nine measurement columns in $file"))
@@ -194,9 +197,14 @@ function read_left_cases(files, T, alg::IB.BySize)
                 throw(ArgumentError("invalid dimensions in $file"))
             t = (parse(Float64, f[5]), parse(Float64, f[6]), parse(Float64, f[7]))
             all(v -> isfinite(v) && v > 0, t) || throw(ArgumentError("invalid timing in $file"))
+            key in seen && throw(ArgumentError("repeated case in $file"))
+            push!(seen, key)
             haskey(least, key) || push!(order, key)
             least[key] = min.(get(least, key, (Inf, Inf, Inf)), t)
         end
+        shapes(flag) = Set(k[2:4] for k in seen if k[1] == only(flag))
+        shapes(flags[1]) == shapes(flags[2]) ||
+            throw(ArgumentError("the cases of the two flags of op(A) differ in $file"))
     end
     return map(order) do (trans, m, n, ld)
         bytes = ld * sizeof(T)
@@ -243,6 +251,9 @@ function trsm_left_thresholds_main(args)
     columns = opts["quick"] ? [8, 64] : parse.(Int, opts["columns"])
     (all(>(0), orders) && all(>(0), columns) && opts["pad"] >= 0) ||
         throw(ArgumentError("orders and columns must be positive and the pad nonnegative"))
+    # A table holds every case once.
+    (allunique(orders) && allunique(columns)) ||
+        throw(ArgumentError("orders and columns must not repeat a value"))
     alg = IB.gemm_profile(T, Symbol(opts["profile"])).trsm.left
     files, dest = opts["from"], opts["out"]
     any(f -> ispath(dest) && Base.Filesystem.samefile(f, dest), files) &&

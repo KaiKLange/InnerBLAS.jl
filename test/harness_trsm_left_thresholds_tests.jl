@@ -94,8 +94,20 @@ end
             write(bad, replace(text, old => new; count=1))
             @test_throws ArgumentError replay("Float64", bad)
         end
+        # A file holds every case once and the same cases for both flags:
+        # a repeated row, appended rows of another table and a table cut at
+        # the end of a line are rejected.
+        rows = lines[2:end]
+        cut = findlast(==('\n'), chomp(text))
+        for bad in (text * rows[1] * "\n", text * join(rows, '\n') * "\n", text[1:cut],
+                    replace(text, rows[1] * "\n" => ""), join(split(text, '\n')[1:end-5], '\n') * "\n")
+            write(joinpath(dir, "bad.tsv"), bad)
+            @test_throws ArgumentError replay("Float64", joinpath(dir, "bad.tsv"))
+        end
         @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--from=$out",
                                                                 "--out=$out"])
     end
     @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--orders=0"])
+    @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--orders=64,64"])
+    @test_throws ArgumentError H.trsm_left_thresholds_main(["Float64", "--columns=8,16,8"])
 end

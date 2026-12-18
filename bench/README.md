@@ -1039,7 +1039,9 @@ of saved times, with the least time of each case over the files and the
 table of the current source. The files of one replay must share the host,
 the Julia version, the source, the type, the profile and the algorithms
 of their headers; the output keeps that source and adds `table_source`,
-the source of the deciding table.
+the source of the deciding table. A file must hold every case once and the
+same cases for both flags of `op(A)`, so a table with repeated rows or one
+cut short is rejected.
 [Xeon W-2145 record](results/2026-12-04_xeon_trsm_left/README.md).
 
 ### Explicit Fast choices and triangular preparation
