@@ -46,7 +46,11 @@ side, m, n, alg)` bytes, holds the workspaces of `trsm!` and `gemmt!`; it
 is required, must be exclusive to the call and must not alias the arrays.
 `alg` is an algorithm of `trsm!` and `gemmt!` with the same parameters, as
 for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to
+`Unpacked`, `Packed`, `BySize`, and [`Fast`](@ref).
+For arrays of one supported storage type, `Widened{F}` also accepts
+`Unpacked`, `Packed` and `BySize`. These algorithms use compute precision
+for intermediate arrays. `Widened{F}(Fast())` selects widened tiles when
+supported and the widened reference otherwise. The algorithm defaults to
 [`default_algorithm(trsm_pullback!, A, X, X̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. The pullback uses a reproducible substitution order for
 the solve. The association of `gemmt!` depends on the selected algorithm. `X̄` and

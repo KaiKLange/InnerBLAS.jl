@@ -15,13 +15,10 @@ explicit algorithm or an explicit `Fast` choice.
   blocks. The two-entry finite complex counterexample rules out a general
   dimension-only stability guarantee for the current reflector. A scaled
   construction would need an explicit algorithm and independent bounds.
-- Obtain a result from the generic-x86 job on a hosted runner. It lost its
-  runner during package-image construction in four consecutive runs and now
-  builds the image of Float64 alone (`precompile_types`), which took 4
-  minutes and 2.6 GB on the Xeon W-2145; its log holds the peak memory
-  (`/usr/bin/time -v`). Give the push shards margin: on hosted Linux the `other` shards took 53–77 minutes on 2 December
-  2026, and `enzyme` 2/3 took 78.6 minutes one day and exceeded 90 the next
-  with the same items ([observations](history/ci_runtime_observations.md)).
+- Confirm that the generic-x86 job completes on a hosted runner with the
+  Float64-only workload. Inspect peak memory in the `/usr/bin/time -v` log.
+  Leave enough time for each domain shard to finish within 90 minutes even
+  on slower runners ([observations](history/ci_runtime_observations.md)).
   Check how moving the extra Enzyme activity cases and factorization
   signatures to sweeps affects both tiers on hosted runners. Observe one
   scheduled run of the weekly domain shards, sweep shards, allocation
@@ -399,21 +396,16 @@ explicit algorithm or an explicit `Fast` choice.
   weekly comparison smoke runs.
 - Add cold-cache operand rings and isolated Accelerate, Octavian and
   StaticArrays backends, verifying one-thread library operation. Obtain calibrated [upper Float64 SYMV repeats](../bench/results/2026-11-28_m1_backends/accelerate/triangle-mv/repeats/README.md) for dense and padded inputs. Repeat the GEMM flag and layout combinations that exceeded the calibration limit with [one and two callers](../bench/results/2026-11-28_m1_backends/accelerate/gemm/callers/README.md).
-- Add named-target codegen jobs, an AArch64 tier and dependency lower-bound
-  jobs. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
+- Add native-code checks for named CPU targets, run the correctness suite
+  on AArch64 beyond the weekly digest check, and test dependency lower bounds. Repeat the [padded Float32 row-panel comparison](../bench/results/2026-11-28_m1_drivers/README.md)
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
   for the other precisions and measure triangular tiles before setting stack-access limits. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
-- Verify repository-side Pages configuration when deployment is requested.
-  The manual Docs workflow already builds and deploys the site. The README
-  links to the Documenter sources until the site is deployed.
-- Add citation metadata before registration, which is at version 0.1.0.
-- Push the branch `records` with the commit that removes the data files of
-  the measurement records from `main`: the reports link to their data, and
-  the README to the built theory, by addresses on that branch. The history of `main` still holds the 53 MB of
-  data files, which a clone downloads and an installation does not.
+- Verify GitHub Pages configuration and the published site when deploying
+  the documentation. Update the README to link to the deployed reference.
+- Add citation metadata before registering version 0.1.0.
 
-## Defaults before publication
+## Defaults before the first release
 
 - Measure the defaults that follow the Xeon W-2145 on an M1 and an AMD
   machine before the first release: `TRMM_TRANSPOSED_TILES`,
@@ -470,8 +462,7 @@ explicit algorithm or an explicit `Fast` choice.
 
 ## Measurements by machine
 
-The items above name the hardware that they need. This index groups them, so
-that one session on a machine can take all of its items
+Group the experiments below into one session per machine
 ([rented machines](../bench/README.md#3-rented-machines)).
 
 - Xeon W-2145 on a quiet host: the repeats of the Xeon comparison and the
@@ -482,7 +473,7 @@ that one session on a machine can take all of its items
   `:avx512` tile at orders 2 to 16; image size, build time and first-call
   cost of the tile variants and of a startup workload with profiles.
 - Apple M1: the defaults and Fast thresholds fitted on the Xeon (the lists
-  under "Measurements still needed" and "Defaults before publication");
+  under "Measurements still needed" and "Defaults before the first release");
   the Level 1 pairs, long vectors and two-caller Level 3 shapes still
   missing; alignment heads; the limits of the same-bits acceptance rule on
   padded images; the small `sycong!` and `hecong!` routes.

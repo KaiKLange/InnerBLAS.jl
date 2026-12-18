@@ -28,7 +28,11 @@ All measurements used one Apple M1, Julia 1.13.0, a native M1 package image, one
 
 All 45,600 timed arms passed numerical and warm-allocation checks. Of the 56 paired sessions, 24 were within the 5% calibration limit. Nine repository test items passed 125,691 assertions for the diagonal-only candidate. The paired studies used 30 adjacent pairs per comparison in randomized, balanced order (15 AB and 15 BA). Each arm restored the inputs outside the timer and measured 12 rounds. With two callers, each round contributes the slower caller's time, and the arm reports the median of those 12 times. A ratio below one favors the second arm. The 95% interval describes the log ratios in that process. The four-build native-image measurements and fresh-process first calls have separate protocols. [Timing statistics](../2026-11-29_m1_two_caller_level3/summarize.py) · [Candidate regression checks](validation/README.md)
 
-To repeat a paired comparison, copy the study directory outside the checkout and run from a clean checkout of `be3e22b6143c76eb52b6f64f32482702a5f8c824` with its instantiated benchmark manifest. Use the recorded native Julia configuration, a fresh output filename, and the caller count, layout and seeds in the study's `sessions.json`. The packing studies also take the corresponding grid name after the layout. For example, with `study` set to the absolute path of the copied `diagonal` directory:
+To repeat a paired comparison, copy the study directory outside the checkout.
+Use a clean checkout of public commit `ac59e72f` and instantiate its benchmark
+project. In the copy of `compare.jl`, change the source check from the
+recorded prefix `be3e22b6` to `ac59e72f`. Keep the original script in the
+results checkout for verification of its [archived digest](../revisions.md). Use the recorded native Julia configuration, a fresh output filename, and the caller count, layout and seeds in the study's `sessions.json`. The packing studies also take the corresponding grid name after the layout. For example, with `study` set to the absolute path of the copied `diagonal` directory:
 
 ```sh
 export JULIA_IMAGE_THREADS=1 OPENBLAS_NUM_THREADS=1

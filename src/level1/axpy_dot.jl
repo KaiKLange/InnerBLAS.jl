@@ -20,8 +20,10 @@ return zero of the result type without reading them.
 Accepted algorithms include Reference, widened Reference, and Vectorized for
 one BLAS element type. [`Fast`](@ref) can use masked tails or alignment peeling
 with a different reduction order; widened Fast uses the widened reference.
-A call without an algorithm runs [`Fast`](@ref). The reproducible default is dotc's algorithm for arrays of one element type, otherwise
-Reference, so the default matches separate default axpy! and dotc calls.
+Omitting the algorithm selects [`Fast`](@ref). The reproducible default
+uses the `dotc` algorithm when all three vectors have one BLAS element
+type and `Reference()` otherwise. For mixed types, compare the result
+with separate calls that also use `Reference()`.
 
 Raises the dimension, element-type, scalar-conversion, and output-type errors
 of axpy! and dotc.

@@ -9,7 +9,7 @@ explicit measurement chooses those parameters.
 
 | Stage | Work |
 |:--|:--|
-| Package precompilation | Compile the declared core calls for the configured element types (all four BLAS types by default). No tuning runs. |
+| Package precompilation | Compile the core calls for the configured element types (all four BLAS types by default). The x86-64 workload exercises the tile timer but saves no choice. |
 | Package loading | Load a compatible image. No workload or profile measurement runs. |
 | Application setup | Choose an algorithm, allocate workspace, optionally prepack operands, and warm the actual signatures. |
 | Kernel entry | Check arguments and select from existing drivers using explicit parameters, dimensions, layout and workspace. On x86-64 a plain GEMM without a workspace can time two tiles once per BLAS type. |
@@ -18,50 +18,33 @@ explicit measurement chooses those parameters.
 
 Julia may rebuild an absent or incompatible package cache during loading.
 Changes to source, dependencies, compilation preferences and code-generation
-settings can require a different cache. The load-time policy above concerns
-work initiated by InnerBLAS, not a guarantee that Julia never compiles during
-`using InnerBLAS`.
+settings can require a different cache. InnerBLAS does not initiate tuning at load time, but Julia may still need to
+compile code during `using InnerBLAS`.
 
 ## Core coverage and optional compilation
 
-`src/precompile/workloads.jl` describes the core calls used by package
-precompilation and fresh-process image-reuse tests. The workload covers the
-existing native default vector, matrix and factorization entries, with their
-flags and scalar kinds, `sumsq` and `axpy_dot!`, and a bounded set of `Fast()`
-entries for dot, norm, ASUM, AXPY, GEMV, SYMV (with and without a
-workspace), HEMV, TRSV, TRMV, GEMM, TRSM, GETRF and POTRI. For Float32 and
-Float64 it also covers right-side TRSM with the explicit NEON profile and normal or
-transposed flags, and workspace-backed transposed left TRMM with `Fast()` and
-`Fast(trmm_pack_columns=32)`. These algorithms remain explicit inputs on every
-target. It also covers the default calls on views that inner kernels of
-threaded code receive: the Level 1 reductions and updates (`dotc`, `dotu`,
-`nrm2`, `asum`, `iamax`, `axpy!`, `scal!` and `copy!`) on columns and on rows
-of a matrix, and on a row or a column with a `Vector`; `Fast()` `dotc` on
-columns; GEMV on matrix columns, and on a range of whole columns with
-`Vector` operands or parts of columns; GEMM with a range of whole columns;
-SYRK, POTRF and GETRF on block views; `Fast()` GEMM on block views; and the
-default TRMM with a workspace. For Float32 and Float64 it covers one call each
-of `sycong!`, `gemm3!`, `sygst!` with both problem types and
-`potrf_pullback!`, which compile the Level 3 drivers on the canonical
-matrices of the compositions; the other real compositions share most of
-these drivers. The image also covers a workspace-backed, untransposed
-`gemmw!` on Float64 matrices with Float64 weights and scalars. Integer
-scalars can still compile their entry wrapper on first use. A composition
-converts its operands, a `Matrix` or a view of
-one by unit ranges, and the matrices in its byte workspace to one canonical
-strided type per element type before it calls the Level 3 kernels, so that
-all compositions and all such array types share one set of compiled
-drivers. The Level 3 entries convert in the same way when an operand is a
-view by unit ranges or a matrix in a workspace, so that views, wrappers and
-the pullbacks share these drivers; calls on plain matrices keep the drivers
-of `Matrix`, which convert nothing. Complex compositions can compile on first use. SYR, HER, SYR2, HER2,
-TRSV and TRMV with a workspace are covered on vectors and on rows of a matrix,
-the strided vectors that they copy into the workspace. Other strided vector
-types, such as views by step ranges, compile at their first call; they share
-the inner kernels used for rows. The
-tests use non-unit scalars and short dimensions to check reuse beyond the
-build inputs. This is a signature coverage promise, not a promise that every
-method of every public function is precompiled.
+The [precompile workload](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/src/precompile/workloads.jl)
+lists the exact calls compiled into the package image. Fresh-process tests
+exercise the same signatures with other dimensions and scalar values.
+A new combination of array types, flags, scalars or policies can still
+require compilation.
+
+| Calls | Examples of covered signatures |
+|:--|:--|
+| Vectors | Dense reductions and updates, `sumsq`, `axpy_dot!`, and selected operations on matrix rows and columns |
+| Matrix–vector operations | GEMV on whole columns and column views, SYMV and HEMV, and workspace-backed rank updates and triangular operations on vectors and matrix rows |
+| Matrix operations | Dense products, triangular solves and factorizations, GEMM, SYRK, POTRF and GETRF on selected views, and TRMM with workspace |
+| Explicit `Fast()` | Selected dot products, NRM2, ASUM, AXPY, GEMV, SYMV, HEMV, TRSV, TRMV, GEMM, TRSM, GETRF and POTRI |
+| Float32 and Float64 | Right TRSM with the explicit NEON profile, transposed left TRMM with `Fast()` and `Fast(trmm_pack_columns=32)`, SYCONG, GEMM3, SYGST (problem types 1 and 2) and the POTRF pullback |
+| Float64 only | Untransposed `gemmw!` with workspace, Float64 weights and Float64 scalars |
+
+Several Level 3 operations share compiled drivers. Compositions use a common
+strided representation for matrices, unit-range views and matrices in a
+workspace. Level 3 entry points can use that same representation when an
+operand is a view or workspace matrix. Calls on plain matrices retain their
+`Matrix` drivers. A new view type, such as a view with a step range, can
+therefore compile an entry wrapper on first use even if its inner kernel
+is already available.
 
 Fixtures and factor copies are prepared outside the compiled kernel calls.
 Private build scopes clear their fixture bindings before the image is saved,
@@ -90,16 +73,17 @@ order. An empty list skips all type workloads. Remove the key to restore the
 four-type default. Julia selects a compatible cache for the preference and
 builds one when necessary. Other types still compile on demand.
 
-Julia keeps one package image per set of compilation flags. `Pkg.test` forces
-bounds checks unless told otherwise, so the tests of a package that depends
-on InnerBLAS build a second image, in every CI job without a cache; `-g2`,
-`--inline=no` and another `--cpu-target` do the same. The preference above,
-in a `LocalPreferences.toml` beside the `Project.toml` of the package under
-test, applies to its `Pkg.test` runs too and bounds this cost: the `Float64`
-image for a generic x86-64 target builds in 4 minutes on a Xeon W-2145 with
-a peak of 2.6 GB and takes 133 MB, where the native image of the four types
-builds in 16 minutes with a peak of 9.7 GB and takes 0.66 GB. `JULIA_MAX_NUM_PRECOMPILE_FILES` limits how many images of a
-package Julia keeps (10 by default).
+Julia can keep separate images for different compiler settings. For
+example, changing the bounds checks, debug level, inlining or CPU target
+can require another build. On Julia 1.13, `Pkg.test` inherits the current
+session's bounds setting unless you override it in `julia_args`. A test
+run with forced bounds checks can therefore require its own image.
+
+The preference above also applies when a package that depends on InnerBLAS
+runs its tests. In a [generic x86-64 test on a Xeon W-2145](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/history/ci_runtime_observations.md#linux-push-run-on-2-december-2026),
+the Float64-only image took 236 seconds to build and occupied 133 MB.
+The complete test command peaked at 2.6 GB of resident memory. Build costs
+depend on the target, Julia version and source revision.
 
 For development, the existing PrecompileTools preference
 `precompile_workload = false` disables the core workload. Restore it before
@@ -109,7 +93,8 @@ numerical defaults or choose a measured profile.
 ## Preparing an application
 
 Resolve expensive selection before the worker that makes repeated calls.
-Pass the concrete algorithm across a function boundary. For example:
+Pass the concrete algorithm across a function boundary so Julia can
+specialize the worker on its type.
 
 ```julia
 using InnerBLAS
@@ -184,8 +169,8 @@ cache for applications using another setting. For measured costs, see the
 The [M1 compression comparison](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-17_m1_compilation_followup/README.md#heap-compression)
 measures disk size, loading time and resident memory separately.
 
-Julia keeps up to ten images of a package, for different flags and
-environments (`JULIA_MAX_NUM_PRECOMPILE_FILES`).
+`JULIA_MAX_NUM_PRECOMPILE_FILES` limits the number of cached instances of
+a package. The default is ten.
 
 ## Measuring the costs
 
@@ -212,7 +197,7 @@ same target and settings. Forced bounds checks, coverage and different CPU
 targets can select different package images, so correctness-test latency is
 not a substitute for a normal-startup measurement.
 
-References: [Julia package images](https://docs.julialang.org/en/v1.13-dev/devdocs/pkgimg/),
-[CPU targets](https://docs.julialang.org/en/v1.13-dev/manual/environment-variables/#JULIA_CPU_TARGET),
+References: [Julia package images](https://docs.julialang.org/en/v1/devdocs/pkgimg/),
+[CPU targets](https://docs.julialang.org/en/v1/manual/environment-variables/#JULIA_CPU_TARGET),
 [PrecompileTools workloads](https://julialang.github.io/PrecompileTools.jl/stable/),
 and [application sysimages](https://julialang.github.io/PackageCompiler.jl/stable/sysimages.html).

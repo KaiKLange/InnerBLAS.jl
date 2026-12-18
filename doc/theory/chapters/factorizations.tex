@@ -442,9 +442,18 @@ remove underflow and overflow restrictions from the whole factorization.
 latter states the norm, product and update algorithms. \code{Blocked}
 forms a triangular factor of each block's reflectors and applies the block
 with matrix products. An explicit \code{Blocked} algorithm requires a
-workspace and raises an \code{ArgumentError} without one. The
-default unblocked algorithm uses no workspace and retains its schedule
-whether a workspace is supplied or not.
+workspace and raises an \code{ArgumentError} without one. An explicit
+\code{Unblocked} algorithm uses no workspace and keeps the same schedule
+even if the caller supplies one.
+
+Omitting the algorithm selects \code{Fast}. For the four BLAS element
+types it uses blocked QR with a supplied workspace. If the caller omits
+the workspace, \code{Fast} borrows one from the task for blocked QR
+when $mn\min(m,n)\ge262\,144$ and uses vectorized unblocked QR below
+that threshold. For $m\ge512$, either schedule can handle
+a short initial segment of a reflector product separately to align the
+remaining loads. This can change the order of summation. Other supported
+element types use \code{Reference}.
 
 The accuracy tests form $\hat Q=\hat H_1\cdots\hat H_k$ from the stored
 vectors and scalars in higher precision and check each column of

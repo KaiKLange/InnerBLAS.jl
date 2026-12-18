@@ -19,6 +19,8 @@ sys.path.insert(0,str(REPO/"bench/results/2026-11-29_m1_two_caller_level3"))
 from summarize import calibration_drift, ratio_interval
 
 PARENT = "be3e22b6143c76eb52b6f64f32482702a5f8c824"
+# The records retain PARENT. Git reads the same kernel from the public history.
+PUBLIC_PARENT = "ac59e72f023da1ecfebb22543e59e22135cffa5b"
 BASE_HASH = "c74aa6826269317c74552b6077d78dfacbbaff4c165bae23d6d216b84d851c18"
 
 
@@ -86,7 +88,7 @@ def verify(folder):
     assert set(spec["jobs"]) == {s["job"] for s in sessions} and len(spec["jobs"]) == len(sessions)
     study = spec["study"]
     baseline = subprocess.check_output(
-        ["git", "show", PARENT + ":src/level3/trmm_packed.jl"], cwd=REPO
+        ["git", "show", PUBLIC_PARENT + ":src/level3/trmm_packed.jl"], cwd=REPO
     )
     assert digest(baseline) == BASE_HASH
     assert patched_hash(baseline, folder/"candidate.patch") == spec["candidate_source"]

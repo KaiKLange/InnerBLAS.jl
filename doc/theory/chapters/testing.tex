@@ -30,15 +30,15 @@ test reports the largest
 ratio of error to bound, which shows how close a correct kernel comes to its
 bound and how much room a defect has to hide.
 
-\paragraph{The reference result.} The mathematical $C$ is exact; the test
-approximates $C$ and $S$ in higher precision:
-\code{Float64} for \code{Float32} data, and \code{BigFloat} for \code{Float64}
-data, by running the kernel without an algorithm on operands converted to
-that type: the \code{Fast} policy for \code{Float64} operands, which for
-\code{BigFloat} operands selects the reference implementation, plain loops
-with a fixed evaluation. The reference must be
-accurate enough that its own error is negligible beside the bound; otherwise
-add an allowance for it. A \code{Float64} computation of a \code{Float32}
+\paragraph{The reference result.} The test approximates the exact $C$ and
+the scale $S$ in higher precision, using \code{Float64} for \code{Float32}
+data and \code{BigFloat} for \code{Float64} data. For example, the packed
+GEMM test computes its reference product by calling \code{gemm!} on the
+converted operands without an explicit algorithm. This selects \code{Fast},
+which can use optimized kernels for \code{Float64} and uses scalar
+reference loops for \code{BigFloat}. The reference error must be negligible
+beside the bound. Otherwise the test needs an allowance for that error.
+A \code{Float64} computation of a \code{Float32}
 problem has a unit roundoff $2^{29}$ times smaller. At equal logical byte
 widths and accumulator counts, its vectors hold half as many lanes and
 its serial accumulation depth is about twice as large. This explains why
@@ -183,11 +183,12 @@ Some properties are exact and are checked exactly.
     finite entries are small enough that no order of summation overflows, so
     the expected class of each element does not depend on the order.
   \item \textbf{Workspace.} Where the algorithm promises workspace-independent
-    bits, a buffer of exactly the required length, at every
-    byte offset from 0 to $a-1$ inside a larger allocation, gives identical
-    results. A buffer one byte shorter raises an error and leaves the output
-    unchanged. The bytes around the workspace hold a guard pattern that must be
-    unchanged after the call.
+    bits, the results must agree at every byte offset from 0 to $a-1$
+    inside a larger allocation. Test the minimum accepted length separately
+    from any extra space the query includes for optional buffers
+    (\cref{sec:workspace}). When the minimum is positive, a buffer one byte
+    below it must raise an error and leave the output unchanged. A guard
+    pattern around the workspace must survive the call.
   \item \textbf{Reproducibility and concurrency.} For a reproducible algorithm,
     a repeated call gives the same bits, and calls from many concurrent tasks, each with its own output and
     workspace, give the same bits as a call made alone and leave the shared

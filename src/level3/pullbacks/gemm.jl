@@ -55,13 +55,18 @@ then the identity: `'N'` with `'T'` for `Ā` is `gemm!('N', 'N', α, C̄, B, β,
 cotangents that need a conjugate without a transpose, which the flags of
 `gemm!` cannot state: the transpose of the output is copied into a matrix of
 the compute type in the workspace, unless `β == 0`, `gemm!` updates the
-copy, and the copy is transposed back into the output; the copies are exact.
+copy, and the copy is transposed back into the output. The last store
+rounds if the output has lower precision than the workspace.
 
 The workspace `ws`, of at least [`gemm_pullback_workspace_size`](@ref)`(T,
 m, n, k, alg)` bytes, holds that copy and the workspace of `gemm!`; it is
 required, must be exclusive to the call and must not alias the arrays. `alg`
 is an algorithm of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
-`Vectorized`, `Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to
+`Vectorized`, `Unpacked`, `Packed`, `BySize`, and [`Fast`](@ref).
+For arrays of one supported storage type, `Widened{F}` also accepts
+`Unpacked`, `Packed` and `BySize`. These algorithms use compute precision
+for intermediate arrays. `Widened{F}(Fast())` selects widened tiles when
+supported and the widened reference otherwise. The algorithm defaults to
 [`default_algorithm(gemm_pullback_a!, B, C̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. The output must not alias the other arguments.
 

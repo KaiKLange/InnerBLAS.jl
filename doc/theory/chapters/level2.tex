@@ -244,22 +244,30 @@ pass over column $j$ of the lower triangle does both:
 plus the diagonal term. Each loaded element serves two FMAs, so the kernel
 reads approximately $n^2/2$ stored elements for $2n^2$ real flops, twice
 the matrix-only intensity of \code{gemv!}. Vector traffic also contributes
-to the total. The column driver starts every partial sum at zero, adds
+to the total. The reproducible column driver starts every partial sum at zero, adds
 terms in the dense matrix's column order, and applies $\alpha$ and $\beta$
 once at the final store. The displayed axpy and dot expressions describe
 those contributions, not separate public kernel calls that scale or round
 the output between them.
 
-The vectorized kernel groups stored columns. It can hold different columns'
-dot sums in different lanes and transpose loaded blocks in registers, with
+The vectorized form of this driver groups stored columns. It can hold
+different columns' dot sums in different lanes and transpose loaded blocks in registers, with
 one vector for real data or a pair of component vectors for complex data.
 Each lane still adds one term at a time in reference order.
-The axpy updates also apply columns in that order. Splitting one dot sum
-across lanes would be a different association. Accumulators use $y$ when
-$\beta=0$, $y$ is unit-stride and its type is the compute type; otherwise
-they use workspace. Without workspace, unit-stride $A$ uses row blocks,
-and other layouts use the reference traversal. Thus the single-pass
-triangle traffic model applies to the column driver, not every fallback.
+The axpy updates also apply columns in that order. The column driver can
+use $y$ for its accumulators when $\beta=0$, $y$ has unit stride and its
+type is the compute type. Otherwise it needs workspace. When neither
+buffer is available, the kernel uses row blocks for unit-stride columns
+of $A$ and the reference traversal for other layouts. Small orders can
+also use row blocks even with a buffer. The single-pass traffic model
+only applies to the column driver.
+
+For unit-stride columns of $A$ and unit-stride $x$, \code{Fast} can fuse
+the axpy and dot updates by splitting each column's dot product across
+lanes. Adding the lanes together changes the order of summation. If $y$
+cannot hold the accumulators and the caller omits the workspace, this driver
+can keep up to 64~KiB of accumulators on the stack for BLAS element types.
+
 For \code{hemv!} the contribution to $y_j$ uses $\bar a_{ij}$, and the diagonal
 is real. The rank-one and rank-two updates \code{syr!}, \code{her!},
 \code{syr2!} and \code{her2!} update one triangle with axpys over its columns.

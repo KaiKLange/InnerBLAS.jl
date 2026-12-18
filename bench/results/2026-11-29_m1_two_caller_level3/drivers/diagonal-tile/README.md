@@ -27,6 +27,11 @@ The [one-caller and native-image measurements](../../../2026-11-30_m1_trmm/READM
 
 ## Reproduction
 
+For a new run, use public commit `2c7d3d2d` and replace the recorded
+prefix `5754592f` in the **copy** of `compare.jl` with `2c7d3d2d`.
+The archived results retain the original prefix. See the
+[revision index](../../../revisions.md).
+
 Use Julia 1.13.0 on an Apple M1 with two Julia threads and a native M1 InnerBLAS package image built with one image thread. Copy this directory outside the checkout, set `study` to the copy's absolute path and run from clean revision `5754592f` with its benchmark manifest. Each command needs a fresh output filename.
 
 ```sh

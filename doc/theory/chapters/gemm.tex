@@ -334,25 +334,36 @@ parameter determined by measurement.
 Packed GEMM uses aligned regions of a byte vector. The caller can supply
 this vector. An eligible \code{Fast} call without an explicit workspace can
 obtain the vector from its task and grow it when necessary.
-A companion function returns the required workspace size. For \code{gemm!}
-with an explicit \code{Packed} algorithm, the buffers are a packed block of
-$\op(A)$ with
-$\ceil{\min(\mc, m)/\mr}\,\mr$ rows and $\min(\kc, k)$ columns, and a packed block
-of $\op(B)$ with $\min(\kc,k)$ rows and $\ceil{\min(\nc,n)/\nr}\,\nr$ columns.
+For \code{gemm!} with an explicit \code{Packed} algorithm, the minimum
+workspace holds two blocks. The block of $\op(A)$ has
+$\ceil{\min(\mc,m)/\mr}\,\mr$ rows and $\min(\kc,k)$ columns.
+The block of $\op(B)$ has $\min(\kc,k)$ rows and
+$\ceil{\min(\nc,n)/\nr}\,\nr$ columns.
 
-Each buffer should start at an address that is a multiple of an alignment $a$,
-which is 64 bytes in InnerBLAS, independent of the host cache-line size. The start of the caller's buffer can have any
-remainder modulo $a$, and rounding the start up to the next multiple of $a$
-skips up to $a - 1$ bytes. The required size is therefore the sum of the buffer
-sizes plus $a-1$ bytes per buffer. This size does not depend on the address of
-the workspace, so any buffer of this length works. The kernel checks the length
-before it writes anything. A \code{BySize} workspace query covers the packed
-route for every pair of flags and the optional copy of transposed $\op(A)$,
-whichever needs more bytes; shapes that need neither return zero.
+Each block starts at a multiple of $a=64$ bytes, independent of the host
+cache-line size. Aligning the start can skip up to $a-1$ bytes per block.
+The minimum accepted length is the sum of the block sizes in bytes plus
+$2(a-1)$. It works at any address. The kernel checks this length before
+writing to the output.
 
-Alignment affects speed only. The packed layout and the order of operations are
-the same at every address, so results do not depend on where the workspace
-lies.
+The query \code{gemm\_workspace\_size} can return more than this minimum.
+When $0<k<\kc$ and $\min(\nc,n)\ge96$, a shorter inner dimension leaves
+room for more rows of $\op(A)$ within the usual $\mc\kc$ elements.
+The query then uses the larger of $\mc$ and $\mr\floor{\mc\kc/(\mr k)}$
+in place of $\mc$ in the row count above. With a smaller but sufficient
+workspace, the driver can pack fewer rows at a time. This leaves the
+reduction order unchanged.
+
+For \code{BySize}, the query with dimensions covers packing whenever
+the shape qualifies for some pair of transpose flags. It also covers
+an optional copy of transposed $\op(A)$, taking the larger of the two
+sizes when both apply. If neither applies, it returns zero. Strides
+alone can also make packing worthwhile. The query without dimensions
+covers those cases as well.
+
+Alignment can affect how many rows fit after padding. Each output element
+still receives its terms in the same order, so the address of the workspace
+does not affect the result of \code{Packed} GEMM.
 
 \paragraph{A persistent right operand.} \code{pack\_b} copies $\op(B)$ into
 caller-owned bytes and returns a \code{PackedB} that records its dimensions,
@@ -637,12 +648,17 @@ With nonzero $\beta$, useful traffic is approximately $(nk+n^2)s$ bytes:
 one factor read and one read and write of the stored triangle. Packing,
 repeated panels and diagonal tile work increase actual traffic.
 
-\paragraph{Triangular solves.} \code{trsm!} substitutes through the triangular
-factor and updates blocks of right-hand sides in the reference order.
+\paragraph{Triangular solves.} The reproducible \code{trsm!} algorithms
+subtract each solved term from the right-hand side in reference order.
+With a supplied or borrowed workspace, \code{Fast} can instead solve a
+block of unknowns and use GEMM to update the remaining rows or columns.
+Summing a block's contributions before subtracting them changes the
+rounding order.
 \code{Sided} supplies separate algorithms for left and right solves, because
-those sides traverse the column-major right-hand sides differently. Packed
-execution copies blocks into caller workspace; the unpacked execution works
-through the original arrays. For an $m\times n$ right-hand side, a left solve
+those sides traverse the column-major right-hand sides differently. In
+native precision the packed driver copies blocks into workspace and the
+unpacked driver works directly on the operands. For an $m\times n$
+right-hand side, a left solve
 costs approximately $m^2n$ real flops and moves at least
 $(m^2/2+2mn)s$ useful bytes. A right solve exchanges the triangular order $m$
 with $n$, giving $mn^2$ flops and $(n^2/2+2mn)s$ useful bytes. Substitution

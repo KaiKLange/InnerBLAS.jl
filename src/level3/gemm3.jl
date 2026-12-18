@@ -1,38 +1,34 @@
 """
     InnerBLAS.gemm3!(order, transV, transU, α, V, A, U, β, C, ws[, alg]) -> C
 
-The cross-basis product `C = α*op(V)*A*op(U) + β*C`, where `op(V)` is
-`m × p`, `A` is `p × q`, `op(U)` is `q × n` and `C` is `m × n`, as two
-calls of [`gemm!`](@ref) with the association `order`: for `'L'` the
-intermediate `Y = op(V)*A`, `m × q`, then `α*Y*op(U) + β*C`; for `'R'`
-the intermediate `Y = A*op(U)`, `p × n`, then `α*op(V)*Y + β*C`. The two
-orders round differently, so the order is an argument;
-[`gemm3_order`](@ref)`(m, p, q, n)` returns the order with fewer
-multiplications, which depends only on the dimensions.
+Compute `C = α*op(V)*A*op(U) + β*C`. The matrix sizes are `m × p` for
+`op(V)`, `p × q` for `A`, `q × n` for `op(U)` and `m × n` for `C`. The two
+transpose flags follow [`gemm!`](@ref) independently.
 
-`Y` is held in the compute type in the workspace, and each element of `C`
-has the bits of the two calls of `gemm!` with the algorithm `alg` and the
-sum of their depths ([`rounding_depth`](@ref)`(gemm3!, alg, T, order, m,
-p, q, n)`). The contract of `gemm!` holds otherwise: `β == 0` does not
-read `C`, and `α == 0`, `p == 0` or `q == 0` reads neither `V`, `A` nor
-`U`. `V`, `A` and `U` are only read and may alias each other: the same
-array for `V` and `U` gives the congruence `op(U)*A*op(U)` of a general
-`A`, with the bits of separate copies for an algorithm other than `Fast`.
-`C` must not alias them. The workspace `ws`, of at least
-[`gemm3_workspace_size`](@ref)`(T, order, m, p, q, n, alg)` bytes, holds
-`Y` and the workspace of `gemm!`; it is required, must be exclusive to the
-call and must not alias the arrays. `alg` is an algorithm of `gemm!`:
-`Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
-`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), a call without it runs [`Fast`](@ref), and the reproducible default is
+- With `order = 'L'`, form `Y = op(V)*A`, then `C = α*Y*op(U) + β*C`.
+- With `order = 'R'`, form `Y = A*op(U)`, then `C = α*op(V)*Y + β*C`.
+
+The two orders can round differently. [`gemm3_order`](@ref)`(m, p, q, n)`
+minimizes the number of multiplications and chooses `'L'` on a tie.
+The rounding depths of the two products add. If `β == 0`, the call
+overwrites `C` without reading it. If `α == 0`, `p == 0` or `q == 0`,
+the call scales `C` by `β` without reading `V`, `A` or `U`.
+
+Read-only inputs may alias each other. For example, use the same matrix
+for `V` and `U` with `transV = 'C'` and `transU = 'N'` to form `Uᴴ*A*U`.
+Keep `C` and the required workspace separate from every other argument.
+Supply at least [`gemm3_workspace_size`](@ref)`(T, order, m, p, q, n, alg)`
+bytes. The workspace holds `Y` in compute precision and scratch for the
+two GEMM calls. A non-bits compute type such as `BigFloat` requires a
+separate allocated matrix for `Y`.
+
+Omitting `alg` selects [`Fast`](@ref). For reproducible arithmetic, use
 [`default_algorithm(gemm3!, V, A, U, C)`](@ref default_algorithm).
+Other choices include `Reference()`, `Widened{F}(Reference())`,
+`Widened{F}(Fast())`, `Unpacked`, `Packed` and `BySize`.
 
-Raises an `ArgumentError` for an order other than `'L'` or `'R'`, a
-`DimensionMismatch` unless the sizes fit, and the errors of `gemm!`, with
-a workspace of fewer bytes than the query.
-
-A compute type that is not a bits type, such as `BigFloat`, whose
-arithmetic allocates on every operation, keeps the intermediate in an array
-that the call allocates, since the byte workspace holds bits types only.
+An invalid order or short workspace raises `ArgumentError`. Incompatible
+shapes raise `DimensionMismatch`. The checks of `gemm!` also apply.
 """
 function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
                 V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
@@ -141,10 +137,10 @@ end
 The bytes of workspace of `gemm3!` with the order `order` in the compute
 type `T`: the intermediate, `m q` elements of `T` for `'L'` and `p n` for
 `'R'`, at a 64-byte boundary, and after it the larger of the workspaces of
-the two calls of `gemm!` (`gemm_workspace_size`). Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
-default algorithm for arrays of element type `T`. Negative dimensions, a
-byte count above `typemax(Int)`, an invalid order and an algorithm that the
-kernel rejects raise an `ArgumentError`.
+the two calls of `gemm!` (`gemm_workspace_size`). Pass the algorithm you
+will use for the product. Omitting `alg` sizes a [`Fast`](@ref) call.
+Negative dimensions, a byte count above `typemax(Int)`, an invalid order
+or an unsupported algorithm raise `ArgumentError`.
 For a non-bits compute type such as `BigFloat`, typed intermediates use
 separate arrays and contribute zero bytes to this query.
 """

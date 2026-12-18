@@ -1,19 +1,22 @@
 # Measurement harness
 
-Use `bench/` to measure kernels and compare library backends; use `dev/` to
-inspect generated code and arithmetic outputs. Section 1 explains measurement,
-validation and records. Section 2 describes comparisons and focused studies.
-Kernel contracts are defined in [the design](../doc/design.md).
+Use this harness to compare algorithms on the same inputs and to check
+numerical error, allocations and timing stability. Start with a short
+[comparison](#11-layout). For a particular question, use the relevant
+section below.
 
-Two rules apply to every measurement:
+- [How to calibrate a machine](#12-machine-calibration) and [interpret timings](#13-timing-protocol)
+- [How to read and retrieve records](#15-records)
+- [What CI runs](#18-continuous-integration) and [how to run multiple callers](#19-concurrent-callers)
+- [Which algorithms and libraries each backend uses](#21-backends)
+- [How to measure startup and compilation](#27-compilation-phases-and-budgets)
+- [How to run a study on a rented machine](#3-rented-machines)
 
-1. Performance claims require reproducible inputs, source and environment
-   metadata, accuracy checks, calibration diagnostics and an uncertainty
-   analysis appropriate to the claimed difference. Measurements from a
-   different source revision describe that revision, not the current tree.
-2. Benchmark outside `Pkg.test`, without forced bounds checks. Run correctness
-   tests with `--check-bounds=yes`. Measure before optimizing and record
-   compilation costs as well as steady-state time.
+Benchmark outside `Pkg.test` with automatic bounds checks. Run correctness
+tests separately with `--check-bounds=yes`. Report the source, environment,
+inputs, accuracy checks and calibration along with the timing. Compare
+the observed difference with the uncertainty of the measurement. Separate
+first-call compilation from steady-state execution.
 
 ## Evidence and open work
 
@@ -26,6 +29,20 @@ contains the remaining experiments and validation work.
 ## 1. The harness
 
 ### 1.1 Layout
+
+Run these commands from a checkout with Julia 1.13 or later. The example
+compares explicit reproducible algorithms (`innerblas`) with OpenBLAS.
+Use `--backends=innerblas-plain,openblas` for ordinary calls that omit
+the algorithm and use automatic workspace selection.
+
+```sh
+julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
+out=$(mktemp -d)
+julia --startup-file=no --project=bench bench/compare.jl level1 --quick --callers=1 --out="$out"
+julia --startup-file=no --project=bench bench/report.jl "$out"
+```
+
+The quick grid checks the setup. Use the full grid for sustained performance.
 
 `bench/Project.toml` and its committed manifest define the benchmark
 environment. `bench/common.jl` loads record handling, argument parsing, machine
@@ -77,21 +94,11 @@ The record includes each algorithm and whether workspace was supplied. Each
 variant is compiled and warmed before the first calibration; use
 `bench/budget.jl` separately for compile costs.
 
-From the repository root, for example:
-
-```sh
-julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
-julia --startup-file=no --project=bench bench/compare.jl level1 --quick --callers=1 --out=/tmp/innerblas-records
-julia --startup-file=no --project=bench bench/report.jl /tmp/innerblas-records
-```
-
 To split a long comparison into separately calibrated runs, pass
 `--case-shard=i/n` to `compare.jl` or `run.jl`. Run each shard from 1
 through n with the same element types and seeds. Shard i contains the
 original suite indices i, i+n, and so on, in their full-suite shuffled order.
 The record identifies the shard and the total number of suite cases.
-
-A quick run checks harness operation. It does not establish sustained performance.
 
 `level1_focus` is a bounded comparison suite with the same kernels and scalars
 as `level1`, unit stride, stride two and offset views, and 17 lengths from zero
@@ -333,6 +340,11 @@ cases. A ratio to another library complements the roofline comparison.
 
 ### 1.5 Records
 
+For older measurements, use the [revision index](results/revisions.md)
+to find the public checkout corresponding to a recorded commit. The
+original identifiers in raw data are part of the measurement.
+
+
 Harness records are TOML files with run metadata and `[[rows]]` tables.
 `bench/records.jl` defines the serialized fields. Metadata identifies the
 source commit and dirty-tree fingerprint, dependency manifest, Julia and
@@ -360,8 +372,9 @@ identifies the source revision and the host, the scripts and environment
 files of the runs, and the measured data. `main` holds the report, the
 scripts and the environment files. The data files (samples, tables, logs
 and listings, with the extensions in `bench/results/.gitignore`) are on
-the branch `records` of this repository under the same paths, so that an
-installation of the package does not download them; `main` ignores them.
+the branch `records` of this repository under the same paths, so the current
+`main` tree excludes these data files. A full clone also downloads historical
+objects and the other branches.
 A report links to its data files by their addresses on that branch.
 `dev/records.sh` moves the files without checking the branch out:
 
@@ -448,27 +461,23 @@ every trigger, and the test item "test metadata: the CI workflow
 partitions the domains and shares the images" runs it on a host that has
 Ruby. Run it after a change of the workflow.
 
-The test jobs do not build the package image. One job per Julia version and
-bounds-check setting of the trigger builds it, with the command line of the
-test jobs and the test argument `--load-only`, which stops the test runner
-after it has loaded the package. The job saves the depot and the resolved
-manifest in a cache of the run, and the test jobs restore it; a job that
-finds no cache builds the image itself. The image takes 15 to 23 minutes on
-a hosted runner. The runners have several CPU models, and an image for the
-model of one runner does not load on a model that lacks one of its
-features, so these jobs set `JULIA_CPU_TARGET=haswell`, which every x86-64
-runner supports. The kernels fix their vector width in bytes, so the target
-changes the instruction selection and no result; the code of an AVX-512
-target is tested on a local host.
+One job builds the package image for each Julia version and bounds-check
+setting. Its `--load-only` argument stops the test runner after package
+loading. The job caches the depot and resolved manifest for that run.
+Each test job restores the cache or builds the image if the cache is missing.
+The shared x86-64 builds use `JULIA_CPU_TARGET=haswell` so that a cache built
+on one runner can load on another. The generic-x86 job tests a separate
+target. For code generation specific to AVX-512, run locally on a compatible
+host.
 
-A hosted runner of a private repository has two cores and 8 GB. One test
-item can leave 4 GB in the worker process that a full collection does not
-return, the memory of compilation, beside 3 GB of garbage (measured for
-`Fast congruences: small routes of ComplexF64` in a group limited to 8 GB on
-a Xeon W-2145). The worker therefore restarts before an item when more than
-35% of the memory is in use (`RETESTITEMS_MEMORY_THRESHOLD`), and
-`JULIA_HEAP_SIZE_HINT=4G` makes the collector run before the garbage adds to
-that memory. To run a selection under the limits of a runner:
+The restart policy comes from measurements under an 8 GB memory limit.
+On a Xeon W-2145, a single ComplexF64 congruence item used about 4 GB of
+retained memory after a full collection, plus about 3 GB of temporary
+storage before collection. The domain jobs set
+`RETESTITEMS_MEMORY_THRESHOLD=0.35` to restart workers between items
+under memory pressure. `JULIA_HEAP_SIZE_HINT=4G` encourages earlier
+garbage collection. To reproduce the memory limit on Linux, adjust the
+CPU numbers below to match your host.
 
 ```sh
 JULIA_NUM_THREADS=4 RETESTITEMS_NWORKER_THREADS=4 \
@@ -477,7 +486,7 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=4G taskset -c 1,9 \
 julia --project -e 'using Pkg; Pkg.test(test_args=["--workers=1", "--group=other", "--shard=3/6"], julia_args=["--check-bounds=yes"])'
 ```
 
-The two CPUs of `taskset` are the hardware threads of one core of that host.
+On the measurement host, CPUs 1 and 9 were hardware threads of one core.
 Julia reads the limit of the group as the memory of the host. The group
 counts the file cache, so the worker restarts earlier there than on a runner.
 Weekly and manual runs cover the minimum Julia 1.13.0
@@ -505,9 +514,8 @@ ReTestItems worker uses the default of two. Eight further weekly and manual jobs
 (`test_args=["--sweep"]`) with four threads in one worker process each, one
 shard of the items per job (`--shard=k/8`): the runner assigns an item to a
 shard by a hash of its name, and `dev/shard_loads.jl` computes the minutes
-of each shard from the logs of a run. The test runner prints the duration and the peak resident memory of the
-test process, which includes compiling the test code and kernel
-specializations outside the package image.
+of each shard from the logs of a run. The reported duration and peak resident memory include compilation of the
+tests and any kernel specializations missing from the package image.
 
 The weekly sweep includes the cross-batch norm prototype, Level 2 lane
 reductions and fused rank updates, and the four-type grids in the Level 2 and
@@ -752,10 +760,11 @@ after two warmup calls and a garbage collection. These allocations belong to the
 above the kernels. The cases are exploratory measurements of those shapes;
 they do not replace the calibrated comparison suites.
 
-For a paired comparison with the dense-chain implementation at `61b4fca`,
+For a paired comparison with the dense-chain implementation at
+`22bb8858` (recorded as `61b4fca`),
 run `julia --project=bench bench/compare_derivative_chains.jl`.
-This needs that commit in the local Git history; it loads only its private
-chain helpers in a separate module. The
+Use a full clone. The script reads the baseline helpers from that commit
+and loads them in a separate module. The
 [M1 measurements](results/2026-10-29_m1_derivative_chains.md) record the shapes,
 protocol and limits.
 
@@ -1318,14 +1327,12 @@ it assumes installed environments, as it runs offline.
 
 ## 3. Rented machines
 
-A rented machine answers questions that the Xeon W-2145 and the M1 cannot:
-whether the tables fitted on them transfer, how close the tuned kernels come
-to the vendor libraries, and whether the default bits are the same on other
-CPUs. Bare metal is required: a virtual machine can hide the cache metadata
-and share cores. The candidates are AMD Zen 4 (AWS `c7a.metal-48xl`, two
-sockets, or a Hetzner AX server), AWS Graviton 3 (`c7g.metal`) or 4
-(`c8g.metal-24xl`), and optionally Sapphire Rapids (`c7i.metal-24xl`) and
-Zen 5. `doc/implementation_plan.md` lists the measurements each one serves.
+Use a different CPU to test whether the tuning tables transfer, compare
+with vendor libraries and verify reproducible results. For throughput
+measurements, choose a dedicated bare-metal host. Shared cores and hidden
+cache topology can make virtual-machine timings hard to interpret. The
+[measurement plan](../doc/implementation_plan.md#measurements-by-machine)
+groups the experiments by CPU.
 
 ### 3.1 Before renting
 
@@ -1340,13 +1347,15 @@ Zen 5. `doc/implementation_plan.md` lists the measurements each one serves.
 
 ### 3.2 Provisioning
 
-On Ubuntu 24.04:
+On Ubuntu 24.04, set `revision` to the full public commit ID chosen above.
 
 ```sh
 sudo apt-get install -y git binutils numactl python3 linux-tools-common linux-tools-$(uname -r)
 curl -fsSL https://install.julialang.org | sh -s -- -y
 juliaup add 1.13.2 && juliaup default 1.13.2
-git clone <repository> InnerBLAS.jl && cd InnerBLAS.jl && git checkout <commit>
+git clone https://github.com/KaiKLange/InnerBLAS.jl.git
+cd InnerBLAS.jl
+git switch --detach "$revision"
 ```
 
 `binutils` provides `nm`, without which records cannot state the partitions

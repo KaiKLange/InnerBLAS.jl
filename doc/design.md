@@ -1,30 +1,23 @@
 # Kernel design
 
-This document describes the kernels of InnerBLAS: the conventions, the test
-requirements, the common contracts, the drivers of each family, the profiles,
-the factorizations, and the rules for changing a kernel. The docstrings define
-the call contracts, the user guide (`doc/src/guide.md`) introduces the API,
-the theory (`doc/theory/`) derives the models and bounds, and
-`bench/README.md` describes the measurement harness. Performance targets are
-acceptance criteria, not claims that every kernel meets them.
+Use this document to trace a call through the implementation or to check a
+proposed kernel change. The [user guide](src/guide.md) introduces the API,
+and the docstrings define the call contracts. The [theory](theory/theory.tex)
+derives the models and bounds. The [benchmark guide](../bench/README.md)
+explains how to measure a workload.
 
-The package implements the operations listed below, with optimized paths for
-four BLAS types and generic reference paths. Every operation has a reference
-implementation and numerical tests. SIMD implementations cover the four BLAS
-element types, except scalar `rotg`; the factorizations compose the vectorized
-kernels around panels that are partly scalar. Numerical guarantees follow the
-arithmetic; performance criteria require measurements on the relevant machine
-and workload. Accepted numerical limits include algorithm-dependent norm
-saturation bounds, first-NaN IAMAX selection, and storage rounding in
-mixed-precision triangular solves. Complex triangular division can overflow
-internally for extreme divisors. A statement about speed needs a measurement
-of the current source with the harness; records describe the revision they
-measured. Ad hoc harness output is ignored by Git; dated reports are kept
-under `bench/results/`, and the data files of their records on the branch
-`records`. The structural limits of the
-defaults are the portable register tile of large GEMM, SYRK and TRSM
-products, the generic matrix layouts, the NEON edge masks, and the scalar
-parts of the factorization panels.
+Every operation has a reference implementation and numerical tests.
+Optimized paths target four BLAS element types. The scalar rotation
+constructor `rotg` uses reference arithmetic. Factorizations combine
+vectorized kernels with partly scalar panels. Important numerical limits
+include algorithm-dependent norm saturation, first-NaN IAMAX selection,
+storage rounding in mixed-precision triangular solves and possible
+intermediate overflow in complex division for extreme divisors.
+
+Performance targets are acceptance criteria. To assess a particular
+workload, measure the current source on the target machine. Dated reports
+in [bench/results](../bench/results/) describe the revisions they measured.
+Their data files live at the same paths on the `records` branch.
 
 ## From a call to arithmetic
 
@@ -53,17 +46,17 @@ narrow and integer storage for paths that convert on load. Kernel-specific
 capability checks decide which combinations are supported. A generic fallback
 uses indexing and preserves the selected arithmetic contract.
 
-The layout of an array whose type does not fix the alignment of its
-components, such as a reinterpretation, a `Memory` or a view of one, has
-three outcomes at run time, and a call compiled for three such outcomes of
-two or three arrays would select its loops through a dynamic call, which
-allocates. The common layout of several arrays is therefore the least of
-integer ranks (`common_layout`), and the Level 2 kernels that access each
-array by its own layout take layouts of two outcomes per array: the first
-stride decides when the common layout is strided (`strided_layout`), and
-when it is generic every array without alignment by type takes the generic
-layout (`settled_layout`). A misaligned operand thus moves the other
-operands of such types to indexed access, with the same bits.
+For some arrays, including views of reinterpreted storage, alignment is
+known only at run time. Each operand may then have any of three layouts.
+Dispatching directly on all combinations can allocate. Instead,
+`common_layout` takes the minimum of integer ranks, from generic through
+non-unit stride to unit stride.
+
+Level 2 kernels that need each operand's layout separately use the common
+layout to narrow the choices. If all operands are strided, `strided_layout`
+checks each first stride. Otherwise, `settled_layout` uses generic access
+for every operand whose type does not guarantee alignment. This limits
+each operand type to at most two outcomes without changing the arithmetic.
 
 Drivers own blocking and dependency order. Tiles own local arithmetic; access
 helpers carry the stored triangle and diagonal rules to those tiles. A
@@ -104,9 +97,12 @@ reusable preprocessed input. `Packed` is a computation algorithm, not BLAS
 packed-triangle storage. A **tangent** is a forward directional derivative;
 a **cotangent** is a reverse contribution in the real inner-product convention.
 
-The public operations are:
+The table lists **reproducible defaults** for matching BLAS element types.
+Pass the result of `default_algorithm` to select one. Omitting the algorithm
+selects [Fast](src/fast_policy.md) for ordinary primal calls. Direct
+pullbacks use their reproducible defaults.
 
-| Family | Operations | Default for matching BLAS element types |
+| Family | Operations | Reproducible default |
 | --- | --- | --- |
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `sumsq`, `axpy_dot!` | `Vectorized` |
@@ -128,18 +124,19 @@ reference implementations by default. Public names are qualified, as in
 
 ## Rules
 
-1. Kernels run on the calling thread, allocate nothing beyond element
-   arithmetic and, for a compute type that is not a bits type, the arrays of
-   the intermediates of a composition, which the byte workspace cannot hold,
-   and read no mutable process state. Scratch memory belongs to
-   the caller. The `Tuned()` convenience layer resolves process state before
-   entering a kernel; allocation-sensitive callers pass its resolved algorithm.
+1. Kernels run on the calling thread. Given a concrete algorithm, enough
+   caller-owned workspace and nonallocating element arithmetic, they
+   allocate nothing. Compositions can require typed intermediates when
+   the compute type cannot be stored in the byte workspace. The entry
+   layer handles process state for `Tuned()` and the plain x86-64 GEMM
+   tile choice. Eligible Fast calls may borrow task-local storage, which
+   can allocate on first use or growth.
 2. Each operation has a reference implementation: a plain loop or a composition
    of reference kernels. Primitive loops live in `src/reference/`; compositions
    live with their public family. Explicit real operations fix complex
    arithmetic, fusion, and summation order.
-3. Parameters that affect arithmetic are explicit inputs. Defaults are the
-   same on every machine. Reproducibility assumes the same inputs, algorithm
+3. Parameters that affect the arithmetic of a reproducible algorithm are
+   explicit inputs. Its default parameters are machine-independent. Reproducibility assumes the same inputs, algorithm
    parameters, and floating-point environment; arithmetic NaN signs and
    payloads are unspecified. Fast, also inside wrappers and compositions,
    permits trailing-bit differences under the limits in section 14.
@@ -426,8 +423,8 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 - A kernel that needs scratch memory takes a unit-stride vector of bytes, such
   as a `Vector{UInt8}` or a `Memory{UInt8}`, or a contiguous view of either,
   and has a companion
-  function `<kernel>_workspace_size(T, dims..., params)` that returns the
-  required length in bytes. Workspace axes must be one-based. The call writes
+  function `<kernel>_workspace_size(T, dims..., params)` that returns a
+  sufficient length in bytes. Some queries include optional buffers. Workspace axes must be one-based. The call writes
   this storage: it must not alias an operand or another active call's workspace,
   and the caller must not access it until the call returns.
 - Kernels of one family share a query, defined under the name of one of
@@ -445,9 +442,8 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   types of its two algorithms when it is built; the element types are checked
   by the call and the query of the side.
 - A query without dimensions, `<kernel>_workspace_size(T[, params])`, returns
-  the largest size of the query over all dimensions, for a caller that sizes
-  one workspace per task: the query at dimensions beyond every block of the
-  packed algorithm. The queries of `gemm!`, `symm!`, `syrk!`, `gemmt!`,
+  an upper bound across all dimensions. This lets a caller size one
+  workspace per task. The queries of `gemm!`, `symm!`, `syrk!`, `gemmt!`,
   `trsm!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, `potrs!` and `getrs!` have
   it (`src/level3/workspace_bounds.jl`), except those of a widened tiled
   `trsm!`; the queries of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`, the
@@ -468,12 +464,12 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 - The kernel checks workspace axes, stride, and length before it writes
   anything, including the output. A size error states the required and given
   lengths.
-- Results do not depend on the address or on any length beyond the required
-  one. Tests: a buffer of exactly the required length, at every byte offset
-  from 0 to `align - 1` within a larger allocation, gives bitwise identical
-  results; a buffer one byte shorter raises the error and leaves the output
-  unchanged; and the bytes before and after the workspace are filled with a
-  guard pattern that must be unchanged after the call.
+- For reproducible algorithms, check that changing the workspace address
+  or adding extra capacity preserves the result bits. Exercise every
+  offset from 0 through `align - 1` in a larger allocation and check the
+  guard bytes before and after the buffer. A buffer one byte below the
+  **mandatory minimum** must fail without changing the output. This
+  minimum may be smaller than the recommended size.
   `test/workspace_tests.jl` applies this to `Packed` and forced-packed
   `BySize` GEMM, `Packed` SYRK and HERK and their default `BySize` forced to
   pack, `Packed` TRSM and its default `Sided` forced to pack on both sides,
@@ -543,13 +539,12 @@ compile every entry point again.
   element types alone returns it. A call without an algorithm gives the bits
   of the call with `Fast()` on the same arrays and workspace, and its
   workspace query is that of `Fast()`. A pullback without an algorithm runs
-  its default algorithm instead, which keeps the schedule of the primal
-  call.
+  its own reproducible default. A caller who needs a particular primal
+  schedule must choose a matching pullback algorithm.
 - Workspace: a workspace of one byte less than the query of the default
   algorithm raises an `ArgumentError` before any write, and the call with the
-  queried workspace gives the bits of the call without one. A query of
-  `Fast` bounds the calls of every flag, so a shorter workspace can hold a
-  call; a call that rejects it writes nothing.
+  queried workspace gives the bits of the call without one. Some queries include optional buffers or cover several flags. A shorter
+  workspace can suffice in those cases. A call that rejects it writes nothing.
 - Allocation: AllocCheck finds no allocation in the call with the default
   algorithm and, where the kernel takes one, a workspace.
 - GC frame: the entry point of each form of the call on dense arrays, without
@@ -931,7 +926,8 @@ check workspaces; `arithmetic.jl` holds the fixed-evaluation scalar operations
 and `depth.jl` the rounding depths and underflow weights. `simd.jl` and
 `src/simd/` hold the vector primitives, the lane shuffles and the vector forms
 of the scalar orders. `src/reference/` holds the reference
-kernel of every operation, and `src/level1/`, `src/level2/` and `src/level3/`
+loops for primitive operations. The family directories `src/level1/`,
+`src/level2/` and `src/level3/` hold the compositions,
 the entry points (`<kernel>.jl`) and optimized kernels (`*_vectorized.jl` and
 the `gemv/`, `gemm/`, `syrk/`, `trmm/` and `trsm/` drivers). In
 `src/level3/congruence/`, `entry.jl` validates the ordinary update and
@@ -962,8 +958,11 @@ CI also checks scalar fused arithmetic, image reuse and the Aqua checks on
 generic x86 with automatic bounds checks, covering the software-FMA path
 (`bench/README.md`, section 1.8). Dependency
 automation uses the repository token; its new commits do not trigger other
-workflows automatically. CI retains at most two compiled-image variants per
-package and saves its dependency cache only after successful jobs.
+workflows automatically. CI limits the Julia cache to two compiled-image variants per package.
+For each Julia version and bounds setting in the main test matrix, a
+preparation job runs `--load-only` with `JULIA_CPU_TARGET=haswell`.
+The corresponding test shards restore its depot and resolved manifest.
+The generic-x86 checks and cross-architecture digests use separate jobs.
 
 For conditional complex loads, select each real component against its scalar
 constant before constructing the complex value. Selecting between a loaded
@@ -1286,22 +1285,22 @@ pattern and caller count. Triangular dependencies need a separate latency and
 load model.
 
 The serial batches `ger_batch!`, `gerc_batch!`, `trsv_batch!`,
-`gemv_batch!` and `nrm2_batch!` take the problems as slices of strided
-arrays with the batch index last (`A[:, :, i]`, `X[:, i]`); `gemv_batch!`
-multiplies one matrix by the columns of `X`, and `nrm2_batch!` gives the
-norms of the columns of `X`. One call checks the arrays, the dimensions, the
-algorithm, the compute type, the scalars and the workspace once and then runs
-the kernel of the single call on the views of each problem in the order of
-the batch index, so every problem gives the bits of the single call, with
-its quick paths. For small problems the checks and the dispatch dominate a
-single call; a batch pays them once. With a `Vectorized` algorithm and
-unit-stride `A`, `X` and `Y`, `gemv_batch!` takes the columns in pairs: the
-blocks of `'N'` and the groups of `U` columns of `'T'` and `'C'` run for
-both columns, loading each vector of `A` once, and the rows and columns
-after them run the loops of the single call for each column; `'N'` takes
-single columns where `gemv!` takes its column form. Each element keeps the
-operations of the single call. The batch runs on the calling thread;
-a caller splits a batch into ranges of views to spread it over threads.
+`gemv_batch!` and `nrm2_batch!` put the batch index last, as in
+`A[:, :, i]` and `X[:, i]`. GEMV shares one matrix across all columns of
+`X`. NRM2 returns one norm per column. The batch validates its arguments
+before writing any result and runs on the calling thread. To parallelize
+it, give each caller a disjoint range of output slices.
+
+With a reproducible algorithm, the batch preserves the operations of each
+individual call. Vectorized GEMV on unit-stride operands can process two
+columns together, sharing matrix loads. The untransposed column-streaming
+path still handles one column at a time.
+
+Fast can turn a shared-matrix batch into one GEMM, which can change the
+order of summation. It tests `α` for finiteness **after** conversion to the
+compute type. The minimum workspace remains one GEMV buffer. The
+`gemv_batch_workspace_size` query also covers packing when GEMM is eligible.
+See the [batch selection rules](src/fast_policy.md#shared-matrix-batches).
 
 ## 6. `gemm` microkernel
 
@@ -2571,7 +2570,7 @@ arithmetic mechanisms are:
   reduction. Each selection preserves its public branch and partial-output
   rules, and its workspace and accuracy queries cover the chosen composition.
 
-A triangular inverse retains the blocked solve formulation. Replacing its
+The blocked triangular inverse retains its solve formulation. Replacing its
 second solve by multiplication with an inverse would introduce a residual
 term `|X11| |A12| |X22| |A22|`. When `X12` contains cancellation, `|X| |A|`
 does not bound that term; the existing residual contract therefore does not
@@ -2717,14 +2716,15 @@ the following rules.
    that call. `default_algorithm` returns the reproducible algorithm of a
    kernel, which a caller passes for portable bits and which `Fast` starts
    from.
-   Only a plain GEMM call reads the process tile choice. On x86-64 it runs `Fast()` with the tile of the `:avx512`
-   profile when a timing of both tiles in the process found it faster
-   (`PLAIN_WIDE_TILE`, `plain_gemm_wide`), for the shapes of a rule on the
-   flags and the dimensions of the output (`plain_wide_shape`): its columns
-   exceed 64 bytes for `op(A) = A`, its rows for both operands transposed
-   (ComplexF32 from an inner dimension of 8),
-   and for a transposed `A` alone its columns have at least 128 bytes, and
-   a Float32 output at least 12 columns. The state is one atomic integer per
+   On x86-64, only a GEMM call without an algorithm reads the process
+   tile choice. It can select the `:avx512` tile if its minimum time is
+   below 90% of the default tile's minimum. The shape rule
+   (`plain_wide_shape`) requires output columns longer than 64 bytes
+   when `op(A) = A`. With both operands transposed, output rows must
+   exceed 64 bytes and ComplexF32 needs at least eight inner steps.
+   With A alone transposed, the columns must contain at least 128 bytes,
+   and Float32 needs at least 12 columns.
+   The state is one atomic integer per
    BLAS element type, which the package image holds unset; the entry point
    reads it and passes an ordinary algorithm, so the kernels keep no state.
    The call with the wide tile is a separate function (`gemm_wide!`), so
@@ -2735,14 +2735,14 @@ the following rules.
    precompiled for the forms of `gemm!` in the workload (about 133 MB of the
    image).
    Other kernels accept a tuned profile explicitly.
-   The plain entry points share three decisions in `src/plain.jl`.
+   The plain entry points share the following decisions in `src/plain.jl`.
    `plain_algorithm` selects the policy. `takes_task_workspace` compares the
    kernel's work with its threshold. Its array overloads also recognize SYMM
    and HEMM calls with unprofiled Fast. `Matrix` operands follow a shape rule
-   (`symm_task_shape`): on x86-64, an other dimension of at least the order
-   from order 8 (12 for Float32 on the right), or of at least half the order
-   from order 12; elsewhere, square products from an order that depends on
-   the side and the element type. AArch64 adds two cases from order 16
+   (`symm_task_shape`): on x86-64, the other dimension must reach the order
+   from order 8 (12 for Float32 on the right), or half the order from
+   order 12. Other targets use square products from an order that depends
+   on the side and the element type. AArch64 adds two cases from order 16
    with unprofiled Fast. The other dimension must reach twice the order
    for dense matrices or half the order for three strided matrices with
    row stride two. `task_algorithm` gives the algorithm of

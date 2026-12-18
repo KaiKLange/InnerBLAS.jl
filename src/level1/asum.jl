@@ -3,12 +3,13 @@
 
 The sum of the absolute values of the real components of `x`:
 `Σᵢ |xᵢ|` for real data and `Σᵢ (|re xᵢ| + |im xᵢ|)` for complex data.
-The result has the type of a sum of two absolute real components. For
-floating-point inputs without overflow, the relative error satisfies
+The result type is that of a sum of two absolute real components, widened
+when requested. For floating-point inputs without overflow, the error satisfies
 `|ŝ - s| <= γ(D) s`, where `D` is [`rounding_depth`](@ref), provided
 `D*u < 1` for unit roundoff `u`. A NaN entry gives NaN; otherwise an infinite
-entry gives `Inf`. A floating-point sum beyond the largest finite value
-overflows to `Inf`; integer inputs use their type's integer arithmetic.
+entry gives `Inf`. Rounding can cause a finite sum to overflow or absorb
+a small term. Integer inputs use their type's integer arithmetic unless
+an explicit algorithm changes it.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes or with element types that are not concrete. A call without `alg` runs [`Fast`](@ref). The reproducible default is [`default_algorithm(asum, x)`](@ref default_algorithm).

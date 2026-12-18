@@ -58,18 +58,17 @@ when an entry point can allocate or consult process state.
 
 ## Git policy
 
-Commit finished work locally to `main`. Never push: CI minutes are paid and
-limited, and every push that changes more than documentation (`doc/`,
-Markdown files and the license) or archived measurement records
-(`bench/results/`) runs the full CI suite. Push only when the
-user explicitly asks for a push in the current message, push exactly once
-for that request, and do not push follow-up commits (CI fixes included)
-without a new request; report a failing CI run and the local fix instead.
+Commit finished work locally to `main`. Push only when the user explicitly
+asks for a push in the current message. Push once for that request. A
+follow-up commit, including a CI fix, needs a new request. Report a failing
+run and the local fix. Changes confined to `doc/`, Markdown, `LICENSE` or
+`bench/results/` skip the push and pull-request test jobs. Other pushes
+to `main` run the default suite. Weekly and manual runs add more checks.
 Before a commit, run the test items relevant to the change locally, on the
 exact tree to be committed.
 Weekly Linux jobs cover the minimum Julia version, one thread, allocation
-checks with automatic bounds checks, the parameter sweeps and the harness
-smoke run. Fix a failing CI run locally before further changes, and leave
+checks with automatic bounds checks, parameter sweeps, cross-architecture
+arithmetic digests and the harness smoke run. Fix a failing CI run locally before further changes, and leave
 the push to the user. Keep separate changes in separate commits, and
 do not commit when a check fails.
 

@@ -99,26 +99,27 @@ const SymmetricWrapper = Union{LinearAlgebra.Symmetric,LinearAlgebra.Hermitian}
 """
     InnerBLAS.congruence!(α, A, U, β, C, ws[, alg]) -> C
 
-The congruence update of [`sycong!`](@ref) and [`hecong!`](@ref) with the
-kind and the triangles taken from the wrappers of LinearAlgebra: `A` is a
-`Symmetric` or `Hermitian` matrix, and `C` a wrapper of the same kind whose
-triangle `C.uplo` of `parent(C)` is written. The update is
-`α*transpose(U)*A*U + β*C` for a symmetric `A`, the flag form of `sycong!`
-with `trans = 'T'`, and `α*adjoint(U)*A*U + β*C` for a Hermitian `A`, that
-of `hecong!` with `'C'`. A `U` given as `transpose(V)` for a symmetric `A`
-or as `adjoint(V)` for a Hermitian one gives `α*V*A*transpose(V) + β*C` or
-`α*V*A*adjoint(V) + β*C`, the flag form with `'N'` on `V`; for a real `U`
-either wrapper does. A real `A` takes the kind of `C`, and for real arrays
-the two kinds are the same update.
+Use `LinearAlgebra` wrappers to select the operation and stored triangles.
+The function updates the selected triangle of `parent(C)` and returns `C`.
 
-The call is that of the flag form on `parent(A)`, `U` or `V`, and
-`parent(C)`, with the triangles of the wrappers, and gives its bits. Its
-workspace is that of the flag form ([`sycong_workspace_size`](@ref)). For a
-basis wrapper reduced to the flag `'N'`, use `'N'` in that query as well;
-the two orientations can require different workspace sizes. A call without `alg` runs [`Fast`](@ref). The reproducible default is the default of the flag form. Another wrapper of `U` is an ordinary matrix
-of the flag form, read through its own indexing. Raises an `ArgumentError`
-when a complex `C` is of the other kind than `A`, and the errors of the flag
-form.
+- For a symmetric update, compute `α*transpose(U)*A*U + β*C` with
+  [`sycong!`](@ref).
+- For a Hermitian update, compute `α*adjoint(U)*A*U + β*C` with
+  [`hecong!`](@ref).
+
+Use `Symmetric` or `Hermitian` for both `A` and `C`. When `A` is real,
+the wrapper of `C` selects the operation. When both matrices are complex,
+their wrapper kinds must agree or the call raises `ArgumentError`.
+
+For a symmetric update with `U = transpose(V)`, the call uses `'N'` on
+`V`. The same applies to a Hermitian update with `U = adjoint(V)`. Either
+wrapper works for real `V`. Otherwise the call uses `'T'` or `'C'` on
+`U` itself, including any other wrapper.
+
+Use that same flag in [`sycong_workspace_size`](@ref), since the two
+orientations can require different workspace sizes. The result, algorithm
+choices and errors follow the corresponding flag form. Omitting `alg`
+selects [`Fast`](@ref).
 """
 function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Number,
                      C::SymmetricWrapper, ws::Workspace)

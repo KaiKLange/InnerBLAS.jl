@@ -148,9 +148,19 @@ measured helpers gave 5,148,195 inferred bytes, down from 6,440,148.
 
 ## Reproduction
 
-Use the source and benchmark manifest of this report with Julia 1.13.0,
+Use public commit `cf8c8267` for the rebuild. It contains the study scripts
+and the exact `src` tree checked by the runner. From a full clone, run
+
+```sh
+work=$(mktemp -d)
+git worktree add --detach "$work/source" cf8c8267
+cd "$work/source"
+julia +1.13.0 --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
+```
+
+Use Julia 1.13.0,
 Python 3.11 or later, macOS command line tools and native Apple M1 code.
-Instantiate the benchmark project before running from the repository root.
+Run the commands below from the root of that worktree.
 The [runner](run.sh) builds both images and the two empty workloads in
 separate depots. It runs one process at a time and checks power around
 each probe. Use a new output directory for each study.

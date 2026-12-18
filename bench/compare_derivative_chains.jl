@@ -3,7 +3,7 @@
 # The baseline imports unchanged common helpers but registers no Enzyme rules.
 using InnerBLAS, EnzymeCore, Random, LinearAlgebra
 using EnzymeCore: Duplicated
-const baseline_ref = "61b4fca"
+const baseline_ref = "22bb8858062c2de25f4263d7b54badd892f32259"
 const repo_root = dirname(@__DIR__)
 const baseline_source = read(`git -C $repo_root show $(baseline_ref * ":ext/enzyme/triple_products.jl")`, String)
 const private_source = first(split(baseline_source, "# The chains and the region of each kernel"; limit=2))

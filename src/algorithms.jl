@@ -733,49 +733,40 @@ end
 """
     Blocked(nb, update::Algorithm, solve::Algorithm[, panel::Algorithm]; crossover=0) <: Algorithm
 
-The algorithm of the blocked factorizations, by block columns of `nb`
-columns. `potrf!` and `getrf!` factor the panel of a block in their stated
-order, by vectors for a BLAS type with unit-stride columns and by scalar
-loops otherwise, with the same bits, and compose [`herk!`](@ref) or [`gemm!`](@ref) with
-the algorithm `update` for the trailing update and [`trsm!`](@ref) with
-the algorithm `solve` for the block's rows or columns beside the diagonal
-block; `nb` does not exceed the `kc` of a packed `update`, so that each
-block's update is one reduction block, and the bits are those of the
-reference kernels on the same blocks for every accepted `update` and
-`solve` (doc/design.md, section 13). `geqrf!` factors the panel with
-the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
-composes `gemv!('C')` with the panel's `product`, `trmv!` and `trmm!` with
-the algorithm `solve` and `gemm!` with the algorithm `update` for the compact representation of the block's
-reflectors and their application to the columns to the right; `potrf!`
-uses `Vectorized{W,1}()` with `W` in `(2,4,8)` to select a diagonal-panel
-register block width without changing the bits, and retains its default
-panel selection for other arguments; `getrf!` ignores `panel`. `trtri!` composes [`trmm!`](@ref) with the
-algorithm `panel`, a `Reference` or [`Vectorized`](@ref), for the products
-with the inverse of the blocks computed before, and `trsm!` with the
-algorithm `solve`, and inverts the diagonal blocks with `panel`; a `panel`
-that is a [`BySize`](@ref) of `gemm!` serves the products with its tiles,
-with the bits of the default `Vectorized`, which inverts the diagonal
-blocks, and `Tuned()` stands for the `BySize` of the profile; it ignores
-`update`, the algorithm of the product of the inverse with its adjoint in
-`potri!`. `hegst!` and `sygst!` take blocks of `nb` columns or rows in
-place, with `trsm!` or `trmm!` by the algorithm `solve` and `hemm!` and
-`her2k!` (or `symm!` and `syr2k!`) by `update`, LAPACK's `hegst`, and
-ignore `panel`. `nb` is a positive `Int`. The association of
-the terms is that of the blocks: a different `nb` gives different bits,
-and `nb` at least the number of columns gives the bits of the panel
-alone, or of the reference for `potrf!` and `getrf!`. `crossover`, a
-nonnegative `Int`, is taken by `geqrf!` alone, LAPACK's `nx`: once at most
-`crossover` reflectors remain, the panel algorithm factors the whole
-trailing matrix, without the blocked form's triangular factor; the other
-kernels raise an `ArgumentError` for a nonzero one. A record of a call
-stores `nb`, `crossover` and the inner algorithms. `Fast()` in an inner role
-resolves to that kernel's type-specific default before validation and workspace
-sizing. A Fast QR panel selects the unblocked default, and a Fast inverse
-panel selects the triangular default. Inner Fast thresholds do not replace
-`nb` or `crossover`. A Fast policy with a profile, such as `Fast(Tuned())`,
-takes the profile's algorithms in place of the defaults of `gemm!` and
-`trsm!` in these roles. `Tuned()`
-as an inner algorithm resolves to the profile's algorithm at the entry.
+Process the matrix in blocks of `nb` columns or rows. The block width must
+fit a positive `Int`. Changing it can change the order of arithmetic and
+therefore the result. The roles of the inner algorithms depend on the kernel.
+
+- [`potrf!`](@ref) uses `update` for HERK and `solve` for TRSM. A
+  `Vectorized{W,1}()` panel with `W` in `(2, 4, 8)` sets the register block
+  width of the diagonal panel. Other choices retain the default width.
+- [`getrf!`](@ref) uses `update` for GEMM and `solve` for TRSM. The `panel`
+  argument must respect native precision but does not select the LU panel.
+  For both LU and Cholesky, `nb` must fit in one reduction block of a
+  packed update (`nb <= kc`). Reproducible inner algorithms give the bits
+  of the reference operations on those blocks.
+- [`geqrf!`](@ref) requires a workspace. The panel is [`Reference`](@ref)
+  or [`Unblocked`](@ref). Its GEMV algorithm forms reflector products.
+  The blocked steps use `solve` for TRMV and TRMM and `update` for GEMM.
+  Once at most `crossover` reflectors remain, the panel algorithm factors
+  the entire trailing matrix. For wide matrices, even a single block can
+  leave columns to its right that need a block update.
+- [`trtri!`](@ref) uses `solve` for TRSM and ignores `update`. A
+  `Reference` or [`Vectorized`](@ref) panel controls TRMM and the inversion
+  of diagonal blocks. A [`BySize`](@ref) or [`Tuned`](@ref) panel selects
+  TRMM tiles and uses the default vectorized diagonal inversion.
+  [`potri!`](@ref) uses the same inversion and then uses `update` for
+  GEMM and HERK in the triangular self-product.
+- [`hegst!`](@ref) and [`sygst!`](@ref) use `solve` for TRSM or TRMM and
+  `update` for HEMM and HER2K or their symmetric counterparts. They ignore
+  `panel`.
+
+`crossover` must fit a nonnegative `Int`. Only QR accepts a nonzero value.
+An inner `Fast()` selects the corresponding type-specific algorithm before
+validation and workspace sizing. A Fast QR panel selects the unblocked
+default. A Fast inverse panel selects the triangular default. A profile
+can supply the GEMM and TRSM algorithms. Inner policies preserve the
+outer `nb` and `crossover`.
 """
 struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm
     nb::Int
@@ -879,12 +870,11 @@ const WidenedTriangular = Widened{<:AbstractFloat,<:Vectorized}
 """
     DEFAULT_STREAMING_BYTES = 16 * 2^20
 
-The `min_bytes` of the default [`Streaming`](@ref) algorithms of `copy!` and
-`fill!`, the same on every target: a unit-stride copy of at least 8 MiB and a
-unit-stride fill of at least 16 MiB are written with non-temporal stores, from
-the first element at an aligned address. Arrays of 16 MiB together exceed the
-last-level cache of most machines, so a copy or fill of that size leaves its
-output in memory in any case.
+Combined byte threshold for [`Streaming`](@ref) in the reproducible defaults
+of `copy!` and `fill!`. A unit-stride copy reaches the threshold at 8 MiB of
+output because it counts both vectors. A unit-stride fill reaches it at
+16 MiB. The kernel requests non-temporal stores for aligned full vectors.
+The effect on the cache depends on the target.
 """
 const DEFAULT_STREAMING_BYTES = 16 * 2^20
 

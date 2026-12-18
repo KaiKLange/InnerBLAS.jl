@@ -285,23 +285,20 @@ end
     return nothing
 end
 
-# The default algorithm: the vectorized composition, which uses no
-# workspace, so that a default call gives the same bits with or without one;
-# the reference for other element types. The blocked form requires a
-# workspace for its triangular factor and products, so it is an explicit
-# choice (`blocked_geqrf`).
+# The reproducible default never needs a workspace. Fast can select
+# blocked QR when it has a caller-supplied or task-local workspace.
 default_algorithm(::typeof(geqrf!), A::AbstractMatrix{T},
                   ::AbstractVector{T}) where {T<:BlasFloat} = default_geqrf(T)
 default_geqrf(::Type{T}) where {T} = vectorized_geqrf(T)
 
 """
-    vectorized_geqrf(T) -> Unblocked
+    vectorized_geqrf(T) -> Union{Unblocked,Reference}
 
-The [`Unblocked`](@ref) algorithm of `geqrf!` for the BLAS element type `T`
-with the default vectorized algorithms of `nrm2`, `gemv!` and `gerc!`, the
-default of `geqrf!`: the norms and the products accumulate in lanes, so its
-bits differ from the reference. It uses no workspace. The reference for
-other element types.
+Return the reproducible default for [`geqrf!`](@ref). For BLAS types,
+this is an [`Unblocked`](@ref) panel with the default SIMD algorithms for
+`nrm2`, `gemv!` and `gerc!`. Lane reductions in the norms and products
+can change the bits relative to scalar arithmetic. Other types select
+`Reference()`. Neither algorithm needs a workspace.
 """
 function vectorized_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
@@ -309,18 +306,19 @@ function vectorized_geqrf(::Type{T}) where {T}
 end
 
 """
-    blocked_geqrf(T) -> Blocked
+    blocked_geqrf(T) -> Union{Blocked,Reference}
 
-The [`Blocked`](@ref) algorithm of `geqrf!` for the BLAS element type `T`:
-blocks of [`DEFAULT_QR_NB`](@ref) columns, the default algorithms of `gemm!`
-and `trmv!` for the compact representation of each block and its
-application, the panel of [`vectorized_geqrf`](@ref)`(T)`, and the
-crossover [`DEFAULT_QR_CROSSOVER`](@ref): when at most that many reflectors
-remain, the panel factors the trailing matrix. Its bits are
-those of that composition, which differ from the reference and from the
-default; a call with it needs a workspace of `geqrf_workspace_size(T, m, n,
-blocked_geqrf(T))` bytes. The reference
-for other element types.
+For BLAS types, return a [`Blocked`](@ref) QR algorithm with
+[`DEFAULT_QR_NB`](@ref) columns per block, the default GEMM and triangular
+algorithms, and the panel from [`vectorized_geqrf`](@ref). When at most
+[`DEFAULT_QR_CROSSOVER`](@ref) reflectors remain, the panel factors the
+entire trailing matrix. Block updates can change the bits relative to
+unblocked QR.
+
+Pass a workspace of at least
+`geqrf_workspace_size(T, m, n, blocked_geqrf(T))` bytes, even when all
+columns fit in one panel. For other element types, `blocked_geqrf(T)` returns
+`Reference()`, which needs no workspace.
 """
 function blocked_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()

@@ -4,7 +4,8 @@
 Overwrite `y` with `α*x + y`. `x` and `y` must have equal length and must not
 alias.
 
-The kernel computes in `T`, the promotion of the element types of `x` and `y`.
+The compute type `T` normally promotes the element types of `x` and `y`.
+An explicit [`Widened`](@ref) algorithm can increase this precision.
 `α` is converted to `real(T)` if it is real and to `T` otherwise, and the
 kernel computes with the converted value.
 

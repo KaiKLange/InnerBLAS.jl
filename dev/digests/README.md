@@ -27,8 +27,11 @@ SHA-256 over the case lines in file order, each followed by a newline. A
 baseline can be archived or transferred separately from the measured checkout.
 
 The [Apple M1 baseline for revision `c415069`](../../bench/results/2026-11-28_m1_validation/README.md)
-includes the complete TSV as a gzip archive and its checksum. Decompress the
-archive before passing its directory to the queue.
+includes the complete TSV as a gzip archive and its checksum. It records the original revision ID. Use it to inspect historical results.
+For the queue, generate fresh baselines at the exact public commit under
+test. A [corresponding checkout](../../bench/results/revisions.md) has a
+different Git ID and cannot pass a strict source-identity check against
+the original file.
 
 ## Verifying a full run
 

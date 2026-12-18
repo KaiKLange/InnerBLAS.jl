@@ -1,49 +1,42 @@
 # Release notes
 
-A release states the reproducible default schedules that it changes, and
-every other change that a caller can observe. The [user guide](doc/src/guide.md)
-describes the current behavior.
+## 0.1.0 (unreleased)
 
-## 0.1.0
-
-The first release. It is not yet tagged, and these notes follow the source
-until it is.
+These notes describe the first planned release. See the
+[user guide](doc/src/guide.md) for examples and the API conventions.
 
 ### Contents
 
-- Vector kernels and reductions, matrix–vector and matrix kernels, the
-  Cholesky, LU and QR factorizations with their solves and inverses, fused
-  and batched forms, triple products, and the reductions of the generalized
-  eigenproblem. The [README](README.md#operations) lists the operations.
+- Vector, matrix–vector and matrix kernels, including reductions, batched
+  operations, triple products and generalized eigenproblem reductions.
+- Cholesky, LU and QR factorizations, Cholesky and LU solves, and triangular
+  and Cholesky inverses. The [README](README.md#operations) lists the operations.
 - Pullbacks for reverse mode of the matrix products, the factorizations,
   their solves and the inverses, and Enzyme rules in a package extension.
 - Vectorized kernels for `Float32`, `Float64`, `ComplexF32` and `ComplexF64`.
-  Other element types, such as `Float16`, `BigFloat`, integers and dual
-  numbers, run the reference loops.
+  Other supported types generally use reference loops. Some integer
+  products use column updates, and explicit widening can use SIMD on
+  narrower storage.
 - Banded and packed-storage operations are not implemented.
 
 ### Requirements
 
 - Julia 1.13 or later, on x86-64 or AArch64.
-- The first load builds a package image with the kernels of the four BLAS
-  element types: 16 minutes with a peak of 9.7 GB of memory on a Xeon
-  W-2145, and 0.66 GB on disk. The preference `precompile_types` builds a
-  smaller image for fewer types
+- The default package image covers selected calls for all four BLAS
+  element types. Its initial build can take several minutes. Use
+  `precompile_types` to precompile fewer types and reduce memory use
   ([installation](README.md#installation), [compilation guide](doc/src/compilation.md)).
-- A target without hardware fused multiply-add computes the same bits with
-  the software routine, one call per product, which is slower by orders of
-  magnitude ([reproducibility](doc/src/guide.md#reproducibility)).
+- Without hardware fused multiply-add, the software fallback preserves
+  the arithmetic but can be much slower ([reproducibility](doc/src/guide.md#reproducibility)).
 
 ### Reproducibility
 
-For the same inputs, the same algorithm with the same parameters and the
-same floating-point environment, an algorithm that does not contain `Fast`
-returns the same bits on every call and on every machine, except the sign
-and payload of a NaN that arithmetic produces. This holds within one
-release.
+Within one release, an algorithm that does not contain `Fast` returns
+identical bits across machines for fixed inputs, parameters and
+floating-point environment. Arithmetic NaNs can differ in sign and payload.
 
-A call without an algorithm runs `Fast()`, which permits reassociation and
-differences in the last bits between targets, layouts, operand addresses,
+A primal call without an algorithm runs `Fast()`, which permits
+reassociation and differences in the last bits between targets, layouts, operand addresses,
 workspace choices and package versions. It keeps the compute precision,
 the handling of exceptional values and zero scalars, structure, pivot rules
 and partial output. The direct pullbacks run their reproducible default
@@ -52,8 +45,9 @@ when the algorithm is omitted.
 `default_algorithm(kernel, T)` returns the reproducible schedule of a
 kernel for arrays of element type `T`. A later release may return another
 schedule where measurements favor it, and its notes then state the change.
-`repr` of an algorithm is a call of its constructors with every parameter:
-store it, or write the algorithm out, to keep one schedule across releases.
+Record the package version and the algorithm’s `repr` to identify the
+schedule used for a result. The printed form includes constructor arguments.
+For bitwise reproduction, keep the same release.
 
 ```julia
 using InnerBLAS
@@ -64,27 +58,26 @@ Equal bits between two kernels, between a call with and without a
 workspace, or between a profile and the default hold only where a docstring
 states them.
 
-### Reproducible defaults of this release
+### Reproducible defaults
 
-The defaults of the four BLAS element types, by kind. `W` counts lanes of
-the compute type; the lists give `Float32`, `Float64`, `ComplexF32` and
-`ComplexF64` in this order.
+The table lists the algorithms returned by `default_algorithm` for the
+four BLAS element types. `W` counts lanes of the compute type.
 
 | Kernels | Default |
 |:--|:--|
-| The vector kernels and reductions except `copy!` and `fill!`; `gemv!`, `symv!`, `hemv!`, the rank-1 and rank-2 updates, `trsv!`, `trmv!` and `trmm!`; the batched forms | `Vectorized{W,U}()` with `W` and `U` per kernel and type. The algorithm has no size parameter. |
-| `geqrf!` and its pullback | `Unblocked` of three `Vectorized` algorithms: one reflector per column at every size. |
-| `copy!`, `fill!` | `Streaming{W,2}(16777216)`: the loop of `Vectorized{W,2}`, with non-temporal stores for unit-stride arrays of 16 MiB together or more. The bits are those of `Vectorized{W,2}` at every size. |
-| `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, the triple products and reductions, and the pullbacks except that of `geqrf!` | `BySize(unpacked, packed, thresholds...)` |
+| Vector kernels and reductions except `copy!`, `fill!` and `rotg`, plus `gemv!`, `symv!`, `hemv!`, the rank-1 and rank-2 updates, `trsv!`, `trmv!` and `trmm!`; the batched forms | `Vectorized{W,U}()` with `W` and `U` per kernel and type. The algorithm has no size parameter. |
+| `rotg` | `Reference()` for the scalar rotation constructor. |
+| `geqrf!` and its pullback | `Unblocked` with three vectorized kernels. QR processes one reflector at a time. |
+| `copy!`, `fill!` | `Streaming{W,2}(16777216)`: requests non-temporal stores for unit-stride arrays from 16 MiB (combined size for `copy!`). Actual cache behavior depends on the target. The bits are those of `Vectorized{W,2}` at every size. |
+| `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, triple products, generalized eigenproblem reductions and pullbacks except that of `geqrf!` | `BySize(unpacked, packed, thresholds...)` |
 | `trsm!`, `potrs!`, `getrs!` | `Sided(left, right)` of two `BySize` algorithms with the solve thresholds of each side |
-| `potrf!`, `getrf!`, `trtri!`, `potri!` | `Blocked(64, update, solve, panel; crossover=0)`: block columns of 64 columns at every order, a `BySize` update and a `Sided` solve |
+| `potrf!`, `getrf!`, `trtri!`, `potri!` | `Blocked(64, update, solve, panel; crossover=0)`: blocks of up to 64 columns, a `BySize` update and a `Sided` solve |
 
-The schedules that depend on the dimensions are those of `BySize`, alone or
-inside `Sided` and `Blocked`. With a workspace, `BySize` runs its packed
-driver for a product or a solve that reaches a threshold of its flags, and
-its unpacked driver otherwise. The thresholds are parameters of the
-algorithm, and `repr` prints them. The register tiles and the blocks of
-the matrix products:
+With a workspace, `BySize` can pack a product or solve according to
+dimensions, flags and strides. The thresholds are algorithm parameters
+and appear in `repr`. The table gives the GEMM tiles, cache blocks and
+shape thresholds. The three thresholds in each row correspond to the
+three operand orientations shown in the heading.
 
 | Type | Unpacked tile | Packed tile and blocks `(mc, kc, nc)` | `PackThreshold(rows, cols, k, work)` for `op(A) = A`; for `op(A)` transposed and `op(B) = B`; for both transposed |
 |:--|:--|:--|:--|
@@ -122,11 +115,11 @@ solves take the order before the number of right-hand sides, `(T, n, m)`.
 
 ### Known limits
 
-- The default register tile is portable. On the Xeon W-2145, `syrk!`, left
-  `trsm!` and left `trmm!` without an algorithm take 1.4 to 2.3 times the
-  time of MKL for `Float64` and 2.1 to 2.7 times for `ComplexF64`; a
-  profile of the `:avx512` register file takes 0.48 to 0.84 of the default
-  time and compiles on first use
+- In the Xeon W-2145 measurements at recorded revision `a25cbd52`, `syrk!`, left
+  `trsm!` and left `trmm!` without an algorithm took 1.4 to 2.3 times the
+  time of MKL for `Float64` and 2.1 to 2.7 times for `ComplexF64`; the
+  `:avx512` profile took 0.48 to 0.84 of the plain call time. Profile
+  specializations can compile on first use
   ([profiles](doc/src/guide.md#profiles-tuned-to-a-machine)).
 - The thresholds of `Fast` are not measured on AMD CPUs, on x86-64 CPUs
   without AVX-512 or on AArch64 CPUs other than the M1.

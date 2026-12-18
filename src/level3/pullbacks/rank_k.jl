@@ -30,8 +30,12 @@ The workspace `ws`, of at least
 [`syrk_pullback_workspace_size`](@ref)`(T, n, k, alg)` bytes, holds the copy
 and the workspace of `symm!`; it is required, must be exclusive to the call
 and must not alias the arrays. `alg` is an algorithm of `symm!`:
-`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`,
-`Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
+`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`, and [`Fast`](@ref).
+For arrays of one supported storage type, `Widened{F}` also accepts
+`Unpacked`, `Packed` and `BySize`. These algorithms use compute precision
+for intermediate arrays. `Widened{F}(Fast())` selects widened tiles when
+supported and the widened reference otherwise. The algorithm defaults to
+that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, an `α` with a nonzero imaginary part for `herk_pullback!`, an algorithm that the

@@ -1,6 +1,9 @@
 # Repository review, November 27, 2026
 
-The reviewed checkout was `8f22002` on local `main`. The review covered the
+This review describes [the code at `8f22002`](https://github.com/KaiKLange/InnerBLAS.jl/tree/ebbf3d06be1aeebe635e96f596ea614f4541c711).
+See [Open work](../implementation_plan.md) for current priorities.
+
+The review covered the
 include graph of all 156 Julia files under `src/` and 20 under `ext/`, the
 public API pages, theory, implementation plan, tests, CI and measurement
 tools. The findings below come from selected execution paths and small local
@@ -23,7 +26,7 @@ The rule multiplies two unscaled inputs and squares the diagonal before
 division. Compute ratios with a common scale before forming these products.
 Test the radial identity for large and tiny magnitudes, then use independent
 high-precision directions for real and complex columns.
-[QR forward rule](../../ext/enzyme/qr.jl#L22)
+[QR forward rule](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/ext/enzyme/qr.jl#L22)
 
 ### 2. P1 · Batched norm derivatives use an already rounded output
 
@@ -37,7 +40,7 @@ Only the explicit widened path obtains the norm before the final store. Retain
 a compute-precision norm whenever the output can narrow it, using the primal
 call's algorithm. Use it for both the tangent and the reverse tape. Keep a
 true zero column in the regression grid to check the separate zero-norm rule.
-[Forward and reverse rules](../../ext/enzyme/batches.jl#L206)
+[Forward and reverse rules](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/ext/enzyme/batches.jl#L206)
 
 ### 3. P2 · Same-width reinterpretation can reject a valid output view
 
@@ -55,7 +58,7 @@ The generic wrapper propagates a possible repetition from an ancestor.
 Preserve the selected element mapping for equal-width reinterpretation. Test
 this case alongside a selection that really does repeat a location. Treat a
 change in element width separately because a write can cover part of another
-element. [Writable storage check](../../src/checks.jl#L347)
+element. [Writable storage check](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/checks.jl#L347)
 
 ### 4. P2 · Dimension-only queries can silently wrap
 
@@ -70,7 +73,7 @@ Check intermediate depth arithmetic and raise a dimension error when the
 answer exceeds the return type. Compare multiplication costs exactly or use
 an overflow-safe comparison with an exact fallback. Small integer-only tests
 can check both sides of each boundary.
-[QR](../../src/reference/geqrf.jl#L95) · [LU solve](../../src/level3/getrs.jl#L194) · [Cholesky solve](../../src/level3/potrs.jl#L150) · [Product order](../../src/level3/gemm3.jl#L122)
+[QR](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/reference/geqrf.jl#L95) · [LU solve](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/level3/getrs.jl#L194) · [Cholesky solve](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/level3/potrs.jl#L150) · [Product order](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/level3/gemm3.jl#L122)
 
 ### 5. A separate range limit in the primal QR reflector
 
@@ -84,7 +87,7 @@ pass when both produce an unusable reflector.
 Document the input range and evaluate a scaled construction under an explicit
 algorithm or Fast schedule. Use a higher-precision reflector or reconstruction
 as an independent oracle. Changing the reference arithmetic requires a
-reproducibility decision. [Reflector](../../src/reference/geqrf.jl#L85) · [Existing test](../../test/geqrf_tests.jl#L365)
+reproducibility decision. [Reflector](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/reference/geqrf.jl#L85) · [Existing test](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/test/geqrf_tests.jl#L365)
 
 ## Measurement and reproducibility
 
@@ -102,7 +105,7 @@ unique names and a validated count and aggregate. Report missing references
 and partial comparisons explicitly. Support baselines stored independently
 of the measured checkout. This is the first harness change to make before
 spending time on rented machines.
-[Comparator](../../dev/run_queue.py#L262) · [Queue decision](../../dev/run_queue.py#L481) · [Baseline instructions](../../dev/digests/README.md)
+[Comparator](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/dev/run_queue.py#L262) · [Queue decision](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/dev/run_queue.py#L481) · [Baseline instructions](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/dev/digests/README.md)
 
 ### 7. P2 · The queue and the report disagree about valid evidence
 
@@ -117,7 +120,7 @@ Use qualification rules per record kind and exercise the same fixtures in
 the runner, manifest and report. On resume, verify that required retained
 artifacts still exist and match their saved hashes before skipping a passed
 job. A matching command and source identity alone cannot establish that the
-evidence survived. [Queue qualification](../../dev/run_queue.py#L73) · [Runner](../../bench/run.jl#L244) · [Report](../../bench/report.jl#L310) · [Resume](../../dev/run_queue.py#L345)
+evidence survived. [Queue qualification](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/dev/run_queue.py#L73) · [Runner](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/run.jl#L244) · [Report](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/report.jl#L310) · [Resume](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/dev/run_queue.py#L345)
 
 ### 8. P2 · A benchmark can record the wrong workspace mode
 
@@ -129,7 +132,7 @@ labelled rows can therefore time the same entry point.
 Record the effective mode from the call being timed. Reject an unsupported
 mode or record both the request and the effective mode. Test GEMM and GEMM3
 together so optional and mandatory workspace both have coverage.
-[CLI](../../bench/run.jl#L190) · [Case metadata](../../bench/kernels.jl#L439) · [GEMM3 call](../../bench/compositions.jl#L155)
+[CLI](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/run.jl#L190) · [Case metadata](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/kernels.jl#L439) · [GEMM3 call](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/compositions.jl#L155)
 
 ### 9. P2 · Re-exporting an empty selection leaves stale timing files
 
@@ -140,7 +143,7 @@ can then read old timing rows alongside metadata from a different invocation.
 
 Publish a complete bundle for the selected prefix, with explicit empty tables
 where appropriate, or fail before replacing any part. Test both transitions
-in a temporary output directory. [Exporter](../../bench/export_studies.py#L125)
+in a temporary output directory. [Exporter](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/export_studies.py#L125)
 
 ## Documentation and next steps
 
@@ -151,7 +154,7 @@ workload costs are in the measurement archive. The harness guide uses the
 refitted Xeon GEMM shape results. Across the 35,152 archived cases the
 geometric mean time relative to the faster tile was 1.010, and 587 cases
 exceeded 1.15. These are observations from the Xeon study.
-[Shape results](../../bench/results/2026-11-22_plain_shapes.md) · [User guide](../src/guide.md) · [Compilation measurements](../../bench/results/prose_manual_notes.md#xeon-precompile-workload-costs-in-november-2026)
+[Shape results](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/results/2026-11-22_plain_shapes.md) · [User guide](../src/guide.md) · [Compilation measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/results/prose_manual_notes.md#xeon-precompile-workload-costs-in-november-2026)
 
 Fix the two derivative rules and add their small analytic regressions first.
 Make digest coverage and record qualification reliable before collecting new
@@ -161,7 +164,7 @@ tile orders on held-out shapes. Preserve the distinct direct pullback defaults
 unless a user-facing API change also specifies the primal workspace required
 by QR. The implementation plan lists the remaining validation by host and
 separates shipped selection rules from open measurements.
-[Study inputs](../../bench/plain_kernels.jl#L33) · [QR pullback](../../src/level3/pullbacks/qr.jl#L95) · [Open work](../implementation_plan.md)
+[Study inputs](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/bench/plain_kernels.jl#L33) · [QR pullback](https://github.com/KaiKLange/InnerBLAS.jl/blob/ebbf3d06be1aeebe635e96f596ea614f4541c711/src/level3/pullbacks/qr.jl#L95) · [Open work](../implementation_plan.md)
 
 ## Local verification
 

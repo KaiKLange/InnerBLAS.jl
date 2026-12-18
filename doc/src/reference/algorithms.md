@@ -43,16 +43,18 @@ narrow_width
 
 ## Task workspace
 
-A call without an algorithm and without a workspace can take the workspace of
-its task.
+Eligible Level 3 calls with `Fast()` can borrow scratch space from the
+calling task when you omit the workspace. The task can allocate on first
+use or when the buffer needs to grow.
 
 ```@docs
 task_workspace
 TASK_WORKSPACE_WORK
 ```
 
-On x86-64, `gemm!` without an algorithm chooses between two register tiles
-once per process.
+On x86-64, `gemm!` without an algorithm can time two register tiles once
+per process and BLAS element type. Only a call without a workspace starts
+the timing.
 
 ```@docs
 PLAIN_WIDE_TILE

@@ -4,30 +4,31 @@
 CurrentModule = InnerBLAS
 ```
 
-InnerBLAS provides dense linear-algebra kernels for code that runs its own
-threads. Kernels run on the calling thread and use caller-owned scratch memory.
-With concrete algorithms, sufficient workspace and non-allocating element
-arithmetic, their numerical work allocates nothing. Ordinary primal calls
-without an algorithm use `Fast`, which selects a schedule and
-permits reassociation within the precision and structural contracts.
-Explicit algorithms without `Fast` reproduce the same bits for fixed inputs,
-parameters and floating-point environment, except arithmetic NaN signs and
-payloads. The
-`Tuned()` convenience layer resolves a cached profile outside the kernels.
-This guide explains how to call the kernels,
-how to supply workspace, how to choose an algorithm, and how to use the
-kernels from threaded code. The docstrings state the exact contract of each
-kernel and are collected in the reference pages; the
+InnerBLAS runs each dense linear-algebra kernel on the calling thread.
+You decide which calls to run in parallel. Start with a plain call, then
+choose what matters for your workload.
+
+- For reproducible results, pass an explicit algorithm
+  such as `IB.default_algorithm(IB.gemm!, Float64)`. Most calls otherwise
+  use `Fast()`, which can change the order of operations.
+- To avoid allocations in a loop, resolve the algorithm and allocate scratch
+  memory before the loop. This assumes that the element arithmetic itself
+  does not allocate. See [Workspace](@ref).
+- Give concurrent calls separate outputs and scratch space. They can
+  share read-only inputs. See [Threaded code](@ref).
+
+The reference pages describe each kernel's contract. The
 [kernel design](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/design.md)
-describes the internals, and the
-[harness description](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/README.md)
-the measurement harness.
+explains the implementation, and the
+[benchmark guide](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/README.md)
+explains how to measure performance.
 
 ## Getting started
 
-InnerBLAS needs Julia 1.13 or later. Load it and call the kernels with the
-module prefix, since several names, such as `dot`, `copy!` and `fill!`, are
-also defined by Base or LinearAlgebra:
+InnerBLAS requires Julia 1.13 or later. It does not export kernel names.
+Use the module prefix to distinguish them from functions such as
+`Base.copy!` and `LinearAlgebra.dot`. The examples use `IB` as a short name
+for `InnerBLAS`.
 
 ```@example guide
 using InnerBLAS
@@ -44,33 +45,33 @@ w = zeros(2)
 IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
 ```
 
-For repeated GEMM calls, the application can measure a register profile
-once and allocate scratch space for the dimensions it will use:
+For repeated matrix products, choose the algorithm and allocate the
+workspace once. In GEMM, `m` and `n` are the dimensions of the result, and
+`k` is the number of terms in each inner product. Pass the same algorithm
+to the workspace query and the kernel.
 
-```julia
+```@example guide
 B = [2.0 0.0; 1.0 2.0]
 C = similar(A)
-policy = IB.Fast(IB.tuned_profile(Float64))
+alg = IB.default_algorithm(IB.gemm!, Float64)
 m, k = size(A)
 n = size(B, 2)
-ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, policy))
-IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
+ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, alg))
+IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)  # [4.0 4.0; 10.0 8.0]
 ```
 
-`Fast` permits differences in the last bits between machines, layouts and
-releases. For reproducible arithmetic, pass `IB.default_algorithm(kernel, T)`.
-See [Reproducibility](@ref) and [Profiles tuned to a machine](@ref).
+See [Profiles tuned to a machine](@ref) to measure alternatives for your
+hardware.
 
-Kernels whose names end in `!` overwrite their output in place, as in the
-BLAS, and return it: one array for most of them, both vectors for `swap!`
-and `rot!`, the matrix with a status for `potrf!`, `trtri!` and `potri!`,
-the factors, pivots and status for `getrf!`, and the factor with `tau`
-for `geqrf!` (the table of the
-factorizations below). The other kernels return a value.
+A name ending in `!` means that the call modifies an argument. Most such
+calls return the output array. `swap!` and `rot!` return both vectors, and
+`axpy_dot!` updates `y` but returns a scalar. The table in
+[Factorizations](guide.md#Factorizations) lists the factors, pivots and
+status codes returned by each factorization.
 
 ## Conventions
 
-The following terms distinguish the choices that a call makes:
+The guide uses these terms throughout.
 
 | Term | Meaning |
 | --- | --- |
@@ -85,31 +86,32 @@ The following terms distinguish the choices that a call makes:
 | Transpose / conjugate transpose | Exchange rows and columns / exchange rows and columns and conjugate the entries. They agree for real data. |
 
 
-**Flags.** Matrix kernels take the characters of the BLAS:
+**Flags.** Matrix kernels use BLAS character flags.
 
 | Flag | Values | Meaning |
 | --- | --- | --- |
 | `trans` | `'N'`, `'T'`, `'C'` | the matrix as stored, its transpose, its conjugate transpose |
 | `uplo` | `'U'`, `'L'` | the stored triangle of a triangular, symmetric or Hermitian matrix |
 | `diag` | `'N'`, `'U'` | a stored diagonal, or an implicit unit diagonal that is not read |
-| `side` | `'L'`, `'R'` | the triangular or symmetric matrix multiplies from the left or the right |
+| `side` | `'L'`, `'R'` | the triangular, symmetric or Hermitian factor acts on the left or right |
 
 Lowercase letters are accepted. For real data `'C'` means the transpose.
 Dimensions refer to `op(A)`, the matrix after the flag is applied. The other
 triangle of a triangular, symmetric or Hermitian matrix is never read, and
-a Hermitian kernel reads only the real part of the diagonal.
+a Hermitian matrix contributes only the real part of its diagonal.
 
-**Scalars.** Products take `α` and `β` and compute `α*op(A)*op(B) + β*C`.
-With `β == 0` the output is overwritten without being read, so it may hold
-NaN or uninitialized values. With `α == 0` the matrix and vector operands
-are not read. With `α = NaN` every written element is NaN. With `α = ±Inf`
-an element is ±Inf or NaN: a blocked product scales the sum of each block of
-the inner dimension, and scaled block sums of opposite sign give NaN where
-the reference algorithm gives ±Inf.
+**Scalars.** For example, `gemm!` computes `α*op(A)*op(B) + β*C`.
+The zero tests use the scalars after conversion to the compute precision.
+With `β == 0` the kernel overwrites `C` without reading it, so `C` may
+contain NaNs or uninitialized values. With `α == 0` or a zero inner
+dimension it scales `C` by `β` without reading `A` or `B`. For infinite
+`α`, a blocked product can add scaled block sums of opposite sign. The
+result can then be NaN even when scaling a single sum would give infinity.
 
-**Element types.** A kernel computes in `T`, the promotion of the element
-types of its array arguments. A real scalar converts to `real(T)` and stays
-real; a complex scalar converts to `T`. A complex scalar with a nonzero
+**Element types.** Arithmetic kernels generally compute in the promoted
+element type of their array operands. `Widened{F}` also promotes that type
+with `F`. For compute type `T`, a real scalar converts to `real(T)` and
+stays real. A complex scalar converts to `T`. A complex scalar with a nonzero
 imaginary part is rejected for real data, and so is a complex result for a
 real output. A real-only scalar, such as β in a Hermitian rank update, must
 have zero imaginary part before conversion, even on ComplexF32 arrays.
@@ -118,8 +120,8 @@ Arrays need concrete element types and one-based axes.
 **Aliasing.** Arrays that a kernel only reads may share memory with each
 other, wholly or in part, and give the bits of separate copies, except that
 `Fast` can select by address. The same array for `V` and `U` of
-[`gemm3!`](@ref) gives the congruence `op(U)*A*op(U)` of a general `A`, and
-the same array for `A` and `B` of [`gemm!`](@ref) with `transB = 'C'`
+[`gemm3!`](@ref) gives the product `U'*A*U` for flags `transV = 'C'` and `transU = 'N'`, and
+the same array for `A` and `B` of [`gemm!`](@ref) with flags `'N'`, `'C'`
 gives `A*Aᴴ`. An array that a kernel writes, its output, an operand updated
 in place or a workspace, must not share memory with another argument unless
 a docstring says so. Aliasing is not checked, except that a written array
@@ -146,16 +148,16 @@ stated arithmetic across layouts; `Fast` may select a different schedule.
 | `rotg(a, b)` | construct the rotation that maps `(a, b)` to `(r, 0)` | `(c, s, r)` |
 | `dot(x, y)`, `dotc(x, y)` | `Σ conj(x[i]) y[i]` | a number |
 | `dotu(x, y)` | `Σ x[i] y[i]` | a number |
-| `asum(x)` | `Σ |real(x[i])| + |imag(x[i])|` | a real number |
-| `iamax(x)` | the index of the first largest `|real| + |imag|` | an `Int` |
-| `nrm2(x)` | the Euclidean norm, without overflow or harmful underflow | a real number |
+| `asum(x)` | `Σᵢ (abs(real(x[i])) + abs(imag(x[i])))` | a real number |
+| `iamax(x)` | the index of the first largest `abs(real(x)) + abs(imag(x))` | an `Int` |
+| `nrm2(x)` | the Euclidean norm, using scaled sums of squares | a real number |
 | `sumsq(x)` | the scaled sums of squares from which `nrm2` forms the norm | a `SumOfSquares` |
 
 `copy!` takes the destination first. `scal!(0, x)` fills `x` with zeros
 without reading it, so NaN entries do not survive; `scal!(1, x)` neither
 reads nor writes `x`. `axpy!(0, x, y)` leaves `y` unchanged. `iamax` returns
 0 for an empty vector and the index of the first NaN key if there is one.
-With `Reference` or `Vectorized`, `axpy_dot!` gives the bits of `axpy!`
+With `Reference` or `Vectorized`, `axpy_dot!` gives the same bits as `axpy!`
 followed by `dotc(z, y)` with the same algorithm. `Fast` may change the
 reduction order. The call can use `y` itself for `z`.
 
@@ -224,18 +226,20 @@ IB.trsv!('L', 'N', 'N', L, b)       # b == [1.0, 2.0]
 
 using LinearAlgebra: LowerTriangular
 c = [2.0, 9.0]
-IB.trsv!(LowerTriangular(L), c)     # the same call: c == [1.0, 2.0]
+IB.trsv!(LowerTriangular(L), c)     # c == [1.0, 2.0]
 ```
 
-Batches of small problems run in one call, which checks the arguments once:
-`ger_batch!(α, X, Y, A)` and `gerc_batch!` update `A[:, :, i]` with the
-columns `X[:, i]` and `Y[:, i]`, `trsv_batch!(uplo, trans, diag, A, X)`
-solves with `A[:, :, i]` for `X[:, i]`, and `gemv_batch!(trans, α, A, X, β,
-Y[, ws])` multiplies one `A` by every column of `X`, and `nrm2_batch!(r, X)`
-sets `r[j]` to the norm of `X[:, j]`. With reproducible algorithms each
-problem gives the bits of its corresponding single call. `Fast` may select
-a different schedule, such as GEMM for a block of GEMV right-hand sides.
-Both forms run on the calling thread.
+A batch call checks the arguments once and runs each problem on the
+calling thread. With a reproducible algorithm, each problem gives the same
+bits as a separate call. `Fast` may select a different schedule, such as
+one GEMM for several GEMV right-hand sides.
+
+| Kernel | One problem in the batch |
+| --- | --- |
+| `ger_batch!(α, X, Y, A)`, `gerc_batch!` | Update `A[:, :, i]` using `X[:, i]` and `Y[:, i]`. |
+| `trsv_batch!(uplo, trans, diag, A, X)` | Solve with `A[:, :, i]` and overwrite `X[:, i]`. |
+| `gemv_batch!(trans, α, A, X, β, Y[, ws])` | Use the shared matrix `A` to update `Y[:, i]` from `X[:, i]`. |
+| `nrm2_batch!(r, X)` | Store the norm of `X[:, i]` in `r[i]`. |
 
 ```@example guide
 As3 = zeros(3, 2, 4)                  # four 3 × 2 matrices
@@ -252,9 +256,10 @@ As3[:, :, 4]                          # all ones
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
 | `sycong!(uploC, trans, uploA, α, A, U, β, C, ws)` | `C = α*U*A*transpose(U) + β*C` (`'N'`) or `α*transpose(U)*A*U + β*C` (`'T'`) on the triangle `uploC`, `A` symmetric |
 | `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
-| `congruence!(α, A, U, β, C, ws)` | `sycong!` or `hecong!` with the kind and the triangles of the `Symmetric` or `Hermitian` wrappers `A` and `C`: `α*U'*A*U + β*C`, or `α*V*A*V' + β*C` for `U = V'` (transpose or adjoint, as the kind) |
-| `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws)`, `he2cong!` | `C = α*op(V)*A*U + α'*op(U)*A*V + β*C` on the triangle (`'T'`; `'N'` puts the transposes on the right), `α' = conj(α)` and adjoints for `he2cong!` |
-| `pocong!(uploC, uploF, α, F, U, β, C, ws)` | `C = α*adjoint(U)*inv(F*F')*U + β*C` on the triangle, `F` a Cholesky factor (`F'*F` for `'U'`) |
+| `congruence!(α, A, U, β, C, ws)` | Use the triangles of the `Symmetric` or `Hermitian` wrappers. Compute `α*transpose(U)*A*U + β*C` for symmetric data or `α*adjoint(U)*A*U + β*C` for Hermitian data. |
+| `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws)` | For `'T'`, update the triangle with `α*transpose(V)*A*U + α*transpose(U)*A*V + β*C`. For `'N'`, transpose the right factors instead. |
+| `he2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws)` | For `'C'`, use `α*adjoint(V)*A*U + conj(α)*adjoint(U)*A*V + β*C`. For `'N'`, take adjoints of the right factors instead. `β` must be real. |
+| `pocong!(uploC, uploF, α, F, U, β, C, ws)` | Compute the triangle of `α*adjoint(U)*inv(A)*U + β*C` by solving with the Cholesky factor `F`. Here `A = F*F'` for `'L'` and `A = F'*F` for `'U'`. Both scales are real. |
 | `gemm3!(order, transV, transU, α, V, A, U, β, C, ws)` | `C = α*op(V)*A*op(U) + β*C`, `(op(V)*A)*op(U)` for `'L'`, `op(V)*(A*op(U))` for `'R'` |
 | `gemmw!(transA, transB, α, A, d, B, β, C, ws)` | `C = α*op(A)*Diagonal(d)*op(B) + β*C` |
 | `syrkw!(uplo, trans, α, A, d, β, C, ws)`, `herkw!` | `C = α*op(A)*Diagonal(d)*transpose(op(A)) + β*C` on the triangle, adjoint for `herkw!` with real weights |
@@ -266,45 +271,44 @@ As3[:, :, 4]                          # all ones
 | `trmm!(side, uplo, transA, diag, α, A, B)` | `B = α*op(A)*B` or `α*B*op(A)`, `A` triangular |
 | `trsm!(side, uplo, transA, diag, α, A, B)` | solve `op(A)*X = α*B` or `X*op(A) = α*B` and overwrite `B` with `X` |
 
-The congruences `sycong!` and `hecong!` compute one triangle of `C`, so the
-result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
-intermediate in their workspace (`sycong_workspace_size`) followed by
-`gemmt!`, with the bits of those two calls; the intermediate holds the part
-of up to 256 columns of `C` at a time, which `gemmt!` on the diagonal block
-and `gemm!` beside it apply with the same bits. For `trans = 'N'`, orders
-`m` and `n` of at most 64 and one BLAS element type, the default runs the
-register tiles of the small `Fast` routes instead, except at the complex
-orders where `Fast` composes: they compute `(U*A)*op(U)` in the order of
-the composition, with its bits, and skip the entry checks and packing of
-the composed calls. The workspace query covers these tiles. `Split(inner)` is the
-explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
-and one `her2k!` or `syr2k!`, fewer flops when the order of `A` exceeds
-that of `C`, with other bits; `Fast()` selects it for arrays of one BLAS
-element type when the order of `C` is a small enough fraction of a large
-enough order of `A` ([Fast policy reference](fast_policy.md)). The
-weighted products `gemmw!`, `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
-(`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
-once, and run `gemm!` or `gemmt!` on it, or, where that product packs, pack
-the weighted elements directly with the same bits; the weights may be
-negative.
-`gemm3!` takes the association of its two calls of `gemm!` as its first
-argument, since the two orders round differently; `gemm3_order(m, p, q, n)`
-returns the order with fewer multiplications, a function of the dimensions
-alone.
+### Choosing a matrix operation
 
-`gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`, and `trmm!`
-and `trsm!` take a triangular wrapper as `trsv!` does:
-`trsm!('L', α, UpperTriangular(A), B)`. For complex
-data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
-`her2k!` the flags `'N'` and `'C'`. `herk!` and `her2k!` keep the diagonal of
-`C` real. `syr2k!` and `her2k!` are two calls of `gemmt!`, whose workspace
-they take. The matrix kernels accept a workspace before the algorithm,
-required by the triple products, which hold their intermediate in it, and
-optional for the others. Workspace lets eligible products pack operand blocks
-for reuse. With a workspace, the
-vectorized `trmm!` packs the large products whose bits packing keeps, on
-the left with `op(A) = A` and on the right, and its widened form holds
-copies of `A` and `B` in it.
+Use `gemm!` for a full product and `gemmt!` when you need only one
+triangle. The wrapper form `gemm!(α, transpose(A), B, β, C)` is equivalent
+to the flag form with `'T'` and `'N'`. The triangular operations accept
+wrappers too, as in `trsm!('L', α, UpperTriangular(A), B)`.
+
+For complex data, `syrk!` and `syr2k!` accept `'N'` and `'T'`. Their
+Hermitian counterparts `herk!` and `her2k!` accept `'N'` and `'C'`
+and write a real diagonal. The rank-2k operations apply two triangular
+products in sequence, reusing the same workspace.
+
+Use `sycong!` or `hecong!` to change basis when `A` is symmetric or
+Hermitian. Both read only the stored triangle of `A` and write only the
+selected triangle of `C`. If `A` has order `m` and `C` has order `n`,
+supply an `n × m` basis for `'N'` or an `m × n` basis for `'T'` or
+`'C'`. With [`congruence!`](@ref), use the orientation of the underlying
+flag call in the workspace query. In particular, a symmetric basis
+`transpose(V)` or Hermitian basis `adjoint(V)` selects `'N'` on `V`.
+
+The reproducible default forms `U*A` or `A*U` in panels of at most 256
+rows or columns, then applies the remaining factor. Small products can
+use register tiles with the same arithmetic. [`Split`](@ref) halves the
+diagonal of the stored triangle and combines a triangular product with a
+rank-2k update. This saves work when `m > n`, but changes the arithmetic
+order. [Fast policy](fast_policy.md) describes when `Fast` selects it.
+
+For general matrices, `gemm3!` takes an explicit multiplication order.
+`gemm3_order(m, p, q, n)` chooses the order with fewer multiplications for
+factors of sizes `m × p`, `p × q` and `q × n`. The two orders can round
+differently. The weighted products `gemmw!`, `syrkw!` and `herkw!` scale
+one factor by the weights before multiplication. They accept negative
+weights and can apply them while packing. `herkw!` requires real weights
+and real scales.
+
+Pass the workspace before the algorithm. Triple products and weighted
+products require it. Other matrix kernels can need one for a particular
+algorithm, such as `Packed`. See [Workspace](@ref) for the size queries.
 
 ```@example guide
 A = rand(100, 80)
@@ -320,9 +324,12 @@ nothing # hide
 
 ## Derivatives
 
-The pullbacks of reverse-mode differentiation map the cotangent of a
-kernel's result to the cotangents of its inputs. The cotangent `X̄` of an
-array `X` is defined for a real function `L` by
+A pullback computes how a change in each input affects a real objective.
+Given the cotangent of a kernel's output, it returns or accumulates the
+cotangents of the inputs. For example, if `C = A*B`, the cotangent of
+`A` is `C̄ * B'` and that of `B` is `A' * C̄`.
+
+For a real function `L` of an array `X`, we define the cotangent `X̄` by
 `dL = real(sum(conj(X̄[i, j])*dX[i, j]))`, the convention of ChainRules.
 Each pullback composes kernels with an explicit algorithm. Reproducible
 algorithms give reproducible gradients under the same floating-point
@@ -353,10 +360,10 @@ queries are `gemm_pullback_workspace_size`, `trsm_pullback_workspace_size`,
 `getrs_pullback_workspace_size`, `trtri_pullback_workspace_size`,
 `potri_pullback_workspace_size`, `geqrf_pullback_workspace_size`,
 `symm_pullback_workspace_size` (also `hemm_pullback_workspace_size`) and
-`syrk_pullback_workspace_size` (also `herk_pullback_workspace_size`). The pullbacks of `potrs!` and `getrs!`
-give the cotangent of the factors, which `potrf_pullback!` and
-`getrf_pullback!` then map to that of `A`, as a reverse pass through the
-factorization and the solve runs them. A stored element of a symmetric or
+`syrk_pullback_workspace_size` (also `herk_pullback_workspace_size`). To reverse a factorization followed by a solve, first apply
+`potrs_pullback!` or `getrs_pullback!` to obtain the cotangent of the
+factors. Then use `potrf_pullback!` or `getrf_pullback!` to obtain the
+cotangent of `A`. A stored element of a symmetric or
 Hermitian matrix off the diagonal stands for two elements of the matrix,
 so its cotangent collects both; a Hermitian diagonal, of which the kernels
 read the real part, has a real cotangent. The pullbacks of the
@@ -368,13 +375,13 @@ algorithms of `geqrf!`: with `Blocked`, it reverses the blocks with
 `gemm!` and `trmm!` on the columns to their right, which puts most of
 the work at large orders in `gemm!`.
 
-Scalar cotangents use these kernels with the arrays viewed as vectors:
+For scalar cotangents, pass the arrays to `dotc` as vectors using `vec`.
 
-- For `gemm!`, that of `α` is `dotc(P, C̄)` with `P = op(A)*op(B)`,
-  computed by `gemm!` into a matrix; that of `β` is `dotc(C₀, C̄)` with `C₀`
+- For `gemm!`, the cotangent of `α` is `dotc(vec(P), vec(C̄))` with `P = op(A)*op(B)`,
+  computed by `gemm!` into a matrix; that of `β` is `dotc(vec(C₀), vec(C̄))` with `C₀`
   the `C` before the call, which the caller saves, and the cotangent of
   `C₀` is `conj(β)*C̄`.
-- For `trsm!`, that of `α` is `dotc(Z, X̄)`, with `X̄` before the pullback
+- For `trsm!`, the cotangent of `α` is `dotc(vec(Z), vec(X̄))`, with `X̄` before the pullback
   overwrites it and `Z` the solution with `α = 1`, `op(A)⁻¹*B` for `'L'`
   and `B*op(A)⁻¹` for `'R'`, by `trsm!` on a copy of the saved `B`.
 - A real scalar takes the real part of these products, also with complex
@@ -384,7 +391,10 @@ The `β` of a pullback scales the cotangent that it accumulates into and is
 not the `β` of the forward call. Dual numbers of ForwardDiff give forward
 mode through the reference kernels (see Element types).
 
-Loading Enzyme or EnzymeCore enables differentiation of the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
+### Automatic differentiation
+
+Loading Enzyme or EnzymeCore activates the package's custom Enzyme rules.
+They cover the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
 `axpy!`, `axpby!`, `axpy_dot!`, `scal!`, `copy!`, `swap!`, `fill!`, `rot!`;
 `iamax` is inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
@@ -414,17 +424,17 @@ returned with the factors. The QR rule returns the factor array and the
 reflector coefficients.
 
 Forward rules propagate tangents. Reverse rules use the pullbacks above
-and include active scalars. For a constant triangle they compute only the
-right-hand-side cotangent. Hermitian scalar tangents follow the primal scalar roles: both scales in
+and include active scalars. For triangular products and solves with
+a constant factor, the reverse rule can skip the factor cotangent. Hermitian scalar tangents follow the primal scalar roles: both scales in
 `herk!`, `herkw!`, `hecong!` and `pocong!`, and only `β` in `her2k!` and
 `he2cong!`, must be real before conversion. Their cotangents have zero
-imaginary part. Widened forward rules accumulate the contributions to an
-output tangent in compute precision before storing it in the shadow. Those
-of `gemm!`, `trmm!` and `trsm!` keep the tiles of a widened tiled algorithm;
-the other widened forward rules, `symm!`, `hemm!` and the rank-k products
-among them, compute each tangent term with the widened reference loops:
-for `symm!` of order 500 a tangent then takes about 50 times the time of the
-primal call.
+imaginary part. For widened products, forward rules accumulate the
+contributions to an output tangent in compute precision, then store it in
+the shadow array. The derivative algorithm can differ from the primal
+algorithm. For example, the widened `symm!`, `hemm!` and rank-k forward
+rules use reference loops for each tangent term. These loops can take
+substantially longer than a tiled primal call.
+
 Triple-product rules apply the product rule with matrix products,
 diagonal weighting and triangular solves. They retain diagonal vectors and
 triangular factors as structured data and share repeated factor snapshots
@@ -483,41 +493,45 @@ Abar ≈ Cbar * B' && Bbar ≈ A' * Cbar
 | `getrs!(trans, A, ipiv, B)` | solve with the LU factorization | `B` |
 | `hegst!(itype, uplo, A, B, ws)`, `sygst!` | reduction of `A x = λ B x` (`itype` 1) or `A B x = λ x`, `B A x = λ x` (2, 3) to standard form with the Cholesky factor in `B` | `A` |
 
-The factorizations, the inverses and the solves follow the conventions of
-LAPACK's `potrf`, `getrf`, `geqrf`, `trtri`, `potri`, `potrs`, `getrs`
-and `hegst`,
-so their results can be passed to code that expects LAPACK's layout:
+The factors use LAPACK-compatible storage. Check the status before using
+a factor in a solve or inverse.
 
 - `info` is 0 on success. For `potrf!` a positive `info` is the first column
   whose pivot is not positive (zero, negative or NaN); the factorization stops
   there. For `getrf!` it is the first column with an exactly zero pivot; the
-  factorization completes and `U` is singular. For `trtri!` and `potri!` it
-  is the first diagonal element that is exactly zero, and `A` is unchanged.
-- `ipiv` is a `Vector{Int}` of length `min(m, n)`: row `j` was interchanged
-  with row `ipiv[j]`, in the order of the columns. The pivot of a column is
-  its first largest entry by `|real| + |imag|`, as `iamax` chooses it.
+  factorization completes and `U` is singular. For `trtri!` with a stored
+  diagonal and for `potri!`, the first zero diagonal entry gives its index
+  as `info` and leaves `A` unchanged.
+- `ipiv` holds `min(m, n)` entries of type `Int`. Apply the row swaps
+  in increasing order of `j`, exchanging rows `j` and `ipiv[j]`. The pivot
+  is the first largest entry by `abs(real(x)) + abs(imag(x))`, or the first
+  NaN, as in `iamax`.
 - `geqrf!` stores `R` on and above the diagonal and the reflectors below it,
   each with an implicit leading one, and their scalars in `tau`, a vector of
   `min(m, n)` elements of the element type of `A`.
 
-The factorizations, the inverses and the solves support `Float16`, `Float32`,
-`Float64` and their complex types. A `Float16` matrix is factored in
-`Float16`: every intermediate store rounds to it, the inner algorithms are
-the reference loops, and the range of `Float16` limits the data. They take an optional workspace before the
-algorithm, sized by `potrf_workspace_size(T, n)`,
-`getrf_workspace_size(T, m, n)`, `geqrf_workspace_size(T, m, n)`,
-`trtri_workspace_size(T, n)`, `potri_workspace_size(T, n)`,
-`potrs_workspace_size(T, n, m)` and `getrs_workspace_size(T, n, m)`.
+Cholesky, LU, QR, inversion and factor solves support `Float16`, `Float32`,
+`Float64` and their complex types. A `Float16` factorization uses reference
+loops in that precision, so its limited range matters even when the final
+result would fit. Except for QR, these operations also support real
+ForwardDiff duals of the supported floating-point types.
+
+The plain calls to these operations accept an optional workspace before the
+algorithm. Explicit blocked QR, and inner algorithms that require packing,
+need a workspace. Generalized eigenproblem reductions always take one.
+See [Workspace](@ref) for the queries.
 
 ```@example guide
 using LinearAlgebra: LowerTriangular
 
 M = [4.0 2.0; 2.0 3.0]
-F, info = IB.potrf!('L', copy(M))      # info == 0
+F, info = IB.potrf!('L', copy(M))
+@assert info == 0
 L = LowerTriangular(F)                  # L * L' ≈ M
 
 A = [1.0 2.0; 3.0 4.0]
 LU, ipiv, info = IB.getrf!(copy(A), zeros(Int, 2))   # ipiv == [2, 2]
+@assert info == 0
 
 X, info = IB.trtri!('L', 'N', copy(F))  # LowerTriangular(X) ≈ inv(L)
 Z, info = IB.potri!('L', copy(F))       # lower triangle of inv(M)
@@ -525,32 +539,31 @@ x = IB.potrs!('L', F, [1.0 0.0; 0.0 1.0])  # inv(M)
 y = IB.getrs!('N', LU, ipiv, [1.0; 1.0;;])  # A \ [1, 1]
 ```
 
-For Cholesky, `Blocked(nb, update, solve, Vectorized{4,1}())` explicitly
-selects a four-column diagonal-panel register block. Widths 2, 4 and 8 are
-supported with unroll 1. The choice preserves the factor bits and failure
-state for the same `nb`, update and solve algorithms; it changes only the
-schedule for BLAS types with unit-stride columns. Other types and layouts
-retain the scalar panel. The default panel selection is unchanged. Size
-workspace with `potrf_workspace_size(T, n, alg)` for the chosen algorithm.
+### Blocked algorithms
 
-The blocked factorizations take a block width and the algorithms of the
-kernels they compose: `Blocked(nb, update, solve)` for `potrf!` and
-`getrf!`, and `Blocked(nb, update, solve, panel)` for `trtri!`, which
-multiplies by the inverse of the blocks before with `trmm!` and the
-algorithm `panel` and solves with the diagonal block by `trsm!`. The
-residual of the inverse, `X*A - I`, has the bound of the theory; the
-difference from the exact inverse grows with the condition of `A`.
-`potri!` takes the same `Blocked` and forms the product of the inverse
-with its adjoint with `trmm!` and the algorithm `panel` and with `gemm!`
-and `herk!` and the algorithm `update`. The solves `potrs!` and `getrs!`
-overwrite the right-hand sides in `B`. Their substitutions follow the
-reference order. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
-`trmm!` to the full matrix of `A` in their required workspace, which also
-holds the workspace of those calls, and store its triangle; this costs
-twice the multiplications of LAPACK's reduction.
-`Blocked(nb, update, solve)` is that reduction, an explicit choice with
-other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
-`update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
+`Blocked(nb, update, solve)` groups `nb` columns at a time for Cholesky
+and LU. For Cholesky, an optional fourth argument `Vectorized{W,1}()`
+selects the diagonal-panel width. Widths 2, 4 and 8 preserve the factor
+bits and failure state for a fixed block width and inner algorithms.
+They apply to BLAS element types with unit-stride columns. Other types and
+layouts use the scalar panel.
+
+For `trtri!`, `Blocked(nb, update, solve, panel)` uses `panel` for the
+triangular multiplication by the part already inverted and `solve` for
+the triangular solve with the current diagonal block. The `update` field
+is unused here. `potri!` first inverts the factor, then uses `panel` for
+`trmm!` and `update` for `gemm!` and `herk!` to form the inverse matrix.
+A small residual `X*A - I` does not guarantee an accurate inverse when
+`A` is ill-conditioned.
+
+`hegst!` and `sygst!` take a factored `B`. Supply a Cholesky factor for
+`hegst!`. For complex symmetric `sygst!`, use a factorization with
+transposes in place of adjoints. The full-matrix algorithm expands the
+stored triangle of `A` into the workspace, applies two triangular solves
+(`itype == 1`) or products (`itype == 2` or `3`), then copies the selected
+triangle back. `Blocked(nb, update, solve)` reduces diagonal blocks
+separately and updates the other blocks in place. The two schedules can
+round differently.
 
 The default updates of `potrf!` and `getrf!` use a portable register tile.
 A profile supplies alternative tiles for the update and solve. With the default
@@ -562,7 +575,7 @@ the profile during setup when these operations are repeated:
 p = IB.tuned_profile(Float64)     # measures once, at setup
 alg = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
 ws = zeros(UInt8, IB.potrf_workspace_size(Float64, n, alg))
-IB.potrf!('L', A, ws, alg)        # the bits of IB.potrf!('L', A)
+IB.potrf!('L', A, ws, alg)        # A must be positive definite
 ```
 
 `Blocked(DEFAULT_FACTORIZATION_NB, Tuned(), Tuned())` resolves the profile
@@ -570,14 +583,18 @@ inside each call and can allocate. Pass a concrete `Blocked` value through a
 function boundary for allocation-sensitive work. `Fast(Tuned())` also uses the
 profile, with the additional schedule choices allowed by Fast.
 
-For `geqrf!`, `vectorized_geqrf(T)` composes the vectorized `nrm2`, `gemv!`
-and `gerc!` column by column without a workspace; `blocked_geqrf(T)` groups
-reflector applications into matrix products and requires a workspace: a call
-with it and without one raises an `ArgumentError`. For an element type
-other than the BLAS types both are `Reference()`. The two schedules can
-produce different bits. `Fast`, and so a call without an algorithm, takes the blocked
-schedule when it has a workspace, its own or that of its task, and the
-vectorized one otherwise. Both can be named explicitly:
+### QR
+
+For the four BLAS element types, `vectorized_geqrf(T)` processes one
+column at a time with `nrm2`, `gemv!` and `gerc!`. It needs no workspace.
+`blocked_geqrf(T)` groups reflector applications into matrix products.
+Pass a workspace with an explicit `Blocked` algorithm even for a small
+matrix. Omitting it raises an `ArgumentError`.
+
+`Fast()` takes the blocked schedule when a workspace is available, including
+one borrowed from the calling task. Otherwise it uses the vectorized
+schedule. These choices can change the last bits. For the other supported
+types, both constructors return `Reference()`.
 
 ```@example guide
 A = rand(300, 300)
@@ -590,9 +607,10 @@ nothing # hide
 
 ## Workspace
 
-Kernels take scratch memory from the caller. A workspace is a `Vector{UInt8}`,
-a `Memory{UInt8}`, or a contiguous view of either. The companion query returns
-the required byte count for the dimensions and algorithm.
+A workspace is scratch memory for one active call. Use a `Vector{UInt8}`,
+a `Memory{UInt8}`, or a contiguous view of either. The companion query
+returns a sufficient size in bytes for the dimensions and algorithm.
+Reuse the memory after the call returns. The contents need no initialization.
 
 Level 3 kernels with an optional workspace can borrow a byte vector from
 the calling task when the arrays share one BLAS element type and the call
@@ -619,9 +637,9 @@ element type, times both on a small product, about a millisecond, and
 allocates the operands of that timing. Later calls of `gemm!` without an
 algorithm use the wide tile on eligible shapes when its measured time is
 below 90% of the default tile's time. The rule in the docstring of
-`PLAIN_WIDE_TILE` gives the shape and flag criteria. Both tiles give the same bits, so the choice changes the speed only.
-A call with a workspace never times: it uses the choice of an earlier call,
-or the default tile. An explicit algorithm bypasses this tile choice.
+`PLAIN_WIDE_TILE` gives the shape and flag criteria. Both tiles give the same bits.
+A call with a workspace skips timing and uses the choice from an earlier
+call, or the default tile if no timing is available. An explicit algorithm bypasses this tile choice.
 `Tuned()` has its own process-local profile cache.
 
 
@@ -652,12 +670,15 @@ or the default tile. An explicit algorithm bypasses this tile choice.
 | `gemmw!` | `gemmw_workspace_size(T, m, n, k[, alg])` |
 | `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])`, `herkw_workspace_size` |
 
-Every kernel with a workspace has a query under its own name. Kernels of
-one family share the query: the names of a row that shows one argument list
-are the same function, and an error message of the query carries the first
-name. `potrs_workspace_size` and `getrs_workspace_size` are separate
-functions with the same arguments: they take the order `n` before the number
-of right-hand sides `m`, as LAPACK orders `n` and `nrhs`.
+Queries listed on the same row with one argument list are aliases.
+Error messages use the name of the underlying function. The two distinct
+queries for `potrs!` and `getrs!` take the matrix order `n` before the
+number of right-hand sides `m`.
+
+For `gemv_batch!`, use the dimensions of `op(A)` and the number of
+right-hand sides `b`. The batch query includes optional space for GEMM
+packing when `Fast` can select it. A buffer sized by `gemv_workspace_size`
+alone is sufficient for column operations or an unpacked batch.
 
 Pass the promoted array element type as `T`. Without widening this is the
 compute type; a `Widened` query derives its wider compute type from `T`.
@@ -670,14 +691,14 @@ in `Int`, also raise it for a dimension above `typemax(Int)`, which no array
 has. The size includes the alignment slack, so a buffer
 of that length at any address works. GEMM and SYMM queries can include
 optional copies used for speed; these kernels also accept a buffer that
-holds only their mandatory packed blocks, including with Fast. Widened
-SYMM does not reserve the optional dense copy. A buffer below the mandatory
+holds only their mandatory packed blocks, including with Fast. When SYMM computes in a wider
+type, its query omits the optional dense copy. A buffer below the mandatory
 minimum raises an
 `ArgumentError` before the output changes; a longer buffer is accepted. The
 workspace is written during the call and must not be shared with another
 active call or alias an operand.
 
-A query without an algorithm sizes the corresponding call. Use the same
+A query without an algorithm sizes the corresponding plain call. Use the same
 algorithm for both when selecting one explicitly. Most kernels require the
 full queried size when a workspace is supplied. A kernel that supports
 optional buffers or a smaller-workspace schedule states its minimum in its
@@ -704,7 +725,9 @@ every call covered by that query: the packed algorithms copy blocks of a fixed s
 tiled `trsm!`; those of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`,
 `hegst!`, the triple products and the pullbacks need the dimensions.
 
-A `B` that many products share can be packed once: `pack_b(transB, B,
+### Reusing a packed operand
+
+If many products use the same right factor `B`, pack it once. `pack_b(transB, B,
 buffer[, alg])` copies `op(B)` into caller-owned bytes, `packed_b_size(T, k,
 n[, alg])` of them, in the micro-panels of a `Packed` algorithm, and
 `gemm!(transA, α, A, PB, β, C, ws)` reads them in place of `B`, with the bits
@@ -724,8 +747,11 @@ Cs ≈ As * Bs                         # true
 A triangle that many solves share is packed the same way:
 `pack_triangle(side, uplo, transA, diag, A, buffer[, alg])` copies `op(A)`
 into `packed_triangle_size(T, side, k[, alg])` bytes, and `trsm!(α, PA, B,
-ws)` follows the substitution order of `Reference()`. The workspace size is
-`trsm_workspace_size(PA, n)` bytes for the other dimension `n` of `B`.
+ws)` follows the substitution order of `Reference()`. For a
+left solve, pass the column count of `B` to `trsm_workspace_size(PA, n)`.
+For a right solve, pass its row count. When explicitly passing `Fast()` to
+`pack_triangle`, use `Val('L')` or `Val('R')` for the side. The example
+below omits the algorithm and uses a character flag.
 
 ```@example guide
 Ls = Matrix(LowerTriangular(rand(300, 300)))
@@ -741,10 +767,11 @@ nothing # hide
 
 ## Algorithms
 
-Most primal kernels take an optional final algorithm. Omitting it selects `Fast()`, which selects among the algorithms below by dimensions,
-element types, layout and workspace. `default_algorithm(kernel, args...)` is
-the reproducible default of a kernel, called "the default" in this guide; it
-depends only on the kernel and the element types, never on the machine:
+Most kernels take an optional final algorithm. A plain call uses `Fast()`
+to select a schedule from the dimensions, element types, layout and
+available workspace. To choose the portable, reproducible schedule, pass
+the result of `default_algorithm(kernel, args...)`. This function depends
+only on the kernel and element types.
 
 ```@example guide
 x = rand(1000)
@@ -759,27 +786,27 @@ chosen before the arrays exist.
 
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
-| `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast([profile]; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, direct pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | the type-specific defaults for level 1/2 and matrix products, with alignment peeling of misaligned operands of `asum`, `nrm2`, `sumsq`, the dot products, `axpy_dot!`, and transposed `gemv!` and `trmv!`; QR/TRMM selection by shape and workspace may change accumulation order; `Fast(Tuned())` or `Fast(profile)` with the tiles of a profile in the level 3 selections |
-| `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
+| `Reference()` | ordinary kernels | Plain loops with a specified arithmetic order. Often the only choice for types without an optimized path. |
+| `Fast([profile]; ...)` | kernels, batches, factorizations, compositions and direct pullbacks | Permits alternative schedules that can change the last bits. See [Fast policy](fast_policy.md). |
+| `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | Vectors of `W` elements. Depending on the kernel, `U` groups independent outputs or controls unrolling. |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!`, `gemv_batch!`, `symv!`, `hemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes; `symv!` and `hemv!` run as with `Vectorized{W,U}()` |
 | `Nrm2Sequential{W,U}()` | `nrm2`, `sumsq`, `nrm2_batch!` | another load schedule with the arithmetic of `Vectorized{W,U}` |
 | `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!`, the weighted products | register tiles of `R*W` rows and `NR` columns on the operands as stored |
 | `Packed{W,R,NR,KU}(mc, kc, nc)` | the same, and `trmm!` | the same tiles on operands copied into packed blocks; needs a workspace; `trmm!` gives the bits of `Reference()` for every flag |
-| `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
-| `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
+| `BySize(...)` | the same | Select packed or unpacked access by shape, layout and available workspace. |
+| `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | Separate algorithms for left and right solves. The factor solves use only the left side. |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!`, `hegst!`, `sygst!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
+| `Split(inner)` | `sycong!`, `hecong!`, `congruence!` | Split the stored triangle into two contributions and combine them with a rank-2k update. |
+| `Checked()`, `Saturating()` | supported integer operations | Raise an error on overflow or clamp each arithmetic result to the representable range. |
 | `Widened{F}(inner)` | supported reference, vector and tiled kernels; see [`Widened`](@ref) for combinations and exclusions | compute in `promote_type(F, T)` and round each output store to storage precision; blocks, rank-2k products and compositions can introduce multiple stores |
 | `Tuned()` | `gemm!`, `symm!`, `hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrs!`, `getrs!`, `sycong!`, `hecong!`, also inside `Split`, and supported inner roles of `Blocked` | the measured profile of the machine (see below) |
 
-An algorithm is a value: build it once and pass it to every call. Different
-algorithms can give different bits; the docstrings state which parameters
-change the order of the arithmetic. In particular `Vectorized{W,U}` with
-another `W` or `U` changes the bits of a reduction, `Packed` with another
-`kc` changes the bits of a product, and `Blocked` with another `nb` changes
-the bits of a factorization. Tile shapes and the other cache blocks change
-the speed only.
+Construct an algorithm once and reuse it. Parameters that change arithmetic
+order can affect results. Examples include the vector width and accumulator
+count of a dot product, the inner block size `kc` of packed GEMM, and
+the panel width `nb` of blocked LU. The kernel docstrings distinguish these
+from choices that only affect memory access or speed.
 
 ### Fast policy
 
@@ -791,12 +818,13 @@ structure, pivot rules and partial-output behavior. It permits trailing-bit
 differences across targets, layouts, operand addresses, workspaces and package
 versions, including inside a wrapper or composition.
 
-The policy's fields control selection. For example,
-`Fast(gemv_batch_rows=r, gemm_dots_max=d)` sets the minimum output rows for
-converting an eligible GEMV batch to GEMM and the maximum output dimensions
-for GEMM's inner-product schedule. A zero `gemm_dots_max` disables that schedule
-for nonempty outputs. Other fields control QR and TRMM choices. Use the same
-policy for execution, workspace queries and accuracy queries.
+For example, `Fast(gemv_batch_rows=r, gemm_dots_max=d)` requires at least
+`r` output rows to convert an eligible GEMV batch to GEMM. It limits
+GEMM's inner-product schedule to `d` output rows and usually `d` columns.
+A single untransposed row can qualify with more columns when `B` is small
+enough. Set `d = 0` to disable this schedule for nonempty outputs. Other
+fields control QR and TRMM. Pass the same policy to the kernel, workspace
+query and accuracy queries.
 
 `Fast(p)` uses a concrete profile `p` in supported matrix roles.
 `Fast(Tuned())` obtains a cached measured profile and can allocate while
@@ -834,27 +862,7 @@ and tangent or cotangent arrays round when stored.
 See [`Widened`](@ref) and [Fast policy](fast_policy.md) for the supported
 combinations, workspace requirements and layout restrictions.
 
-```@example guide
-policy = IB.Fast()
-A = randn(96, 80)
-tau = zeros(80)
-ws = Vector{UInt8}(undef, IB.geqrf_workspace_size(Float64, 96, 80, policy))
-IB.geqrf!(A, tau, ws, policy);
-```
-
-The policy changes algorithm selection, not the compute precision or the
-handling of zero scalars and ignored triangles. Its result can differ from
-the default's trailing bits and can depend on workspace availability. Keep
-the policy and its fields with a recorded call. Its thresholds are explicit
-inputs, not machine detection. Performance depends on element type,
-shape, layout and target; a measured advantage for one configuration does
-not establish a general crossover.
-
-For repeated symmetric or Hermitian matrix-vector products with nonzero
-`beta`, reuse a workspace from `symv_workspace_size(T, n, alg)` as well.
-That makes column accumulation available at the sizes where it is selected,
-avoiding the extra matrix reads of the row-block path. The default algorithms
-already support this workspace choice.
+### Choosing a vector width and compute type
 
 `Vectorized(T; bytes, unroll)` and `Streaming(T; bytes, unroll, min_bytes)`
 give the lanes from the bytes of a vector for the element type `T`, and
@@ -873,7 +881,7 @@ h = Float16.(rand(1000))
 IB.dot(h, h, IB.Widened{Float32}(IB.Reference()))   # a Float32 result
 ```
 
-Over the packed `gemm!` it converts the operands while it packs them:
+When `gemm!` selects packing, it converts each operand while packing it.
 
 ```@example guide
 H = Float16.(rand(200, 200))
@@ -885,11 +893,10 @@ nothing # hide
 
 ## Profiles tuned to a machine
 
-The algorithms of `default_algorithm` use one portable register tile on every
-machine, so that they give the same bits everywhere, and `Fast()` uses the
-same tile. The supplied profiles provide
-tiles and thresholds for named register files. Their `BySize` choices preserve
-the default arithmetic because they share its inner block `kc = 256`:
+The reproducible default for GEMM uses portable register tiles. Select a
+named profile to change the tiles and packing thresholds. The supplied
+profiles share the same inner block size, `kc = 256`, so their `BySize`
+products preserve the default arithmetic.
 
 ```@example guide
 p = IB.gemm_profile(Float64, :avx512)    # also :avx2 and :neon
@@ -899,7 +906,7 @@ IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, p.bysize)
 nothing # hide
 ```
 
-The register-file names select tables; no kernel detects the machine.
+The register-file names select tables independently of the host CPU.
 `gemm_profile(T, :default)` is the profile of the default algorithms. The
 entries of the tables for one element type are `gemm_tiles(T, file)`,
 `trsm_left_tile(T, file)`, `gemm_row_block_bytes(T, file)`,
@@ -916,42 +923,34 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 # IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 ```
 
-The factorizations take the profile's algorithms as the inner algorithms
-of `Blocked`; for `potrf!` and `getrf!` these give the bits of the default
-call (see the section on factorizations).
-
-`Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
-the routes of the congruences, the packing rule of TRMM, the update role of
-QR and the roles of the factorizations take the profile's tiles. It
-resolves at each call as `Tuned()` does and can allocate small boxes of
-scalars, results and the policy; calls whose selections build algorithms
-from the profile, such as the factorizations, resolve it once behind a
-function barrier. `Fast(tuned_profile(T))` is the same policy with the
-profile as a value of concrete type; passed across a function barrier, its
-calls resolve at compile time and allocate nothing:
+Use a profile's `bysize` and `trsm` fields as the inner algorithms of
+`Blocked` for Cholesky and LU, as shown in [Factorizations](guide.md#Factorizations).
+`Fast(Tuned())` combines measured tiles with the schedule choices of
+`Fast`. Resolving the profile on every call can allocate. For repeated
+calls, resolve it once and pass the resulting policy to a function that
+specializes on its concrete type. For example, given the matrices from
+[Getting started](@ref), use the following setup and call.
 
 ```julia
-policy = IB.Fast(IB.tuned_profile(Float64))   # measures once, at setup
-ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', m, n, policy))
-run_loop(policy, ws, data)   # a function specialized on typeof(policy)
+function product!(C, A, B, ws, policy)
+    IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, policy)
+end
+
+policy = IB.Fast(IB.tuned_profile(Float64))
+m, k = size(A)
+n = size(B, 2)
+ws = Vector{UInt8}(undef, IB.gemm_workspace_size(Float64, m, n, k, policy))
+product!(C, A, B, ws, policy)
 ```
 
 ## Reproducibility
 
-For the same inputs, the same algorithm and parameters, and the same
-floating-point environment, an algorithm that does not contain Fast returns the same bits on every call
-and on every machine, including x86 and AArch64, with or without hardware
-fused multiply-add. The only exception is the sign and payload of a NaN that
-arithmetic produces.
-
-Code compiled for a target without hardware fused multiply-add, such as the
-generic `x86-64` target, calls the library routine `fma` once per product.
-Julia loads the software routine of its own math library for it: about 58 ns
-per `Float64` product and 2.6 ns per `Float32` product on a Xeon W-2145, so
-that a `Float64` `gemm!` takes 2000 to 3000 times the time of OpenBLAS. The
-bits are those of the other targets. Julia compiles a package image for
-the host by default, so the software routine runs only with an explicit
-target without the instruction or on a CPU without it.
+Within one release, a reproducible algorithm returns the same bits across
+supported machines when the inputs, resolved parameters, workspace choice
+and floating-point environment are the same. The sign and payload of NaNs
+produced by arithmetic are unspecified. On targets without hardware fused
+multiply-add, a software `fma` can be much slower while giving the same
+result. See [Compilation and startup](compilation.md) for CPU targets.
 
 Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
 without an algorithm use their reproducible default. For example,
@@ -968,15 +967,11 @@ IB.gemm!('N', 'N', 1.0, P, Q, 0.0, R, d)
 nothing # hide
 ```
 
-This holds within one release. `default_algorithm` returns the schedule that
-measurements favor, and a minor release may return another one, which changes
-its bits; the release notes state such changes. Pass an algorithm written
-out with its parameters to keep one schedule across releases: `repr(d)` is
-a call of the constructors that gives `d` again where `InnerBLAS` is
-loaded under that name, so it can be stored in a record or pasted into
-source. Equal
-bits between different kernels, or between a call with and without a
-workspace, are promised only where a docstring states them.
+A minor release may change the reproducible default. Check the release
+notes and record the explicit algorithm and its parameters if the arithmetic
+order matters. For example, `repr(d)` prints a constructor expression you
+can reuse with `InnerBLAS` loaded. Two different kernels, or calls with and
+without workspace, promise identical bits only where their docstrings say so.
 
 Fast permits reassociation and trailing-bit differences across targets,
 layouts, workspace choices and package versions. This exception also applies
@@ -991,22 +986,22 @@ The floating-point environment means round-to-nearest and gradual
 underflow on every thread that calls a kernel. Julia uses this environment
 unless code calls `set_zero_subnormals(true)` or changes the rounding mode;
 the kernels neither check nor change it. `check_environment()` checks the
-calling thread, and `check_environment(threads = true)` also each thread of
-the default pool, at setup:
+calling thread. To check every thread in the default pool, run the
+following from the main task during setup, outside any threaded loop.
 
 ```@example guide
 IB.check_environment(threads = true)
 ```
 
-Results differ from another BLAS library in the last bits, because the
-order of the operations differs. The order of each InnerBLAS kernel is
+Other BLAS libraries may return different results because they group the
+operations differently. The order of each InnerBLAS kernel is
 stated in its docstring and in the reference loops of `src/reference/`.
 
 ## Element types
 
 | Element types | Paths |
 | --- | --- |
-| `Float32`, `Float64`, `ComplexF32`, `ComplexF64` | vectorized and blocked paths, all kernels |
+| `Float32`, `Float64`, `ComplexF32`, `ComplexF64` | optimized paths where available, with reference fallbacks |
 | `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type; the factorizations, inverses and solves for `Float16` and `ComplexF16`, in that type |
 | machine integers and their complex types | reference paths with wrapping arithmetic, or checked (`Checked()`, an `OverflowError` at an overflow) or saturating (`Saturating()`) arithmetic; not the solves or the factorizations |
 | `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
@@ -1025,18 +1020,18 @@ at every step, which bounds its speed; for long vectors
 `Widened{Float32}(Fast())` computes it in Float32, close to the speed of
 the Float32 kernel.
 
-The kernels round a result to BFloat16 themselves, with integer arithmetic:
-to nearest even from Float32, and once, correctly, from Float64, keeping
+InnerBLAS uses integer arithmetic to round Float32 and Float64 results
+directly to BFloat16, rounding to nearest with ties to even and preserving
 subnormal values. The conversions of BFloat16s.jl depend on the target and
 the package version: on CPUs with AVX512-BF16 (Zen 4, Sapphire Rapids) they
 take an instruction that flushes subnormal values to zero, and a Float64
-value can round twice. The BFloat16 results of the kernels are therefore the
-same on every machine, and the same in the vector and the scalar paths of a
-call; a value that the caller converts with BFloat16s.jl, such as an input,
-follows that package.
+value can round twice. For a given floating-point value, scalar and vector stores in InnerBLAS
+therefore round to BFloat16 consistently. A value converted by the caller
+follows the caller's conversion rules. `Fast` can still change the value
+before storage by reordering arithmetic.
 
-A kernel allocates nothing for element types whose arithmetic does not
-allocate. `BigFloat` arithmetic allocates, so the reference paths for it
+With a resolved algorithm and sufficient caller-owned workspace, numerical
+kernels allocate nothing for element types with non-allocating arithmetic. `BigFloat` arithmetic allocates, so the reference paths for it
 allocate what its arithmetic allocates; its precision and rounding mode
 determine the results. The compositions that keep an intermediate in their
 workspace, the congruences, the weighted and cross-basis products, the
@@ -1069,7 +1064,8 @@ end
 nothing # hide
 ```
 
-With workspaces, allocate one per task before the loop:
+Here each loop iteration has its own workspace. Indexing by the problem
+keeps the workspace paired with its output even if a task changes threads.
 
 ```@example guide
 n = 256
@@ -1139,7 +1135,11 @@ bounds and an exact check on stored factors.
 - `underflow_weight(kernel, alg, T, scalars..., dims...)`: the weight `μ` of
   the underflow term.
 
-For a product, the computed element `ĉ` satisfies
+For an ordinary floating-point matrix product without overflow or extra
+storage roundings, the following elementwise bound applies when `D*u < 1`.
+Here `c` is the exact result for the converted inputs and `ĉ` is the
+computed value.
+
 `|ĉ - c| ≤ K γ(D) S + (1 + γ(D))/2 · μ η`, where `γ(D) = D u / (1 - D u)`,
 `u = eps(real(T))/2`, `η` is the smallest positive subnormal number,
 `S = |α| |op(A)| |op(B)| + |β| |C|`, and `K` is 1 for real data and `√2` or
@@ -1163,9 +1163,11 @@ anything:
   an algorithm the kernel does not accept, an element type
   the kernel does not support, or a workspace that is too short.
 
-A failed check leaves every argument unchanged. Arithmetic that raises an
-error itself, such as the checked arithmetic of `Rational`, can leave a
-partial output.
+A failed entry check leaves the arguments unchanged. Scalar conversions
+can also raise a conversion error such as `InexactError`. If arithmetic
+fails during the computation, for example on checked integer overflow,
+the output may be partially updated. A positive factorization status is
+reported separately, as described in [Factorizations](guide.md#Factorizations).
 
 See [Compilation and startup](compilation.md) for cached call coverage, explicit
 setup and warming, CPU targets, and compilation measurements.

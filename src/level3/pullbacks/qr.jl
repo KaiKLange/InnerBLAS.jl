@@ -1,5 +1,6 @@
 """
     InnerBLAS.geqrf_pullback!(F, tau, F̄, τ̄, ws[, alg]) -> F̄
+    InnerBLAS.geqrf_pullback!(F, tau, F̄, τ̄, ws, alg::Fast; primal_workspace) -> F̄
 
 The pullback of [`geqrf!`](@ref)`(A, tau)` for reverse-mode
 differentiation, with the convention of the cotangents of
@@ -359,6 +360,12 @@ check_geqrf_pullback_algorithm(alg::Algorithm, ::AbstractMatrix) =
 
 """
     geqrf_pullback_workspace_size(T, m, n[, alg]) -> Int
+    geqrf_pullback_workspace_size(T, m, n, alg::Fast; primal_workspace) -> Int
+
+With [`Fast`](@ref), pass the same `primal_workspace` keyword to this
+query and [`geqrf_pullback!`](@ref). Use `true` if you supplied a workspace
+to `geqrf!` and `false` if you omitted it, even when QR borrowed task-local
+scratch. The pullback always requires its own workspace.
 
 The bytes of workspace of `geqrf_pullback!` for `m × n` factors and the
 compute type `T`: the matrices `S` and `G` of `m n` elements of `T` and the

@@ -37,7 +37,11 @@ The workspace `ws`, of at least
 `G` or the copy of `C̄` and the workspace of the kernels; it is required,
 must be exclusive to the call and must not alias the arrays. `alg` is an
 algorithm of `gemm!` and `symm!`: `Reference()`,
-`Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults
+`Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`, and [`Fast`](@ref).
+For arrays of one supported storage type, `Widened{F}` also accepts
+`Unpacked`, `Packed` and `BySize`. These algorithms use compute precision
+for intermediate arrays. `Widened{F}(Fast())` selects widened tiles when
+supported and the widened reference otherwise. The algorithm defaults
 to that of `gemm!`. With `α == 0` the operands are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an

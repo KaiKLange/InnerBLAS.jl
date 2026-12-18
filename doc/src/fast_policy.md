@@ -12,18 +12,21 @@ arithmetic, exceptional values, zero-scalar access rules, structure, pivot rules
 and partial output on failure. Integer overflow and dual-number branch rules
 remain unchanged. A performance choice is not a speed guarantee.
 
-Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
-use their reproducible defaults when the algorithm is omitted. Each workspace
-query sizes its corresponding call. Level 3 kernels with optional scratch space can
-borrow the calling task's workspace for arrays of one BLAS element type.
-[Workspace](@ref) gives the thresholds for general and
-triangular products. Pass
-[`default_algorithm`](@ref)`(kernel, T)` for the reproducible algorithm of a
-kernel.
+When you omit the algorithm, primal kernels use `Fast()` and direct
+pullbacks use their reproducible defaults. For a portable, reproducible
+schedule, pass the result of [`default_algorithm`](@ref)`(kernel, T)`.
+The individual kernel docstrings specify the argument and output contracts.
 
-This page describes the current implementation. The individual kernel docstrings
-specify argument and output contracts. Historical timings belong in
-`bench/results/`; the harness is documented in `bench/README.md`.
+On x86-64, `gemm!` has an extra choice when you omit the algorithm. The
+first call without a workspace for each BLAS element type times two
+bitwise-equivalent tiles. A call with a workspace can use the cached choice
+but never initiates timing. Passing `Fast()` explicitly skips this choice.
+See [`PLAIN_WIDE_TILE`](@ref) for the shape and timing rules.
+
+Level 3 calls with optional scratch space can borrow the calling task's
+workspace when all operands have the same BLAS element type. In the rules
+below, "with workspace" includes this borrowed buffer. [Workspace](@ref)
+explains the borrowing thresholds and when a call can allocate.
 
 ## Profiles and setup
 
@@ -46,10 +49,8 @@ inside factor solves, weighted and triple products, congruences, generalized
 reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
 algorithm when the packing rule selects it. A complex left TRMM with
 `op(A) = A` keeps the default tile under a profile of the `:avx512` register
-file from order 32 for ComplexF64 and 96 for ComplexF32 up to order 2047,
-where the default tile is faster; the bits are the same. Profiles do not
-change level 1 or 2
-selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
+file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits. Profiles do not change Level 1 or
+Level 2 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or QR's vectorized solve role.
 When `Widened{F}(Fast(profile))` increases precision, the widened kernels
 ignore the profile. Calls that keep the storage type and delegate to the
@@ -78,14 +79,16 @@ algorithm. Reuse calls take the packed operand without another Fast argument.
 Fast triangle packing requires `Val('L')` or `Val('R')`; its size query also
 accepts a character side. Packing retains its native-type restrictions and has
 no Enzyme rules. Direct pullbacks select their supported derivative compositions.
-The pullbacks of the factorizations, inverses and factor solves run every
-step with `Fast`, the triangular products included, on arrays of one BLAS
-type, and the default otherwise; their workspace queries with `Fast` cover
-those steps.
-For the QR pullback and its workspace query, set `primal_workspace=true`
-when you passed a buffer to the primal call. Otherwise pass `false`, even
-when QR borrowed task-local workspace. The pullback applies the same borrowing
-threshold. All factors and cotangents must have one element type.
+With an explicit `Fast` policy, the Cholesky, LU, inverse and factor-solve
+pullbacks use unprofiled Fast steps for operands of one BLAS type and
+reference steps otherwise. This includes triangular products. The workspace
+queries cover all these steps.
+
+For a Fast QR pullback, pass `primal_workspace=true` to both the pullback
+and its workspace query if you supplied a buffer to the primal. Pass
+`false` if you omitted it, even if QR borrowed task-local storage.
+The pullback applies the same borrowing threshold. All factors and
+cotangents must have the same element type.
 
 For SYMM and HEMM with unprofiled Fast, warm task scratch can pay for
 expanding the stored triangle below the general Level 3 work threshold, on
@@ -117,12 +120,52 @@ floating-point environment; a copy at another address can give different bits.
 | Dot products | Ordinary peeled routes use `PEEL_DOT_BYTES ÷ U` per operand with matching cache-line offsets; interleaved complex routes use their own cutoff. |
 | Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
-| SYMV and HEMV | Above the orders of `FAST_SYMV_DEFAULT_ORDERS` (on x86-64 Float32 32 and Float64 16, on AArch64 Float32 32 and Float64 24, elsewhere Float32 64 upper and 80 lower and Float64 24; ComplexF32 64, ComplexF64 16), with unit-stride A and x, a compatible output for beta zero, a workspace or, without one, a stack buffer of at most 64 KiB (`SYMV_STACK_BYTES`) holds accumulators while two stored columns feed fused updates and dot products. For Float32 and Float64 on x86-64 the row vectors of every pair of columns are the same blocks of one vector of rows, counted from row 1 for the upper triangle and back from the last row for the lower one, with a masked load of the matrix where the stored rows of the pair end inside a block, so that a load of the accumulators reads what one store wrote. Smaller orders keep the default. |
-| Transposed TRSV | Above the order `TRSV_FAST_ORDER` (36, ComplexF32 48), eligible calls solve blocks of `TRSV_FAST_BLOCK` unknowns (Float32 16, or 8 with eight lanes, Float64 8, ComplexF32 32, ComplexF64 8) and update preceding contributions through GEMV. |
-| Transposed TRMV and TRSV | For Float32 and ComplexF32, a transposed multiply uses eight lanes below order 256 and a transposed solve uses eight lanes below order 128 when the default has sixteen lanes. With workspace and a unit-row-stride matrix, Fast copies a strided vector where the copy was measured to gain. On x86-64: transposed multiplies from order 64 for Float64, 48 for Float32 and ComplexF32 and 112 for ComplexF64; transposed solves at orders 160 to 512 for Float64, from 95 for Float32, 128 for ComplexF64 and 160 for ComplexF32. On AArch64, solves copy from order 87 and Float64 and Float32 multiplies from 143 and 256 respectively. Other targets keep 95, 193 and 511 respectively. Eligible larger TRMV calls can peel their column heads. |
 
-The fused SYMV/HEMV and blocked TRSV reduction orders depend on vector width
-and group or block size. Other inputs retain their ordinary fallback.
+### Symmetric and Hermitian matrix–vector products
+
+For SYMV and HEMV, the table gives the **largest order that keeps the
+reproducible default**. At larger orders Fast can process two stored
+columns together, using each load for a row update and a dot product.
+
+| Target | Float32 | Float64 | ComplexF32 | ComplexF64 |
+| --- | ---: | ---: | ---: | ---: |
+| x86-64 | 32 | 16 | 64 | 16 |
+| AArch64 | 32 | 24 | 64 | 16 |
+| Other | 64 upper, 80 lower | 24 | 64 | 16 |
+
+The fused path needs unit stride down the columns of `A` and along `x`.
+When `β == 0`, a unit-stride `y` of the compute type can hold the sums.
+Otherwise they go in the workspace or, if none was supplied, in a stack
+buffer of at most 64 KiB. If no buffer fits, the call keeps the default.
+On x86-64 the real kernels align row blocks to the first row for upper
+storage and to the last row for lower storage. Masked loads at the triangle
+boundary keep consecutive updates on the same blocks.
+
+### Transposed triangular matrix–vector operations
+
+For Float32 and ComplexF32, TRMV below order 256 and TRSV below order 128
+use eight lanes instead of sixteen. Eligible unit-stride TRSV calls above
+order 36 (48 for ComplexF32) solve a block of unknowns at a time and use
+GEMV to update the remaining contributions. Blocks hold eight unknowns for
+Float64 and ComplexF64, 32 for ComplexF32 and one vector for Float32.
+Larger TRMV calls can peel the start of each column. Vector width and
+block size affect the order of accumulation.
+
+With a workspace and unit stride down the matrix columns, Fast can first
+copy a strided vector into contiguous storage. The table gives the orders
+at which this explicit copy runs. A single number means that order and
+above. The underlying vectorized driver can also use scratch storage.
+
+| Target | Operation | Float32 | Float64 | ComplexF32 | ComplexF64 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| x86-64 | TRMV | 48 | 64 | 48 | 112 |
+| x86-64 | TRSV | 95 | 160–512 | 160 | 128 |
+| AArch64 | TRMV | 256 | 143 | — | — |
+| AArch64 | TRSV | 87 | 87 | 87 | 87 |
+| Other | TRMV | 511 | 193 | — | — |
+| Other | TRSV | 95 | 95 | 95 | 95 |
+
+### Shared-matrix batches
 
 A shared-matrix GEMV batch can become one GEMM when the batch has at least four
 columns, the output has at least `gemv_batch_rows` rows, and `op(A)` of shape
@@ -135,23 +178,32 @@ requires one of these conditions:
 - for `'T'` or `'C'`, `n <= 64`;
 - the matrix occupies at least 1 MiB for real types or 1.5 MiB for ComplexF32.
 
-Alpha must be finite: scaling a zero GEMM block sum by an infinite alpha could
-create a NaN absent from the ordinary batch. Other batches use the ordinary
-pair-of-columns loop. The threshold fields let callers retain that loop where
-measurements favor it.
+The converted `α` must be finite. Scaling a zero block sum by an infinite
+`α` could otherwise produce a NaN where the batch loop returns an infinity.
+Other batches retain the ordinary loop, which can share loads between pairs
+of columns. Use [`gemv_batch_workspace_size`](@ref)`(T, m, n, b, alg)` for
+a batch of `b` columns. It covers GEMM packing when eligible. A smaller
+buffer sufficient for one GEMV column remains valid, but GEMM can then run
+unpacked.
 
 ## Matrix products and triangular kernels
 
-GEMM can use SIMD inner products when A is transposed, B is untransposed,
+For operands of one BLAS type, GEMM can use SIMD inner products when
+A is transposed or conjugate-transposed, B is untransposed,
 both output dimensions are at most `gemm_dots_max` (32 by default), and A
 occupies at most 512 KiB. The inner dimension must be at least 128; at least
 64 for up to four output rows, and 32 for outputs of at most 4 × 4. The same
 route accepts untransposed A for one output row whose A row has unit stride,
 from an inner dimension of 16, for at most `gemm_dots_max` output columns or
-a B of at most 2 MiB.
-Transposed SYRK, HERK, and GEMMT have corresponding triangle routes from 256
-inner steps; Float64 triangles with more than four rows require at least 512.
-Setting `gemm_dots_max=0` disables the nonempty small-output GEMM route.
+a B of at most 2 MiB. The 512 KiB limit on A still applies.
+
+SYRK, HERK and GEMMT can use the corresponding inner products for a
+triangle with unit-stride operands and at least 256 inner steps. Float64
+triangles with more than four rows require at least 512 steps. The first
+operand must be transposed or conjugate-transposed, except that GEMMT accepts an
+untransposed first operand for order one. The second operand must be
+untransposed. Setting `gemm_dots_max=0` disables all these inner-product
+routes for nonempty outputs.
 
 Left TRMM with transposed, unit-stride real operands of one BLAS type packs
 when workspace is supplied, its order `m >= trmm_pack_order`, and its output
@@ -164,18 +216,25 @@ column count reaches:
 
 `trmm_pack_columns` caps both counts, and `trmm_pack_order` is 4 by default.
 
-Without this packing choice TRMM takes the default triangular algorithm, which
-runs GEMM register tiles for a real transposed left product at the sizes of
-`TRMM_TRANSPOSED_TILES`.
+Otherwise TRMM uses the ordinary triangular driver with the default or
+profile tiles. For real transposed left products, `TRMM_TRANSPOSED_TILES`
+sets the sizes at which it uses GEMM register tiles.
 The workspace query covers every transpose and triangle flag for its dimensions.
 
-TRSM with workspace uses blocks of 64 from order 512 when the number of right
-hand sides is between 32 and one quarter of the order; a real transposed right
-solve takes them up to as many right-hand sides as the order. From order 384
-a Float64 left solve takes them from 32 right-hand sides, and a real
-transposed right solve from half the order. Left solves update rows
-with GEMM; transposed right solves update columns. The block sums change
-association. Other solves retain the ordinary substitution driver.
+TRSM can solve blocks of 64 unknowns and use GEMM to update the unsolved
+rows on the left or columns on the right. This changes the order of
+summation. The route requires a workspace, unit-stride operands of one
+BLAS type and a nonzero converted `α`. Right solves also require a
+transposed or conjugate-transposed matrix.
+
+Let `k` be the order of the triangle and `r` the number of right-hand
+sides (columns of B on the left, rows on the right). The ranges include
+both endpoints. All other cases keep the ordinary substitution driver.
+
+| Order | Left solve | Right solve |
+| --- | --- | --- |
+| 384–511 | Float64 only, `32 ≤ r ≤ k` | Real types only, `k ÷ 2 ≤ r ≤ k` |
+| 512 and above | All four types, `32 ≤ r ≤ k ÷ 4` | Real types, `32 ≤ r ≤ k`. Complex types, `32 ≤ r ≤ k ÷ 4`. |
 
 ## Factorizations and congruences
 
@@ -186,24 +245,22 @@ columns, and `DEFAULT_QR_NB` otherwise; the pullback follows the same rule.
 Without workspace it uses vectorized QR. Reflector products can peel their
 alignment heads from 512 rows. Other element types retain the default.
 
-GETRF runs the default: a recursion on halves of the columns took 0.90 to
-1.28 times the time of the blocked default for Float32 and Float64 matrices
-of 64 to 128 columns on the Xeon W-2145. Lower POTRI of
-Float32 or Float64 with workspace multiplies its block rows on copies in the
-workspace at every block size, as the default does where the copies keep
-its bits. TRTRI, and the inversion step of POTRI, of a BLAS type up to
-the order of `TRTRI_FAST_UNBLOCKED_ORDER` (384 for real types, 160 for
-ComplexF32, 224 for ComplexF64) take the unblocked default
-Vectorized inverse, whose products beside the diagonal blocks differ in
-association from the blocked default above order 64; the matrix of that
-order stays in the caches, where the unblocked kernel took 0.74-1.0 of the
-blocked time on the Xeon. The rounding-depth and underflow queries of TRTRI
-with Fast follow the selected algorithm. SYGST and HEGST from order 96 use a
-blocked reduction with block size 64 and the policy's update and solve tiles.
-Pivot and failure rules remain those of the public kernels.
+GETRF retains the default blocking. For lower-triangle POTRI on Float32
+or Float64 with workspace, Fast copies each block row before multiplying
+it, regardless of block size.
 
-For SYCONG and HECONG, let A have order `m` and C order `n`. The call uses
-the split composition under these conditions:
+TRTRI and the inversion step of POTRI use the unblocked vectorized kernel
+through order 384 for real BLAS types, 160 for ComplexF32 and 224 for
+ComplexF64. Above order 64 this can change the order of accumulation
+relative to the blocked default. The TRTRI rounding-depth and underflow
+queries follow this choice.
+
+For operands of one BLAS type, SYGST and HEGST use blocks of 64 from
+order 96. The policy's GEMM algorithm supplies both the update and solve
+tiles. Pivot and failure rules remain those of the public kernels.
+
+For SYCONG and HECONG, let A have order `m` and C order `n`. For arrays of
+one BLAS type, the split composition applies in the following cases.
 
 - `'N'`: `m >= 2n` and `m >= 128`;
 - `'T'` or `'C'`, complex types: `m >= 4n` and `m >= 128`, or `m >= 2n` and `m >= 256`;
@@ -218,8 +275,9 @@ default algorithm takes the same small routes, with the bits of the composition,
 when its algorithm sums the inner dimension in one block.
 Profiles can select the composition at additional small orders. Larger ordinary
 compositions use panels of 1024 output columns (rows for `'N'`). The split
-form needs `m² + mn` workspace elements; wider panels can need four times the
-default intermediate. The dimensional query covers the selected route.
+form stores `m² + mn` intermediate elements. Wider panels can require four
+times the default intermediate space. Use the dimensioned workspace query
+to include alignment and scratch space for the inner kernels.
 
 ## Widened Fast
 

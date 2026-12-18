@@ -19,7 +19,7 @@ args = parser.parse_args()
 p = args.output.resolve()
 p.mkdir(exist_ok=False)
 repo = Path.cwd()
-parent = "be3e22b6143c76eb52b6f64f32482702a5f8c824"
+parent = "ac59e72f023da1ecfebb22543e59e22135cffa5b"
 patch = repo/"bench/results/2026-11-29_m1_two_caller_level3/drivers/diagonal-tile/candidate.patch"
 env = dict(os.environ, JULIA_PKG_OFFLINE="true",OPENBLAS_NUM_THREADS="1",JULIA_IMAGE_THREADS="1")
 tests = [("accuracy","--check-bounds=yes","^trmm!: accuracy$"),

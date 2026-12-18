@@ -4,8 +4,8 @@
 The Euclidean norm `sqrt(Σᵢ |xᵢ|²)` of a vector. Scaling follows LAPACK 3.10
 (Anderson 2017), with thresholds adjusted for `Float16` and accumulator
 transfers for long vectors. These avoid intermediate overflow and harmful
-underflow for finite inputs when the norm is representable. The relative
-error is bounded by `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`, where `D` is
+underflow for finite inputs when the norm is representable. The error
+bound is `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`, where `D` is
 [`rounding_depth`](@ref), `μ` is [`underflow_weight`](@ref) and `η` the
 smallest subnormal number, provided `D*u < 1` for the unit roundoff `u` of the
 result type; the absolute term covers subnormal results, for which no relative
@@ -93,7 +93,9 @@ The sums of squares of `x` from which `nrm2(x, alg)` forms the norm: the
 accumulators of the kernel before its last step, so that `nrm2(sumsq(x,
 alg))` gives the bits of `nrm2(x, alg)`, with `depth` for the schedule actually used.
 [`rounding_depth`](@ref) bounds the possible schedules for the array type and
-length. An empty input has zero sums and zero depth. The checks and the errors are those of `nrm2`. A call without `alg` runs [`Fast`](@ref). The reproducible default is
+length. An empty input has zero sums and zero depth. The checks and
+errors are those of `nrm2`. Omitting `alg` selects [`Fast`](@ref).
+The reproducible default is
 [`default_algorithm(sumsq, x)`](@ref default_algorithm), the default of
 `nrm2`.
 

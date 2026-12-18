@@ -6,8 +6,8 @@ CurrentModule = InnerBLAS
 
 Matrix–vector kernels form products, update a matrix by one or two outer
 products, or apply and solve with a triangle. Batch entries execute several
-problems on the calling thread. Kernels of one family share a workspace
-query, which has a name for each of them.
+problems on the calling thread. Use [`gemv_batch_workspace_size`](@ref)
+to include space for optional GEMM packing in a shared-matrix batch.
 
 ```@docs
 gemv!

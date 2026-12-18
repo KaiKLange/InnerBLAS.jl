@@ -4,16 +4,17 @@
 \section{What this document covers}
 
 This document derives the numerical and performance models behind InnerBLAS,
-a pure-Julia library of dense linear-algebra kernels. It covers vector and
-matrix operations, factorizations, inverses and factor solves, then extends
-their models to batches, weighted products, congruences and derivatives. The
-user guide defines how to call these operations; this text explains their
-arithmetic and the bounds used to check them.
+a pure-Julia library of dense linear-algebra kernels. It explains how vector
+and matrix operations, factorizations, inverses and factor solves are
+implemented and how to check their results. The user guide describes the
+full interface, including batches, weighted products, congruences and
+derivatives.
 
 Each kernel runs on the calling thread. Callers can supply scratch storage
 to avoid allocating it during a call. Eligible \code{Fast} calls can also
 create or grow a byte vector in task-local storage. On x86-64, a GEMM call
-without an algorithm or workspace can allocate during first-use tile timing. Types such as
+that omits both the algorithm and the workspace can allocate when it first
+times the candidate tiles. Types such as
 \code{BigFloat} allocate through their arithmetic and through typed
 intermediates that a byte workspace cannot hold. Their own precision and
 rounding settings also affect results. These types provide higher-precision

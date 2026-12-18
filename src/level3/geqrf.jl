@@ -40,25 +40,26 @@ It applies each reflector product and update while the affected columns are
 in cache. Reflector scaling multiplies every element, including for a scale
 of zero or one. Reference inner algorithms reproduce the reference bits;
 vectorized norm and product reductions use their stated lane association.
-[`vectorized_geqrf`](@ref)`(T)` is the reproducible default for BLAS types; other supported
-types use Reference. A call without an algorithm runs [`Fast`](@ref), which
-takes the workspace of its task from `TASK_WORKSPACE_WORK` elementary
-products ([`task_workspace`](@ref)).
+[`vectorized_geqrf`](@ref)`(T)` is the reproducible default for the four
+BLAS types. Other supported types use `Reference()`.
 
-[`Blocked`](@ref)`(nb, update, solve, panel)` factors panels with Reference
-or Unblocked, forms the triangular reflector factor with the panel's product
-algorithm and TRMV using `solve`, then updates the trailing matrix with TRMM
-using `solve` and GEMM using `update`. Its workspace holds the reflector
-factor and intermediate products. The block association changes the bits.
-For `n <= m`, one block gives the panel's bits. For `n > m`, columns beyond
-`m` still receive a block application and can differ even with one block.
-An explicit `Blocked` algorithm requires a workspace, including when the panel fits within the crossover.
+[`Blocked`](@ref)`(nb, update, solve, panel)` factors each panel with
+`Reference` or `Unblocked`. It forms the triangular reflector factor using
+the panel's product algorithm and TRMV with `solve`. It then updates the
+trailing matrix using TRMM with `solve` and GEMM with `update`. A single
+block gives the panel's bits when `n <= m`. For `n > m`, a block update
+on columns beyond `m` can change the bits even with a single block.
+An explicit `Blocked` algorithm always requires a workspace.
 
 [`blocked_geqrf`](@ref)`(T)` selects `DEFAULT_QR_NB`, a vectorized panel
 and `DEFAULT_QR_CROSSOVER`. When at most `crossover` reflectors remain, the
-panel handles the entire trailing matrix. [`Fast`](@ref) selects blocked
-QR with workspace and the default without it, as a call without an algorithm
-does; its bounds cover both paths.
+panel handles the entire trailing matrix.
+
+Omitting the algorithm selects [`Fast`](@ref). For a BLAS element type,
+Fast uses blocked QR with a supplied or borrowed workspace and unblocked
+QR otherwise. It can borrow [`task_workspace`](@ref) when `m*n*min(m,n)`
+reaches `TASK_WORKSPACE_WORK`. Fast may also change the order of reflector
+products for tall inputs. Its accuracy queries cover these choices.
 
 An empty matrix returns `(A, tau)`. Size the workspace with
 [`geqrf_workspace_size`](@ref). Raises `DimensionMismatch` for an incorrect

@@ -1,40 +1,42 @@
 """
     InnerBLAS
 
-Dense linear-algebra kernels that run on the calling thread. Callers can
-supply scratch space and choose a numerical algorithm for repeated calls.
+Dense linear algebra on the calling thread. Use qualified names such as
+`InnerBLAS.gemv!('N', α, A, x, β, y)`. The package exports no names, so
+you can use it alongside `LinearAlgebra`.
 
-The kernels use BLAS names and are not exported; call them qualified, as in
-`InnerBLAS.gemv!('N', α, A, x, β, y)`, so that they do not clash with the
-exported names of `LinearAlgebra`. The `gemv!` and `gemm!` entry points accept
-a matrix operand either with a BLAS character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
-`adjoint` wrapper, and the triangular kernels `trsv!`, `trmv!`, `trsm!` and
-`trmm!` also accept the triangular wrappers of `LinearAlgebra`. Most kernels
-accept an optional final [`Algorithm`](@ref) that selects the implementation
-and carries its parameters.
+For `gemv!` and `gemm!`, specify the matrix operation with a BLAS flag
+(`'N'`, `'T'` or `'C'`) or pass a matrix wrapped in `transpose` or
+`adjoint`. The triangular kernels `trsv!`, `trmv!`, `trsm!` and `trmm!`
+also accept triangular wrappers from `LinearAlgebra`.
 
-An arithmetic kernel computes in `T`, the promotion of the element types of
-its array arguments, unless an explicit [`Widened`](@ref) policy selects
-`promote_type(F, T)`. Scalars `α` and `β` are converted at entry: a real scalar to
-`real(T)` and a complex scalar to `T`, and the kernel computes with the
-converted value. An unrepresentable scalar raises the conversion error before
-writing output. Boolean compute types are unsupported for arithmetic outputs.
-Complex scalars for real data must have zero imaginary parts.
-Copying and filling convert directly to the destination element type. Element
-types must be concrete, and arithmetic kernels require subtypes of `Number`: an array with an abstract element type such as
-`Number`, or a union such as `Union{Float32,Float64}`, raises an
-`ArgumentError`.
+Ordinary primal calls use [`Fast`](@ref) when you omit the final
+[`Algorithm`](@ref) argument. For reproducible arithmetic, pass the result
+of [`default_algorithm`](@ref) explicitly. Direct pullbacks document their
+own defaults.
 
-For element types with non-allocating arithmetic, the numerical work
-allocates nothing with a resolved algorithm and sufficient workspace.
-Eligible Level 3 calls with [`Fast`](@ref) can acquire [`task_workspace`](@ref)
-when the caller omits the workspace. Creating or growing that vector can
-allocate. The [`Tuned`](@ref) convenience layer can also allocate when it
-resolves a profile. On x86-64, plain `gemm!` selects a register tile once
-per process and BLAS element type ([`PLAIN_WIDE_TILE`](@ref)). Types such
-as `BigFloat` incur the allocation costs of their arithmetic and any arrays
-used for intermediate results. Their own settings, such as precision, affect
-the result.
+Arithmetic normally uses the promoted element type of the arrays.
+[`Widened`](@ref) can increase the compute precision. For compute type
+`T`, real scalars convert to `real(T)` and complex scalars to `T` before
+the kernel uses them. A complex scalar in a real role must have zero
+imaginary part. A conversion that throws does so before any output is
+written. A floating-point conversion can also round a finite scalar to
+zero or infinity. Copying and filling convert to the destination type.
+
+Array element types must be concrete. Arithmetic requires numeric elements
+and excludes Boolean compute types for arithmetic outputs. An abstract
+element type such as `Number` or a union such as `Union{Float32,Float64}`
+raises an `ArgumentError`.
+
+With a resolved algorithm and sufficient workspace, numerical kernels
+allocate nothing for element types with non-allocating arithmetic. Eligible
+Level 3 calls can borrow [`task_workspace`](@ref) when you omit the
+workspace. Creating or growing that vector can allocate. Resolving a
+[`Tuned`](@ref) profile can also allocate. On x86-64, a plain `gemm!` call
+without a workspace can time two register tiles once per BLAS element
+type per process ([`PLAIN_WIDE_TILE`](@ref)). Types such as `BigFloat`
+can allocate for arithmetic and intermediate arrays. Their precision and
+rounding settings affect the result.
 """
 module InnerBLAS
 

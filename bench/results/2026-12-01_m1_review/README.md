@@ -167,7 +167,12 @@ Low Power Mode off. The first-call comparison builds separate native package
 images for the two local Git revisions. The TRMM comparison uses the native
 candidate checkout and depot from the [narrow diagonal tile study](../2026-11-30_m1_trmm/README.md).
 
-From this directory, with `scratch` outside the repository:
+For a new run, use a separate clone with `scratch` outside the repository.
+In that clone only, replace the recorded commit IDs in `run.py` and its
+source checks in `verify.py` and `../2026-11-30_m1_structured_followup/verify.py`
+using the [public revision index](../revisions.md). Keep the length of each
+prefix. Leave the original scripts unchanged for the archived CSV checks
+below. Run the following commands from this directory.
 
 ```sh
 python3 run.py trmm "$julia_bin" "$scratch" --candidate "$candidate" --candidate-depot "$candidate_depot"
@@ -175,7 +180,7 @@ python3 run.py latency "$julia_bin" "$scratch"
 python3 verify.py trmm "$scratch/trmm" --rebuilt-image
 python3 verify.py latency "$scratch/latency"
 python3 run.py batch "$julia_bin" "$scratch"
-python3 run.py indexed "$julia_bin" "$scratch" --candidate-revision 07896d10
+python3 run.py indexed "$julia_bin" "$scratch" --candidate-revision 146e230e
 python3 verify.py batch "$scratch/batch"
 python3 verify.py indexed "$scratch/indexed"
 # Independent comparisons for small products and unchanged-precision widening

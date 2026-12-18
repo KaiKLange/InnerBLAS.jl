@@ -7,7 +7,7 @@ given by its Cholesky factor `F` in the triangle `uploF` of an `m × m`
 matrix, as [`potrf!`](@ref) leaves it: `A = F*adjoint(F)` for `'L'` and
 `A = adjoint(F)*F` for `'U'`. `U` is `m × n` and `C` is `n × n`; for a
 real type the adjoints are transposes. This is the Schur-complement update
-`C - Uᴴ A⁻¹ U` with `α = -1`, without forming the inverse.
+`C - Uᴴ A⁻¹ U` when `α = -1` and `β = 1`. The inverse is never formed.
 
 The update is `Y = F⁻¹ U` (`'L'`) or `Y = F⁻ᴴ U` (`'U'`) by
 [`trsm!`](@ref) on a copy of `U` in the compute type in the workspace,
@@ -18,18 +18,17 @@ With `β == 0`, `C` is not read; with `α == 0` or `m == 0`, the triangle is
 `β*C` and `F` and `U` are not read. The workspace, of at least
 [`pocong_workspace_size`](@ref)`(T, m, n, alg)` bytes, holds `Y` and the
 workspaces of the two kernels; it is required and must be exclusive to the
-call. `alg` is an algorithm of `herk!` and of `trsm!` with the same
-parameters: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`, `Packed`,
-`BySize` or `Fast()`, a call without it runs [`Fast`](@ref), and the reproducible default is [`default_algorithm(pocong!, F, U, C)`](@ref
-default_algorithm), that of `gemm!`. The depth is that of the solve plus
-that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
+call. Use the same algorithm for both kernels. Options include `Reference()`,
+`Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`, `Packed`,
+`BySize` and [`Fast`](@ref). Omitting the algorithm selects `Fast()`.
+The reproducible choice [`default_algorithm(pocong!, F, U, C)`](@ref default_algorithm)
+uses the GEMM default. The depth is the sum of the solve and product depths
+([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
 
-Raises a `DimensionMismatch` unless the sizes fit, and the errors of
-`trsm!` and `herk!`, with a workspace of fewer bytes than the query.
-
-A compute type that is not a bits type, such as `BigFloat`, whose
-arithmetic allocates on every operation, keeps the intermediate in an array
-that the call allocates, since the byte workspace holds bits types only.
+Incompatible shapes raise `DimensionMismatch` and a short workspace raises
+`ArgumentError`. The checks of `trsm!` and `herk!` also apply. For a
+non-bits compute type such as `BigFloat`, the call allocates a separate
+typed matrix for the intermediate.
 """
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
                  U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)

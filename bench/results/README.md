@@ -3,7 +3,9 @@
 Reports describe the source revision, workload and environment actually
 measured. Calibration failures are limits on timing claims, even when numerical
 and allocation checks pass. Reproduction commands and raw-record identifiers
-remain with each report.
+remain with each report. Use the [revision index](revisions.md) to find
+the public commit for a recorded source ID. In these reports, “current”
+and “default” refer to the code at the time of the measurement.
 
 This directory holds the reports, the scripts and the environment files of
 the records. Their data files are on the branch `records` under the same

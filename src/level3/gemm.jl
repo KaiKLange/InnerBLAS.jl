@@ -9,8 +9,8 @@ lowercase is accepted. The wrapper form accepts matrices and their
 `transpose` or `adjoint` wrappers with the same arithmetic as the flag form.
 Conjugation without transposition is unsupported.
 
-The compute type `T` promotes the element types of `A`, `B` and `C`. Real
-scalars convert to `real(T)` and complex scalars to `T`. After conversion,
+The compute type `T` normally promotes the element types of `A`, `B` and `C`.
+[`Widened`](@ref) can increase this precision. Real scalars convert to `real(T)` and complex scalars to `T`. After conversion,
 `β == 0` prevents reads of `C`; `α == 0` or a zero inner dimension scales
 `C` by `β` without reading `A` or `B`. An empty output is untouched.
 `C` must not alias either input.
@@ -44,11 +44,11 @@ type of `C`. It supports Float16, ComplexF16 and narrower BLAS storage
 types, plus BFloat16 with `F = Float32`. [`Fast`](@ref) permits the
 alternative associations described by that policy.
 
-A call without an algorithm and without a workspace takes the workspace of
-its task ([`task_workspace`](@ref)) from `TASK_WORKSPACE_WORK` elementary
-products for arrays of one BLAS type, and then runs as the call with a
-workspace does. Creating or growing the vector can allocate. To avoid this
-cost, pass a sufficient workspace and a concrete algorithm at the call site.
+For arrays of one BLAS type, a Fast call without a supplied workspace
+borrows [`task_workspace`](@ref) when `m*n*k >= TASK_WORKSPACE_WORK`.
+This includes calls that omit the algorithm. Creating or growing the
+vector can allocate. To avoid this cost, pass a sufficient workspace and
+a concrete algorithm.
 
 On x86-64, a call without an algorithm can run `Fast()` with a second tile
 for 32 registers of 64 bytes. Its use depends on the measured gain and the

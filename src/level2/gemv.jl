@@ -107,19 +107,18 @@ end
 """
     gemv_workspace_size(T, m, n[, alg]) -> Int
 
-The number of bytes of workspace that `gemv!` with the algorithm `alg` can
-use for `op(A)` of size `m × n` in the compute type `T`: for
-[`Vectorized`](@ref) and [`Streaming`](@ref) a vector of `m` elements of `T`
-at a 64-byte boundary,
-`m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
-of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
-smaller workspace raises an `ArgumentError`; a call without one computes
-without it. Without an algorithm the query sizes a call without one, which runs [`Fast`](@ref). The reproducible default algorithm is the default for arrays of type `T`.
-Negative dimensions raise an `ArgumentError` for every algorithm, and an
-algorithm that `gemv!` rejects for arrays of element type `T` raises the
-`ArgumentError` of `gemv!`.
-For a vectorized algorithm, the same error is raised when the required byte
-count exceeds `typemax(Int)`.
+Return a sufficient byte count for [`gemv!`](@ref) with `op(A)` of size
+`m × n`. Use the same algorithm for the query and the call. Omitting
+`alg` selects [`Fast`](@ref).
+
+[`Vectorized`](@ref) and [`Streaming`](@ref) reserve
+`m * sizeof(T) + 63` bytes for a 64-byte-aligned vector of accumulators
+in compute precision. The untransposed column algorithm can use this
+buffer when `β != 0`. The reference kernel needs zero bytes.
+
+The workspace is optional. If supplied, it must have at least the queried
+length. Negative dimensions, an unsupported algorithm or an unrepresentable
+byte count raise `ArgumentError`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
                              alg::Algorithm=plain_algorithm()) where {T}

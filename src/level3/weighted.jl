@@ -25,13 +25,14 @@ and the bits do not change. The workspace `ws`, of at least
 workspace of `gemm!`; it is required, must be exclusive to the call and
 must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
 `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize` or [`Fast`](@ref), a call without it runs [`Fast`](@ref), and the reproducible default is
-[`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm); the
-tiled algorithms compute in the element type of the matrices and raise an
+`Packed`, `BySize` or [`Fast`](@ref). Omitting `alg` selects `Fast()`.
+For reproducible arithmetic, pass
+[`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm).
+The tiled algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.
 
-Raises a `DimensionMismatch` unless the sizes fit, and the errors of
-`gemm!`, with a workspace of fewer bytes than the query.
+Incompatible shapes raise `DimensionMismatch`. A short workspace raises
+`ArgumentError`. The checks of `gemm!` also apply.
 
 A compute type that is not a bits type, such as `BigFloat`, whose
 arithmetic allocates on every operation, keeps the intermediate in an array
@@ -116,9 +117,10 @@ bits, and `W` is not formed. The workspace, of at least
 [`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
 is `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
 `Unpacked`, `Packed`, `BySize` or [`Fast`](@ref); the widened tiled
-algorithms of `gemmt!` raise an `ArgumentError`. A call without it runs [`Fast`](@ref), and the reproducible default is
-[`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm); the tiled
-algorithms compute in the element type of the matrices and raise an
+algorithms of `gemmt!` raise an `ArgumentError`. Omitting `alg` selects
+`Fast()`. For reproducible arithmetic, pass
+[`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm).
+The tiled algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for

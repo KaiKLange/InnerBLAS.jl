@@ -101,14 +101,16 @@ including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
 different algorithm can change the order, as for transposed \code{trmv!}
 with \code{Reference} instead of \code{Vectorized}. An explicit
 \code{Blocked} QR call requires a workspace and raises an
-\code{ArgumentError} without one (\cref{sec:qr-conventions}), so each
-reproducible QR algorithm has one schedule. Only \code{Fast} chooses between
-blocked QR with a workspace and the default unblocked QR without one.
+\code{ArgumentError} without one (\cref{sec:qr-conventions}). An explicit
+\code{Unblocked} call keeps its schedule with or without workspace.
+Omitting the algorithm allows QR to borrow task-local storage, select
+blocked QR and change the grouping of reflector products for alignment.
 
-An ordinary primal kernel call without an algorithm uses \code{Fast}. On x86-64 the plain GEMM
-entry point can time two tiles once per process and element type. Both
-tiles give the same bits. A call with an explicit algorithm bypasses this
-selection.
+An ordinary primal kernel call without an algorithm uses \code{Fast}.
+On x86-64, GEMM can time two tiles once per process and BLAS element
+type. Only a call that omits both the algorithm and the workspace can
+start the timing. Both tiles give the same bits. An explicit algorithm,
+including \code{Fast()}, bypasses this selection.
 
 The \code{Fast} policy selects existing drivers using its fields,
 shape, type, layout and workspace availability. It permits reassociation and

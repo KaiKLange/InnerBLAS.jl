@@ -29,6 +29,28 @@ Unit-diagonal ratios ranged from 0.612 to 0.818 over these shapes, layouts and c
 
 ## Reproduction
 
-Run `python3 build.py /absolute/path/to/julia NEW_OUTPUT` in a clean checkout that contains the November 29 two-caller study and revision `be3e22b6`. Set `JULIA_DEPOT_PATH` to a depot with the benchmark dependencies installed. The builder extracts the pinned sources, applies the archived patch for each candidate build, and compiles each image in a new leading depot. It checks the actual loaded cache in every probe. It records elapsed build time and maximum resident set size using macOS `time -l`. The measurements used Julia 1.13.0, native Apple M1 code, one image thread, AC power and Low Power Mode off.
+To verify the archived runs, retrieve the data with `dev/records.sh` from
+the repository root. Then run `python3 -B verify.py | diff warm.csv -`
+from this directory. The verifier checks the original builder's checksum,
+the inputs, power samples and numerical results before reporting timings.
 
-Run `python3 -B verify.py | diff warm.csv -` from this directory to validate the source, probe and record identities, power samples, numerical results and warm timings.
+To build new images, use a full clone and run the commands below from the
+repository root. Set `JULIA_DEPOT_PATH` to a depot with the benchmark
+dependencies installed. Set `julia_bin` to the Julia executable and `out`
+to a new directory path. The copy uses the [public revision](../../revisions.md)
+of the recorded parent. Leave the archived builder unchanged.
+
+```sh
+study=bench/results/2026-11-30_m1_trmm/images
+scratch=$(mktemp -d)
+cp "$study/"*.jl "$scratch/"
+sed 's/be3e22b6143c76eb52b6f64f32482702a5f8c824/ac59e72f023da1ecfebb22543e59e22135cffa5b/g' \
+    "$study/build.py" > "$scratch/build.py"
+python3 "$scratch/build.py" "$julia_bin" "$out"
+```
+
+The builder extracts the pinned sources, patches each candidate and
+compiles each image in a fresh depot. It checks which cache each probe
+loads and uses macOS `time -l` to measure build time and peak memory.
+The original runs used Julia 1.13.0, native Apple M1 code, one image
+thread, AC power and Low Power Mode off.
