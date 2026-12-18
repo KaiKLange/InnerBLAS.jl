@@ -32,13 +32,31 @@ jobs:
           import Pkg
           name = "CompatHelper"
           uuid = "aa819f21-2bde-4658-8897-bab36330d9b7"
-          version = "3"
+          # Pin the helper because the dependency filter uses its internal API.
+          version = v"3.13.1"
           Pkg.add(; name, uuid, version)
         shell: julia --color=yes {0}
       - name: "Run CompatHelper"
         run: |
-          import CompatHelper
-          CompatHelper.main()
+          import CompatHelper as CH
+          ci = CH.GitHubActions()
+          options = CH.Options(use_existing_registries=true)
+          api, repo = CH.get_api_and_repo(ci)
+          root = CH.get_local_clone(api, ci, repo; options)
+          deps, sections = CH.get_project_deps(
+              joinpath(root, "Project.toml");
+              include_jll=options.include_jll,
+              open_prs_for_extras=options.open_prs_for_extras,
+          )
+          # Julia 1.13 ships SHA 1. General lists the older standalone SHA 0.7.
+          filter!(dep -> dep.package.name != "SHA", deps)
+          CH.populate_dep_versions_from_reg!(deps; options)
+          for dep in deps
+              CH.make_pr_for_new_version(
+                  api, repo, dep, options.entry_type, ci;
+                  options, subdir="", local_clone_path=root, dep_section=sections[dep],
+              )
+          end
         shell: julia --color=yes {0}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
