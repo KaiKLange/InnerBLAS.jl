@@ -30,7 +30,8 @@
             tags = [q.value for q in only(options).args[2].args]
             @test length(intersect(tags, TestSelection.DOMAINS)) == 1
             @test !(:sweep in tags && :codegen in tags)
-            if has_call(ex.args[end], (:allocations, :check_allocs, Symbol("@allocated")))
+            if has_call(ex.args[end], (:allocations, :check_allocs, Symbol("@allocated"),
+                                       :check_factor_allocations))
                 @test :allocation in tags
             end
             if :ad in tags

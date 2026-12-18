@@ -521,7 +521,8 @@ modes. The default suite calls Enzyme on strided DOT, GEMM and HEMV.
 The sweep runs the remaining strided signatures through Enzyme.
 
 For POTRF, GETRF and POTRI, the contract table covers allocation with
-the explicit default algorithm and workspace. The other entry signatures
+the explicit default algorithm and workspace, for Float64 in the default
+suite and for the other three BLAS types in the sweep. The other entry signatures
 use Float64 and ComplexF32 in the default suite and Float32 and ComplexF64
 in the sweep. Concurrency and depth checks cover all four types by default.
 

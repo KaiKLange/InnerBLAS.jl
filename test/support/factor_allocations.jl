@@ -1,5 +1,6 @@
-# The contract table checks the explicit default with workspace for every
-# type. These signatures exercise the other entries, including a row view.
+# The contract table checks the explicit default with workspace: Float64 in
+# the default suite, the other BLAS types in the sweep. These signatures
+# exercise the other entries, including a row view.
 function check_factor_allocations(f, T)
     V = typeof(view(zeros(T, 4, 4), 1:2:3, :))
     args(M) = f === InnerBLAS.getrf! ? (M, Vector{Int}) : (Char, M)
