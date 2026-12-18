@@ -64,6 +64,20 @@
     @test_throws ArgumentError TestSelection.shard("x", 0)
 end
 
+@testitem "test metadata: the CI workflow partitions the domains and shares the images" tags = [:other] begin
+    # dev/check_workflow.rb reads the workflow with a YAML loader and checks
+    # the domain and sweep shards, the image caches and the load-only image
+    # build. A host without Ruby leaves the check to the CI job that runs it
+    # on every trigger.
+    ruby = Sys.which("ruby")
+    if ruby === nothing
+        @test_skip "the workflow check requires Ruby"
+    else
+        script = joinpath(@__DIR__, "..", "dev", "check_workflow.rb")
+        @test success(run(ignorestatus(`$ruby $script`)))
+    end
+end
+
 @testitem "test metadata: shard loads from plain and coloured logs" tags = [:other] begin
     include(joinpath(@__DIR__, "..", "dev", "shard_loads.jl"))
     mktempdir() do dir

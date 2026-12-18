@@ -439,6 +439,15 @@ To reproduce one selection locally, pass, for example,
 `Pkg.test`. Changes to documentation and to archived measurement records
 (`bench/results`) alone skip the push and pull-request suite.
 
+`ruby dev/check_workflow.rb` checks the workflow against the test
+selection: the push and weekly matrices hold every domain with a complete
+set of shards, the sweeps job holds every shard, each job that restores an
+image cache waits for the image job and restores a cache that it builds,
+and the image job passes `--load-only`. The generic-x86 job runs it on
+every trigger, and the test item "test metadata: the CI workflow
+partitions the domains and shares the images" runs it on a host that has
+Ruby. Run it after a change of the workflow.
+
 The test jobs do not build the package image. One job per Julia version and
 bounds-check setting of the trigger builds it, with the command line of the
 test jobs and the test argument `--load-only`, which stops the test runner

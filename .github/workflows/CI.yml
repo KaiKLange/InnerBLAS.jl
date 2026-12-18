@@ -3,7 +3,8 @@ name: CI
 # Native-code quality checks are opt-in locally (test_args=["--codegen"]).
 # A generic-x86 job checks scalar fusion, package-image reuse and Aqua with
 # automatic bounds checks on every trigger, and runs the Python tests of the
-# measurement tools.
+# measurement tools and the consistency check of this file
+# (dev/check_workflow.rb).
 # The minimum Julia version, one thread, the allocation checks with automatic
 # bounds checks, the parameter sweeps (test_args --sweep) and the harness
 # smoke run are covered weekly and on a manual trigger. Changes to documentation
@@ -263,7 +264,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: false
-      - name: Test the measurement queue and study export
+      - name: Check this workflow and test the measurement queue and study export
         run: |
           ruby dev/check_workflow.rb
           python3 -m unittest discover -s dev -p 'test_*.py'
@@ -376,7 +377,7 @@ jobs:
       JULIA_CPU_TARGET: generic
     steps:
       - uses: actions/checkout@v7
-      - name: Test the measurement queue and study export
+      - name: Check this workflow and test the measurement queue and study export
         run: |
           ruby dev/check_workflow.rb
           python3 -m unittest discover -s dev -p 'test_*.py'

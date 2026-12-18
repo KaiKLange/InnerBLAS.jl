@@ -30,6 +30,15 @@ raise "missing sweep mode" unless commands(sweeps).include?("--sweep")
 raise "missing allocation checks" unless jobs.values.any? { |job| commands(job).include?("--tag=allocation") }
 
 image = jobs.fetch("image")
+# The image job stops after loading the package in every step that tests.
+tests = image["steps"].select do |step|
+  step["uses"].to_s.start_with?("julia-actions/julia-runtest@") || step["run"].to_s.include?("Pkg.test")
+end
+raise "image has no load-only step" if tests.empty?
+tests.each do |step|
+  arguments = step["run"] || step.dig("with", "test_args")
+  raise "image runs the tests" unless arguments.to_s.include?("--load-only")
+end
 save = image["steps"].find { |step| step["uses"].to_s.start_with?("actions/cache/save@") }.fetch("with")
 # The two JSON arrays in the image expression cover scheduled and push builds.
 weekly, push = image.dig("strategy", "matrix", "include").scan(/'(\[.*?\])'/).flatten.map { |s| JSON.parse(s) }
