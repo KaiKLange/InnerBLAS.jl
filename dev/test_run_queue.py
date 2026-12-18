@@ -1,6 +1,7 @@
 """Tests of the queue runner: the jobs, the checks of records and digests, and the
 resumable loop on small commands. Run with `python3 -m unittest dev/test_run_queue.py`
 from the repository root."""
+import math
 import hashlib
 import importlib.util
 import json
@@ -425,6 +426,25 @@ class Loop(unittest.TestCase):
             entry = json.loads((out / "status.json").read_text())["jobs"]["measure"]
             self.assertEqual((entry["status"], entry["attempt"]), ("passed", 2))
             self.assertTrue(entry["log"].endswith("measure.attempt2.log"))
+
+    def test_resume_after_a_failed_setup_job_that_wrote_a_manifest(self):
+        identity = queue.source_identity()
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "queue"
+            written = Path(directory) / "written"
+            job = self.job("instantiate", f"open({str(written)!r}, 'w').close(); "
+                           "raise SystemExit(1)", phase="setup", stop_on_failure=True)
+            found = lambda: {"Manifest.toml": "new"} if written.exists() else {}
+            with patch.object(queue, "manifests", found):
+                state = {"runtime": {"version": "a", "manifests": queue.manifests()}}
+                self.assertEqual(queue.run_jobs([job], out, False, identity, state), 1)
+                job = self.job("instantiate", "print('ok')", phase="setup")
+                state = {"runtime": {"version": "a", "manifests": queue.manifests()}}
+                self.assertEqual(queue.run_jobs([job], out, True, identity, state), 0)
+                # A manifest that changed outside the queue still ends the resume.
+                state = {"runtime": {"version": "a", "manifests": {"Manifest.toml": "other"}}}
+                with self.assertRaises(SystemExit):
+                    queue.run_jobs([job], out, True, identity, state)
 
     def test_stop_on_failure(self):
         identity = queue.source_identity()

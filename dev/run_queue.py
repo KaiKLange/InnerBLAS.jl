@@ -548,8 +548,9 @@ def run_jobs(jobs, output, resume, identity, extra_state=None, environment=job_e
                     entry["image_threads_records"] = wrong
             if "digest_reference_dir" in job and entry["status"] == "passed":
                 verify_digests(entry, identity["commit"])
-            # Instantiation may create the manifests that later phases consume.
-            if job["phase"] == "setup" and "runtime" in state and entry["status"] == "passed":
+            # Instantiation may create the manifests that later phases consume, also
+            # when the job then fails: a resume compares with the manifests it left.
+            if job["phase"] == "setup" and "runtime" in state:
                 state["runtime"]["manifests"] = manifests()
             if source_identity() != identity:
                 entry["status"] = "source_changed"
