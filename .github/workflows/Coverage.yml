@@ -1,0 +1,87 @@
+name: Coverage
+on:
+  schedule:
+    - cron: '17 4 * * 4'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+# Instrumentation prevents native image reuse. Keep it out of ordinary CI.
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+                13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    env:
+      JULIA_NUM_THREADS: 4
+      RETESTITEMS_NWORKER_THREADS: 4
+      RETESTITEMS_MEMORY_THRESHOLD: '0.35'
+      JULIA_HEAP_SIZE_HINT: 4G
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
+      - name: Run a shard of the default suite with line coverage
+        uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: true
+          test_args: "--workers=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}"
+      - uses: julia-actions/julia-processcoverage@v1
+        with:
+          directories: src,ext
+      - name: Require executed lines from this shard
+        run: grep -Eq '^DA:[0-9]+,[1-9]' lcov.info
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shard-${{ matrix.shard }}
+          path: lcov.info
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shard-*
+          path: shards
+      - name: Combine line counts across shards
+        shell: julia --startup-file=no {0}
+        run: |
+          using Pkg
+          Pkg.activate(; temp=true)
+          Pkg.add(name="CoverageTools", version="1")
+          import CoverageTools as CT
+          files = CT.merge_coverage_counts(CT.LCOV.readfolder("shards"))
+          hit, total = CT.get_summary(files)
+          hit > 0 || error("No executed source lines in coverage reports")
+          CT.LCOV.writefile("lcov.info", files)
+          open(ENV["GITHUB_STEP_SUMMARY"], "a") do io
+              println(io, "### InnerBLAS line coverage")
+              println(io, "Default suite, `src` and `ext` at `", ENV["GITHUB_SHA"], "`")
+              println(io, "\n**", round(100 * hit / total; digits=2),
+                      "%** (", hit, " of ", total, " instrumented lines)")
+          end
+      - uses: actions/upload-artifact@v7
+        with:
+          name: line-coverage
+          path: lcov.info
+          if-no-files-found: error
+          retention-days: 90
