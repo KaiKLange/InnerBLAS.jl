@@ -1,6 +1,7 @@
 # InnerBLAS
 
 [![Build Status](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://kaiklange.github.io/InnerBLAS.jl/dev/)
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
 
@@ -10,7 +11,7 @@ matrix product, solve or factorization. Each kernel runs on the calling
 thread. You can reuse scratch space across calls and choose an explicit
 arithmetic order for reproducible results.
 
-[User guide](doc/src/guide.md) · [Operations](#operations) ·
+[User guide](https://kaiklange.github.io/InnerBLAS.jl/dev/guide/) · [Operations](#operations) ·
 [Performance measurements](bench/results/README.md) · [Release notes](NEWS.md)
 
 ## Installation
@@ -141,6 +142,11 @@ From a checkout, run the tests with bounds checks enabled.
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(julia_args=["--check-bounds=yes"])'
 ```
 
+The [coverage workflow](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/Coverage.yml)
+runs the default test suite weekly and on request. Each successful run
+reports line coverage for the package and its extensions in the job summary.
+Download the `line-coverage` artifact for the merged LCOV report.
+
 To compare ordinary GEMM calls with single-threaded OpenBLAS, try a short
 run from the repository root. This checks the setup. Omit `--quick` for
 a full grid and check calibration before interpreting timings.
@@ -175,3 +181,14 @@ julia --project=doc doc/make.jl
 ```
 
 Open `doc/build/index.html` to browse the result.
+
+## AI-assisted development
+
+OpenAI and Anthropic models contributed substantially to the implementation
+of numerical kernels, error analysis, tests, performance experiments,
+documentation and code review. The maintainer is responsible for design
+decisions, correctness and maintenance.
+
+The [test suite](test/) checks numerical results against BLAS, LAPACK and
+independent reference calculations. The [benchmark reports](bench/results/README.md)
+record the hardware, methods and limitations of the performance measurements.

@@ -1,11 +1,13 @@
 # Release notes
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
-These notes describe the first planned release. See the
-[user guide](doc/src/guide.md) for examples and the API conventions.
+InnerBLAS provides dense linear algebra for applications that distribute
+work across Julia threads. Each kernel runs on the calling thread. Callers
+can supply reusable scratch space and choose a reproducible arithmetic
+order. See the [user guide](doc/src/guide.md) for examples.
 
-### Contents
+### Operations
 
 - Vector, matrix–vector and matrix kernels, including reductions, batched
   operations, triple products and generalized eigenproblem reductions.
@@ -17,7 +19,8 @@ These notes describe the first planned release. See the
   Other supported types generally use reference loops. Some integer
   products use column updates, and explicit widening can use SIMD on
   narrower storage.
-- Banded and packed-storage operations are not implemented.
+- Reusable packed operands use an internal layout. Banded matrices and
+  the BLAS packed-storage format are outside the scope of this release.
 
 ### Requirements
 
@@ -35,12 +38,12 @@ Within one release, an algorithm that does not contain `Fast` returns
 identical bits across machines for fixed inputs, parameters and
 floating-point environment. Arithmetic NaNs can differ in sign and payload.
 
-A primal call without an algorithm runs `Fast()`, which permits
-reassociation and differences in the last bits between targets, layouts, operand addresses,
-workspace choices and package versions. It keeps the compute precision,
-the handling of exceptional values and zero scalars, structure, pivot rules
-and partial output. The direct pullbacks run their reproducible default
-when the algorithm is omitted.
+Ordinary primal calls use `Fast()` when you omit the algorithm. It permits
+reassociation and differences in the last bits between targets, layouts,
+operand addresses, workspace choices and package versions. It preserves
+compute precision, the handling of exceptional values and zero scalars,
+matrix structure, pivot rules and partial output. Direct pullbacks use
+their reproducible defaults when you omit the algorithm.
 
 `default_algorithm(kernel, T)` returns the reproducible schedule of a
 kernel for arrays of element type `T`. A later release may return another
@@ -88,7 +91,7 @@ three operand orientations shown in the heading.
 
 The thresholds of the solves (`TrsmThreshold`), of the products on a
 triangle and of the column strides (`StrideThreshold`) differ by type, side
-and flag; `repr` of the default of `trsm!` prints all of them.
+and flag. The `trsm!` example above prints all of them.
 
 ### Calls without an algorithm
 
@@ -106,12 +109,12 @@ the default tile's time.
 
 ### Workspace queries
 
-Every kernel that takes a workspace has a query `<kernel>_workspace_size`;
-the two pullbacks of a product share one query without the operand suffix,
-such as `gemm_pullback_workspace_size` for `gemm_pullback_a!` and
-`gemm_pullback_b!`. Kernels of one family share the query under several
-names, such as `symv_workspace_size` and `hemv_workspace_size`. The queries of the factor
-solves take the order before the number of right-hand sides, `(T, n, m)`.
+Use the [workspace guide](doc/src/guide.md#workspace) to distinguish required
+buffers from optional scratch space. Size queries return bytes. Related
+kernels may share a query. Use `gemm_pullback_workspace_size` for both
+`gemm_pullback_a!` and `gemm_pullback_b!`. Some queries have two names,
+such as `symv_workspace_size` and `hemv_workspace_size`. Factor solve
+queries take the order before the number of right-hand sides, `(T, n, m)`.
 
 ### Known limits
 
