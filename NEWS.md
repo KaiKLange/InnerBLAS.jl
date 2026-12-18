@@ -103,8 +103,9 @@ and flag; `repr` of the default of `trsm!` prints all of them.
 dimensions, element type, layout and workspace. The
 [Fast policy](doc/src/fast_policy.md) describes the selection. Its
 thresholds follow measurements on a Xeon W-2145 with AVX-512 and on an
-Apple M1. Some rules that follow the Xeon alone apply to x86-64 only; the
-others apply on every architecture. On x86-64, `gemm!` without an algorithm
+Apple M1. Some rules that follow the Xeon alone apply to x86-64 only, some
+that follow the M1 alone apply to AArch64 only, and the others apply on
+every architecture. On x86-64, `gemm!` without an algorithm
 has two register tiles that give the same bits. The first call without a
 workspace times both, once per BLAS element type per process, and later
 calls use the wide tile on eligible shapes when its time was below 90% of

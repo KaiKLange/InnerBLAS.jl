@@ -47,8 +47,9 @@ a call that exceeds its current capacity can allocate again. A supplied
 workspace bypasses task-local storage. Code that holds the vector must not call
 such a kernel while it uses the vector.
 
-`symm!` and `hemm!` on `Matrix` operands with unprofiled `Fast` also borrow
-below that work. On x86-64 they borrow from order 8 of the symmetric matrix
+`symm!` and `hemm!` with unprofiled `Fast` also borrow below that work, on
+`Matrix` operands and, on AArch64, on strided matrices with row stride two.
+On `Matrix` operands on x86-64 they borrow from order 8 of the symmetric matrix
 (12 for Float32 on the right) when the other dimension of the product is at
 least that order, and from order 12 when it is at least half the order. On
 other architectures they borrow for square products from order 16 on the

@@ -87,9 +87,10 @@ when you passed a buffer to the primal call. Otherwise pass `false`, even
 when QR borrowed task-local workspace. The pullback applies the same borrowing
 threshold. All factors and cotangents must have one element type.
 
-For SYMM and HEMM on `Matrix` operands with unprofiled Fast, warm task scratch
-can pay for expanding the stored triangle below the general Level 3 work
-threshold. On x86-64 the call borrows from order 8 of the symmetric matrix
+For SYMM and HEMM with unprofiled Fast, warm task scratch can pay for
+expanding the stored triangle below the general Level 3 work threshold, on
+`Matrix` operands and, on AArch64, on strided matrices with row stride two.
+On x86-64 the call on `Matrix` operands borrows from order 8 of the symmetric matrix
 (12 for Float32 on the right) when the other dimension of the product is at
 least that order, and from order 12 when it is at least half the order. On
 other architectures it borrows for square products: from order 16 on the

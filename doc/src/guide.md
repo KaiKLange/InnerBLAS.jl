@@ -602,8 +602,9 @@ BLAS type that it keeps takes the selection of `Fast` in `symm!`, `hemm!`,
 borrows as `Fast` does. The usual threshold is
 `TASK_WORKSPACE_WORK` elementary products. For `syrk!`, `herk!`, `syr2k!`,
 `her2k!` and `gemmt!` the threshold is eight times as large, counting
-`n*n*k` products. Symmetric and Hermitian products on `Matrix` operands
-borrow below that threshold with unprofiled Fast, from orders that depend on
+`n*n*k` products. Symmetric and Hermitian products with unprofiled Fast
+borrow below that threshold on `Matrix` operands and, on AArch64, on strided
+matrices with row stride two, from orders that depend on
 the architecture, the side, the element type and the other dimension of the
 product, listed in the
 [Fast policy reference](fast_policy.md). A task allocates the vector on first use and grows it

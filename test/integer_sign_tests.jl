@@ -1,6 +1,7 @@
 # Signed and unsigned machine integers promote to an unsigned compute type,
-# which holds no negative element. The entries reject the combination before
-# any write.
+# which holds no negative element. The entries that compute in that type
+# reject the combination before any write. `copy!` with `Reference()` assigns
+# elements instead (test/entry_validation_tests.jl).
 
 @testitem "integers: signed with unsigned arrays are rejected before a write" tags = [:contracts] begin
     const IB = InnerBLAS

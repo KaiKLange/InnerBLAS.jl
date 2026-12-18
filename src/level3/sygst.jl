@@ -23,6 +23,19 @@ uses [`Fast`](@ref). Use `default_algorithm(hegst!, A, B)` for reproducible
 arithmetic. `Blocked` reduces diagonal blocks separately and requires a
 compute type that can represent halves.
 
+An explicit `alg` is an algorithm of the two calls that the reduction
+applies. For `itype == 1` these are solves of [`trsm!`](@ref): `Reference()`,
+`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`; `Vectorized`
+raises an `ArgumentError`. For `itype == 2` and `3` they are products of
+[`trmm!`](@ref): `Reference()`, `Widened{F}(Reference())`, `Checked` and
+`Saturating` for machine integers, or `Vectorized`; `Unpacked`, `Packed`
+and `BySize` select the default algorithm of `trmm!` for the compute type.
+`Widened{F}(Fast())` selects the widened reference composition.
+`Blocked(nb, update, solve)` takes one of these algorithms as `solve`. Its
+`update`, which `hemm!` and `her2k!` run, is `Reference()`,
+`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`.
+[`rounding_depth`](@ref)`(hegst!, alg, T, itype, n)` gives the depth.
+
 Raises an `ArgumentError` for an `itype` other than 1, 2 or 3, an invalid
 flag or algorithm, or a workspace of fewer bytes than the query, a
 `DimensionMismatch` unless `A` and `B` are square of one order, and the

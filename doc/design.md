@@ -2737,8 +2737,8 @@ the following rules.
    Other kernels accept a tuned profile explicitly.
    The plain entry points share three decisions in `src/plain.jl`.
    `plain_algorithm` selects the policy. `takes_task_workspace` compares the
-   kernel's work with its threshold. Its array overload also recognizes SYMM
-   and HEMM calls on `Matrix` operands with unprofiled Fast by a shape rule
+   kernel's work with its threshold. Its array overloads also recognize SYMM
+   and HEMM calls with unprofiled Fast. `Matrix` operands follow a shape rule
    (`symm_task_shape`): on x86-64, an other dimension of at least the order
    from order 8 (12 for Float32 on the right), or of at least half the order
    from order 12; elsewhere, square products from an order that depends on

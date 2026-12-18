@@ -51,7 +51,9 @@ Raise an `ArgumentError` unless a kernel with optimized implementations can
 run `alg` on `arrays`: the reference algorithms (`Reference`,
 `Widened{F}(Reference())`, and `Checked` and `Saturating` for machine
 integers and their complex types) unless signed and unsigned machine
-integers are mixed; `Vectorized` for arrays of one element type among the
+integers are mixed, except that `Reference()` runs the movement kernels
+`copy!`, `swap!` and `fill!` on any arrays, since they assign elements
+without a promoted compute type; `Vectorized` for arrays of one element type among the
 BLAS types (`check_vectorized`); `Streaming` for `copy!`, `fill!`, `gemv!`,
 `gemv_batch!`, `symv!` and `hemv!` on such arrays;
 `Widened{F}(Vectorized{W,U}())` for the kernels of
@@ -96,8 +98,8 @@ end
 
 # Signed and unsigned machine integers promote to an unsigned type, which
 # holds no negative element: the conversion of such an element would raise an
-# `InexactError` after part of the output is written, so the combination is
-# rejected for every value.
+# `InexactError` after part of the output is written, so the kernels that
+# compute in the promoted type reject the combination for every value.
 check_integer_signs(::Algorithm) = nothing
 function check_integer_signs(alg::Algorithm, arrays::AbstractArray...)
     T = real(compute_type(alg, arrays...))
