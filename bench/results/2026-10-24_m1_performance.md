@@ -93,8 +93,8 @@ the reference order instead. Fast expresses packing thresholds as policy inputs.
 
 Conversely, the automatic packing decision at the measured revision for complex transposed
 TRMM costs about 28% at 128 and 12% at 512 relative to the no-workspace path.
-The [packing predicate](../../src/level3/trmm_packed.jl) uses the order cutoff
-64 for eligible left-side calls. These measurements do not cover narrow
+The packing predicate of the measured revision (`src/level3/trmm_packed.jl`
+there) uses the order cutoff 64 for eligible left-side calls. These measurements do not cover narrow
 rectangular outputs, right-side multiplication, upper triangles or adjoints.
 Their differences are specific to the sampled types, flags and shapes.
 
