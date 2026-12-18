@@ -329,6 +329,11 @@ explicit algorithm or an explicit `Fast` choice.
   with active scalars, multiple directions and nested differentiation.
   Measure warmed costs on larger matrices and remove the added allocations
   before changing the rules.
+- Archive the measured files of the two M1 compilation studies of December 17
+  ([images and first use](../bench/results/2026-12-17_m1_compilation/README.md),
+  [follow-up](../bench/results/2026-12-17_m1_compilation_followup/README.md))
+  on the branch `records`, from the measuring host or from a repeat of
+  their commands. The branch holds no data for them.
 - Measure the [shared N/T diagonal solve](../bench/results/2026-12-17_m1_trsm_nt/README.md)
   on x86. Check the image saving and warmed public TRSM calls, including
   ComplexF32 with two and six right-hand sides.

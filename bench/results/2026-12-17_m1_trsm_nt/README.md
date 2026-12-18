@@ -2,9 +2,11 @@
 
 The [experimental patch](nt.patch) saves **2.53 MB (0.52%)** in the
 four-type package library. Public `Fast()` calls took 0.9951–1.0003 times
-the original time across four paired grids. Keeping conjugate transpose
-(C) specialized avoided the [earlier 5% regression](../2026-12-17_m1_compilation_followup/README.md#sharing-the-complex-trsm-solve)
-at orders 33 and 37. The M1 results support trying the patch on x86.
+the original time across four paired grids. The patch keeps conjugate
+transpose (C) specialized, and these grids do not show the [5% slowdown of the fully shared solve](../2026-12-17_m1_compilation_followup/README.md#sharing-the-complex-trsm-solve)
+at orders 33 and 37. Both experiments have one build per tree, so neither
+result separates the solve from code placement. The M1 results support
+trying the patch on x86.
 The production kernel still uses separate solves.
 
 ## What shares code
@@ -116,8 +118,9 @@ endpoint FMA peaks differed by less than 1% between images in each pair.
 Of 36 grids, 28 exceeded the drift limit, often on memory bandwidth.
 After five consecutive misses the next attempt used a fresh process.
 In one rejected process the ComplexF32 two-column T and C driver calls
-were unusually slow. For example, 33 × 2 lower T with unit diagonal took
-415 ns against 314 ns, while public Fast took 317 ns against 318 ns.
+were unusually slow. For example, the median time of 33 × 2 lower T with
+unit diagonal was 414–427 ns in its five grids against 314 ns, while that
+of public Fast was 319–322 ns against 318 ns.
 The median driver ratio across the 24 such T and C cases was 0.982–1.001
 in the four qualifying pairs. The cause of the isolated effect is unknown.
 All processes used the same two native images. Independent builds and

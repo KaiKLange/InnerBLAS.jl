@@ -93,7 +93,10 @@ the control.
 The rejected sessions support the direction of the larger effects.
 For example, the one-caller changed SYMV medians were 0.608–0.613 and
 the derivative medians were 0.828–0.829. These are sensitivity checks
-on identical inputs. Only one process per grid qualified on one M1.
+on identical inputs. Only one process per grid qualified on one M1, and
+every arm ran from one package image. The paired arms share that image's
+code placement; another build can move the smaller margins, such as the
+TRSV copy rule's.
 
 ## Reproduction
 

@@ -10,7 +10,7 @@ import tomllib
 assert __debug__
 here = Path(__file__).resolve().parent
 raw = Path(sys.argv[1]) / "raw"
-probe = Path("bench/results/2026-12-17_m1_compilation_followup/probe.jl")
+probe = here.parent / "2026-12-17_m1_compilation_followup" / "probe.jl"
 sources = {"base": "005cf13fecd39df6785fd47f65d00829a5661bb580757c69be0222564db04aee",
            "nt": "c358c9ca60b681dd074b23d7c7aab88ff49b70db40119e759c0bac36a7dae035"}
 types = ("ComplexF32", "ComplexF64")

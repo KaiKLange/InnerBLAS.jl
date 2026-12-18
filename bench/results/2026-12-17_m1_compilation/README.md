@@ -156,6 +156,10 @@ image-inspection child before collecting timings. Record that child's
 
 ## Reproduction
 
+The branch `records` holds no data files of this study. The runs wrote
+their output to the temporary directory `$out` on the measuring host.
+Repeat the commands below to check a number of this report.
+
 Run from the repository root with the benchmark project instantiated.
 The revision containing this report has the same package source as the
 measured checkout. Use Julia 1.13.0, Python 3.11 or newer with assertions

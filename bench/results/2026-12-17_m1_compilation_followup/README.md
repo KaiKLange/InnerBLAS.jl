@@ -245,11 +245,18 @@ Keep the existing solve. The lower-triangular conjugate-transpose cases
 with six right-hand sides and a nonunit diagonal slowed by about 5% in
 all four pairs. On AC the order-33 times rose from 863 to 908 ns and
 from 859 to 907 ns. At order 37 they rose from 1,066 to 1,128 ns and
-from 1,057 to 1,106 ns. The [N/T experiment](../2026-12-17_m1_trsm_nt/README.md)
+from 1,057 to 1,106 ns. All four pairs time the same two images, one
+build per tree. They repeat the measurement and not the code placement, so
+they do not separate a 5% cost of the shared solve from the placement of
+one build. The [N/T experiment](../2026-12-17_m1_trsm_nt/README.md)
 keeps C specialized and measures both the internal driver and public calls
 on the M1.
 
 ## Reproduction
+
+The branch `records` holds no data files of this study. The runs wrote
+their output to the temporary directory `$out` on the measuring host.
+Repeat the commands below to check a number of this report.
 
 Use macOS with an Apple M1, the command line tools, Python 3.11 or newer
 with assertions enabled, and Julia 1.13.0. The package source of this

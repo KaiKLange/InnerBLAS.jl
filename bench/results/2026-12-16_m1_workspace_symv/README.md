@@ -71,6 +71,8 @@ Arm order was shuffled on odd passes and reversed on even passes. Callers synchr
 Use a clean checkout of the measured revision and point `study` to this report directory outside that checkout. Instantiate the bench environment with automatic precompilation disabled. Use Julia 1.13.0 with no matching cached InnerBLAS image and Python 3.11 or later. Run from the checkout root. The last letter distinguishes fresh processes.
 
 ```sh
+study=/path/to/bench/results/2026-12-16_m1_workspace_symv
+out=$(mktemp -d)
 export JULIA_CPU_TARGET=native JULIA_IMAGE_THREADS=1
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 julia --project=bench -e 'using Pkg; Pkg.instantiate(; allow_autoprecomp=false)'
