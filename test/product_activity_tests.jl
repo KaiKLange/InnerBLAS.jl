@@ -16,11 +16,16 @@
     @test iszero(only(C.dval))
     X = Const(ones(ComplexF64, 1, 1))
     for (f, flags) in ((IB.gemm!, (N, N)), (IB.symm!, (Const('L'), Const('U'))),
-                       (IB.gemv_batch!, (N,)), (IB.gemv!, (N,)))
-        operand = f === IB.gemv! ? ones(ComplexF64, 1) : ones(ComplexF64, 1, 1)
-        Z = Duplicated(zero(operand), fill(complex(Inf, 3.), size(operand)))
-        pull(f, flags..., Const(1.), X, Const(operand), Const(2.), Z, Const(IB.Reference()))
-        @test only(Z.dval) == complex(Inf, 6.)
+                       (IB.gemv_batch!, (N,)), (IB.gemv!, (N,)), (IB.symv!, (Const('L'),)),
+                       (IB.hemv!, (Const('L'),)))
+        vector = f in (IB.gemv!, IB.symv!, IB.hemv!)
+        operand = vector ? ones(ComplexF64, 1) : ones(ComplexF64, 1, 1)
+        # Without an algorithm, hemv! takes its direct branch.
+        for alg in (vector ? ((Const(IB.Reference()),), ()) : ((Const(IB.Reference()),),))
+            Z = Duplicated(zero(operand), fill(complex(Inf, 3.), size(operand)))
+            pull(f, flags..., Const(1.), X, Const(operand), Const(2.), Z, alg...)
+            @test only(Z.dval) == complex(Inf, 6.)
+        end
     end
     for db in (0., 1e-100)
         Y = Duplicated(fill(NaN32, 1, 1), fill(NaN32, 1, 1))

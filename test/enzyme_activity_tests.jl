@@ -206,6 +206,23 @@ end
         EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
                             Const('N'), Const('N'), Duplicated(1.0, α), Const(ones(T, 1, 1)), B)
         @test only(B.dval) == one(T)
+        if T <: Complex && iszero(α)
+            # A real α and dα stay real, as in the primal: an infinite
+            # component of dB or B leaves the other component finite. An α
+            # of one does not multiply. The unit diagonal takes the
+            # right-hand side without a division.
+            for (αarg, b, db, expected) in
+                ((Duplicated(2.0, 0.0), one(T), T(Inf, 3), T(Inf, 6)),
+                 (Const(2.0), one(T), T(3, -Inf), T(6, -Inf)),
+                 (Duplicated(2.0, 1.0), T(Inf, 5), T(0, 1), T(Inf, 7)),
+                 (Const(1.0), one(T), T(Inf, 3), T(Inf, 3)),
+                 (Const(one(T)), one(T), T(Inf, 3), T(Inf, 3)))
+                B = Duplicated(fill(b, 1, 1), fill(db, 1, 1))
+                EnzymeRules.forward(fwd, Const(IB.trsm!), Duplicated, Const('L'), Const('L'),
+                                    Const('N'), Const('U'), αarg, Const(ones(T, 1, 1)), B)
+                @test only(B.dval) === expected
+            end
+        end
         # A nonzero dα keeps the solve: dX = dα op(A)⁻¹ B, without dB and dA.
         L = randn(rng, T, n, n)
         foreach(i -> (L[i, i] += 3), 1:n)

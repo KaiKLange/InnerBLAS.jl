@@ -15,8 +15,12 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         alg = trsm_derivative_algorithm(
             derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), B.val), rest), s)
         T = IB.compute_type(alg, value(A), B.val)
+        # The scale and its tangent as the primal converts the scale: a real
+        # factor stays real. Complex multiplication would form 0 * Inf in
+        # the other component of a nonfinite B or dB.
+        a = IB.convert_scalar(:trsm!, :α, T, value(α))
+        dα = α isa Dup ? IB.convert_scalar(:trsm!, :α, T, α.dval) : zero(real(T))
         # Preserve the original right-hand side only for a nonzero tangent.
-        dα = α isa Dup ? convert(T, α.dval) : zero(T)
         Bold = IB.exact_zero(dα) ? nothing : copy(B.val)
     end
     primal_call(() -> IB.trsm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
@@ -27,7 +31,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         # A zero α gives the solution zero without reading A or B. With a
         # zero or constant dα the tangent is then zero also for a singular
         # or nonfinite A and for nonfinite dA, B and dB, without a solve.
-        if IB.exact_zero(convert(T, value(α))) && Bold === nothing
+        if IB.exact_zero(a) && Bold === nothing
             fill!(dX, zero(eltype(dX)))
             return forward_return(config, B)
         end
@@ -41,11 +45,12 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         # underflow the terms before the solve.
         R = convert(Matrix{T}, dX)
         R === dX && (R = copy(R))
-        scale_matrix!(T, convert(T, value(α)), R)
+        # The primal does not multiply by an α of one.
+        IB.exact_one(a) || scale_matrix!(T, a, R)
         Bold === nothing || (R .+= dα .* Bold)
         # A zero α gives the solution zero without reading A, so the term of
         # dA is zero also for a nonfinite dA.
-        if A isa Dup && !IB.exact_zero(convert(T, value(α)))
+        if A isa Dup && !IB.exact_zero(a)
             lower = uplo.val == 'L' || uplo.val == 'l'
             unit = d == 'U' || d == 'u'
             W = IB.trmm!(s, u, t, 'N', one(real(T)), triangle_copy(A.dval, lower, unit),
