@@ -312,6 +312,8 @@ explicit algorithm or an explicit `Fast` choice.
   noncontiguous matrix operands. Compare normalizing the [stepped index types](../bench/results/2026-12-17_m1_compilation_followup/README.md#stepped-operands)
   with compiling each layout separately, including warmed throughput.
   At orders 2–4, compare complex canonical addressing with direct view access.
+  Check the [order-2 ComplexF64 Split timings](../bench/results/2026-12-17_m1_compilation_followup/README.md#explicit-split)
+  across code placements and input alignments in fresh processes.
 - Test the [Enzyme rule boundary](../bench/results/2026-12-17_m1_compilation_followup/README.md#enzyme)
   with active scalars, multiple directions and nested differentiation.
   Measure warmed costs on larger matrices and remove the added allocations
@@ -319,7 +321,6 @@ explicit algorithm or an explicit `Fast` choice.
 - Test sharing the [complex left TRSM solve](../bench/results/2026-12-17_m1_compilation_followup/README.md#sharing-the-complex-trsm-solve)
   for N and T while keeping C specialized. Recheck ComplexF32 orders 33
   and 37 with six right-hand sides, public calls and full image size.
-  Repeat the M1 throughput comparisons on AC with Low Power Mode off.
 - Repeat the breakdown of the [Xeon image study](../bench/results/2026-11-26_image_size.md)
   on the current workload: that study used `e2157bf`, which precompiled
   implicit wide tiles for additional Level 3 kernels, and the current native

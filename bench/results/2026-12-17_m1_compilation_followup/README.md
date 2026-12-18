@@ -7,10 +7,11 @@ rules unchanged.
 
 These measurements use `fb2e5223` on an 8 GB Apple M1, macOS 14.4.1, Julia
 1.13.0, native target, one image partition and one Julia and BLAS thread.
-The regular image was built on AC. Later measurements ran on battery in
-Low Power Mode. Other applications were running. Treat times as local
-observations, especially between processes. The build times span different
-power states and cannot measure the cost of compression. Sizes use decimal MB.
+The regular image was built on AC. The other builds and initial experiments
+ran on battery in Low Power Mode. The Split and TRSM repeats used the same
+images on AC with Low Power Mode off. Other applications were running.
+The build times span different power states and cannot measure the cost of
+compression. Sizes use decimal MB.
 
 ## Explicit Split
 
@@ -22,33 +23,53 @@ shrank by 592 bytes. Both images contained 94,139 code instances and 64,023
 distinct inferred strings. The only change in the inferred byte counts was
 128 fewer bytes attributed to `congruence_kernel!`.
 
-| First-call compilation in two fresh processes (s) | Baseline on AC | Rebuilt on battery | Compressed on battery |
-|---|---:|---:|---:|
-| Dense Float64 GEMM | 0, 0 | 0, 0 | 0, 0 |
-| Float64 Split SYCONG | 0.057, 0.059 | 0.091, 0.094 | 0.090, 0.092 |
-| ComplexF64 Split SYCONG | 4.49, 4.37 | 0.512, 0.476 | 0.454, 0.468 |
+| First-call compilation in two fresh processes (s) | Baseline on AC | Rebuilt on AC | Rebuilt on battery | Compressed on battery |
+|---|---:|---:|---:|---:|
+| Dense Float64 GEMM | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Float64 Split SYCONG | 0.057, 0.059 | 0.060, 0.058 | 0.091, 0.094 | 0.090, 0.092 |
+| ComplexF64 Split SYCONG | 4.49, 4.37 | 0.318, 0.297 | 0.512, 0.476 | 0.454, 0.468 |
 
 The [same order-37 calls](../2026-12-17_m1_compilation/cold.jl) use
 `Split(Fast())`, caller workspace and real scalars. Neither new library
 required second-call compilation or warmed allocation. The maximum relative
-error was 5.58e-16. The earlier same-power comparison of both driver
-representations also found a large reduction for ComplexF64. The Float64
-difference in this table includes the power change.
+error was 5.58e-16. On AC, mean ComplexF64 compilation fell from 4.43 s
+to 0.31 s (93%). Float64 stayed near 0.06 s.
 
 [Public calls](split_warm.jl) on both revisions agreed bit for bit for
 32 combinations of SYCONG and HECONG, Float64 and ComplexF64, both orientations,
 and orders 2, 16, 37 and 97. All were allocation-free after warmup. The
-baseline ran on AC. The four separate attempts with the rebuilt image had
-23–51% calibration drift on battery, so their times were excluded.
+baseline ran on AC. None of four battery attempts and only one of nine AC
+attempts with the rebuilt image met the 5% calibration drift limit. The
+retained AC runs had 3.81% and 4.53% drift. The median across cases of
+the ratios of the two 11-sample medians was 0.998. These separate runs
+were several hours apart.
 
 The [paired check](paired.jl) instead runs the old and new update functions
 on the same arrays in one process, alternating order for 16 rounds per case.
 It includes argument and workspace checks and excludes the outer character
 flag conversion. The two methods share all numerical kernels. All 32 results
 again matched, with maximum relative error 9.17e-16 and zero warmed allocation.
-Calibration drift was 3.45%. The median across cases of the median paired
-new/old time ratio was 0.999, with a range of 0.962–1.005. This supports
-the compilation change without establishing a throughput gain.
+On battery the median across cases of the median paired new/old time ratio
+was 0.999, with a range of 0.962–1.005 and 3.45% drift. On AC, one of
+16 attempts met the limit. Its median was 1.001 with 4.25% drift. Three
+order-2 ComplexF64 cases were 12–22% slower in that process.
+
+The `--public` variant pairs the full character wrappers on the same
+buffers. It loads the old wrapper, update and driver under private names
+from `1beb5537` and calls the installed entry point for the new path.
+Two of eight attempts in three fresh processes met the drift limit. Each
+cell below is a ratio of elapsed times, so values above one favor the old
+path. The range covers the 24 cases at orders 16, 37 and 97.
+
+| AC process | Drift | Median over 32 cases | Range at orders 16–97 | ComplexF64 order 2 SYCONG N | ComplexF64 order 2 HECONG C |
+|---|---:|---:|---:|---:|---:|
+| 2 | 1.81% | 0.9995 | 0.992–1.008 | 0.967 | 0.890 |
+| 3 | 1.68% | 1.0030 | 0.989–1.015 | 1.277 | 1.337 |
+
+The larger cases show little change. Order 2 remains sensitive to the
+process. For example, median HECONG C time for the new path was 168 ns
+in both processes, while the old path took 189 and 125 ns. A slowdown at
+this order cannot be attributed to the tag from these measurements alone.
 
 ## The budget harness
 
@@ -202,21 +223,32 @@ need to share the generator as well.
 
 The full images passed the same 504 cases per seed, with the same output
 hashes as the process-local runs. We retained the first attempt with at
-most 5% drift for each image and seed. The regular image needed a retry in
-the first pair. The shared image needed three retries in the second, so
+most 5% drift for each image and seed. On battery the regular image needed
+a retry in the first pair. The shared image needed three retries in the second, so
 both retained pairs measured the regular image first. The four retained
 drifts were 2.42%, 2.20%, 0.53% and 0.43%.
 
-| Seed | Median shared/original time | 10th–90th percentiles | ComplexF32, 33 × 6, L/C/N | ComplexF32, 37 × 6, L/C/N |
-|---|---:|---:|---:|---:|
-| 18731 | 0.999 | 0.988–1.010 | 1.054 | 1.051 |
-| 20118 | 0.997 | 0.985–1.009 | 1.052 | 1.046 |
+On AC the retained runs used opposite process orders. For seed 18731 the
+regular and shared images passed on the first attempt (2.43% and 2.18%
+drift). For seed 20118 the shared image passed on attempt two (3.80%),
+then the regular image on attempt three (1.87%). All four grids matched
+the earlier result hashes and allocated zero bytes in the warmed driver.
+
+| Power | Seed | Median shared/original time | 10th–90th percentiles | ComplexF32, 33 × 6, L/C/N | ComplexF32, 37 × 6, L/C/N |
+|---|---:|---:|---:|---:|---:|
+| Battery | 18731 | 0.999 | 0.988–1.010 | 1.054 | 1.051 |
+| Battery | 20118 | 0.997 | 0.985–1.009 | 1.052 | 1.046 |
+| AC | 18731 | 1.002 | 0.993–1.016 | 1.051 | 1.059 |
+| AC | 20118 | 1.000 | 0.988–1.014 | 1.056 | 1.046 |
 
 Keep the existing solve. The lower-triangular conjugate-transpose cases
 with six right-hand sides and a nonunit diagonal slowed by about 5% in
-both pairs. A narrower experiment could share the unconjugated N and T
+all four pairs. On AC the order-33 times rose from 863 to 908 ns and
+from 859 to 907 ns. At order 37 they rose from 1,066 to 1,128 ns and
+from 1,057 to 1,106 ns. A narrower experiment could share the N and T
 routes and leave C specialized. The grid measures an internal tile driver.
 It does not establish the effect on full public calls or other targets.
+
 ## Reproduction
 
 Use macOS with an Apple M1, the command line tools, Python 3.11 or newer
@@ -226,6 +258,9 @@ paired probe. Instantiate the root, benchmark and
 [AD environment](../2026-11-28_m1_ad_budgets/environment/Project.toml)
 projects. Run from the repository root. Use one power mode throughout a
 comparison. Allow macOS to report process and cache information.
+For AC repeats check `pmset -g batt` and `pmset -g live` before and after
+each process. Require AC and `lowpowermode 0`. Use separate output directories
+for different power modes so a previous stable run cannot enter a comparison.
 
 ```sh
 study="$PWD/bench/results/2026-12-17_m1_compilation"
@@ -242,6 +277,10 @@ python3 "$here/run.py" "$out" "$j" plain views
     "$here/split_warm.jl" "$out/raw/public"
 "$j" --project=bench --startup-file=no -t1 --compiled-modules=strict \
     "$here/paired.jl" "$out/raw/paired"
+for run in 1 2 3; do
+    "$j" --project=bench --startup-file=no -t1 --compiled-modules=strict \
+        "$here/paired.jl" --public "$out/raw/paired-entry$run"
+done
 
 env JULIA_DEPOT_PATH="$out/compressed/depot:$HOME/.julia:" \
     /usr/bin/time -p "$j" --project=bench --startup-file=no -t1 --compress-sysimage=yes \
@@ -260,6 +299,11 @@ repeat the independent baseline, run the original study's four-type build,
 census and cold probes at `1beb5537` in another checkout and first depot.
 Run this report's `split_warm.jl` there too. Match public cases by operation,
 element type, order and flag. Compare `bits` before comparing times.
+For each paired process take the first record with complete calibration,
+the expected power mode at both ends and drift at most 0.05. Match the
+image digest to `all.toml`. In each case take the median of the 16
+roundwise ratios `new[i] / old[i]` before summarizing across cases.
+Use a fresh prefix for each retry.
 
 For the budget smoke check, use a temporary copy with the root
 `Project.toml`, `src` and benchmark project, manifest and scripts. Set

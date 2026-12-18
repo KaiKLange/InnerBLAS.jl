@@ -1,5 +1,6 @@
 # Compare explicit Split on identical buffers in one process. Materialize the
-# two old methods under private names. Both paths use the loaded arithmetic.
+# old methods under private names. Both paths use the loaded arithmetic.
+# Pass --public before the output prefix to include the character wrappers.
 using InnerBLAS, LinearAlgebra, Random, SHA, TOML
 const IB = InnerBLAS
 module Cal
@@ -7,17 +8,29 @@ include(joinpath(pwd(), "bench", "harness.jl"))
 end
 BLAS.set_num_threads(1)
 Cal.check_measurement_settings()
+const public_call = length(ARGS) == 2 && first(ARGS) == "--public"
+public_call && popfirst!(ARGS)
+const prefix = only(ARGS)
 
 function old_method(file, name)
     path = "16c97dd7:src/level3/congruence/" * file * ".jl"
     s = read(`git show $path`, String)
-    i = first(findfirst("function " * name * "(", s))
+    # For sycong! and hecong! the last definition takes an explicit algorithm.
+    i = first(findlast("function " * name * "(", s))
     return first(split(s[i:end], "\nend\n")) * "\nend\n"
 end
 old = old_method("driver", "congruence_kernel!") * old_method("entry", "congruence_update!")
 @assert occursin("alg isa Split ? :split", old)
 Base.include_string(IB, replace(old, "congruence_update!"=>"symbol_update!",
                                "congruence_kernel!"=>"symbol_driver!"), "symbol_driver.jl")
+if public_call
+    for name in ("sycong!", "hecong!")
+        wrapper = old_method("entry", name)
+        @assert occursin("alg::Algorithm", wrapper)
+        Base.include_string(IB, replace(wrapper, "function $name"=>"function symbol_$name",
+                                       "congruence_update!"=>"symbol_update!"), "symbol_entry.jl")
+    end
+end
 
 function fixture(T, n, herm, trans)
     rng = Xoshiro(20261217 + n)
@@ -29,14 +42,19 @@ function fixture(T, n, herm, trans)
     H = herm ? Hermitian(A, :U) : Symmetric(A, :U)
     V = herm ? adjoint(U) : transpose(U)
     ref = trans == 'N' ? a * U * H * V : a * V * H * U
+    if public_call
+        args = ('L', trans, 'U', a, A, U, b, C, ws, alg)
+        return checked(args, C, ref, herm ? IB.symbol_hecong! : IB.symbol_sycong!,
+                       herm ? IB.hecong! : IB.sycong!)
+    end
     k = herm ? :hecong! : :sycong!
     args = (k, Val(herm), IB.Lower(), trans, IB.Upper(), a, A, U, b, C, ws, alg)
-    return checked(args, C, ref)
+    return checked(args, C, ref, IB.symbol_update!, IB.congruence_update!)
 end
 
-function checked(args, C, ref)
-    before = () -> IB.symbol_update!(args...)
-    after = () -> IB.congruence_update!(args...)
+function checked(args, C, ref, original::F, current::G) where {F,G}
+    before = () -> original(args...)
+    after = () -> current(args...)
     before()
     expected = copy(C)
     fill!(C, zero(eltype(C)))
@@ -86,10 +104,10 @@ function measure()
         drift = Cal.calibration_drift(before,after)
         rows = [Dict("case"=>join(cases[i],"/"), "bits"=>x.bits, "error"=>x.err,
                      "old"=>old_ns[i], "new"=>new_ns[i]) for (i,x) in enumerate(fs)]
-        file = only(ARGS) * "-$attempt.toml"
+        file = prefix * "-$attempt.toml"
         @assert !isfile(file)
         open(file,"w") do io
-            TOML.print(io,Dict("image"=>hash,"before"=>before,"after"=>after,
+            TOML.print(io,Dict("image"=>hash,"public"=>public_call,"before"=>before,"after"=>after,
                                "drift"=>drift,"rows"=>rows))
         end
         @show attempt drift
