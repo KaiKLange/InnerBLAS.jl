@@ -245,9 +245,9 @@ Keep the existing solve. The lower-triangular conjugate-transpose cases
 with six right-hand sides and a nonunit diagonal slowed by about 5% in
 all four pairs. On AC the order-33 times rose from 863 to 908 ns and
 from 859 to 907 ns. At order 37 they rose from 1,066 to 1,128 ns and
-from 1,057 to 1,106 ns. A narrower experiment could share the N and T
-routes and leave C specialized. The grid measures an internal tile driver.
-It does not establish the effect on full public calls or other targets.
+from 1,057 to 1,106 ns. The [N/T experiment](../2026-12-17_m1_trsm_nt/README.md)
+keeps C specialized and measures both the internal driver and public calls
+on the M1.
 
 ## Reproduction
 

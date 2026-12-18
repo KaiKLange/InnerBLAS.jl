@@ -318,9 +318,9 @@ explicit algorithm or an explicit `Fast` choice.
   with active scalars, multiple directions and nested differentiation.
   Measure warmed costs on larger matrices and remove the added allocations
   before changing the rules.
-- Test sharing the [complex left TRSM solve](../bench/results/2026-12-17_m1_compilation_followup/README.md#sharing-the-complex-trsm-solve)
-  for N and T while keeping C specialized. Recheck ComplexF32 orders 33
-  and 37 with six right-hand sides, public calls and full image size.
+- Measure the [shared N/T diagonal solve](../bench/results/2026-12-17_m1_trsm_nt/README.md)
+  on x86. Check the image saving and warmed public TRSM calls, including
+  ComplexF32 with two and six right-hand sides.
 - Repeat the breakdown of the [Xeon image study](../bench/results/2026-11-26_image_size.md)
   on the current workload: that study used `e2157bf`, which precompiled
   implicit wide tiles for additional Level 3 kernels, and the current native

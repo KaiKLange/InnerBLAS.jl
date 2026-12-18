@@ -1,0 +1,17 @@
+--- a/src/level3/trsm/tile.jl
++++ b/src/level3/trsm/tile.jl
+@@ -161,6 +161,14 @@
+         return nothing
+     end
+     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
++    # A single vector has no later vectors to update. Only the scalar
++    # diagonal-block loads need the strides. Keep conjugation specialized.
++    if T <: Complex && R == 1 && NR > 1 && W * sizeof(real(T)) <= 64 &&
++       c isa ColumnPanel && d isa Union{ColumnPanel,TransposedPanel} &&
++       form isa TileProduct{false,false,false}
++        d = d isa ColumnPanel ? StridedPanel{T}(d.p, 1, d.cs) :
++                                StridedPanel{T}(d.p, d.ld, d.step)
++    end
+     trsm_solve_left!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
+     return nothing
+ end

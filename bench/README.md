@@ -795,6 +795,9 @@ compare the four-type, real-only and empty workloads, including the cost of
 stepped operands and complex congruences. The [follow-up measurements](results/2026-12-17_m1_compilation_followup/README.md)
 cover explicit `Split`, the budget harness, heap compression, view types,
 Enzyme rules and sharing the diagonal solve in complex TRSM.
+The [N/T comparison](results/2026-12-17_m1_trsm_nt/README.md) measures
+image size, first calls and warmed public TRSM calls with a separate
+conjugate-transpose solve.
 
 The [M1 catalogue comparison](results/2026-10-29_m1_compilation.md) records
 image-build time and cache size before and after sharing the core workload.
