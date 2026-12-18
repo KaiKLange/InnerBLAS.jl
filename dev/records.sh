@@ -94,6 +94,20 @@ tree_with() (
     GIT_INDEX_FILE=$index git write-tree
 )
 
+# Write the data files that the branch `$1` holds under the path `$2` into
+# the working tree. The archive is complete before a file is written: the
+# status of a pipeline is that of its last command, and `tar` accepts a
+# stream that ends between two entries.
+fetch_path() (
+    tmp=$(mktemp) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    git --literal-pathspecs archive "$1" -- "$2" > "$tmp" || {
+        echo "records: no complete archive of $2; nothing is written for it" >&2
+        exit 1
+    }
+    tar -xf "$tmp"
+)
+
 [ $# -ge 1 ] || usage
 command=$1
 shift
@@ -105,7 +119,7 @@ case "$command" in
         for path in "$@"; do
             path=${path%/}
             if git cat-file -e "$ref:$path" 2>/dev/null; then
-                git --literal-pathspecs archive "$ref" -- "$path" | tar -xf -
+                fetch_path "$ref" "$path"
             else
                 echo "records: the branch holds no data under $path" >&2
             fi

@@ -99,5 +99,27 @@
         rm(joinpath(results, "one", "a.tsv"))
         @test first(records("fetch", "bench/results/one")) == 0
         @test read(joinpath(results, "one", "a.tsv"), String) == "a\n"
+        # An archive that fails after writing whole entries is not extracted.
+        # The stand-in writes the stream up to the end of the first file.
+        write(joinpath(bin, "git"), """
+            #!/bin/sh
+            if [ "\$2" = archive ]; then
+                "\$REAL_GIT" "\$@" | head -c "\$WHOLE"
+                exit 128
+            fi
+            exec "\$REAL_GIT" "\$@"
+            """)
+        foreach(rm, (joinpath(results, "one", "a.tsv"), joinpath(results, "two", "b.tsv")))
+        stream = read(setenv(Cmd(`$git archive refs/heads/records -- bench/results`; dir=repo),
+                             env))
+        # The first file ends at the block boundary after its content.
+        first_end = 512 * cld(last(findfirst(codeunits("a\n"), stream)), 512)
+        @test first_end < length(stream)
+        @test first(records("fetch", "bench/results"; path=bin * ":" * ENV["PATH"],
+                            REAL_GIT=git, WHOLE=string(first_end))) != 0
+        @test !isfile(joinpath(results, "one", "a.tsv"))
+        @test !isfile(joinpath(results, "two", "b.tsv"))
+        @test first(records("fetch", "bench/results")) == 0
+        @test read(joinpath(results, "two", "b.tsv"), String) == "b\n"
     end
 end
