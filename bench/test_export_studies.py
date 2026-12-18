@@ -79,6 +79,11 @@ class ExportStudies(unittest.TestCase):
                 del bad["rows"][0][field]
                 with self.assertRaises(ValueError):
                     validate(bad, "fixture")
+            # A study row needs an error within its bound, whatever the flag of the bound.
+            bad = copy.deepcopy(data)
+            bad["rows"][0].update(check_flag="inconclusive", error_ratio=float("nan"))
+            with self.assertRaises(ValueError):
+                validate(bad, "fixture")
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

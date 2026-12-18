@@ -2,7 +2,12 @@
 import math
 
 
-def checked_row(record, row):
+def checked_row(record, row, bounded=False):
+    """Whether the row passed its numerical and allocation checks.
+
+    With `bounded`, the row must also hold a finite error ratio of at most
+    one, whatever the flag of its bound.
+    """
     if row.get("check_passed") is not True or "error" in row:
         return False
     level1 = (record.get("backend_config") == "explicit study variants"
@@ -19,4 +24,10 @@ def checked_row(record, row):
     if str(record.get("suite", "")).startswith("level2-") and "error_ratio" not in row:
         return False
     ratio = row.get("error_ratio", 0)
-    return type(ratio) in (int, float) and math.isfinite(ratio) and 0 <= ratio <= 1
+    if type(ratio) not in (int, float):
+        return False
+    # bench/check.jl passes a row whose bound is inconclusive or diagnostic
+    # unless the error is not finite: the ratio is then NaN or exceeds one.
+    if not bounded and row.get("check_flag") in ("inconclusive", "diagnostic"):
+        return not math.isinf(ratio) and not ratio < 0
+    return math.isfinite(ratio) and 0 <= ratio <= 1

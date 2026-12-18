@@ -180,6 +180,15 @@ class Checks(unittest.TestCase):
             self.assertEqual(queue.record_qualification(data),
                              ("calibrated_performance", case["valid"]), case)
         good = dict(header, rows=[{"check_passed": True, "allocated": False}])
+        # bench/check.jl passes an inconclusive or diagnostic bound with an undefined
+        # ratio or a ratio above one. The ratio decides for a justified bound, and an
+        # infinite ratio always fails.
+        for flag, ratio, valid in (("inconclusive", math.nan, True), ("diagnostic", 1.5, True),
+                                   ("ok", 1.0, True), ("ok", 1.5, False), ("loose", math.nan, False),
+                                   (None, math.nan, False), ("inconclusive", math.inf, False),
+                                   ("diagnostic", -1.0, False), ("diagnostic", "1", False)):
+            row = good["rows"][0] | {"error_ratio": ratio} | ({"check_flag": flag} if flag else {})
+            self.assertEqual(queue.record_qualification(dict(header, rows=[row]))[1], valid, row)
         for changes in ({"rows": []}, {"rows": [{}]}, {"rows": "invalid"}, {"rows": [42]},
                         {"failures": 1}, {"disturbed": True}, {"source_changed": True}):
             self.assertFalse(queue.record_qualification(good | changes)[1], changes)

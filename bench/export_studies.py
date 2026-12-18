@@ -33,7 +33,7 @@ def validate(r, path):
     require(r['source_changed'] is False and r['innerblas_dirty'] is False, path)
     require(r['rows'] or r['suite'] == 'calibration-stability', path)
     for row in r['rows']:
-        require(checked_row(r, row), (path, 'missing or failed checks'))
+        require(checked_row(r, row, bounded=True), (path, 'missing or failed checks'))
         for metric in ('seconds_min', 'seconds_median'):
             value = row.get(metric, row['seconds_min'])
             require(type(value) in (int, float) and math.isfinite(value) and value >= 0, path)
