@@ -305,7 +305,8 @@ end
 # a view holds a reference to its array, which the caller keeps in a frame:
 # the batch kernels pass the columns of the batch, and the compositions and
 # the QR pullback the part of the workspace after their intermediates.
-@testitem "contracts: entry points set up no GC frame" tags = [:contracts] setup = [
+# Coverage instrumentation can itself introduce GC frames.
+@testitem "contracts: entry points set up no GC frame" skip=(Base.JLOptions().code_coverage != 0) tags = [:contracts] setup = [
     KernelContracts,
 ] begin
     frames = Dict(:ger_batch! => [:plain, :algorithm], :gerc_batch! => [:plain, :algorithm],
