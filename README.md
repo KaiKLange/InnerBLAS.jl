@@ -25,10 +25,12 @@ Pkg.add(url="https://github.com/KaiKLange/InnerBLAS.jl")
 ```
 
 **Allow time for the first build.** Julia precompiles selected calls for
-`Float32`, `Float64`, `ComplexF32` and `ComplexF64`. If you mainly use
-`Float64`, you can reduce build time and memory use. Before installing,
-add the following to `LocalPreferences.toml` beside your application's
-`Project.toml` and start a new Julia process.
+`Float32`, `Float64`, `ComplexF32` and `ComplexF64`. On a Xeon W-2145 this
+build took about 17 minutes, used up to 9.7 GB of memory and wrote a
+library of 0.67 GB ([record](bench/results/2026-12-20_x86_fast_gemm/README.md#builds)).
+If you mainly use `Float64`, you can reduce build time and memory use.
+Before installing, add the following to `LocalPreferences.toml` beside your
+application's `Project.toml` and start a new Julia process.
 
 ```toml
 [InnerBLAS]
@@ -65,9 +67,9 @@ add the product to an existing result.
 | If you need… | Use |
 | --- | --- |
 | An ordinary call | Omit the algorithm. The primal kernel uses the `Fast` policy. |
-| Reproducible arithmetic | Pass the result of `IB.default_algorithm(kernel, T)` for a supported kernel and array type `T`. |
+| Reproducible arithmetic | Pass the result of `IB.default_algorithm(kernel, T)` for a supported kernel and element type `T`. |
 | A simple numerical reference | Pass `IB.Reference()` where supported. |
-| Higher compute precision | Use [`Widened`](doc/src/guide.md#widened-fast-policy) with a supported inner algorithm. Stores still round to the destination type. |
+| Higher compute precision | Use [`Widened`](doc/src/guide.md#algorithms) with a supported inner algorithm. Stores still round to the destination type. |
 | Machine-specific parameters | Choose a [profile](doc/src/guide.md#profiles-tuned-to-a-machine) once during setup and pass its algorithm to repeated calls. |
 
 **Omitting the algorithm and calling `default_algorithm` are different choices.**

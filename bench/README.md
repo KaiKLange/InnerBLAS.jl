@@ -557,7 +557,21 @@ prints reports. Unit tests cover timing policies, summaries, case records,
 failure records and small calibration sweeps. Jobs have a 90-minute limit.
 CI does not measure performance targets. Its only AArch64 job is the weekly
 and manual digest comparison; the AArch64 test suite and generated code need
-local checks.
+local checks. The branches of the kernels that apply on AArch64 only
+therefore run in no CI job.
+
+`.github/workflows/Coverage.yml` measures line coverage of `src` and `ext`
+in a separate weekly and manual workflow. Coverage instrumentation prevents
+the reuse of the package image, so 24 jobs with a 120-minute limit each run
+one shard of the default suite (`--shard=k/24`) with four threads and one
+worker. A job fails when its shard executes no source line. A final job
+merges the line counts of the shards, writes the covered fraction to the
+run summary and uploads the merged `lcov.info`. Test items that assert on
+GC frames or on LLVM memory copies skip those assertions under coverage,
+which changes the generated code. A worker that restarts at the memory
+threshold writes its line counts when it exits: in a local run with a
+restart before each of 36 test items, every worker process wrote its
+count files.
 
 ### 1.9 Concurrent callers
 

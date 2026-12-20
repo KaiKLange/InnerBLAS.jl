@@ -280,7 +280,7 @@ wrappers too, as in `trsm!('L', α, UpperTriangular(A), B)`.
 
 For complex data, `syrk!` and `syr2k!` accept `'N'` and `'T'`. Their
 Hermitian counterparts `herk!` and `her2k!` accept `'N'` and `'C'`
-and write a real diagonal. The rank-2k operations apply two triangular
+and write a real diagonal. The rank-2k operations run two `gemmt!`
 products in sequence, reusing the same workspace.
 
 Use `sycong!` or `hecong!` to change basis when `A` is symmetric or
@@ -788,7 +788,7 @@ chosen before the arrays exist.
 | --- | --- | --- |
 | `Reference()` | ordinary kernels | Plain loops with a specified arithmetic order. Often the only choice for types without an optimized path. |
 | `Fast([profile]; ...)` | kernels, batches, factorizations, compositions and direct pullbacks | Permits alternative schedules that can change the last bits. See [Fast policy](fast_policy.md). |
-| `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | Vectors of `W` elements. Depending on the kernel, `U` groups independent outputs or controls unrolling. |
+| `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | Vectors of `W` elements. Reductions keep `U` accumulators; in the other kernels `U` groups independent outputs or controls unrolling. |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!`, `gemv_batch!`, `symv!`, `hemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes; `symv!` and `hemv!` run as with `Vectorized{W,U}()` |
 | `Nrm2Sequential{W,U}()` | `nrm2`, `sumsq`, `nrm2_batch!` | another load schedule with the arithmetic of `Vectorized{W,U}` |
 | `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!`, the weighted products | register tiles of `R*W` rows and `NR` columns on the operands as stored |
@@ -948,9 +948,13 @@ product!(C, A, B, ws, policy)
 Within one release, a reproducible algorithm returns the same bits across
 supported machines when the inputs, resolved parameters, workspace choice
 and floating-point environment are the same. The sign and payload of NaNs
-produced by arithmetic are unspecified. On targets without hardware fused
-multiply-add, a software `fma` can be much slower while giving the same
-result. See [Compilation and startup](compilation.md) for CPU targets.
+produced by arithmetic are unspecified. Code compiled for a
+target without hardware fused multiply-add, such as the generic `x86-64`
+target, calls a software `fma` once per product and gives the same result.
+On a Xeon W-2145 that routine took about 58 ns per `Float64` product and
+2.6 ns per `Float32` product, so a `Float64` `gemm!` took 2,000 to 3,000
+times the time of OpenBLAS. See [Compilation and startup](compilation.md)
+for CPU targets.
 
 Ordinary primal calls without an algorithm use `Fast()`. Direct pullbacks
 without an algorithm use their reproducible default. For example,
@@ -1064,8 +1068,9 @@ end
 nothing # hide
 ```
 
-Here each loop iteration has its own workspace. Indexing by the problem
-keeps the workspace paired with its output even if a task changes threads.
+In the next example each loop iteration has its own workspace. Indexing by
+the problem keeps the workspace paired with its output even if a task
+changes threads.
 
 ```@example guide
 n = 256

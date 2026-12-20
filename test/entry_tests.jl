@@ -139,8 +139,8 @@ end
     @test IB.gemv!('T', 1.0, ones(3, 2), r, 0.0, zeros(2)) == [6, 6]
 end
 
-# Coverage counters change inlining and can introduce GC frames. Inspect LLVM
-# only in ordinary runs, but keep the allocation checks on views in both.
+# Coverage counters change inlining and can introduce GC frames, so the
+# items that only inspect LLVM are skipped under coverage.
 @testitem "entry points set up no GC frame" skip=(Base.JLOptions().code_coverage != 0) tags = [:other] begin
     # Keep allocating error construction outside the successful call path.
     # Check both the public default call and its explicit-algorithm entry.
@@ -182,6 +182,7 @@ end
     end
 end
 
+# Under coverage this item inspects no LLVM and keeps its allocation checks.
 @testitem "view entries of level 1 set up no GC frame" tags = [:other, :allocation] setup = [TestUtils] begin
     # The public methods that return a view argument call an out-of-line
     # checked function that returns nothing, and the Fast norms branch into

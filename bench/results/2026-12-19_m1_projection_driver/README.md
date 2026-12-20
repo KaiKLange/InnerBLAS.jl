@@ -38,8 +38,9 @@ two callers changed direction, from 11.2% faster to 3.3% slower.
 A third comparison ran projections alone, with the candidate first.
 In table order the reductions were 19.0%, 20.6%, 5.4%, 12.4%, 16.9%,
 14.4%, 8.5% and 15.6%. Calibration moved by at most 1.3% in that run,
-but the large one-caller ComplexF64 OpenBLAS control rose from 5,022
-to 5,938 µs between processes. Treat the exact percentages as estimates.
+but the large one-caller ComplexF64 OpenBLAS control took 5,938 µs in
+the candidate process, which ran first, and 5,022 µs in the baseline
+process. Treat the exact percentages as estimates.
 
 At 4,096 rows both types are close to OpenBLAS. At 16,384 rows the
 largest remaining gap is Float64. In the first run the candidate took
@@ -81,8 +82,9 @@ common slowdown more convincingly than small changes at a single width.
 With the same dense GEMM workload, the Julia 1.13.0 native package
 library grew from 63,609,008 to 63,708,992 bytes (+0.16%). One build
 per revision took 48.85 and 50.20 seconds respectively. These are focused
-images, excluding debug symbols. One sample cannot establish a compilation
-time change. The full package image and native x86 performance remain
+images, excluding debug symbols. [run.sh](run.sh) prints the build time and
+the library size to the terminal; the archived files do not hold them. One
+sample cannot establish a compilation time change. The full package image and native x86 performance remain
 unmeasured here.
 
 The [driver sweep](check.jl) compares all nine flag pairs, 31–33 rows,

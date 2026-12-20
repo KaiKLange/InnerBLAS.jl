@@ -38,6 +38,7 @@ different identifiers and need no commit translation.
 | `07896d102d` | [`146e230e6952`](https://github.com/KaiKLange/InnerBLAS.jl/commit/146e230e69521ea519726c2f38937d674375b75b) |
 | `079f9e88c7` | [`951b96a9af37`](https://github.com/KaiKLange/InnerBLAS.jl/commit/951b96a9af3756b6464958e7e661a698a601e01b) |
 | `07b51e22a7` | [`70bb714a192d`](https://github.com/KaiKLange/InnerBLAS.jl/commit/70bb714a192d4394330354c34ab29f3cd9d51f00) |
+| `07b6ab2c24` | [`cdb006771e20`](https://github.com/KaiKLange/InnerBLAS.jl/commit/cdb006771e206ae549548eb8010682a0627175fc) |
 | `0855502b6b` | [`3fea6516618d`](https://github.com/KaiKLange/InnerBLAS.jl/commit/3fea6516618d383881728787cd68581010a594fc) |
 | `09c106e934` | [`cee67771b3aa`](https://github.com/KaiKLange/InnerBLAS.jl/commit/cee67771b3aa269e92e409dc7b68a2d1abc3462a) |
 | `0e8c9800a2` | [`fcc269ca3a86`](https://github.com/KaiKLange/InnerBLAS.jl/commit/fcc269ca3a86c855f621f0cfbd7683093500502d) |
@@ -117,6 +118,7 @@ different identifiers and need no commit translation.
 | `9bd2b1051a` | [`cb3fd701164a`](https://github.com/KaiKLange/InnerBLAS.jl/commit/cb3fd701164a1cc076abe7a16960497b21985584) |
 | `a163270310` | [`cb7602f220a9`](https://github.com/KaiKLange/InnerBLAS.jl/commit/cb7602f220a92fc43123d5ebe6aa2ac672ccc5e3) |
 | `a25cbd52ed` | [`0d7847dc3ac5`](https://github.com/KaiKLange/InnerBLAS.jl/commit/0d7847dc3ac5b3ecce7b2a5ce0a28a21aa52d8b6) |
+| `a714a768c5` | [`7959da704cbc`](https://github.com/KaiKLange/InnerBLAS.jl/commit/7959da704cbc58bec6e86be812caa26b343fd236) |
 | `aa4635aa47` | [`82af6e03f35f`](https://github.com/KaiKLange/InnerBLAS.jl/commit/82af6e03f35f63413a0ecbfc61d991e53fa853f8) |
 | `aab22c4137` | [`bf2f79a6ff3e`](https://github.com/KaiKLange/InnerBLAS.jl/commit/bf2f79a6ff3e28fab3e4dcfffd450ec72ea5dffa) |
 | `abb3e9cca2` | [`e410569cc533`](https://github.com/KaiKLange/InnerBLAS.jl/commit/e410569cc533f8c732aad588238a20c7f3f9cdd3) |

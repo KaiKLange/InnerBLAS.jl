@@ -63,13 +63,16 @@ asks for a push in the current message. Push once for that request. A
 follow-up commit, including a CI fix, needs a new request. Report a failing
 run and the local fix. Changes confined to `doc/`, Markdown, `LICENSE` or
 `bench/results/` skip the push and pull-request test jobs. Other pushes
-to `main` run the default suite. Weekly and manual runs add more checks.
+to `main` run the default suite on the current Julia release with four
+threads. Weekly and manual runs replace that configuration with the ones
+listed below.
 Before a commit, run the test items relevant to the change locally, on the
 exact tree to be committed.
 Weekly Linux jobs cover the minimum Julia version, one thread, allocation
 checks with automatic bounds checks, parameter sweeps, cross-architecture
-arithmetic digests and the harness smoke run. Fix a failing CI run locally before further changes, and leave
-the push to the user. Keep separate changes in separate commits, and
+arithmetic digests and the harness smoke run. A separate weekly workflow
+measures the line coverage of the default suite. Fix a failing CI run
+locally before further changes, and leave the push to the user. Keep separate changes in separate commits, and
 do not commit when a check fails.
 
 ## Design requirements

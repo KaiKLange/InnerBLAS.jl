@@ -82,8 +82,11 @@ run with forced bounds checks can therefore require its own image.
 The preference above also applies when a package that depends on InnerBLAS
 runs its tests. In a [generic x86-64 test on a Xeon W-2145](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/history/ci_runtime_observations.md#linux-push-run-on-2-december-2026),
 the Float64-only image took 236 seconds to build and occupied 133 MB.
-The complete test command peaked at 2.6 GB of resident memory. Build costs
-depend on the target, Julia version and source revision.
+The complete test command peaked at 2.6 GB of resident memory. The default
+image for the four types took about 17 minutes on the same machine, with a
+peak of 9.7 GB of resident memory and a library of 0.67 GB
+([record](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-20_x86_fast_gemm/README.md#builds)).
+Build costs depend on the target, Julia version and source revision.
 
 For development, the existing PrecompileTools preference
 `precompile_workload = false` disables the core workload. Restore it before

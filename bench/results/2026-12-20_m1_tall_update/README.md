@@ -80,8 +80,10 @@ consistent lead over OpenBLAS.
 
 The focused GEMM package library grew from 63,708,992 to 63,924,400 bytes
 (+0.34%) using the [same workload](../2026-12-19_m1_projection_driver/run.sh).
-One build per revision took 50.20 and 50.65 seconds. This does not measure
-the full package image or establish a change in compilation time.
+One build per revision took 50.20 and 50.65 seconds. The script prints
+these values to the terminal; the archived files do not hold them. This
+does not measure the full package image or establish a change in
+compilation time.
 
 ## Reproduction
 
