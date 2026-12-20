@@ -197,6 +197,18 @@ route accepts untransposed A for one output row whose A row has unit stride,
 from an inner dimension of 16, for at most `gemm_dots_max` output columns or
 a B of at most 2 MiB. The 512 KiB limit on A still applies.
 
+On AArch64, two more cases apply when A is untransposed and all three
+matrices have unit row stride and the same BLAS element type. B can have
+any transpose flag.
+
+- For complex matrices with at least 1,024 rows and one inner step,
+  GEMM streams one output column at a time. It keeps GEMM's complex
+  multiply-add order and applies both scalars.
+- For real matrices with 2,048 to 4,096 rows, 16 output columns and
+  24 to 32 inner steps, the default tiles run without packing when
+  A and C have no padding between columns. The usual workspace checks
+  still apply.
+
 SYRK, HERK and GEMMT can use the corresponding inner products for a
 triangle with unit-stride operands and at least 256 inner steps. Float64
 triangles with more than four rows require at least 512 steps. The first

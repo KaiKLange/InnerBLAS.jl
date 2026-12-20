@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [GEMM driver comparison on M1, December 19](2026-12-19_m1_projection_driver/README.md) | Complete projections, related products and focused image sizes before and after the AArch64 changes |
 | [Tall GEMM and blocked Cholesky projection on M1, December 19](2026-12-19_m1_projection/README.md) | Packing, the final four columns of a six-column tile, rank-one updates and related products with one and two callers |
 | [M1 shared N and T diagonal solve of complex TRSM, December 17](2026-12-17_m1_trsm_nt/README.md) | An experimental patch that shares the stored and transposed diagonal solve of left complex `trsm!` and keeps the conjugate transpose specialized: package library size, warm paired grids of the driver and public Fast calls, and first calls |
 | [M1 compilation, package images and first calls, December 17](2026-12-17_m1_compilation_followup/README.md) | Explicit `Split` congruences after the driver specialization, the compilation budget harness, heap compression, stepped operands, Enzyme first calls and a shared complex TRSM solve |

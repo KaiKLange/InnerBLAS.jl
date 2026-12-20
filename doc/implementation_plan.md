@@ -302,11 +302,10 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row blocks at large orders.
   Extend thin-product packing choices, both-transposed tiles, widened real
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
-- Test an [exact-width final tile for packed GEMM](../bench/results/2026-12-19_m1_projection/README.md)
-  on other column remainders, partial rows, multiple inner blocks and
-  prepacked B. Check image size and full-tile speed on AArch64 and x86.
-  Compare a streaming rank-one path that preserves GEMM's multiply-add
-  order and scalar handling across flags, layouts and exceptional values.
+- Measure the [packed GEMM edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)
+  on native x86 before extending the AArch64 choices. Compare other
+  column remainders and partial rows with the padded tile. Check the
+  full package image and full-tile throughput on both architectures.
 - Compare GER with a plain LLVM-compiled loop, including copied generic y and
   strided column groups. Evaluate a default batched-GEMV column-pair kernel
   that preserves the arithmetic of separate calls.

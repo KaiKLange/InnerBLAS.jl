@@ -1430,6 +1430,11 @@ updates; `getrf!` rejects `Vectorized` for its updates.
 `Packed{W,R,NR,KU}(mc, kc, nc)` copies operands into caller-owned byte
 workspace. A is stored as column-contiguous micro-panels of `R W` rows; B as
 row-contiguous micro-panels of `NR` columns. Partial panels are zero-padded.
+On AArch64, a six-column tile with one row vector and no inner unrolling
+uses a four-column tile when exactly four columns remain, all rows of the
+tile are present and C is a column panel of the compute type. The pitch of
+packed B stays at six. This skips two unused sums per row and preserves the
+order of operations for each stored element.
 The whole micro-panels of an untransposed `A` with unit stride are packed one
 micro-panel after the other, or, for an `A` of at least `PACK_A_COLUMN_BYTES`
 (16 MiB), one column of `A` after the other: an `A` beyond the cache is then

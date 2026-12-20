@@ -1,4 +1,6 @@
-# Keep the default driver's packing and fallback decisions intact.
+# A tall, narrow product can cross the packing work threshold without
+# enough reuse across columns to repay the copy. Keep the measured rule
+# local to Fast and leave explicit tiles and workspace minima unchanged.
 function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
@@ -12,7 +14,24 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
     end
+    if Sys.ARCH === :aarch64 && uniform && fa isa NoTrans && n > 0 &&
+       T <: Union{ComplexF32,ComplexF64} && k == 1 && m >= 1024 &&
+       !exact_zero(αT) && layout(A, B, C) isa UnitStride
+        check_vectorized_length(:gemm!, m)
+        check_vectorized_length(:gemm!, n)
+        GC.@preserve A B C begin
+            gemm_outer!(αT, ColumnAddress(A), ColumnAddress(B), βT, ColumnAddress(C),
+                        m, n, fb isa NoTrans, fb isa ConjTrans)
+        end
+        return C
+    end
     if uniform
+        if Sys.ARCH === :aarch64 && T <: Union{Float32,Float64} && fa isa NoTrans &&
+           n == 16 && 2048 <= m <= 4096 && 24 <= k <= 32 && ws !== nothing &&
+           layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m &&
+           tiles === default_gemm(T)
+            ws = nothing
+        end
         if gemm_dots(alg, fa, fb, T, m, n, k)
             fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                                                    default_gemv(T))
@@ -24,6 +43,34 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     end
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
+end
+
+# One inner step. GER multiplies the imaginary terms in the opposite
+# order and omits β, which can change overflow and NaN propagation.
+@noinline function gemm_outer!(α, a::ColumnAddress{Complex{F}}, b::ColumnAddress{Complex{F}},
+                               β, c::ColumnAddress{Complex{F}}, m::Int, n::Int,
+                               stored::Bool, conjugate::Bool) where {F}
+    W = 32 ÷ sizeof(F)
+    V = Vec{W,F}
+    lay = UnitStride()
+    for j in 1:n
+        bj = stored ? b[1, j] : b[j, 1]
+        z = conjugate ? conj(bj) : bj
+        br, bi = V(real(z)), V(imag(z))
+        y = tile_column(c, j)
+        i = 1
+        while i <= m - W + 1
+            ar, ai = asget(lay, V, a, i, 1)
+            sr, si = split_fma(Val(false), zero(V), zero(V), ar, ai, br, bi)
+            store_block!(lay, Val(W), α, β, y, i, sr, si)
+            i += W
+        end
+        for r in i:m
+            sum = fma_dot(zero(Complex{F}), a[r, 1], z)
+            y[r] = finish(α, β, sum, ElementLoad(y, r))
+        end
+    end
+    return nothing
 end
 
 """

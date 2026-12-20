@@ -19,8 +19,9 @@
 # micro-panels of `B`, and in each the micro-panels of `A`, the pair handed to
 # the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
 # partial micro-panel with the tiles of its edges. The tiles of the edges read
-# only existing A rows through masks. Column-edge tiles read all NR columns
-# of a partial B micro-panel and store only existing columns. Rank-k diagonal
+# only existing A rows through masks. Column edges normally read all NR
+# columns and store only existing columns. The four-column edge below
+# reads just the live columns of a six-column panel. Rank-k diagonal
 # tiles also read full A micro-panels. Both panels are zero-padded
 # (`pad_a!`, `pad_b!`). Zero padding
 # prevents unused workspace bits from triggering exceptional arithmetic.
@@ -141,10 +142,17 @@ end
         ir = 1
         while ir <= mb
             ap = micro_panel(a_layout(T), a, ir, MR, kb)
-            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                           TileProduct{false,false,false}(), kb, α, ap, bp, β,
-                           panel_at(c, ic + ir - 1, jc + jr - 1), min(MR, mb - ir + 1),
-                           min(NR, nb - jr + 1), true)
+            cp = panel_at(c, ic + ir - 1, jc + jr - 1)
+            form = TileProduct{false,false,false}()
+            # Keep the six-column pitch of B. A full vector of rows and four
+            # live columns need neither the two dummy sums nor masked stores.
+            if Sys.ARCH === :aarch64 && NR == 6 && R == 1 && KU == 1 &&
+               c isa ColumnPanel{T} && nb - jr == 3 && mb - ir >= MR - 1
+                gemm_tile!(RegisterTile{W,1,4,1}(), form, kb, α, ap, bp, β, cp)
+            else
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, ap, bp, β,
+                               cp, min(MR, mb - ir + 1), min(NR, nb - jr + 1), true)
+            end
             ir += MR
         end
         jr += NR
