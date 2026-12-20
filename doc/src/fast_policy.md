@@ -209,6 +209,15 @@ any transpose flag.
   A and C have no padding between columns. The usual workspace checks
   still apply.
 
+On AArch64, unprofiled Fast also specializes the Float64 update
+`C -= A * transpose(B)` with unit row strides, 8,192 to 24,576 rows
+and 16 output columns. The transpose and adjoint flags are equivalent
+here. With 24 to 48 inner steps, the kernel copies ten rows of A into
+workspace while computing the first four columns. It reuses the copy
+for the other twelve. With one inner step it streams four columns at
+a time without packing. These choices require the converted scalars
+to be exactly −1 and 1. The workspace query and checks are unchanged.
+
 SYRK, HERK and GEMMT can use the corresponding inner products for a
 triangle with unit-stride operands and at least 256 inner steps. Float64
 triangles with more than four rows require at least 512 steps. The first

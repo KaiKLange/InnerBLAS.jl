@@ -47,3 +47,43 @@
         end
     end
 end
+
+@testitem "Fast GEMM tall Float64 updates" tags = [:products, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+
+    function check_update(rng, m, k, flag, reverse)
+        # A, B and C have padding, and the workspace starts at an odd address.
+        cols = reverse ? (k:-1:1) : (1:1:k)
+        A = view(randn(rng, m + 3, k), 1:m, cols)
+        B = view(randn(rng, 19, k), 1:16, cols)
+        parent = randn(rng, m + 3, 16)
+        guard = copy(parent[m+1:end, :])
+        C = view(parent, 1:m, reverse ? (16:-1:1) : (1:1:16))
+        A[1, 1] = A[end, 1] = floatmax(Float64)
+        B[1, 1] = 2.0
+        C[1, 1] = C[end, 1] = floatmax(Float64)
+        # Seeding the inner sum with C would hide the overflow above.
+        A[2, :] .= -0.0
+        C[2, :] .= -0.0
+        A[3, 1] = NaN
+        bytes = IB.gemm_workspace_size(Float64, m, 16, k, IB.Fast())
+        buf = fill(0xa5, bytes + 2)
+        ws = view(buf, 2:(bytes + 1))
+        ref = IB.gemm!('N', flag, -1, A, B, 1, copy(C), IB.Reference())
+        IB.gemm!('N', flag, -1, A, B, 1, C, ws, IB.Fast())
+        @test isequal(C, ref)
+        @test C[1, 1] == C[end, 1] == -Inf
+        @test (@allocated IB.gemm!('N', flag, -1, A, B, 1, C, ws, IB.Fast())) == 0
+        @test buf[1] == buf[end] == 0xa5
+        @test parent[m+1:end, :] == guard
+    end
+
+    rng = Xoshiro(2047)
+    for r in 0:9
+        check_update(rng, 8192 + r, (24, 32, 39, 48)[1 + r % 4], isodd(r) ? 'T' : 'C', r > 4)
+    end
+    for m in (8192, 8193, 8194, 8195, 24576)
+        check_update(rng, m, 1, 'C', isodd(m))
+    end
+end

@@ -1435,6 +1435,17 @@ uses a four-column tile when exactly four columns remain, all rows of the
 tile are present and C is a column panel of the compute type. The pitch of
 packed B stays at six. This skips two unused sums per row and preserves the
 order of operations for each stored element.
+
+For the [tall Float64 update](../bench/results/2026-12-20_m1_tall_update/README.md),
+unprofiled Fast on AArch64 combines the copy of A with the first 10 × 4
+tile. Columns of B already supply contiguous pairs of coefficients.
+The scratch panel holds ten rows across at most 48 inner steps, so only
+3,840 bytes plus alignment are needed within the usual GEMM buffer.
+The other three tiles read this panel. A scalar tail handles up to nine
+rows. Each sum starts at zero and is subtracted from C only after the
+last product. At one inner step the update instead reuses each vector
+of A across four output columns and needs no packed panel.
+
 The whole micro-panels of an untransposed `A` with unit stride are packed one
 micro-panel after the other, or, for an `A` of at least `PACK_A_COLUMN_BYTES`
 (16 MiB), one column of `A` after the other: an `A` beyond the cache is then

@@ -55,6 +55,9 @@ function project_panel!(x, A, method)
     s = one(eltype(C))
     if method == :native
         mul!(C, A, adjoint(B), -s, s)
+    elseif method == :bysize || (method == :main_only && k == 1) ||
+           (method == :tail_only && k == 32)
+        IB.gemm!('N', 'C', -s, A, B, s, C, ws, g)
     elseif method in (:exact, :padded, :mixed) && k == 32
         packed16!(A, B, C, ws, g.packed, method != :padded)
     elseif method in (:outer, :both, :mixed) && k == 1

@@ -14,6 +14,25 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
     end
+    # A stored-by-transposed update can pack A during its first use.
+    # Keep the profile, workspace and zero-scalar contracts of the entry point.
+    if Sys.ARCH === :aarch64 && T === Float64 && uniform && fa isa NoTrans &&
+       !(fb isa NoTrans) && n == 16 && 8192 <= m <= 24576 &&
+       (k == 1 || (24 <= k <= 48 && ws !== nothing && length(ws) >= 10 * k * sizeof(Float64) + 63)) &&
+       αT == -1.0 && βT == 1.0 && alg isa Fast{Nothing} && layout(A, B, C) isa UnitStride
+        GC.@preserve A B C ws begin
+            a = ColumnPanel{Float64}(first_address(A), stride(A, 2))
+            b = RowPanel{Float64}(first_address(B), stride(B, 2))
+            c = ColumnPanel{Float64}(first_address(C), stride(C, 2))
+            if k == 1
+                gemm_tall_rank_one!(a, b, c, m)
+            else
+                scratch = ColumnPanel{Float64}(Ptr{Float64}(first(workspace_buffers(ws))), 10)
+                gemm_tall_update!(a, b, c, m, k, scratch)
+            end
+        end
+        return C
+    end
     if Sys.ARCH === :aarch64 && uniform && fa isa NoTrans && n > 0 &&
        T <: Union{ComplexF32,ComplexF64} && k == 1 && m >= 1024 &&
        !exact_zero(αT) && layout(A, B, C) isa UnitStride

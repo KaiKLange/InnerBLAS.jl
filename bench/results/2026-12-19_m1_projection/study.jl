@@ -185,4 +185,6 @@ function study(group, seed)
         calibration(part)
     end
 end
-study(ARGS[1], parse(Int, ARGS[2]))
+if abspath(PROGRAM_FILE) == @__FILE__
+    study(ARGS[1], parse(Int, ARGS[2]))
+end

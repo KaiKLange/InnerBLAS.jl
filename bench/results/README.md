@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [Tall Float64 updates on M1, December 20](2026-12-20_m1_tall_update/README.md) | Packing A during its first use, four-column rank-one updates and complete Cholesky projections |
 | [GEMM driver comparison on M1, December 19](2026-12-19_m1_projection_driver/README.md) | Complete projections, related products and focused image sizes before and after the AArch64 changes |
 | [Tall GEMM and blocked Cholesky projection on M1, December 19](2026-12-19_m1_projection/README.md) | Packing, the final four columns of a six-column tile, rank-one updates and related products with one and two callers |
 | [M1 shared N and T diagonal solve of complex TRSM, December 17](2026-12-17_m1_trsm_nt/README.md) | An experimental patch that shares the stored and transposed diagonal solve of left complex `trsm!` and keeps the conjugate transpose specialized: package library size, warm paired grids of the driver and public Fast calls, and first calls |

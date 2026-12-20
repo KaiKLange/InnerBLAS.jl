@@ -351,3 +351,18 @@ end
         end
     end
 end
+
+@testitem "Codegen: tall Float64 update keeps its sums in registers" tags = [:codegen, :products] begin
+    const IB = InnerBLAS
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    if Sys.ARCH === :aarch64
+        P = IB.ColumnPanel{Float64}
+        args = (P, IB.RowPanel{Float64,1}, P, Int, Int, P)
+        mktempdir() do dir
+            loops = inspect_code(IB.gemm_tall_update!, args; name="tall_update", outdir=dir)
+            # An out-of-line tuple closure moves the sums to the stack at
+            # every step. Each 10×4 tile needs 20 two-lane vector FMAs.
+            @test any(l -> l.vector_fma >= 20 && l.stack == 0, loops)
+        end
+    end
+end
