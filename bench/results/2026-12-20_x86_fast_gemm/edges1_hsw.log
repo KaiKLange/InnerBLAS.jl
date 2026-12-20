@@ -1,0 +1,4 @@
+source OUT/new_hsw/src/InnerBLAS.jl image OUT/new_hsw/depot/compiled/v1.13/InnerBLAS/fNaLr_wXxWR.ji targets ["haswell"] revision b423f08d, haswell target
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "edges", 7003, 1)
+warmup GF/s [20.69209906722101, 20.694728012828417, 20.694651432152096] copy GB/s [24.631878764032077, 25.66061191902259, 25.990556333577068]
+after GF/s [20.68577191816544, 20.62889976109295, 20.64425691721977] copy GB/s [24.39974519995695, 25.52584045375983, 25.6105512219695]

@@ -1,0 +1,24 @@
+	Command being timed: "julia -t1 --startup-file=no --project=OUT/new -e using InnerBLAS; println(pathof(InnerBLAS)); p = Base.pkgorigins[Base.PkgId(InnerBLAS)].cachepath; println(p); println([x.name for x in Base.parse_image_targets(Base.parse_cache_header(p)[6])])"
+	User time (seconds): 996.19
+	System time (seconds): 6.64
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 16:50.82
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 9600916
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 28
+	Minor (reclaiming a frame) page faults: 2132336
+	Voluntary context switches: 793
+	Involuntary context switches: 1901
+	Swaps: 0
+	File system inputs: 40
+	File system outputs: 2733712
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+662959536 bytes

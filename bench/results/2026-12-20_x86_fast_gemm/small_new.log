@@ -1,0 +1,8 @@
+source OUT/new/src/InnerBLAS.jl image OUT/new/depot/compiled/v1.13/InnerBLAS/fNaLr_7MTE7.ji targets ["skylake-avx512"] revision b423f08d
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "stream", 8004, 1)
+Float64 plain tile state 3
+ComplexF64 plain tile state 3
+Float32 plain tile state 3
+ComplexF32 plain tile state 3
+warmup GF/s [29.48974279200657, 29.488965289349167, 29.50431559028975] copy GB/s [25.427421310441826, 26.227595759116305, 26.424807529957285]
+after GF/s [29.508363262850928, 29.50270720826072, 29.496223575577712] copy GB/s [24.554371052061562, 25.38164411995195, 25.554222629749564]

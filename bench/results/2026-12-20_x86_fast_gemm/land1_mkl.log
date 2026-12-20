@@ -1,0 +1,8 @@
+source OUT/fast/src/InnerBLAS.jl image OUT/fast/depot/compiled/v1.13/InnerBLAS/fNaLr_qfNoT.ji targets ["skylake-avx512"] revision x86-64 rules: the source of the commit after b3921507
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libmkl_rt.so, [LP64] libmkl_rt.so), 1, 2, "landscape", 6001, 1)
+Float64 plain tile state 3
+ComplexF64 plain tile state 3
+Float32 plain tile state 3
+ComplexF32 plain tile state 3
+warmup GF/s [29.466487285858307, 29.487410407021912, 29.431801795322055] copy GB/s [22.71113625964842, 25.729716466070396, 26.5278430454843]
+after GF/s [29.484093872687712, 29.476168305576984, 29.452365445483892] copy GB/s [23.588021258049096, 26.05368135315274, 26.047856517391924]

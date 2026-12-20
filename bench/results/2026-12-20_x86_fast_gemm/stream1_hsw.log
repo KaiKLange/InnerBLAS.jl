@@ -1,0 +1,8 @@
+source OUT/fast_hsw/src/InnerBLAS.jl image OUT/fast_hsw/depot/compiled/v1.13/InnerBLAS/fNaLr_dkWmm.ji targets ["haswell"] revision x86-64 rules: the source of the commit after b3921507, haswell target
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "stream", 8003, 1)
+Float64 plain tile state 2
+ComplexF64 plain tile state 2
+Float32 plain tile state 2
+ComplexF32 plain tile state 2
+warmup GF/s [20.622636546229167, 20.70335973305757, 20.715502286121396] copy GB/s [24.732097211207062, 26.050283215740833, 26.393463151568923]
+after GF/s [20.68398672947686, 20.710311199990123, 20.693451742214002] copy GB/s [23.590409286995847, 24.97122325715698, 25.225482265558046]
