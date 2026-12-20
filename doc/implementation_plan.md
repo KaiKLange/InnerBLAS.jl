@@ -302,11 +302,17 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row blocks at large orders.
   Extend thin-product packing choices, both-transposed tiles, widened real
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
-- Measure the [packed GEMM edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)
-  and [packing during the first tile](../bench/results/2026-12-20_m1_tall_update/README.md)
-  on native x86 before extending the AArch64 choices. Compare other
-  column remainders and partial rows with the padded tile. Check the
-  full package image on both architectures and full-tile throughput on x86.
+- Decide which AArch64 GEMM choices to extend to x86-64. On the
+  [Xeon W-2145](../bench/results/2026-12-20_xeon_projection/README.md) the
+  complex rank-one stream, the unpacked real products and the four-column
+  edge gain with the M1 conditions, and the tall Float64 update gains only
+  with eight-lane vectors and 40 rows per tile. Fit the x86-64 conditions
+  from a second build per tree, including two callers from 16,384 rows, and
+  check an AVX2 CPU. Extend the exact edge to the other column remainders,
+  which gain on the Xeon with full and partial row vectors, after the same
+  comparison on the M1. Check the full package image on AArch64 for the
+  [packed edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)
+  and [packing during the first tile](../bench/results/2026-12-20_m1_tall_update/README.md).
 - Compare GER with a plain LLVM-compiled loop, including copied generic y and
   strided column groups. Evaluate a default batched-GEMV column-pair kernel
   that preserves the arithmetic of separate calls.
