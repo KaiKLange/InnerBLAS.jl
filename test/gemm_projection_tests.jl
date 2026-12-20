@@ -1,34 +1,76 @@
-@testitem "GEMM projection edges and streaming complex rank one" tags = [:products, :allocation] begin
+@testitem "GEMM projection edges and streaming rank one" tags = [:products, :allocation] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(1951)
 
+    # One inner step: every route rounds each product once, so Fast gives
+    # the bits of the reference. The row counts pass the stream thresholds
+    # of both architectures, and the column counts every pass width.
     function check_outer(T, rng)
-        for m in (1023, 1024, 1025, 1031), flag in ('N', 'T', 'C')
+        f = floatmax(real(T))
+        for m in (15, 16, 17, 31, 32, 33, 63, 64, 79, 1023, 1024, 1025, 1031),
+            n in (1, 2, 3, 4, 7, 16), flag in ('N', 'T', 'C')
             A = randn(rng, T, m, 1)
-            B = randn(rng, T, flag == 'N' ? (1, 16) : (16, 1))
-            C = randn(rng, T, m, 16)
-            f = floatmax(real(T))
-            A[1] = A[end] = complex(f, -f)
-            B[1] = complex(1, -2)
-            C[2] = complex(Inf, 2)
-            for α in (-1.0, T(0.5im)), β in (0.0, 1.0, one(T), T(0.5im))
+            B = randn(rng, T, flag == 'N' ? (1, n) : (n, 1))
+            C = randn(rng, T, m, n)
+            A[1] = A[end] = T <: Complex ? complex(f, -f) : f
+            B[1] = T <: Complex ? complex(1, -2) : -2
+            C[2] = T <: Complex ? complex(Inf, 2) : Inf
+            A[2] = -zero(T)
+            scalars = T <: Complex ? (0.0, 1.0, one(T), T(0.5im)) : (0.0, 1.0, T(0.5))
+            for α in (-1.0, last(scalars)), β in scalars
                 Y = iszero(β) ? fill(T(NaN), size(C)) : copy(C)
                 ref = IB.gemm!('N', flag, α, A, B, β, copy(Y), IB.Reference())
                 IB.gemm!('N', flag, α, A, B, β, Y, IB.Fast())
                 @test isequal(Y, ref)
+                # The stream shapes of both architectures, on every host. A real
+                # scalar stays real, as at the entry point.
+                αT, βT = map(s -> s isa Real ? real(T)(s) : T(s), (α, β))
+                for (W, G) in ((32, 1), (64, 1), (64, 4))
+                    X = iszero(β) ? fill(T(NaN), size(C)) : copy(C)
+                    GC.@preserve A B X begin
+                        IB.gemm_outer!(Val(W ÷ sizeof(real(T))), Val(G), αT,
+                                       IB.ColumnAddress(A), IB.ColumnAddress(B), βT,
+                                       IB.ColumnAddress(X), m, n, flag == 'N', flag == 'C')
+                    end
+                    @test isequal(X, ref)
+                end
             end
             IB.gemm!('N', flag, -one(T), A, B, one(T), C, IB.Fast())
             @test (@allocated IB.gemm!('N', flag, -one(T), A, B, one(T), C, IB.Fast())) == 0
         end
+        # Padded columns at odd addresses, and rows beyond the views.
+        m, n = 1027, 7
+        PA, PB, PC = randn(rng, T, m + 3, 2), randn(rng, T, n + 2, 2), randn(rng, T, m + 3, n)
+        A, B, C = view(PA, 2:(m + 1), 2:2), view(PB, 2:(n + 1), 2:2), view(PC, 2:(m + 1), :)
+        guard = (PC[1, :], PC[(m + 2):end, :])
+        ref = IB.gemm!('N', 'C', -1, A, B, 1, copy(C), IB.Reference())
+        IB.gemm!('N', 'C', -1, A, B, 1, C, IB.Fast())
+        @test isequal(C, ref)
+        @test (PC[1, :], PC[(m + 2):end, :]) == guard
     end
-    check_outer(ComplexF32, rng)
-    check_outer(ComplexF64, rng)
+    foreach(T -> check_outer(T, rng), (Float32, Float64, ComplexF32, ComplexF64))
+
+    # The rank-one routes need no scratch: a new task, which owns no
+    # workspace yet, allocates nothing for a product above the work
+    # threshold. AArch64 has no such route for Float32.
+    update_bytes(A, B, C) = @allocated IB.gemm!('N', 'C', -1, A, B, 1, C, IB.Fast())
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        m, n = cld(IB.TASK_WORKSPACE_WORK, 16) + 5, 16
+        A, B, C = randn(rng, T, m, 1), randn(rng, T, n, 1), zeros(T, m, n)
+        update_bytes(A, B, C)
+        direct = Sys.ARCH === :x86_64 || (Sys.ARCH === :aarch64 && T !== Float32)
+        bytes = fetch(Threads.@spawn update_bytes($A, $B, $C))
+        @test !direct || bytes == 0
+    end
 
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         g = IB.default_gemm(T)
-        for (m, n, k) in ((33, 4, 7), (65, 10, 257), (2048, 16, 32), (4096, 16, 24),
-                          (4097, 16, 32), (37, 17, 13), (37, 18, 13))
+        # Every remainder of the six-column schedule, with partial rows.
+        shapes = [(33, 4, 7), (65, 10, 257), (2048, 16, 32), (4096, 16, 24), (4097, 16, 32),
+                  (37, 17, 13), (37, 18, 13)]
+        append!(shapes, [(m, n, 5) for m in (37, 48) for n in 1:13])
+        for (m, n, k) in shapes
             A = randn(rng, T, m, k)
             B = randn(rng, T, n, k)
             C = fill(T(NaN), m, n)
@@ -79,7 +121,36 @@ end
         @test parent[m+1:end, :] == guard
     end
 
+    # The kernels that AArch64 selects, called directly so that every host
+    # runs them: all row remainders of the ten-row tile and of the stream.
+    function check_kernel(rng, m, k)
+        A, B, C = randn(rng, m + 1, k), randn(rng, 17, k), randn(rng, m + 1, 16)
+        A[1, 1] = floatmax(Float64)
+        B[1, 1] = 2.0
+        C[1, 1] = floatmax(Float64)
+        Av, Bv, Cv = view(A, 1:m, :), view(B, 1:16, :), view(C, 1:m, :)
+        ref = IB.gemm!('N', 'T', -1, Av, Bv, 1, copy(Cv), IB.Reference())
+        guard = C[m + 1, :]
+        ws = zeros(UInt8, 10 * k * sizeof(Float64) + 63)
+        GC.@preserve A B C ws begin
+            a = IB.ColumnPanel{Float64}(IB.first_address(Av), stride(Av, 2))
+            b = IB.RowPanel{Float64}(IB.first_address(Bv), stride(Bv, 2))
+            c = IB.ColumnPanel{Float64}(IB.first_address(Cv), stride(Cv, 2))
+            if k == 1
+                IB.gemm_tall_rank_one!(a, b, c, m)
+            else
+                scratch = IB.ColumnPanel{Float64}(Ptr{Float64}(first(IB.workspace_buffers(ws))),
+                                                  10)
+                IB.gemm_tall_update!(a, b, c, m, k, scratch)
+            end
+        end
+        @test isequal(Cv, ref)
+        @test C[m + 1, :] == guard
+    end
     rng = Xoshiro(2047)
+    for m in 0:41, k in (1, 2, 24, 33)
+        check_kernel(rng, m, k)
+    end
     for r in 0:9
         check_update(rng, 8192 + r, (24, 32, 39, 48)[1 + r % 4], isodd(r) ? 'T' : 'C', r > 4)
     end

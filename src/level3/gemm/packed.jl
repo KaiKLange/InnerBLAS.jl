@@ -144,18 +144,47 @@ end
             ap = micro_panel(a_layout(T), a, ir, MR, kb)
             cp = panel_at(c, ic + ir - 1, jc + jr - 1)
             form = TileProduct{false,false,false}()
+            rows, live = min(MR, mb - ir + 1), min(NR, nb - jr + 1)
             # Keep the six-column pitch of B. A full vector of rows and four
             # live columns need neither the two dummy sums nor masked stores.
             if Sys.ARCH === :aarch64 && NR == 6 && R == 1 && KU == 1 &&
-               c isa ColumnPanel{T} && nb - jr == 3 && mb - ir >= MR - 1
+               c isa ColumnPanel{T} && live == 4 && rows == MR
                 gemm_tile!(RegisterTile{W,1,4,1}(), form, kb, α, ap, bp, β, cp)
+            elseif Sys.ARCH === :x86_64 && NR == 6 && R == 1 && KU == 1 &&
+                   c isa ColumnPanel{T} && live < 6
+                gemm_packed_edge!(Val(W), form, kb, α, ap, bp, β, cp, rows, live)
             else
                 gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, ap, bp, β,
-                               cp, min(MR, mb - ir + 1), min(NR, nb - jr + 1), true)
+                               cp, rows, live, true)
             end
             ir += MR
         end
         jr += NR
+    end
+    return nothing
+end
+
+# The last one to five columns of a six-column schedule with a tile of that
+# width, for full and partial vectors of rows. The padded tile computes six
+# sums and stores the live ones; the exact tile gives the same bits in less
+# time with AVX-512 and with AVX2 code (bench/results/2026-12-20_x86_fast_gemm).
+# One call site per width keeps every tile a static dispatch. The row driver
+# of the tile is called directly: the column driver `gemm_unpacked!` also
+# holds the narrow tiles of an unpadded remainder, which no packed panel
+# takes and whose widths below one do not end for a compiler that keeps
+# that branch.
+@inline function gemm_packed_edge!(::Val{W}, form, kb::Int, α, a, b, β, c, rows::Int,
+                                   live::Int) where {W}
+    if live == 1
+        gemm_rows!(Val(W), Val(1), Val(1), Val(1), form, kb, α, a, b, β, c, rows, 1)
+    elseif live == 2
+        gemm_rows!(Val(W), Val(1), Val(2), Val(1), form, kb, α, a, b, β, c, rows, 1)
+    elseif live == 3
+        gemm_rows!(Val(W), Val(1), Val(3), Val(1), form, kb, α, a, b, β, c, rows, 1)
+    elseif live == 4
+        gemm_rows!(Val(W), Val(1), Val(4), Val(1), form, kb, α, a, b, β, c, rows, 1)
+    else
+        gemm_rows!(Val(W), Val(1), Val(5), Val(1), form, kb, α, a, b, β, c, rows, 1)
     end
     return nothing
 end

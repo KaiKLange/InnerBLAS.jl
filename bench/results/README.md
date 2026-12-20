@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [Fast GEMM rules for x86-64 on a Xeon W-2145, December 20](2026-12-20_x86_fast_gemm/README.md) | Rank-one streams for the four BLAS types and exact tiles for the last columns of the packed schedule, with AVX-512 and AVX2 code, one and two callers; the plain call, OpenBLAS and MKL beside Fast; thin outputs with and without packing |
 | [AArch64 GEMM choices on a Xeon W-2145, December 20](2026-12-20_xeon_projection/README.md) | The four-column packed edge, the complex rank-one stream, unpacked tall products and the tall Float64 update enabled on x86-64 with the full package image: unchanged public calls, every column remainder, and the tall update with eight-lane vectors against OpenBLAS and MKL |
 | [Tall Float64 updates on M1, December 20](2026-12-20_m1_tall_update/README.md) | Packing A during its first use, four-column rank-one updates and complete Cholesky projections |
 | [GEMM driver comparison on M1, December 19](2026-12-19_m1_projection_driver/README.md) | Complete projections, related products and focused image sizes before and after the AArch64 changes |

@@ -1434,7 +1434,10 @@ On AArch64, a six-column tile with one row vector and no inner unrolling
 uses a four-column tile when exactly four columns remain, all rows of the
 tile are present and C is a column panel of the compute type. The pitch of
 packed B stays at six. This skips two unused sums per row and preserves the
-order of operations for each stored element.
+order of operations for each stored element. On x86-64, the same schedule
+uses a tile of the remaining width for the last one to five columns, with
+full and partial row vectors, and gives the same bits as the six-column
+tile ([Xeon record](../bench/results/2026-12-20_x86_fast_gemm/README.md)).
 
 For the [tall Float64 update](../bench/results/2026-12-20_m1_tall_update/README.md),
 unprofiled Fast on AArch64 combines the copy of A with the first 10 × 4

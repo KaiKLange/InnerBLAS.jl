@@ -302,15 +302,32 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row blocks at large orders.
   Extend thin-product packing choices, both-transposed tiles, widened real
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
-- Decide which AArch64 GEMM choices to extend to x86-64. On the
-  [Xeon W-2145](../bench/results/2026-12-20_xeon_projection/README.md) the
-  complex rank-one stream, the unpacked real products and the four-column
-  edge gain with the M1 conditions, and the tall Float64 update gains only
-  with eight-lane vectors and 40 rows per tile. Fit the x86-64 conditions
-  from a second build per tree, including two callers from 16,384 rows, and
-  check an AVX2 CPU. Extend the exact edge to the other column remainders,
-  which gain on the Xeon with full and partial row vectors, after the same
-  comparison on the M1. Check the full package image on AArch64 for the
+- Decide whether unprofiled Fast GEMM on x86-64 reads the timed tile choice
+  of the plain call (`PLAIN_WIDE_TILE`). An explicit algorithm bypasses
+  that choice today. On the
+  [Xeon W-2145](../bench/results/2026-12-20_x86_fast_gemm/README.md#choices-not-taken)
+  the plain call took 0.66 of the Fast time (0.45 to 1.56) for thin outputs
+  of tall products with more than one inner step and 0.62 (0.45 to 1.01)
+  for square products of orders 16 to 256; MKL took 0.55 and 0.66. The
+  wide tile was slower for some real products of 4,096 and 16,384 rows with
+  32 and 48 steps, by up to 1.56.
+- x86-64 GEMM rules after the same record. Pack complex outputs of fewer
+  than 12 columns in Fast: from 4,096 rows and 32 inner steps the packed
+  driver with exact edges took 0.54 of the unpacked time (0.24 to 1.03).
+  The rule needs the Fast workspace query to return the packed size for
+  these shapes and a fit below 4,096 rows and 32 steps. Fit the real
+  outputs of about 8 columns with 16 to 32 inner steps, where the unpacked
+  driver took 0.9 of the packed time that Fast selects. Check the stream
+  thresholds and the exact edges on an AVX2 CPU and on Zen; the record has
+  AVX2 code on the AVX-512 CPU only. With AVX2 code a `Float64` stream of
+  65,536 rows and 2 columns took 1.09 of the default time. The tall
+  Float64 update of AArch64 gains only with eight-lane vectors and 40 rows
+  per tile
+  ([record](../bench/results/2026-12-20_xeon_projection/README.md)) and is
+  not ported.
+- AArch64 GEMM: compare the exact edge for the other column remainders and
+  the rank-one stream for real types and shorter columns on the M1, which
+  both gain on the Xeon. Check the full package image for the
   [packed edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)
   and [packing during the first tile](../bench/results/2026-12-20_m1_tall_update/README.md).
 - Compare GER with a plain LLVM-compiled loop, including copied generic y and
@@ -412,8 +429,10 @@ explicit algorithm or an explicit `Fast` choice.
   with dense operands, two callers and fresh remainder shapes. Repeat the [M1 tile timings](../bench/results/2026-11-28_m1_row_tiles/README.md)
   for the other precisions and measure triangular tiles before setting stack-access limits. See the
   [M1 native-code checks](../bench/results/2026-11-27_m1_codegen.md).
-- Verify GitHub Pages configuration and the published site when deploying
-  the documentation. Update the README to link to the deployed reference.
+- Deploy the documentation again: the Docs workflow has a manual trigger
+  only, and the published site predates the GEMM rules of the Fast policy
+  for AArch64 and x86-64. Decide whether a push that changes `doc/src` or a
+  docstring should deploy it.
 - Add citation metadata before registering version 0.1.0.
 
 ## Defaults before the first release

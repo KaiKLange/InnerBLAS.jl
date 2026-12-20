@@ -1,56 +1,58 @@
 # A tall, narrow product can cross the packing work threshold without
-# enough reuse across columns to repay the copy. Keep the measured rule
+# enough reuse across columns to repay the copy. Keep the measured rules
 # local to Fast and leave explicit tiles and workspace minima unchanged.
+# The routes that need no scratch are settled before the workspace of the
+# task is borrowed.
 function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     m, n, k, T, αT, βT = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
     tiles = fast_tiles(alg, default_gemm(T), T)
     uniform = eltype(A) === T && eltype(B) === T && eltype(C) === T
+    stored = uniform && fa isa NoTrans
+    # One inner step: the product is a rank-one update of C.
+    tall_one = stored && k == 1 && gemm_tall_update(alg, T, fb, m, n, αT, βT) &&
+               layout(A, B, C) isa UnitStride
+    streams = stored && k == 1 && !tall_one && n > 0 && gemm_streams(T, m) &&
+              !exact_zero(αT) && layout(A, B, C) isa UnitStride
+    direct = stored && gemm_tall_direct(T, m, n, k) && tiles === default_gemm(T) &&
+             layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m
     if ws === nothing
         # Without a workspace a large product takes the workspace of the task.
-        uniform && takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
+        uniform && !(tall_one || streams || direct) &&
+            takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
             (ws = task_workspace(gemm_workspace_size(T, m, n, k, tiles)))
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
     end
+    if tall_one
+        GC.@preserve A B C begin
+            gemm_tall_rank_one!(ColumnPanel{Float64}(first_address(A), stride(A, 2)),
+                                RowPanel{Float64}(first_address(B), stride(B, 2)),
+                                ColumnPanel{Float64}(first_address(C), stride(C, 2)), m)
+        end
+        return C
+    end
+    if streams
+        gemm_stream!(fb, αT, A, B, βT, C, m, n)
+        return C
+    end
     # A stored-by-transposed update can pack A during its first use.
     # Keep the profile, workspace and zero-scalar contracts of the entry point.
-    if Sys.ARCH === :aarch64 && T === Float64 && uniform && fa isa NoTrans &&
-       !(fb isa NoTrans) && n == 16 && 8192 <= m <= 24576 &&
-       (k == 1 || (24 <= k <= 48 && ws !== nothing && length(ws) >= 10 * k * sizeof(Float64) + 63)) &&
-       αT == -1.0 && βT == 1.0 && alg isa Fast{Nothing} && layout(A, B, C) isa UnitStride
+    if stored && 24 <= k <= 48 && gemm_tall_update(alg, T, fb, m, n, αT, βT) &&
+       ws !== nothing && length(ws) >= 10 * k * sizeof(Float64) + 63 &&
+       layout(A, B, C) isa UnitStride
         GC.@preserve A B C ws begin
             a = ColumnPanel{Float64}(first_address(A), stride(A, 2))
             b = RowPanel{Float64}(first_address(B), stride(B, 2))
             c = ColumnPanel{Float64}(first_address(C), stride(C, 2))
-            if k == 1
-                gemm_tall_rank_one!(a, b, c, m)
-            else
-                scratch = ColumnPanel{Float64}(Ptr{Float64}(first(workspace_buffers(ws))), 10)
-                gemm_tall_update!(a, b, c, m, k, scratch)
-            end
-        end
-        return C
-    end
-    if Sys.ARCH === :aarch64 && uniform && fa isa NoTrans && n > 0 &&
-       T <: Union{ComplexF32,ComplexF64} && k == 1 && m >= 1024 &&
-       !exact_zero(αT) && layout(A, B, C) isa UnitStride
-        check_vectorized_length(:gemm!, m)
-        check_vectorized_length(:gemm!, n)
-        GC.@preserve A B C begin
-            gemm_outer!(αT, ColumnAddress(A), ColumnAddress(B), βT, ColumnAddress(C),
-                        m, n, fb isa NoTrans, fb isa ConjTrans)
+            scratch = ColumnPanel{Float64}(Ptr{Float64}(first(workspace_buffers(ws))), 10)
+            gemm_tall_update!(a, b, c, m, k, scratch)
         end
         return C
     end
     if uniform
-        if Sys.ARCH === :aarch64 && T <: Union{Float32,Float64} && fa isa NoTrans &&
-           n == 16 && 2048 <= m <= 4096 && 24 <= k <= 32 && ws !== nothing &&
-           layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m &&
-           tiles === default_gemm(T)
-            ws = nothing
-        end
+        direct && (ws = nothing)
         if gemm_dots(alg, fa, fb, T, m, n, k)
             fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                                                    default_gemv(T))
@@ -64,30 +66,135 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
 end
 
+# The Float64 update `C -= A * transpose(B)` with 16 columns that AArch64
+# runs with the kernels of `level3/gemm/tall_update.jl`, for unprofiled Fast.
+@inline function gemm_tall_update(alg::Fast, ::Type{T}, fb::OpFlag, m::Int, n::Int, α,
+                                  β) where {T}
+    return Sys.ARCH === :aarch64 && T === Float64 && alg isa Fast{Nothing} &&
+           !(fb isa NoTrans) && n == 16 && 8192 <= m <= 24576 && α == -1.0 && β == 1.0
+end
+
+# The rows from which a product with one inner step streams the columns of
+# C, and the shape of the stream: lanes per component and columns per pass.
+# On x86-64 every BLAS type streams from two 64-byte vectors per component,
+# and Float32 from four; four columns of a real output share each load of
+# A. The M1 measurements cover complex types from 1,024 rows, with 32-byte
+# vectors and one column per pass.
+@inline function gemm_streams(::Type{T}, m::Int) where {T}
+    Sys.ARCH === :x86_64 &&
+        return is_blas_type(T) && m >= (T === Float32 ? 64 : 128 ÷ sizeof(real(T)))
+    return Sys.ARCH === :aarch64 && T <: Union{ComplexF32,ComplexF64} && m >= 1024
+end
+@inline function gemm_stream_shape(::Type{T}) where {T}
+    Sys.ARCH === :x86_64 || return (Val(32 ÷ sizeof(real(T))), Val(1))
+    return (Val(64 ÷ sizeof(real(T))), T <: Real ? Val(4) : Val(1))
+end
+
+# The real products that run the default tiles without packing although a
+# workspace is at hand, by architecture. A and C have no padding between
+# columns (checked by the caller).
+@inline function gemm_tall_direct(::Type{T}, m::Int, n::Int, k::Int) where {T}
+    return Sys.ARCH === :aarch64 && T <: Union{Float32,Float64} && n == 16 &&
+           2048 <= m <= 4096 && 24 <= k <= 32
+end
+
+# The stream of a product with one inner step, out of line: the entry point
+# keeps the frame of its other routes.
+@noinline function gemm_stream!(fb::OpFlag, α, A::AbstractMatrix{T}, B::AbstractMatrix{T}, β,
+                                C::AbstractMatrix{T}, m::Int, n::Int) where {T}
+    check_vectorized_length(:gemm!, m)
+    check_vectorized_length(:gemm!, n)
+    GC.@preserve A B C begin
+        gemm_outer!(gemm_stream_shape(T)..., α, ColumnAddress(A), ColumnAddress(B), β,
+                    ColumnAddress(C), m, n, fb isa NoTrans, fb isa ConjTrans)
+    end
+    return nothing
+end
+
 # One inner step. GER multiplies the imaginary terms in the opposite
 # order and omits β, which can change overflow and NaN propagation.
-@noinline function gemm_outer!(α, a::ColumnAddress{Complex{F}}, b::ColumnAddress{Complex{F}},
-                               β, c::ColumnAddress{Complex{F}}, m::Int, n::Int,
-                               stored::Bool, conjugate::Bool) where {F}
-    W = 32 ÷ sizeof(F)
-    V = Vec{W,F}
+# `G` columns per pass share each load of A, and the last columns take one
+# pass. The rows after the last vector of `W` lanes take one vector of each
+# half width that fits. The product is rounded from zero before the output
+# finish, including for signed zeros.
+@inline function gemm_outer!(::Val{W}, ::Val{G}, α, a::ColumnAddress{T},
+                             b::ColumnAddress{T}, β, c::ColumnAddress{T}, m::Int, n::Int,
+                             stored::Bool, conjugate::Bool) where {W,G,T}
+    j = 1
+    while j <= n - G + 1
+        gemm_outer_columns!(Val(W), Val(G), α, a, b, β, c, m, j, stored, conjugate)
+        j += G
+    end
+    gemm_outer_last!(Val(W), Val(G - 1), α, a, b, β, c, m, n, j, stored, conjugate)
+    return nothing
+end
+# The last `n - j + 1 <= g` columns in one pass of that width.
+@inline gemm_outer_last!(::Val{W}, ::Val{0}, α, a, b, β, c, m::Int, n::Int, j::Int,
+                         stored::Bool, conjugate::Bool) where {W} = nothing
+@inline function gemm_outer_last!(::Val{W}, ::Val{g}, α, a, b, β, c, m::Int, n::Int, j::Int,
+                                  stored::Bool, conjugate::Bool) where {W,g}
+    if n - j + 1 == g
+        gemm_outer_columns!(Val(W), Val(g), α, a, b, β, c, m, j, stored, conjugate)
+    else
+        gemm_outer_last!(Val(W), Val(g - 1), α, a, b, β, c, m, n, j, stored, conjugate)
+    end
+    return nothing
+end
+@inline function gemm_outer_columns!(::Val{W}, ::Val{G}, α, a::ColumnAddress{T},
+                                     b::ColumnAddress{T}, β, c::ColumnAddress{T}, m::Int,
+                                     j::Int, stored::Bool, conjugate::Bool) where {W,G,T}
+    zs = ntuple(Val(G)) do g
+        bj = stored ? b[1, j + g - 1] : b[j + g - 1, 1]
+        conjugate ? conj(bj) : bj
+    end
+    ys = ntuple(g -> tile_column(c, j + g - 1), Val(G))
+    i = 1
+    while i <= m - W + 1
+        gemm_outer_rows!(Val(W), α, a, zs, β, ys, i)
+        i += W
+    end
+    gemm_outer_tail!(Val(W ÷ 2), α, a, zs, β, ys, i, m)
+    return nothing
+end
+# Rows `i:m`, fewer than twice `w`.
+@inline function gemm_outer_tail!(::Val{w}, α, a, zs, β, ys, i::Int, m::Int) where {w}
+    if i + w - 1 <= m
+        gemm_outer_rows!(Val(w), α, a, zs, β, ys, i)
+        i += w
+    end
+    return gemm_outer_tail!(Val(w ÷ 2), α, a, zs, β, ys, i, m)
+end
+@inline function gemm_outer_tail!(::Val{1}, α, a::ColumnAddress{T}, zs::NTuple{G,T}, β, ys,
+                                  i::Int, m::Int) where {G,T}
+    i <= m || return nothing
+    for g in 1:G
+        y = ys[g]
+        y[i] = finish(α, β, gemm_outer_product(a[i, 1], zs[g]), ElementLoad(y, i))
+    end
+    return nothing
+end
+@inline gemm_outer_product(x::T, z::T) where {T<:Real} = fma(x, z, zero(T))
+@inline gemm_outer_product(x::T, z::T) where {T<:Complex} = fma_dot(zero(T), x, z)
+# One vector of `w` lanes of the rows from `i`, for each column of the pass.
+@inline function gemm_outer_rows!(::Val{w}, α, a::ColumnAddress{T}, zs::NTuple{G,T}, β, ys,
+                                  i::Int) where {w,G,T<:Complex}
+    V = Vec{w,real(T)}
     lay = UnitStride()
-    for j in 1:n
-        bj = stored ? b[1, j] : b[j, 1]
-        z = conjugate ? conj(bj) : bj
-        br, bi = V(real(z)), V(imag(z))
-        y = tile_column(c, j)
-        i = 1
-        while i <= m - W + 1
-            ar, ai = asget(lay, V, a, i, 1)
-            sr, si = split_fma(Val(false), zero(V), zero(V), ar, ai, br, bi)
-            store_block!(lay, Val(W), α, β, y, i, sr, si)
-            i += W
-        end
-        for r in i:m
-            sum = fma_dot(zero(Complex{F}), a[r, 1], z)
-            y[r] = finish(α, β, sum, ElementLoad(y, r))
-        end
+    ar, ai = asget(lay, V, a, i, 1)
+    for g in 1:G
+        z = zs[g]
+        sr, si = split_fma(Val(false), zero(V), zero(V), ar, ai, V(real(z)), V(imag(z)))
+        store_block!(lay, Val(w), α, β, ys[g], i, sr, si)
+    end
+    return nothing
+end
+@inline function gemm_outer_rows!(::Val{w}, α, a::ColumnAddress{T}, zs::NTuple{G,T}, β, ys,
+                                  i::Int) where {w,G,T<:Real}
+    V = Vec{w,T}
+    lay = UnitStride()
+    x = aget(lay, V, a, i, 1)
+    for g in 1:G
+        store_block!(lay, Val(w), α, β, ys[g], i, fma(x, V(zs[g]), zero(V)))
     end
     return nothing
 end
