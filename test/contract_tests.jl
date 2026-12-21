@@ -44,6 +44,28 @@
     for c in CONTRACTS
         @test Base.Docs.hasdoc(Base.Docs.Binding(IB, c.name))
     end
+
+    # Check the README against the local Documenter sources, even before
+    # the reference site for a new kernel has been published.
+    root = joinpath(@__DIR__, "..")
+    readme = readlines(joinpath(root, "README.md"))
+    pages = joinpath(root, "doc", "src", "reference")
+    reference = "https://kaiklange.github.io/InnerBLAS.jl/dev/reference/"
+    targets = Dict{String,String}()
+    for page in readdir(pages)
+        endswith(page, ".md") || continue
+        url = reference * first(splitext(page)) * "/#InnerBLAS."
+        text = read(joinpath(pages, page), String)
+        for block in eachmatch(r"```@docs\r?\n(.*?)```"s, text)
+            for name in split(block[1], r"\r?\n"; keepempty=false)
+                targets[name] = url * name
+            end
+        end
+    end
+    for name in string.([public; wrappers...])
+        @test any(line -> occursin("[`$name`][$name]", line), readme)
+        @test "[$name]: $(targets[name])" in readme
+    end
 end
 
 @testitem "contracts: abstract and union element types are rejected before any write" tags = [:contracts] setup = [

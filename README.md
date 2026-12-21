@@ -1,36 +1,53 @@
 # InnerBLAS
 
-[![Build Status](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![CI](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://kaiklange.github.io/InnerBLAS.jl/dev/)
+[![Julia 1.13 or later](https://img.shields.io/badge/Julia-1.13%2B-9558B2.svg)](Project.toml)
+[![Codecov](https://codecov.io/gh/KaiKLange/InnerBLAS.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/KaiKLange/InnerBLAS.jl)
+[![JET](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/JET.yml/badge.svg?branch=main)](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/JET.yml)
+[![Tested with AllocCheck.jl](https://img.shields.io/badge/tested_with-AllocCheck.jl-4063D8.svg)](test/contract_tests.jl)
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
+[![MIT license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-InnerBLAS provides dense linear algebra in pure Julia. Use it when your
-application already distributes work across threads and each task needs a
-matrix product, solve or factorization. Each kernel runs on the calling
-thread. You can reuse scratch space across calls and choose an explicit
-arithmetic order for reproducible results.
+InnerBLAS provides dense linear algebra in pure Julia for applications
+that already divide work among threads. For example, a batch of independent
+matrix factorizations can be distributed across tasks by the application.
+Each factorization then runs on the CPU thread that called it.
+
+Kernels deliberately leave parallelism to the caller. They use CPU vector
+instructions where appropriate, but never start worker threads, create
+tasks or offload work to a GPU or other accelerator. External BLAS and
+LAPACK libraries are used only for testing and benchmarking.
+
+After setup, repeated calls can run **without heap allocations**. This
+requires a concrete, resolved algorithm, preallocated outputs, sufficient
+caller-owned workspace and element arithmetic that allocates no memory.
+An explicit reproducible algorithm also fixes the order of arithmetic
+across supported machines.
 
 [User guide](https://kaiklange.github.io/InnerBLAS.jl/dev/guide/) · [Operations](#operations) ·
 [Performance measurements](bench/results/README.md) · [Release notes](NEWS.md)
 
 ## Installation
 
-Use Julia 1.13 or later. InnerBLAS is under development and has no registered
-release yet. To install from GitHub in the active Julia project, run
+InnerBLAS requires Julia 1.13 or later. Until the first registered release,
+the package is available from GitHub.
 
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/KaiKLange/InnerBLAS.jl")
 ```
 
-**Allow time for the first build.** Julia precompiles selected calls for
-`Float32`, `Float64`, `ComplexF32` and `ComplexF64`. On a Xeon W-2145 this
-build took about 17 minutes, used up to 9.7 GB of memory and wrote a
-library of 0.67 GB ([record](bench/results/2026-12-20_x86_fast_gemm/README.md#builds)).
-If you mainly use `Float64`, you can reduce build time and memory use.
-Before installing, add the following to `LocalPreferences.toml` beside your
-application's `Project.toml` and start a new Julia process.
+**First build.** Julia precompiles selected calls for `Float32`, `Float64`,
+`ComplexF32` and `ComplexF64`. On a Xeon W-2145 this took about 17 minutes,
+used up to 9.7 GB of memory and produced a 0.67 GB library
+([measurements](bench/results/2026-12-20_x86_fast_gemm/README.md#builds)).
+
+For applications that mainly use `Float64`, precompilation can be limited
+to that type to reduce build time and memory use. The following setting
+belongs in `LocalPreferences.toml` beside the application's `Project.toml`
+before installation. It takes effect in a new Julia process.
 
 ```toml
 [InnerBLAS]
@@ -38,13 +55,14 @@ precompile_types = ["Float64"]
 ```
 
 All types remain available. Julia compiles other calls as needed.
-See [Compilation and startup](doc/src/compilation.md) for measurements and
-other ways to control first-call costs.
+[Compilation and startup](doc/src/compilation.md) describes other ways to
+control first-call costs and includes build measurements.
 
 ## Quick start
 
-Multiply two matrices and store the result in `C`. InnerBLAS keeps its
-kernel names qualified so you can use it alongside `LinearAlgebra`.
+In this example, `gemm!` stores the matrix product `A * B` in `C`. InnerBLAS
+exports no names. The prefix `IB` distinguishes its kernels from functions
+in `Base` and `LinearAlgebra`.
 
 ```julia
 import InnerBLAS as IB
@@ -56,40 +74,39 @@ IB.gemm!('N', 'N', 1.0, A, B, 0.0, C)
 @assert C == [4.0 4.0; 10.0 8.0]
 ```
 
-The two flags select how to read `A` and `B`. Use `'N'` for the stored
-matrix, `'T'` for its transpose and `'C'` for its conjugate transpose.
-The operation is `C ← α op(A) op(B) + β C`. Here `α = 1` and `β = 0`, so
-the kernel never reads the uninitialized entries of `C`. Set `β = 1` to
-add the product to an existing result.
+The operation is `C ← α op(A) op(B) + β C`. The flags select the stored
+matrix (`'N'`), its transpose (`'T'`) or its conjugate transpose (`'C'`).
+Here `α = 1` and `β = 0`, so the uninitialized entries of `C` are never
+read. With `β = 1`, the product is added to the existing entries.
 
 ## Choosing an algorithm
 
-| If you need… | Use |
+| Goal | Algorithm |
 | --- | --- |
-| An ordinary call | Omit the algorithm. The primal kernel uses the `Fast` policy. |
-| Reproducible arithmetic | Pass the result of `IB.default_algorithm(kernel, T)` for a supported kernel and element type `T`. |
-| A simple numerical reference | Pass `IB.Reference()` where supported. |
-| Higher compute precision | Use [`Widened`](doc/src/guide.md#algorithms) with a supported inner algorithm. Stores still round to the destination type. |
-| Machine-specific parameters | Choose a [profile](doc/src/guide.md#profiles-tuned-to-a-machine) once during setup and pass its algorithm to repeated calls. |
+| General use | Primal kernels use `IB.Fast()` when the algorithm is omitted. |
+| Reproducible arithmetic | `IB.default_algorithm(kernel, T)` selects a portable schedule for element type `T`. |
+| Numerical reference | `IB.Reference()` provides a simple implementation where supported. |
+| Higher compute precision | [`IB.Widened{F}(alg)`](doc/src/guide.md#algorithms) computes in the promoted type. Stores round to the destination type. |
+| Machine-specific tuning | A [profile](doc/src/guide.md#profiles-tuned-to-a-machine) selected during setup can be reused across calls. |
 
-**Omitting the algorithm and calling `default_algorithm` are different choices.**
-`Fast` can change the order of operations with the machine, layout, workspace
-or package version. It preserves compute precision, zero-scalar handling and
-matrix structure. On x86-64, a plain GEMM without a workspace can also time
-two equivalent register tiles once per process and BLAS element type.
+The `Fast` policy can vary the arithmetic order with the machine, layout,
+workspace or package version. Compute precision, zero-scalar handling
+and matrix structure are preserved. On x86-64, unprofiled Fast GEMM can
+time two equivalent register tiles once per process and BLAS element
+type. Only a call without a workspace starts this timing.
 
-Within one release, the same reproducible algorithm with the same inputs,
+Within one release, a reproducible algorithm with the same inputs,
 parameters and floating-point environment gives the same bits across
 supported targets, except for the sign and payload of arithmetic NaNs.
-Use round-to-nearest, ties-to-even with gradual underflow on each calling
-thread. See [Reproducibility](doc/src/guide.md#reproducibility) for the
-scope of this guarantee, including wrappers and workspace choices.
+This assumes round-to-nearest, ties-to-even with gradual underflow on
+each calling thread. The [reproducibility contract](doc/src/guide.md#reproducibility)
+also covers wrappers and workspace choices.
 
 ## Repeated and concurrent calls
 
-For the matrices above, choose the reproducible GEMM algorithm and allocate
-its workspace once. If `op(A)` is `m × k` and `op(B)` is `k × n`, the
-workspace query takes the dimensions in the order `m, n, k`.
+The algorithm and workspace can be prepared once for the matrices above.
+For `op(A)` of size `m × k` and `op(B)` of size `k × n`, the workspace query
+takes the dimensions in the order `m, n, k`.
 
 ```julia
 m, k = size(A)
@@ -101,57 +118,81 @@ IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 @assert C == A * B
 ```
 
-- Reuse `ws` for sequential calls. Give each concurrent call its own
-  workspace and output. Calls can share read-only inputs.
-- Keep the output separate from both inputs unless the kernel explicitly
-  permits aliasing. Arrays need one-based axes and concrete element types.
-- With a concrete algorithm, enough caller-owned workspace and non-allocating
-  element arithmetic, the numerical kernel allocates nothing. Some operations
-  require a workspace. Eligible `Fast` calls can borrow task-local scratch
-  when you omit it. Creating or growing that buffer can allocate.
-- Profile measurement, resolving `Tuned()` and compiling new signatures can
-  also cost time or memory. Warm the calls you plan to repeat.
+- **Sequential calls** can reuse the same workspace. Some kernels require
+  one. When it is omitted, eligible `Fast` calls can borrow task-local
+  storage. Creating or growing that buffer can allocate.
+- **Concurrent calls** can share read-only inputs. Each call needs its
+  own output and workspace. The output must be separate from the inputs
+  unless the kernel explicitly permits aliasing.
+- **Setup costs** include compilation, profile measurement and resolution
+  of `Tuned()`. A warm-up call keeps these costs out of the loop.
 
-See [Workspace](doc/src/guide.md#workspace) for the size queries, required
-buffers and reusable packed operands, and [Threaded code](doc/src/guide.md#threaded-code)
-for a complete example with concurrent callers.
+The guide covers [workspace sizes and reusable packed operands](doc/src/guide.md#workspace)
+and includes a [threaded example](doc/src/guide.md#threaded-code).
 
 ## Operations
 
+Each kernel links to its API reference. The [derivatives guide](doc/src/guide.md#derivatives)
+also describes Enzyme rules and support for ForwardDiff dual numbers.
+
 | Family | Kernels |
 | --- | --- |
-| [Vector updates and reductions](doc/src/guide.md#vector-kernels) | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!`, `rotg`, `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `sumsq`, `axpy_dot!` |
-| [Matrix–vector operations](doc/src/guide.md#matrixvector-kernels) | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` |
-| Batched operations | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` |
-| [Matrix products and triangular solves](doc/src/guide.md#matrix-kernels) | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!` |
-| [Factorizations, solves and inverses](doc/src/guide.md#factorizations) | Cholesky (`potrf!`, `potrs!`, `potri!`), LU (`getrf!`, `getrs!`), QR (`geqrf!`) and triangular inversion (`trtri!`) |
-| Congruences and generalized eigenproblem reductions | `congruence!`, `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`, `pocong!`, `sygst!`, `hegst!` |
-| Other triple products | `gemm3!`, `gemmw!`, `syrkw!`, `herkw!` |
-| [Derivatives](doc/src/guide.md#derivatives) | Direct pullbacks for selected kernels, Enzyme rules and support for ForwardDiff dual numbers |
+| Vector updates and rotations | [`copy!`][copy!], [`swap!`][swap!], [`fill!`][fill!], [`scal!`][scal!], [`axpy!`][axpy!], [`axpby!`][axpby!], [`rot!`][rot!], [`rotg`][rotg] |
+| Reductions and norms | [`dot`][dot], [`dotc`][dotc], [`dotu`][dotu], [`asum`][asum], [`iamax`][iamax], [`nrm2`][nrm2], [`sumsq`][sumsq], [`axpy_dot!`][axpy_dot!] |
+| Matrix–vector products and triangular solves | [`gemv!`][gemv!], [`symv!`][symv!], [`hemv!`][hemv!], [`trmv!`][trmv!], [`trsv!`][trsv!] |
+| Rank-one and rank-two updates | [`ger!`][ger!], [`geru!`][geru!], [`gerc!`][gerc!], [`syr!`][syr!], [`her!`][her!], [`syr2!`][syr2!], [`her2!`][her2!] |
+| Batched operations | [`nrm2_batch!`][nrm2_batch!], [`gemv_batch!`][gemv_batch!], [`ger_batch!`][ger_batch!], [`gerc_batch!`][gerc_batch!], [`trsv_batch!`][trsv_batch!] |
+| Matrix products and triangular solves | [`gemm!`][gemm!], [`gemmt!`][gemmt!], [`symm!`][symm!], [`hemm!`][hemm!], [`trmm!`][trmm!], [`trsm!`][trsm!] |
+| Rank-k and rank-2k updates | [`syrk!`][syrk!], [`herk!`][herk!], [`syr2k!`][syr2k!], [`her2k!`][her2k!] |
+| Cholesky factorization, solve and inverse | [`potrf!`][potrf!], [`potrs!`][potrs!], [`potri!`][potri!] |
+| LU factorization and solve | [`getrf!`][getrf!], [`getrs!`][getrs!] |
+| QR factorization and triangular inversion | [`geqrf!`][geqrf!], [`trtri!`][trtri!] |
+| Congruences | [`congruence!`][congruence!], [`sycong!`][sycong!], [`hecong!`][hecong!], [`sy2cong!`][sy2cong!], [`he2cong!`][he2cong!], [`pocong!`][pocong!] |
+| Generalized eigenproblem reductions | [`sygst!`][sygst!], [`hegst!`][hegst!] |
+| Triple and weighted products | [`gemm3!`][gemm3!], [`gemmw!`][gemmw!], [`syrkw!`][syrkw!], [`herkw!`][herkw!] |
+| Pullbacks for matrix products | [`gemm_pullback_a!`][gemm_pullback_a!], [`gemm_pullback_b!`][gemm_pullback_b!], [`symm_pullback_a!`][symm_pullback_a!], [`symm_pullback_b!`][symm_pullback_b!], [`hemm_pullback_a!`][hemm_pullback_a!], [`hemm_pullback_b!`][hemm_pullback_b!] |
+| Pullbacks for triangular and rank-k operations | [`trmm_pullback!`][trmm_pullback!], [`trsm_pullback!`][trsm_pullback!], [`syrk_pullback!`][syrk_pullback!], [`herk_pullback!`][herk_pullback!] |
+| Pullbacks for factorizations, solves and inverses | [`potrf_pullback!`][potrf_pullback!], [`potrs_pullback!`][potrs_pullback!], [`potri_pullback!`][potri_pullback!], [`getrf_pullback!`][getrf_pullback!], [`getrs_pullback!`][getrs_pullback!], [`geqrf_pullback!`][geqrf_pullback!], [`trtri_pullback!`][trtri_pullback!] |
 
-The optimized paths target the four BLAS floating-point types. See
-[Element types](doc/src/guide.md#element-types) for mixed inputs, integer
-arithmetic and precision limits. InnerBLAS supports dense arrays and
-structured views. Its reusable packed operands use an internal layout
+The optimized paths target the four BLAS floating-point types. The guide
+covers [mixed inputs, integer arithmetic and precision limits](doc/src/guide.md#element-types).
+Dense arrays and structured views require one-based axes and concrete
+element types. Reusable packed operands use an internal layout
 distinct from the BLAS packed-storage format. Banded and BLAS packed-storage
 routines are outside the package's scope.
 
 ## Tests and performance
 
-From a checkout, run the tests with bounds checks enabled.
+The following command runs the test suite from a checkout with bounds
+checks enabled.
 
 ```sh
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(julia_args=["--check-bounds=yes"])'
 ```
 
-The [coverage workflow](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/Coverage.yml)
-runs the default test suite weekly and on request. Each successful run
-reports line coverage for the package and its extensions in the job summary.
-Download the `line-coverage` artifact for the merged LCOV report.
+[AllocCheck](https://github.com/JuliaLang/AllocCheck.jl) checks for heap
+allocations in the [kernel contract tests](test/contract_tests.jl).
+The checks cover a reproducible calling form for each kernel in the
+contract table, with a workspace where applicable.
 
-To compare ordinary GEMM calls with single-threaded OpenBLAS, try a short
-run from the repository root. This checks the setup. Omit `--quick` for
-a full grid and check calibration before interpreting timings.
+The [JET analysis](dev/jet/check.jl) checks six dense `Float64` operations
+for potential errors and runtime dispatch. For Cholesky factorization,
+the error check covers the reference implementation and the dispatch
+check covers the optimized one. JET runs in a separate environment.
+
+```sh
+JULIA_PKG_PRECOMPILE_AUTO=0 julia --startup-file=no --project=dev/jet --compiled-modules=existing \
+  -e 'using Pkg; Pkg.instantiate(); include("dev/jet/check.jl")'
+```
+
+The [coverage workflow](https://github.com/KaiKLange/InnerBLAS.jl/actions/workflows/Coverage.yml)
+runs weekly and on request. The merged line counts for `src` and `ext`
+are available in the job summary and the `line-coverage` artifact.
+Reports from `main` are also submitted to [Codecov](https://codecov.io/gh/KaiKLange/InnerBLAS.jl).
+
+A short GEMM comparison with single-threaded OpenBLAS checks the benchmark
+setup. The full grid runs without `--quick`. Calibration results indicate
+whether the timings are suitable for comparison.
 
 ```sh
 julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
@@ -170,19 +211,18 @@ element type, workspace and number of simultaneous callers.
 - [Fast policy](doc/src/fast_policy.md) explains how kernels choose a schedule.
 - [Kernel design](doc/design.md) documents the implementation and test contracts.
 - [Theory (PDF)](https://github.com/KaiKLange/InnerBLAS.jl/blob/records/doc/theory/theory.pdf)
-  covers rounding errors, machine models and kernel design. Build it from
-  [the sources](doc/theory/theory.tex) with `cd doc/theory && latexmk`.
+  covers rounding errors, machine models and kernel design. The
+  [LaTeX sources](doc/theory/theory.tex) build with `cd doc/theory && latexmk`.
 - [Open work](doc/implementation_plan.md) lists remaining research and validation.
 - [MIT license](LICENSE)
 
-Build the API reference and run the guide examples locally with
+The local documentation build runs the guide examples. The resulting
+site opens at `doc/build/index.html`.
 
 ```sh
 julia --project=doc -e 'using Pkg; Pkg.instantiate()'
 julia --project=doc doc/make.jl
 ```
-
-Open `doc/build/index.html` to browse the result.
 
 ## AI-assisted development
 
@@ -194,3 +234,83 @@ decisions, correctness and maintenance.
 The [test suite](test/) checks numerical results against BLAS, LAPACK and
 independent reference calculations. The [benchmark reports](bench/results/README.md)
 record the hardware, methods and limitations of the performance measurements.
+
+[copy!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.copy!
+[swap!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.swap!
+[fill!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.fill!
+[scal!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.scal!
+[axpy!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.axpy!
+[axpby!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.axpby!
+[rot!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.rot!
+[rotg]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.rotg
+[dot]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.dot
+[dotc]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.dotc
+[dotu]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.dotu
+[asum]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.asum
+[iamax]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.iamax
+[nrm2]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.nrm2
+[sumsq]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.sumsq
+[axpy_dot!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level1/#InnerBLAS.axpy_dot!
+[gemv!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.gemv!
+[symv!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.symv!
+[hemv!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.hemv!
+[trmv!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.trmv!
+[trsv!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.trsv!
+[ger!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.ger!
+[geru!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.geru!
+[gerc!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.gerc!
+[syr!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.syr!
+[her!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.her!
+[syr2!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.syr2!
+[her2!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.her2!
+[nrm2_batch!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.nrm2_batch!
+[gemv_batch!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.gemv_batch!
+[ger_batch!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.ger_batch!
+[gerc_batch!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.gerc_batch!
+[trsv_batch!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level2/#InnerBLAS.trsv_batch!
+[gemm!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.gemm!
+[gemmt!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.gemmt!
+[symm!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.symm!
+[hemm!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.hemm!
+[trmm!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.trmm!
+[trsm!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.trsm!
+[syrk!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.syrk!
+[herk!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.herk!
+[syr2k!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.syr2k!
+[her2k!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/level3/#InnerBLAS.her2k!
+[potrf!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.potrf!
+[potrs!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.potrs!
+[potri!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.potri!
+[getrf!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.getrf!
+[getrs!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.getrs!
+[geqrf!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.geqrf!
+[trtri!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.trtri!
+[congruence!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.congruence!
+[sycong!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.sycong!
+[hecong!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.hecong!
+[sy2cong!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.sy2cong!
+[he2cong!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.he2cong!
+[pocong!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.pocong!
+[sygst!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.sygst!
+[hegst!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorizations/#InnerBLAS.hegst!
+[gemm3!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.gemm3!
+[gemmw!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.gemmw!
+[syrkw!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.syrkw!
+[herkw!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/compositions/#InnerBLAS.herkw!
+[gemm_pullback_a!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.gemm_pullback_a!
+[gemm_pullback_b!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.gemm_pullback_b!
+[symm_pullback_a!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.symm_pullback_a!
+[symm_pullback_b!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.symm_pullback_b!
+[hemm_pullback_a!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.hemm_pullback_a!
+[hemm_pullback_b!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.hemm_pullback_b!
+[trmm_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.trmm_pullback!
+[trsm_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.trsm_pullback!
+[syrk_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.syrk_pullback!
+[herk_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/derivatives/#InnerBLAS.herk_pullback!
+[potrf_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.potrf_pullback!
+[potrs_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.potrs_pullback!
+[potri_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.potri_pullback!
+[getrf_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.getrf_pullback!
+[getrs_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.getrs_pullback!
+[geqrf_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.geqrf_pullback!
+[trtri_pullback!]: https://kaiklange.github.io/InnerBLAS.jl/dev/reference/factorization_derivatives/#InnerBLAS.trtri_pullback!
