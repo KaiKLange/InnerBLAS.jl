@@ -8,6 +8,7 @@
 set -eu
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 root=$(pwd)
+. "$root/bench/results/2026-12-20_xeon_projection/builds.sh"
 dir=$root/bench/results/2026-12-20_xeon_projection
 m1=$root/bench/results
 
@@ -35,8 +36,9 @@ for name in base new forced; do
         find "$out/$name/depot/compiled" -name '*.so' -path '*InnerBLAS*' \
             -exec stat -c '%s bytes' {} \; >> "$out/build_$name.log"
     ) &
+    builds="$builds $!:$name"
 done
-wait
+wait_for_builds
 
 # One process at a time: two threads on two physical cores, address
 # randomization off, one thread in the library.

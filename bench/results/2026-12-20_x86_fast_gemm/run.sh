@@ -9,6 +9,7 @@ set -eu
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 revision=$2
 root=$(pwd)
+. "$root/bench/results/2026-12-20_xeon_projection/builds.sh"
 dir=$root/bench/results/2026-12-20_x86_fast_gemm
 wrapper=$root/bench/results/2026-12-20_xeon_projection/wrapper.jl
 projection=$root/bench/results/2026-12-19_m1_projection/study.jl
@@ -49,12 +50,13 @@ tree() {
         find "$d/depot/compiled" -name '*.so' -path '*InnerBLAS*' \
             -exec stat -c '%s bytes' {} \; >> "$out/build_$name.log"
     ) &
+    builds="$builds $!:$name"
 }
 tree new b423f08d
 tree fast "$revision"
 tree new_hsw b423f08d
 tree fast_hsw "$revision"
-wait
+wait_for_builds
 
 # One process at a time: two threads on two physical cores, address
 # randomization off, one thread in the library.
