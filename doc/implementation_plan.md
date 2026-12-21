@@ -339,8 +339,8 @@ explicit algorithm or an explicit `Fast` choice.
   registers through the stack in every order (76 instructions). Measure
   the order of the real tiles with AVX2 code and on Zen. Check the masked
   stores of the other tiled kernels for the same wait.
-- On the M1, compare exact final tiles for the other remainders of the
-  general six-column GEMM driver. Measure real rank-one streams outside
+- On the M1, compare exact final tiles of the six-column GEMM driver
+  for Float32 and complex types. Measure real rank-one streams outside
   the tall Float64 update and complex streams on shorter columns.
   Check the full package image for the
   [packed edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)

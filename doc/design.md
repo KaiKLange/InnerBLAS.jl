@@ -1125,7 +1125,10 @@ workspace, which holds `m` elements of the compute type, and stores each
 result once. Without workspace, the register-blocked path remains available
 with the same bits. `Streaming` supplies an explicit size threshold
 independent of column count. `gemv_workspace_size` states the buffer
-requirement in the compute type.
+requirement in the compute type. For large Float64 matrices with a short
+output vector, AArch64 Fast can stream one column per pass. This trades
+more accesses to the accumulator for a single contiguous read stream.
+The [Fast policy](src/fast_policy.md) gives the size and layout limits.
 
 Transposed GEMV computes dot products along stored columns, with explicit lane
 reduction. Width affects association; the algorithm's documentation states the
@@ -1452,14 +1455,19 @@ updates; `getrf!` rejects `Vectorized` for its updates.
 `Packed{W,R,NR,KU}(mc, kc, nc)` copies operands into caller-owned byte
 workspace. A is stored as column-contiguous micro-panels of `R W` rows; B as
 row-contiguous micro-panels of `NR` columns. Partial panels are zero-padded.
-On AArch64, a six-column tile with one row vector and no inner unrolling
-uses a four-column tile when exactly four columns remain, all rows of the
-tile are present and C is a column panel of the compute type. The pitch of
-packed B stays at six. This skips two unused sums per row and preserves the
-order of operations for each stored element. On x86-64, the same schedule
-uses a tile of the remaining width for the last one to five columns, with
-full and partial row vectors, and gives the same bits as the six-column
-tile ([Xeon record](../bench/results/2026-12-20_x86_fast_gemm/README.md)).
+For a six-column tile with one row vector and no inner unrolling, the
+last tile can compute only the remaining columns. This needs a column
+panel of the compute type for C. Packed B keeps its six-column pitch.
+Each stored element receives the same operations as in the full tile.
+The [x86-64 driver](../bench/results/2026-12-20_x86_fast_gemm/README.md)
+and the AArch64 Float64 driver with eight lanes use this rule for one
+through five columns, including partial vectors of rows. Other AArch64
+tiles of this form use it for four columns and full row vectors.
+
+For a small transposed B, unprofiled Fast on AArch64 can skip both
+copies and read the original columns of A and B directly. This Float64
+route needs contiguous columns of A and C without padding between them.
+It preserves the ordinary inner blocks and workspace checks.
 
 For the [tall Float64 update](../bench/results/2026-12-20_m1_tall_update/README.md),
 unprofiled Fast on AArch64 combines the copy of A with the first 10 × 4

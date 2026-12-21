@@ -125,6 +125,13 @@ floating-point environment; a copy at another address can give different bits.
 | Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
 
+For untransposed Float64 GEMV on AArch64, Fast streams one column at
+a time when the matrix occupies at least 16 MiB, has 1,024 to 3,072
+rows and at least 1,024 columns, and all three operands have unit first
+stride. The output holds the accumulators when the converted `β` is
+zero. Otherwise this route needs a workspace. Each row still receives
+the products in increasing column order.
+
 For ComplexF64 GERC on AArch64, Fast groups four output columns when
 the converted scalar is −1, the matrix has 8,192 to 24,576 rows and
 8 to 32 columns, and both vectors and the matrix have unit first stride.
@@ -232,6 +239,12 @@ untransposed, the three matrices need unit row stride and the same BLAS
 element type, and A and C need columns without padding between them. A
 profile with other tiles packs as usual. The workspace checks still apply,
 and a call without a workspace does not borrow the workspace of the task.
+
+For Float64 on AArch64, unprofiled Fast also skips packing when A is
+untransposed, B is transposed or adjointed, and the product has 512
+to 2,048 rows, 48 to 64 columns and 48 to 64 inner steps. All three
+matrices must have unit row stride, with no padding between columns of
+A or C. A supplied workspace still has to meet the ordinary minimum.
 
 On AArch64, unprofiled Fast specializes `C -= A * B'` for 8,192 to
 24,576 rows and 8 to 64 output columns. A is untransposed, all three
