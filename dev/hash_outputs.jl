@@ -166,9 +166,21 @@ output(β, y::AbstractArray{T}) where {T} = iszero(β) ? fill(T(real(T)(NaN)), s
 canonical(a::Real) = isnan(a) ? typeof(a)(NaN) : a
 canonical(a::Complex) = typeof(a)(canonical(real(a)), canonical(imag(a)))
 canonical(a::Integer) = a
+canonicalize!(v) = map!(canonical, v, v)
+# LLVM on AArch64 with SVE cannot always lower a vector select on bfloat.
+# Work on the stored bits so that only NaNs change, including in subnormal
+# arithmetic modes. A magnitude above the encoding of infinity is a NaN.
+function canonicalize!(v::Array{Core.BFloat16})
+    bits = reinterpret(UInt16, vec(v))
+    nan = reinterpret(UInt16, Core.BFloat16(NaN))
+    for i in eachindex(bits)
+        (bits[i] & 0x7fff) > 0x7f80 && (bits[i] = nan)
+    end
+    return v
+end
 function feed!(ctx, x::AbstractArray{T}) where {T<:Number}
     v = collect(T, x)
-    map!(canonical, v, v)
+    canonicalize!(v)
     update!(ctx, reinterpret(UInt8, vec(v)))
     return nothing
 end

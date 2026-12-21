@@ -323,6 +323,17 @@ end
     @test hash_of([nan1, 1.0]) == hash_of([nan2, 1.0])
     @test hash_of([ComplexF32(nan1, 0)]) == hash_of([ComplexF32(nan2, 0)])
     @test hash_of([0.0]) != hash_of([-0.0])
+    # Check every BFloat16 encoding against scalar classification in Float32.
+    words = collect(typemin(UInt16):typemax(UInt16))
+    values = reinterpret(Core.BFloat16, words)
+    expected = copy(words)
+    for i in eachindex(values)
+        if isnan(Float32(values[i]))
+            expected[i] = reinterpret(UInt16, Core.BFloat16(NaN))
+        end
+    end
+    @test hash_of(reshape(values, 256, 256)) == bytes2hex(sha256(reinterpret(UInt8, expected)))
+    @test words == collect(typemin(UInt16):typemax(UInt16))
     @test hash_of([1.0f0]) != hash_of([1.0])
     @test hash_of((1, 2.0)) == hash_of((1, 2.0))
     @test hash_of(3) == hash_of([3])
