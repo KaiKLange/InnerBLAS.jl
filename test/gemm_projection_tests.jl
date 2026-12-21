@@ -223,3 +223,31 @@ end
         @test buf[1] == buf[end] == 0xa5
     end
 end
+
+@testitem "Fast GEMM with a small transposed right operand" tags = [:products, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, m, n, k)
+        A, B = randn(rng, m, k), randn(rng, n, k)
+        initial = randn(rng, m, n)
+        g = IB.default_gemm(Float64)
+        ws = zeros(UInt8, max(IB.gemm_workspace_size(Float64, m, n, k, IB.Fast()),
+                              IB.gemm_workspace_size(Float64, m, n, k, g.packed)))
+        # The final group of B is padded to six columns. The destination
+        # has no padding and can end with a partial vector of rows.
+        buf = zeros(UInt8, IB.packed_b_size(Float64, k, n, g.packed))
+        pb = IB.pack_b('T', B, buf, g.packed)
+        for β in (0.0, -0.25)
+            C = iszero(β) ? fill(NaN, m, n) : copy(initial)
+            ref = IB.gemm!('N', 'T', 0.5, A, B, β, copy(C), IB.Reference())
+            @test isequal(IB.gemm!('N', 'T', 0.5, A, B, β, copy(C), IB.Fast()), ref)
+            @test isequal(IB.gemm!('N', 'T', 0.5, A, B, β, copy(C), ws, IB.Fast()), ref)
+            @test isequal(IB.gemm!('N', 0.5, A, pb, β, copy(C), ws), ref)
+            @test (@allocated IB.gemm!('N', 'T', 0.5, A, B, β, C, ws, IB.Fast())) == 0
+        end
+    end
+    rng = Xoshiro(2172)
+    for (m, n, k) in ((512, 48, 48), (600, 55, 55), (1310, 55, 55), (2048, 64, 64))
+        check(rng, m, n, k)
+    end
+end

@@ -18,7 +18,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                layout(A, B, C) isa UnitStride
     streams = stored && k == 1 && !tall_complex && !tall_one && n > 0 && gemm_streams(T, m) &&
               !exact_zero(αT) && layout(A, B, C) isa UnitStride
-    direct = stored && gemm_tall_direct(T, m, n, k) && tiles === default_gemm(T) &&
+    direct = stored && gemm_tall_direct(alg, T, fb, m, n, k) && tiles === default_gemm(T) &&
              layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m
     if ws === nothing
         # Without a workspace a large product takes the workspace of the task.
@@ -107,9 +107,15 @@ end
 # The real products that run the default tiles without packing although a
 # workspace is at hand, by architecture. A and C have no padding between
 # columns (checked by the caller).
-@inline function gemm_tall_direct(::Type{T}, m::Int, n::Int, k::Int) where {T}
-    return Sys.ARCH === :aarch64 && T <: Union{Float32,Float64} && n == 16 &&
-           2048 <= m <= 4096 && 24 <= k <= 32
+@inline function gemm_tall_direct(alg::Fast, ::Type{T}, fb::OpFlag, m::Int,
+                                  n::Int, k::Int) where {T}
+    Sys.ARCH === :aarch64 || return false
+    T <: Union{Float32,Float64} && n == 16 && 2048 <= m <= 4096 && 24 <= k <= 32 &&
+        return true
+    # With a small transposed right operand, both panels already supply
+    # contiguous loads. Packing A and rounding up the width cost more.
+    return alg isa Fast{Nothing} && T === Float64 && fb isa Trans &&
+           512 <= m <= 2048 && 48 <= n <= 64 && 48 <= k <= 64
 end
 
 # The stream of a product with one inner step, out of line: the entry point

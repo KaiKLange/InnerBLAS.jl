@@ -20,8 +20,8 @@
 # the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
 # partial micro-panel with the tiles of its edges. The tiles of the edges read
 # only existing A rows through masks. Column edges normally read all NR
-# columns and store only existing columns. The four-column edge below
-# reads just the live columns of a six-column panel. Rank-k diagonal
+# columns and store only existing columns. An exact edge tile reads only
+# the live columns of a six-column panel. Rank-k diagonal
 # tiles also read full A micro-panels. Both panels are zero-padded
 # (`pad_a!`, `pad_b!`). Zero padding
 # prevents unused workspace bits from triggering exceptional arithmetic.
@@ -150,7 +150,9 @@ end
             if Sys.ARCH === :aarch64 && NR == 6 && R == 1 && KU == 1 &&
                c isa ColumnPanel{T} && live == 4 && rows == MR
                 gemm_tile!(RegisterTile{W,1,4,1}(), form, kb, α, ap, bp, β, cp)
-            elseif Sys.ARCH === :x86_64 && NR == 6 && R == 1 && KU == 1 &&
+            elseif (Sys.ARCH === :x86_64 ||
+                    (Sys.ARCH === :aarch64 && T === Float64 && W == 8)) &&
+                   NR == 6 && R == 1 && KU == 1 &&
                    c isa ColumnPanel{T} && live < 6
                 gemm_packed_edge!(Val(W), form, kb, α, ap, bp, β, cp, rows, live)
             else
