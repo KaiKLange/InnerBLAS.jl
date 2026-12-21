@@ -1400,6 +1400,26 @@ Edge loads must
 stay within the input or allocated padded panel. Edge tests check all
 remainders and guard regions.
 
+A masked store covers the bytes of its whole vector. When the tile ends at
+the last row of `C` they reach into the next columns, and x86-64 does not
+forward a masked store to a load that overlaps it: stored column by column,
+each column of an update (`β != 0`) waits for the store of the column
+before it. On x86-64 the store of a tile with masked vectors on a column
+panel therefore takes the value of a vector, which reads `C`, before the
+stores that can cover its bytes (`masked_column_store`). A real tile of
+several vectors stores a column after the values of the next one. A tile of
+one vector, real or complex with real scalars, takes every value before its
+first store, because its masked vector can cover several columns. The
+elements and their operations do not change. On the Xeon W-2145 real
+updates of 9 to 15 Float64 rows took 0.55 of the time before, and real
+updates of order 4 took 39 to 45 ns in place of 54 to 64 ns
+([record](../bench/results/2026-12-21_x86_masked_stores/README.md)). Complex
+tiles of several vectors keep the order of the columns, because the tile of
+2 vectors of 8 ComplexF64 elements by 6 columns does not fit 32 registers
+with the values of two columns; so does the store with a complex scalar,
+whose column stores are calls. Other architectures keep the order of the
+columns.
+
 `Vectorized{W,U}` is another association, an explicit algorithm: each element
 of `C` is an element of the `'T'` or `'C'` form of the vectorized `gemv!`, the
 stored matrix of `gemv!` holding the rows of `op(A)` as its columns (`A`

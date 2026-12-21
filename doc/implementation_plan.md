@@ -318,16 +318,27 @@ explicit algorithm or an explicit `Fast` choice.
   ([record](../bench/results/2026-12-20_xeon_projection/README.md)) and is
   not ported.
 - The tile choice of unprofiled Fast GEMM on x86-64
-  ([record](../bench/results/2026-12-21_x86_fast_tile/README.md)). The rule
-  of `PLAIN_WIDE_TILE` was fitted with `beta = 0`. For real updates
-  (`beta != 0`) of 4 to 64 columns whose rows end in a masked vector after
-  one to three whole vectors of the wide tile, 9 to 15 and 17 to 31 rows of
-  `Float64`, the wide tile took 1.45 of the default tile's time (1.00 to
-  2.13) and 1.07 (0.75 to 1.52): each masked store delays the load of the
-  next column. Remove the delay or exclude these updates from the rule. For
-  real products of 16,384 rows, 16 columns and 32 inner steps the wide tile
-  took 1.15 to 1.22 of the default tile's time. Check the choice with AVX2
-  code and on Zen.
+  ([record](../bench/results/2026-12-21_x86_fast_tile/README.md)). For real
+  products of 16,384 rows, 16 columns and 32 inner steps the wide tile took
+  1.15 to 1.22 of the default tile's time. Check the choice with AVX2 code
+  and on Zen.
+- Masked tile stores on x86-64
+  ([record](../bench/results/2026-12-21_x86_masked_stores/README.md)).
+  Complex tiles of several vectors and stores with a complex scalar keep
+  the order of the columns, in which the load of a column waits for the
+  masked store of the column before it when the product has fewer rows
+  than one tile: the wide tile takes 0.81 to 0.85 of the default tile's
+  time for these updates and 0.60 to 0.65 for the products with
+  `beta = 0`. Storing a column after the values of the next one took 0.76
+  of the time for complex tiles of two vectors with real scalars, but the
+  tile of 2 vectors of 8 ComplexF64 elements by 6 columns then moves
+  registers through the stack, and ComplexF64 products with `beta = 0` took
+  1.08 of their time. The store with a complex scalar calls a function per
+  column; an order of its loads and stores needs another form of that
+  store. The ComplexF32 tile of 2 vectors of 16 elements by 6 columns moves
+  registers through the stack in every order (76 instructions). Measure
+  the order of the real tiles with AVX2 code and on Zen. Check the masked
+  stores of the other tiled kernels for the same wait.
 - AArch64 GEMM: compare the exact edge for the other column remainders and
   the rank-one stream for real types and shorter columns on the M1, which
   both gain on the Xeon. Check the full package image for the

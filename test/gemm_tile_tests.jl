@@ -4,7 +4,8 @@
 # dimensions larger than the panels and `β == 0` with a NaN-filled tile, for
 # real and complex types, every form of the complex products and real and
 # complex scalars; accuracy in higher precision and against
-# LinearAlgebra.BLAS; allocation; and the parameter checks.
+# LinearAlgebra.BLAS; allocation; the parameter checks; and edge tiles on
+# columns of their own length, whose masked vectors cover the next columns.
 
 @testsetup module TileCases
 using InnerBLAS
@@ -181,4 +182,47 @@ end
 @testitem "gemm tile: panel layouts, lane masks and unrolls sweep" tags = [:sweep, :products] setup = [TestUtils, TileCases] begin
     include("support/check_tile_layouts.jl")
     check_tile_layouts(; sweep=true)
+end
+
+@testitem "gemm tile: an edge tile on columns of its own length" tags = [:products] setup = [TestUtils, TileCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(93)
+    # An edge tile of `R` vectors on columns of `rows` elements, A and C by
+    # columns: the masked last vector of a column covers elements of the next
+    # columns, and the store orders its loads and stores by columns
+    # (`masked_column_store`). The bits are those of the reference tile for
+    # every kind of scalar, `β == 0` does not read C, and the columns beside
+    # the tile keep their bits.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, R) in ((4, 1), (8, 1), (8, 2), (8, 4), (16, 2))
+
+        W * sizeof(real(T)) <= 64 || continue
+        NR = 6
+        tile = IB.RegisterTile{W,R,NR,1}()
+        sc(x) = T <: Real ? T(x) : IB.ScalarParts(real(T), x)
+        for rows in ((R - 1) * W + 1):(R * W - 1), kc in (1, 7), rowB in (false, true),
+            (α, β) in tile_scalars(T)
+
+            A, B = tile_panels(rng, T, R * W, NR, kc; rowB, normal=test_randn)
+            parent(A)[(rows + 2):end, :] .= T(NaN)
+            PC = test_randn(rng, T, rows, NR + 2)
+            iszero(β) && (PC[:, 2:(NR + 1)] .= T(NaN))
+            C = view(PC, :, 2:(NR + 1))
+            expected = IB.gemm_tile_reference!(α, A[1:rows, :], B, β, collect(C))
+            outside = copy(PC)
+            GC.@preserve PC A B begin
+                a = IB.ColumnPanel{T}(pointer(A), stride(A, 2))
+                b = rowB ? IB.RowPanel{T}(pointer(parent(B)), stride(parent(B), 2)) :
+                    IB.ColumnPanel{T}(pointer(B), stride(B, 2))
+                c = IB.ColumnPanel{T}(pointer(PC, rows + 1), rows)
+                IB.gemm_tile_edge!(tile, IB.TileProduct{false,false,false}(), kc, sc(α), a, b,
+                                   sc(β), c, rows)
+            end
+            @test bits_equal(collect(C), expected)
+            outside[:, 2:(NR + 1)] .= C
+            @test bits_equal(PC, outside)
+        end
+    end
 end

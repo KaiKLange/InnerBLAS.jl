@@ -38,7 +38,9 @@ Results, with the full package image and AVX-512 code:
   (1.00 to 2.13) and 1.07 for two to four (0.75 to 1.52). The call without
   an algorithm had this cost before this commit; `Fast()` has it now. A
   masked store covers the bytes of its whole vector, which reach into the
-  next column, and the load of that column waits for the store.
+  next column, and the load of that column waits for the store. The
+  [record of the store order](../2026-12-21_x86_masked_stores/README.md)
+  measures the commit that removes this wait for real tiles.
 
 ## Trees and method
 

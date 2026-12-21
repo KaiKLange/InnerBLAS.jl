@@ -424,6 +424,82 @@ end
     return (tuple_map(first, parts), tuple_map(last, parts))
 end
 
+# The order of the loads and stores of a tile with masked vectors on columns
+# with unit stride. A masked store covers the bytes of its whole vector,
+# which reach into the next columns when the tile ends at the last row, and
+# x86-64 does not forward it to a load that overlaps them: stored column by
+# column, each column of an update (`β != 0`) waited for the store of the
+# column before it (6.4 ns in place of 1.9 ns per column of 12 Float64 rows
+# on a Xeon W-2145). The value of a vector, which reads `C` with `β != 0`,
+# therefore precedes the stores that can cover its bytes
+# (`masked_column_store`). The masked vector of a tile of several vectors
+# ends in the first vector of the next column: the stores of a column
+# follow the values of the next one. A masked vector of a tile of one
+# vector can cover several columns: every value precedes the first store.
+# A complex tile of several vectors keeps the order of the columns: with
+# the values of two columns the tile of 2 vectors of 8 ComplexF64 elements
+# by 6 columns no longer fits 32 registers. So does the store with a
+# complex scalar, whose column stores are calls: values held across them
+# would pass through memory. Other architectures keep the order of the
+# columns, which is not measured there. `parts` states a complex tile,
+# whose accumulators are vectors of real and of imaginary parts.
+orders_masked_stores(R::Int, parts::Bool) = Sys.ARCH === :x86_64 && (R == 1 || !parts)
+# The body of `column_store!` in that order. The elements and their
+# operations are those of `store_rows!`.
+function masked_column_store(W::Int, R::Int, NR::Int, parts::Bool)
+    values, stores = Vector{Expr}[], Vector{Expr}[]
+    for j in 1:NR
+        push!(values, Expr[])
+        push!(stores, Expr[])
+        for r in 1:R
+            v = Symbol(:v_, j, :_, r)
+            acc = parts ? (:(accs[1][$j][$r]), :(accs[2][$j][$r])) : (:(accs[$j][$r]),)
+            place = (:(tile_column(c, $j)), (r - 1) * W + 1,
+                     :(vector_rows(column_rows(rows, $j), Val(R), $r, W)))
+            push!(values[j], :($v = finish_rows(Val(W), α, β, $(place...), $(acc...))))
+            push!(stores[j], :(put_rows!(Val(W), $(place...), $v)))
+        end
+    end
+    body = Expr[]
+    if R == 1
+        append!(body, reduce(vcat, values), reduce(vcat, stores))
+    else
+        for j in 1:NR
+            append!(body, values[j])
+            j > 1 && append!(body, stores[j - 1])
+        end
+        append!(body, stores[NR])
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return nothing
+    end
+end
+# The two steps of `store_rows!` on a column with unit stride: the value of
+# a vector, of its first `rows` elements or of its lanes `first, ..., last`
+# (`finish_rows`), and its store (`put_rows!`).
+@inline row_mask(::Val{N}, ::Val{D}, rows::Int) where {N,D} = lane_mask(Val(N), D * rows)
+@inline row_mask(::Val{N}, ::Val{D}, (first, last)::Tuple{Int,Int}) where {N,D} =
+    lane_range(Val(N), D * (first - 1) + 1, D * last)
+@inline finish_rows(::Val{W}, α::Real, β::Real, y, i::Int, rows, acc::Vec{W}) where {W} =
+    finish(α, β, acc, MaskedLoad(pointer(y, i), row_mask(Val(W), Val(1), rows)))
+@inline function put_rows!(::Val{W}, y, i::Int, rows, v::Vec{W}) where {W}
+    store_lanes(v, pointer(y, i), row_mask(Val(W), Val(1), rows))
+    return nothing
+end
+@inline function finish_rows(::Val{W}, α::Real, β::Real, y, i::Int, rows, sr::Vec{W},
+                             si::Vec{W}) where {W}
+    q = Ptr{real(eltype(y))}(pointer(y, i))
+    return finish(α, β, (sr, si), MaskedLoad(q, row_mask(Val(2W), Val(2), rows)))
+end
+@inline function put_rows!(::Val{W}, y, i::Int, rows, parts::Tuple{Vec{W},Vec{W}}) where {W}
+    Rs = real(eltype(y))
+    vstore(lanes(Vec{2W,Rs}, interleave(parts...)), Ptr{Rs}(pointer(y, i)),
+           row_mask(Val(2W), Val(2), rows))
+    return nothing
+end
+
 # Store the tile column by column with fixed indices to limit inference
 # through tuple closures. Keep real-scalar stores inline so accumulators stay
 # in registers; complex scalars use column calls to limit code duplication.
@@ -433,6 +509,8 @@ end
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
 @generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::OutputPanel{<:Real},
                                accs::Tuple, rows) where {W,R,NR,T<:Real}
+    c <: ColumnPanel && !(rows <: Nothing) && orders_masked_stores(R, false) &&
+        return masked_column_store(W, R, NR, false)
     stores = Expr[]
     for j in 1:NR, r in 1:R
         values = (:(accs[$j][$r]),)
@@ -732,6 +810,8 @@ end
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
 @generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
                                c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR}
+    c <: ColumnPanel && !(rows <: Nothing) && orders_masked_stores(R, true) &&
+        return masked_column_store(W, R, NR, true)
     stores = Expr[]
     for j in 1:NR, r in 1:R
         values = (:(accs[1][$j][$r]), :(accs[2][$j][$r]))

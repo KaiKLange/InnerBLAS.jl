@@ -1,0 +1,45 @@
+--- a/src/level3/gemm/tile.jl
++++ b/src/level3/gemm/tile.jl
+@@ -443,11 +443,11 @@
+ # would pass through memory. Other architectures keep the order of the
+ # columns, which is not measured there. `parts` states a complex tile,
+ # whose accumulators are vectors of real and of imaginary parts.
+-orders_masked_stores(R::Int, parts::Bool) = Sys.ARCH === :x86_64 && (R == 1 || !parts)
++orders_masked_stores(R::Int, parts::Bool) = Sys.ARCH === :x86_64
+ # The body of `column_store!` in that order. The elements and their
+ # operations are those of `store_rows!`.
+ function masked_column_store(W::Int, R::Int, NR::Int, parts::Bool)
+-    values, stores = Vector{Expr}[], Vector{Expr}[]
++    values, stores, by_column = Vector{Expr}[], Vector{Expr}[], Expr[]
+     for j in 1:NR
+         push!(values, Expr[])
+         push!(stores, Expr[])
+@@ -458,21 +458,17 @@
+                      :(vector_rows(column_rows(rows, $j), Val(R), $r, W)))
+             push!(values[j], :($v = finish_rows(Val(W), α, β, $(place...), $(acc...))))
+             push!(stores[j], :(put_rows!(Val(W), $(place...), $v)))
++            push!(by_column, :(store_rows!(UnitStride(), Val(W), α, β, $(place...), $(acc...))))
+         end
+     end
+-    body = Expr[]
+-    if R == 1
+-        append!(body, reduce(vcat, values), reduce(vcat, stores))
+-    else
+-        for j in 1:NR
+-            append!(body, values[j])
+-            j > 1 && append!(body, stores[j - 1])
+-        end
+-        append!(body, stores[NR])
+-    end
++    body = vcat(reduce(vcat, values), reduce(vcat, stores))
+     return quote
+         $(Expr(:meta, :inline))
+-        $(body...)
++        if exact_zero(β)
++            $(by_column...)
++        else
++            $(body...)
++        end
+         return nothing
+     end
+ end
