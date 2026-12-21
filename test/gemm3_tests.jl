@@ -82,3 +82,32 @@ end
     @test_throws ArgumentError IB.gemm3_workspace_size(Float64, 'X', 1, 1, 1, 1)
     @test_throws ArgumentError IB.gemm3_workspace_size(Float64, 'L', 1, -1, 1, 1)
 end
+
+@testitem "gemm3!: lazy middle operand in both product orders" tags = [:products, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, A, order, alg)
+        T = eltype(A)
+        p, q = size(A)
+        m, n = 5, 19
+        V, U = randn(rng, T, p, m), randn(rng, T, n, q)
+        initial = randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.gemm3_workspace_size(T, order, m, p, q, n, alg))
+        for β in (zero(T), T(0.25))
+            C = iszero(β) ? fill(T(NaN), m, n) : copy(initial)
+            expected = IB.gemm3!(order, 'C', 'T', one(T), V, Matrix(A), U, β, copy(C), ws, alg)
+            @test IB.gemm3!(order, 'C', 'T', one(T), V, A, U, β, C, ws, alg) === C
+            @test isequal(C, expected)
+            @test (@allocated IB.gemm3!(order, 'C', 'T', one(T), V, A, U, β, C, ws, alg)) == 0
+        end
+    end
+    rng = Xoshiro(2171)
+    for T in (Float64, ComplexF64)
+        # A rectangular slice detects a swapped inner dimension.
+        P = randn(rng, T, 25, 24, 2)
+        L = view(P, :, :, 2)
+        for order in ('L', 'R'), op in (transpose, adjoint)
+            check(rng, op(L), order, IB.Fast())
+        end
+    end
+end

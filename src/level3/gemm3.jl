@@ -3,7 +3,9 @@
 
 Compute `C = α*op(V)*A*op(U) + β*C`. The matrix sizes are `m × p` for
 `op(V)`, `p × q` for `A`, `q × n` for `op(U)` and `m × n` for `C`. The two
-transpose flags follow [`gemm!`](@ref) independently.
+transpose flags follow [`gemm!`](@ref) independently. A transpose or adjoint
+of a strided BLAS matrix can be passed as `A` without making a copy.
+The first GEMM receives the stored matrix and its transpose flag.
 
 - With `order = 'L'`, form `Y = op(V)*A`, then `C = α*Y*op(U) + β*C`.
 - With `order = 'R'`, form `Y = A*op(U)`, then `C = α*op(V)*Y + β*C`.
@@ -62,23 +64,31 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
     # The products take the canonical operands, so that every array type of
     # a BLAS element type shares their compiled instances.
     GC.@preserve V A U C ws begin
-        v, a, u, c = canonical_matrix(V), canonical_matrix(A), canonical_matrix(U),
+        transA, stored = gemm3_middle(A)
+        v, a, u, c = canonical_matrix(V), canonical_matrix(stored), canonical_matrix(U),
                      canonical_matrix(C)
         # Form the intermediate without α or β. Apply both scalars only in
         # the final product, keeping the chosen association explicit.
         o, z = one(real(T)), zero(real(T))
         if left
             Y, rest = workspace_buffer(T, ws, m, q)
-            gemm!(transV, 'N', o, v, a, z, Y, rest, alg)
+            gemm!(transV, transA, o, v, a, z, Y, rest, alg)
             gemm!('N', transU, αT, Y, u, βT, c, rest, alg)
         else
             Y, rest = workspace_buffer(T, ws, p, n)
-            gemm!('N', transU, o, a, u, z, Y, rest, alg)
+            gemm!(transA, transU, o, a, u, z, Y, rest, alg)
             gemm!(transV, 'N', αT, v, Y, βT, c, rest, alg)
         end
     end
     return C
 end
+
+# A wrapper passed with an explicit N flag would force generic matrix
+# access. Only strip a single wrapper on scalar BLAS storage. A row
+# vector or a nested conjugation still needs its indexing semantics.
+@inline gemm3_middle(A::AbstractMatrix) = ('N', A)
+@inline gemm3_middle(A::Adjoint{T,<:StridedMatrix{T}}) where {T<:BlasFloat} = ('C', parent(A))
+@inline gemm3_middle(A::Transpose{T,<:StridedMatrix{T}}) where {T<:BlasFloat} = ('T', parent(A))
 
 # `true` for `'L'`, the left product first, and `false` for `'R'`;
 # lowercase letters are accepted.
