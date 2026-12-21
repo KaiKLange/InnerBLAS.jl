@@ -1,0 +1,13 @@
+form,description,type,first_ms,second_ms,third_ms,state
+1,"without an algorithm; scalars of the element type",Float64,0.478,0.026,0.026,3
+1,"without an algorithm; scalars of the element type",ComplexF32,0.973,0.059,0.057,3
+2,"without an algorithm; integer scalars",Float64,0.459,0.026,0.025,3
+2,"without an algorithm; integer scalars",ComplexF32,0.932,0.057,0.055,3
+3,"Fast(); scalars of the element type",Float64,0.114,0.036,0.035,0
+3,"Fast(); scalars of the element type",ComplexF32,0.186,0.106,0.104,0
+4,"Fast(); integer scalars",Float64,0.107,0.036,0.035,0
+4,"Fast(); integer scalars",ComplexF32,0.159,0.095,0.099,0
+5,"Fast(); flags and integer scalars",Float64,0.108,0.037,0.035,0
+5,"Fast(); flags and integer scalars",ComplexF32,0.168,0.1,0.099,0
+6,"Fast(); flags; scalars of the element type; workspace",Float64,0.106,0.036,0.035,0
+6,"Fast(); flags; scalars of the element type; workspace",ComplexF32,0.18,0.105,0.104,0

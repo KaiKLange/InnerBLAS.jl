@@ -1,0 +1,8 @@
+source OUT/fast/src/InnerBLAS.jl image OUT/fast/depot/compiled/v1.13/InnerBLAS/fNaLr_qfNoT.ji targets ["skylake-avx512"] revision x86-64 rules: the source of the commit after b3921507
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "stream", 8004, 1)
+Float64 plain tile state 3
+ComplexF64 plain tile state 3
+Float32 plain tile state 3
+ComplexF32 plain tile state 3
+warmup GF/s [29.49150528316016, 29.503641086153323, 29.50166963549369] copy GB/s [25.028741582353447, 25.981138094544914, 26.100617620062543]
+after GF/s [29.511062328277976, 29.511633347698744, 29.505249570010093] copy GB/s [24.923073266385405, 25.893003099033248, 26.041387531587016]
