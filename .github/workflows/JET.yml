@@ -1,0 +1,35 @@
+name: JET
+on:
+  push:
+    branches: [main]
+    paths: &inputs
+      - 'src/**'
+      - 'Project.toml'
+      - 'dev/jet/**'
+      - '.github/workflows/JET.yml'
+  pull_request:
+    paths: *inputs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: jet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JULIA_PKG_PRECOMPILE_AUTO: '0'
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - name: Analyze public kernel calls
+        run: |
+          julia --startup-file=no --project=dev/jet --compiled-modules=existing \
+            -e 'using Pkg; Pkg.instantiate(); include("dev/jet/check.jl")'

@@ -33,8 +33,8 @@ explicit algorithm or an explicit `Fast` choice.
   concurrency items at four threads.
 - Extend independent process selection to rank-k and stride sweep items where
   compilation memory requires it.
-- Add targeted JET checks and a repeatable source audit for reassociation
-  primitives. Extend reduction IR checks to the norm and matrix-vector loops.
+- Add a repeatable source audit for reassociation primitives. Extend
+  reduction IR checks to the norm and matrix-vector loops.
   Extend the weekly seeded differential items (`test/fuzz_tests.jl`), which
   cover the matrix products, the structured Level 3 kernels and Level 2
   with the four standard algorithms, to Level 1, the factorizations and the
