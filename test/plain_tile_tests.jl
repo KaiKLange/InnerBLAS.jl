@@ -16,6 +16,29 @@
         @test (choice === nothing) == (wide === nothing) == (Sys.ARCH !== :x86_64)
         saved = choice === nothing ? nothing : (@atomic choice.state)
         try
+            # For transposed Float32 A the default tile can require packing
+            # while the wide tile accepts an empty workspace. Check both
+            # spellings of the operation and both public Fast entry points.
+            if T === Float32
+                A, B, C = ones(T, 32, 48), ones(T, 32, 12), zeros(T, 48, 12)
+                required = IB.gemm_minimum_workspace(T, 48, 12, 32, IB.default_gemm(T))
+                @test required > 0
+                room = zeros(UInt8, required)
+                if choice !== nothing
+                    @test IB.gemm_minimum_workspace(T, 48, 12, 32, wide.profile.bysize) == 0
+                end
+                for state in (IB.PLAIN_TILE_DEFAULT, IB.PLAIN_TILE_WIDE)
+                    choice === nothing || (@atomic choice.state = state)
+                    for args in ((), (IB.Fast(),))
+                        fill!(C, -1)
+                        @test_throws ArgumentError IB.gemm!('T', 'N', 1, A, B, 0, C, UInt8[], args...)
+                        @test_throws ArgumentError IB.gemm!(1, transpose(A), B, 0, C, room[2:end], args...)
+                        @test all(==(-1), C)
+                        IB.gemm!(1, transpose(A), B, 0, C, room, args...)
+                        @test all(==(32), C)
+                    end
+                end
+            end
             for (m, n, k) in ((0, 3, 2), (1, 1, 1), (3, 5, 4), (8, 8, 8), (9, 7, 13),
                               (17, 16, 33), (40, 23, 31), (70, 65, 129), (130, 70, 300))
                 A, B = test_randn(rng, T, m, k), test_randn(rng, T, k, n)

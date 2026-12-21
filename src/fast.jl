@@ -429,9 +429,10 @@ the cases.
 The timing measures the code variant that the process loaded. It takes about
 a millisecond and allocates its operands. Calls before or during the
 timing, from any thread, run the default tile and do not wait. A call with a
-workspace reads the choice and never times, and keeps the default tile
-when the workspace is smaller than the wide tile needs; the workspace query
-of unprofiled Fast covers both tiles. Work on other threads of the same
+workspace reads the choice and never times. The workspace must meet the
+default tile's minimum. If it falls short of the wide tile's minimum, the
+call keeps the default tile. The workspace query of unprofiled Fast covers
+both tiles. Work on other threads of the same
 core during the timing can change the choice. The choice is not saved in
 the package image, and other architectures have the default tile only.
 A call with another algorithm bypasses this tile decision, including Fast
@@ -580,10 +581,10 @@ end
 
 # Whether a public call of `gemm!` with the algorithm `alg` runs the wide
 # tile (`gemm_unprofiled!`): unprofiled Fast, the choice of the process for
-# the shape, and for a call with a workspace one that holds the blocks of
-# the wide tile. A shorter
-# workspace keeps the default tile, so that the size that a call accepts
-# does not depend on the choice of the process. The dimensions are those of
+# the shape, and a supplied workspace that meets both minima. Either tile
+# can require more space because their packing thresholds differ. Fall back
+# to the default tile for shorter buffers so it enforces its usual minimum
+# regardless of the process choice. The dimensions are those of
 # the arguments before the checks of the entry point, which the selected
 # call runs.
 @inline function fast_gemm_wide(::Fast{Nothing}, ta::Bool, tb::Bool, k::Int,
@@ -594,8 +595,9 @@ end
     return holds_wide_tile(eltype(C), size(C, 1), size(C, 2), k, ws)
 end
 @noinline function holds_wide_tile(::Type{T}, m::Int, n::Int, k::Int, ws::Workspace) where {T}
-    tiles = fast_tiles(plain_wide(T), default_gemm(T), T)
-    return length(ws) >= gemm_minimum_workspace(T, m, n, k, tiles)
+    required = fast_gemm_bytes(tiles -> gemm_minimum_workspace(T, m, n, k, tiles),
+                               PLAIN_FAST, T)
+    return length(ws) >= required
 end
 
 # `gemm!` with the wide tile for element type `T` and the thresholds of

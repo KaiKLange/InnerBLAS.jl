@@ -20,8 +20,9 @@ The individual kernel docstrings specify the argument and output contracts.
 On x86-64, `gemm!` has an extra choice with unprofiled Fast: a call with
 `Fast()` or without an algorithm. The first such call without a workspace
 for each BLAS element type times two bitwise-equivalent tiles. A call with
-a workspace can use the cached choice but never initiates timing, and
-keeps the default tile when its workspace is too small for the wide tile.
+a workspace can use the cached choice but never initiates timing. The
+workspace must meet the default tile's minimum. The call uses the wide
+tile only if the workspace also meets that tile's minimum.
 Fast with a profile skips this choice: `Fast(gemm_profile(T, :default))`
 keeps the default tile. Other kernels do not read the choice. See
 [`PLAIN_WIDE_TILE`](@ref) for the shape and timing rules.
