@@ -23,8 +23,8 @@ LAPACK libraries are used only for testing and benchmarking.
 After setup, repeated calls can run **without heap allocations**. This
 requires a concrete, resolved algorithm, preallocated outputs, sufficient
 caller-owned workspace and element arithmetic that allocates no memory.
-An explicit reproducible algorithm also fixes the order of arithmetic
-across supported machines.
+Ordinary calls use the `Fast` policy. Tests that need bitwise agreement
+across machines can opt into a fixed arithmetic order.
 
 [User guide](https://kaiklange.github.io/InnerBLAS.jl/dev/guide/) · [Operations](#operations) ·
 [Performance measurements](bench/results/README.md) · [Release notes](NEWS.md)
@@ -81,54 +81,75 @@ read. With `β = 1`, the product is added to the existing entries.
 
 ## Choosing an algorithm
 
+For ordinary use, the algorithm can be omitted. Primal kernels then use
+`IB.Fast()`, as in the example above. Fast preserves compute precision,
+zero-scalar handling and matrix structure. The order of arithmetic can
+vary with the machine, layout, workspace or package version, so the last
+bits of a result may differ.
+
 | Goal | Algorithm |
 | --- | --- |
-| General use | Primal kernels use `IB.Fast()` when the algorithm is omitted. |
-| Reproducible arithmetic | `IB.default_algorithm(kernel, T)` selects a portable schedule for element type `T`. |
-| Numerical reference | `IB.Reference()` provides a simple implementation where supported. |
+| General use | The algorithm is omitted or set to `IB.Fast()`. |
+| Repeated matrix products | `IB.Fast(IB.tuned_profile(T))` combines Fast with a [profile measured during setup](doc/src/guide.md#profiles-tuned-to-a-machine). |
 | Higher compute precision | [`IB.Widened{F}(alg)`](doc/src/guide.md#algorithms) computes in the promoted type. Stores round to the destination type. |
-| Machine-specific tuning | A [profile](doc/src/guide.md#profiles-tuned-to-a-machine) selected during setup can be reused across calls. |
+| Bitwise regression tests | An explicit `IB.default_algorithm(kernel, T)` fixes the arithmetic order, for example `IB.default_algorithm(IB.gemm!, Float64)`. |
+| Numerical reference tests | `IB.Reference()` provides a simple implementation where supported. |
 
-The `Fast` policy can vary the arithmetic order with the machine, layout,
-workspace or package version. Compute precision, zero-scalar handling
-and matrix structure are preserved. On x86-64, unprofiled Fast GEMM can
-time two equivalent register tiles once per process and BLAS element
-type. Only a call without a workspace starts this timing.
-
-Within one release, a reproducible algorithm with the same inputs,
-parameters and floating-point environment gives the same bits across
-supported targets, except for the sign and payload of arithmetic NaNs.
-This assumes round-to-nearest, ties-to-even with gradual underflow on
-each calling thread. The [reproducibility contract](doc/src/guide.md#reproducibility)
-also covers wrappers and workspace choices.
+Bitwise reproducibility is opt-in. For tests that require it, the
+[reproducibility guarantee](doc/src/guide.md#reproducibility) applies within
+one release for the same inputs, parameters and floating-point environment.
+The sign and payload of arithmetic NaNs may differ.
 
 ## Repeated and concurrent calls
 
-The algorithm and workspace can be prepared once for the matrices above.
-For `op(A)` of size `m × k` and `op(B)` of size `k × n`, the workspace query
-takes the dimensions in the order `m, n, k`.
+In a batch of products `Cs[i] = A * Bs[i]`, the application can run
+independent products in parallel. Each call reads the same `A` and has
+its own output and workspace. The example runs in parallel when Julia
+starts with multiple worker threads, for example with `julia --threads=4`.
 
 ```julia
-m, k = size(A)
-n = size(B, 2)
-alg = IB.default_algorithm(IB.gemm!, Float64)
+import InnerBLAS as IB
+using Random: Xoshiro
+
+function products!(Cs, A, Bs, workspaces, alg)
+    Threads.@threads for i in eachindex(Bs)
+        IB.gemm!('N', 'N', 1.0, A, Bs[i], 0.0, Cs[i], workspaces[i], alg)
+    end
+    return Cs
+end
+
+rng = Xoshiro(42)
+m, n, k = 256, 96, 128
+A = rand(rng, m, k)
+Bs = [rand(rng, k, n) for _ in 1:8]
+Cs = [Matrix{Float64}(undef, m, n) for _ in eachindex(Bs)]
+
+alg = IB.Fast(IB.tuned_profile(Float64))
 bytes = IB.gemm_workspace_size(Float64, m, n, k, alg)
-ws = Vector{UInt8}(undef, bytes)
-IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
-@assert C == A * B
+workspaces = [Vector{UInt8}(undef, bytes) for _ in eachindex(Bs)]
+
+products!(Cs, A, Bs, workspaces, alg)
+@assert all(i -> Cs[i] ≈ A * Bs[i], eachindex(Bs))
 ```
 
-- **Sequential calls** can reuse the same workspace. Some kernels require
-  one. When it is omitted, eligible `Fast` calls can borrow task-local
-  storage. Creating or growing that buffer can allocate.
-- **Concurrent calls** can share read-only inputs. Each call needs its
-  own output and workspace. The output must be separate from the inputs
-  unless the kernel explicitly permits aliasing.
-- **Setup costs** include compilation, profile measurement and resolution
-  of `Tuned()`. A warm-up call keeps these costs out of the loop.
+The first `tuned_profile(Float64)` call measures candidate tiles and caches
+the profile for the process. Passing the resolved policy into `products!`
+keeps profile selection outside the loop. The same `alg` is used for the
+workspace query and the product.
 
-The guide covers [workspace sizes and reusable packed operands](doc/src/guide.md#workspace)
-and includes a [threaded example](doc/src/guide.md#threaded-code).
+For shorter workloads, `alg = IB.Fast()` skips profile measurement.
+On x86-64, an unprofiled Fast GEMM without a workspace can still time two
+equivalent register tiles once per process and BLAS element type.
+
+The same outputs and workspaces can be reused for later batches of the
+same shape. Indexing them by product keeps them separate even if a task
+moves to another thread. The allocation-free guarantee applies to the
+warmed kernel calls. Julia may allocate when scheduling the loop.
+
+Sequential calls can share one workspace. When it is omitted, eligible
+calls can borrow task-local storage, which may allocate on first use or
+when it grows. The guide covers [workspace requirements](doc/src/guide.md#workspace)
+and [threaded calls](doc/src/guide.md#threaded-code).
 
 ## Operations
 
