@@ -1,0 +1,14 @@
+type,lanes,vectors,lines,stack_moves
+Float64,8,1,205,0
+Float64,8,2,315,0
+Float64,8,3,373,0
+Float64,8,4,437,0
+Float32,16,1,227,0
+Float32,16,2,335,0
+Float32,16,4,457,0
+ComplexF64,4,1,537,0
+ComplexF64,8,1,608,0
+ComplexF64,8,2,862,0
+ComplexF32,8,1,564,0
+ComplexF32,16,1,682,0
+ComplexF32,16,2,949,76

@@ -1,0 +1,8 @@
+source OUT/store/src/InnerBLAS.jl image OUT/store/depot/compiled/v1.13/InnerBLAS/fNaLr_dA4rq.ji targets ["skylake-avx512"] revision whole loads before masked stores: the source of the second commit after 0085344b
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "stream", 8004, 1)
+Float64 plain tile state 3
+ComplexF64 plain tile state 3
+Float32 plain tile state 3
+ComplexF32 plain tile state 3
+warmup GF/s [29.482228649953786, 29.472233006297706, 29.505664691088796] copy GB/s [26.118170864222133, 26.09428474553073, 26.152777517973274]
+after GF/s [29.41219493808915, 29.47461477242981, 29.452985901300327] copy GB/s [23.838112640274623, 25.371357366022146, 25.516678326996196]

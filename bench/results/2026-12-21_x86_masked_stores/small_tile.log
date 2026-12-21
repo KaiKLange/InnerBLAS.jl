@@ -1,0 +1,8 @@
+source OUT/tile/src/InnerBLAS.jl image OUT/tile/depot/compiled/v1.13/InnerBLAS/fNaLr_f2Kdv.ji targets ["skylake-avx512"] revision unprofiled Fast reads the tile choice: the source of the commit after 0085344b
+(v"1.13.4", "skylake-avx512", LBTConfig([ILP64] libopenblas64_.so), 1, 2, "stream", 8004, 1)
+Float64 plain tile state 3
+ComplexF64 plain tile state 3
+Float32 plain tile state 3
+ComplexF32 plain tile state 3
+warmup GF/s [29.5002690280176, 29.479379459759596, 29.455985139640674] copy GB/s [25.540373578529127, 25.9121189375195, 25.88421448892564]
+after GF/s [29.469851625063015, 29.500165284606023, 29.507740471709727] copy GB/s [25.449406739295974, 26.058861172377373, 26.158649378512045]
