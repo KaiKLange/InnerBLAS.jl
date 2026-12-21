@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [Projection widths and complex rank-two updates on M1, December 21](2026-12-21_m1_projection_widths/README.md) | Complete projections with 9, 16, 18, 25 and 50 columns, isolated tall products, separate GERC calls and Hermitian updates with one and two callers |
 | [The order of masked tile stores on a Xeon W-2145, December 21](2026-12-21_x86_masked_stores/README.md) | Updates and products of few rows with the wide and the default GEMM tile before and after the store of a tile with masked vectors takes its loads first, for real and complex types and scalars; a SIMD.jl model of the store orders; three orders not taken as patches, with library sizes and register counts |
 | [`Fast()` with the timed tile on a Xeon W-2145, December 21](2026-12-21_x86_fast_tile/README.md) | `Fast()` with the tile choice of the process beside Fast with the default tile, the call without an algorithm, OpenBLAS and MKL, one and two callers; the entry point and the first calls before and after; the two tiles for products and updates of few rows |
 | [Fast GEMM rules for x86-64 on a Xeon W-2145, December 20](2026-12-20_x86_fast_gemm/README.md) | Rank-one streams for the four BLAS types and exact tiles for the last columns of the packed schedule, with AVX-512 and AVX2 code, one and two callers; the plain call, OpenBLAS and MKL beside Fast; thin outputs with and without packing |
