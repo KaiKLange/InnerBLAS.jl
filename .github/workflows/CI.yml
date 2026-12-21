@@ -247,15 +247,21 @@ jobs:
           print(f"{len(x86[0])} matching cases")
           PYTHON
   harness:
-    name: Harness smoke run - ubuntu-latest
+    name: Harness smoke run - ${{ matrix.suites }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Smoke-test the five suites listed below with quick calibration, one
-    # sample per case, InnerBLAS/OpenBLAS and one/two callers. Also exercise
-    # compilation records and reporting. Shared-runner timings are diagnostics.
+    # Each job reports its own records. Run calibration and the compilation
+    # budget alongside the shorter group of suites.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suites: "level1 level2 gemm", extras: false}
+          - {suites: "syrk composed", extras: true}
     env:
       OPENBLAS_NUM_THREADS: 1
+      SUITES: ${{ matrix.suites }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -265,6 +271,7 @@ jobs:
         with:
           save-always: false
       - name: Check this workflow and test the measurement queue and study export
+        if: matrix.extras
         run: |
           ruby dev/check_workflow.rb
           python3 -m unittest discover -s dev -p 'test_*.py'
@@ -273,12 +280,14 @@ jobs:
         run: julia --project=bench -e 'using Pkg; Pkg.instantiate()'
       - name: Run the suites
         run: |
-          for suite in level1 level2 gemm syrk composed; do
-            julia --project=bench bench/compare.jl $suite --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
+          for suite in $SUITES; do
+            julia --project=bench bench/compare.jl "$suite" --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
           done
       - name: Calibration command smoke check
+        if: matrix.extras
         run: julia --project=bench -t 2 bench/calibrate.jl --quick --out="$RUNNER_TEMP/records"
       - name: Specialization budget
+        if: matrix.extras
         run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
@@ -291,14 +300,13 @@ jobs:
     # The checks of the default algorithms repeated for every tuning candidate
     # tile, shipped profile and remaining element type (test_args --sweep),
     # in one worker process that restarts when memory runs low. The items
-    # take about five hours in one process on a Xeon W-2145, so eight jobs
-    # run one shard each (--shard=k/8, by a hash of the item name). The
+    # run in twelve shards by a hash of the item name. The
     # seeded differential items (test/fuzz_tests.jl) draw their cases from
     # the number of the run, which their output prints.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       INNERBLAS_FUZZ_SEED: ${{ github.run_number }}
       JULIA_NUM_THREADS: 4
@@ -322,7 +330,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/8"
+          test_args: "--sweep --workers=1 --shard=${{ matrix.shard }}/12"
   allocation-auto-bounds:
     name: Allocation checks with automatic bounds - ${{ matrix.tier }} ${{ matrix.shard }}
     needs: image

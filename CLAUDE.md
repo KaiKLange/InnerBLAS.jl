@@ -20,7 +20,7 @@ when an entry point can allocate or consult process state.
   `test_args=["--sweep"]` and run weekly on CI; run them after changing a
   tile, a driver or a profile. `--shard=k/n` keeps the items of the
   selection that a hash of the name puts in shard `k` of `n`; CI runs the
-  sweeps in eight such jobs. The sweeps include seeded differential items
+  sweeps in twelve such jobs. The sweeps include seeded differential items
   (`test_args=["--sweep", "fuzz"]`), whose cases follow the environment
   variable `INNERBLAS_FUZZ_SEED`.
 - CI domains use explicit test tags, selected with `--group=products`,

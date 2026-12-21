@@ -20,9 +20,9 @@ explicit algorithm or an explicit `Fast` choice.
   Leave enough time for each domain shard to finish within 90 minutes even
   on slower runners ([observations](history/ci_runtime_observations.md)).
   Check how moving the extra Enzyme activity cases and factorization
-  signatures to sweeps affects both tiers on hosted runners. Observe one
-  scheduled run of the weekly domain shards, sweep shards, allocation
-  shards, digest comparison and harness job.
+  signatures to sweeps affects both tiers on hosted runners. Verify the
+  Julia 1.13.0 entry checks and the ARM digest on hosted runners. Check
+  that all twelve sweep shards and both harness jobs finish within 90 minutes.
   Choose `SHARD_OFFSET` again with `dev/shard_loads.jl` when the durations
   change.
 - Verify that hosted shards load the shared package image for each Julia

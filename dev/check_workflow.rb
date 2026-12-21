@@ -27,6 +27,13 @@ sweeps = jobs.fetch("sweeps")
 n = commands(sweeps).match(/--shard=\$\{\{\s*matrix.shard\s*\}\}\/(\d+)/)[1].to_i
 raise "incomplete sweep" unless n > 0 && sweeps.dig("strategy", "matrix", "shard").sort == (1..n).to_a
 raise "missing sweep mode" unless commands(sweeps).include?("--sweep")
+harness = jobs.fetch("harness")
+parts = harness.dig("strategy", "matrix", "include")
+raise "missing or duplicate harness extras" unless parts.count { |part| part.fetch("extras") } == 1
+suites = parts.map { |part| part.fetch("suites") }
+raise "invalid harness suites" unless suites.flat_map(&:split).sort == %w[composed gemm level1 level2 syrk]
+raise "unused harness matrix" unless harness.dig("env", "SUITES") == '${{ matrix.suites }}' &&
+                                     commands(harness).include?('for suite in $SUITES')
 raise "missing allocation checks" unless jobs.values.any? { |job| commands(job).include?("--tag=allocation") }
 
 image = jobs.fetch("image")

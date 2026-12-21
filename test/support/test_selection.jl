@@ -33,10 +33,9 @@ end
 # name, FNV-1a of 64 bits followed by the finalizer of MurmurHash3, the same
 # in every process and Julia version, so that the jobs of a matrix that
 # each run one shard run every item once. `SHARD_OFFSET` is added to the
-# offset basis of the hash: a few sweep items take 10 to 25 minutes each,
-# and with this offset the sweep items fall into eight shards of 18 to 46
-# minutes by the durations measured on a Xeon W-2145 on 2026-11-20
-# (`dev/shard_loads.jl` computes the loads of a log).
+# offset basis of the hash. A few sweep items dominate the running time.
+# Use `dev/shard_loads.jl` with recent logs to compare shard counts and
+# offsets before changing the partition.
 const SHARD_OFFSET = 374
 function shard(name::AbstractString, n::Integer, offset::Integer=SHARD_OFFSET)
     n >= 1 || throw(ArgumentError("the number of shards must be positive, got $n"))

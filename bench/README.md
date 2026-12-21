@@ -510,9 +510,9 @@ tests of `dev/` and `bench/`. Weekly and
 manual jobs run the default and sweep items tagged `:allocation` with
 `--check-bounds=auto`, the default tier in four shards and the sweep tier in
 two. Each Julia driver has four threads and its single
-ReTestItems worker uses the default of two. Eight further weekly and manual jobs run the parameter sweeps
+ReTestItems worker uses the default of two. Twelve further weekly and manual jobs run the parameter sweeps
 (`test_args=["--sweep"]`) with four threads in one worker process each, one
-shard of the items per job (`--shard=k/8`): the runner assigns an item to a
+shard of the items per job (`--shard=k/12`). The runner assigns an item to a
 shard by a hash of its name, and `dev/shard_loads.jl` computes the minutes
 of each shard from the logs of a run. The reported duration and peak resident memory include compilation of the
 tests and any kernel specializations missing from the package image.
@@ -550,10 +550,12 @@ flags and workspace variants remain in the individual items. Process
 isolation bounds accumulated compilation memory, but a single wide-vector
 candidate may still require a larger host.
 
-The weekly/manual harness job tests the Python queue runner and study export, then runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
-`--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
-calibration command with two callers, measures the specialization budget and
-prints reports. Unit tests cover timing policies, summaries, case records,
+Two weekly and manual jobs exercise the harness. One runs `level1`, `level2`
+and `gemm`. The other runs `syrk` and `composed`, tests the Python queue and
+study export, runs standalone calibration with two callers and measures
+the specialization budget. Each job compares InnerBLAS and OpenBLAS with
+`--quick` for one and two callers and reports its own records.
+Unit tests cover timing policies, summaries, case records,
 failure records and small calibration sweeps. Jobs have a 90-minute limit.
 CI does not measure performance targets. Its only AArch64 job is the weekly
 and manual digest comparison; the AArch64 test suite and generated code need
