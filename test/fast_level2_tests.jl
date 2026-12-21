@@ -376,3 +376,25 @@ end
         end
     end
 end
+
+@testitem "Fast GEMV streams large Float64 matrices in column order" tags = [:other, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, m, n)
+        A = randn(rng, m, n)
+        x = randn(rng, n)
+        y = randn(rng, m)
+        ws = zeros(UInt8, IB.gemv_workspace_size(Float64, m, n, IB.Fast()))
+        for β in (0.0, 0.25)
+            initial = iszero(β) ? fill(NaN, m) : copy(y)
+            ref = IB.gemv!('N', 0.75, A, x, β, copy(initial), IB.Vectorized{8,4}())
+            @test isequal(IB.gemv!('N', 0.75, A, x, β, copy(initial), IB.Fast()), ref)
+            @test isequal(IB.gemv!('N', 0.75, A, x, β, copy(initial), ws, IB.Fast()), ref)
+            @test (@allocated IB.gemv!('N', 0.75, A, x, β, y, ws, IB.Fast())) == 0
+        end
+    end
+    rng = Xoshiro(2173)
+    for (m, n) in ((1024, 2047), (1024, 2048), (1681, 1681))
+        check(rng, m, n)
+    end
+end

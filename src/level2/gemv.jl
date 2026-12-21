@@ -86,7 +86,7 @@ end
 
 function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractVector,
                        β::Number, y::AbstractVector, ws::Union{Workspace,Nothing},
-                       alg::Algorithm)
+                       alg::Algorithm, fast::Bool=false)
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
     check_algorithm(:gemv!, alg, A, x, y)
@@ -100,7 +100,16 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
         scale_output!(alg, y, βT, m)
         return y
     end
-    gemv_kernel!(alg, kernel_layout(alg, A, x, y), flag, αT, A, x, βT, y, m, n, ws)
+    lay = kernel_layout(alg, A, x, y)
+    # Beyond 16 MiB, reading a single contiguous stream can outweigh
+    # the extra passes over the short, cache-resident accumulator.
+    if Sys.ARCH === :aarch64 && fast && T === Float64 && alg isa Vectorized{8,4} &&
+       flag isa NoTrans && lay isa UnitStride && (exact_zero(βT) || ws !== nothing) &&
+       1024 <= m <= 3072 && n >= 1024 && widemul(m, n) >= 2^21
+        gemv_kernel!(Vectorized{8,1}(), lay, flag, αT, A, x, βT, y, m, n, ws)
+    else
+        gemv_kernel!(alg, lay, flag, αT, A, x, βT, y, m, n, ws)
+    end
     return y
 end
 

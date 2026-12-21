@@ -8,7 +8,7 @@ function gemv_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
     d = default_algorithm(gemv!, A, x, y)
     return gemv_checked!(flag, alpha, A, x, beta, y, ws,
-                         fast_peeled(d, peel_size(gemv!, d, flag, A)))
+                         fast_peeled(d, peel_size(gemv!, d, flag, A)), true)
 end
 
 function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,
