@@ -107,10 +107,14 @@ Omitting the algorithm allows QR to borrow task-local storage, select
 blocked QR and change the grouping of reflector products for alignment.
 
 An ordinary primal kernel call without an algorithm uses \code{Fast}.
-On x86-64, GEMM can time two tiles once per process and BLAS element
-type. Only a call that omits both the algorithm and the workspace can
-start the timing. Both tiles give the same bits. An explicit algorithm,
-including \code{Fast()}, bypasses this selection.
+On x86-64, GEMM uses the same tile selection when the caller omits the
+algorithm or passes unprofiled \code{Fast} explicitly. For arrays of a
+single BLAS element type, the first such call without a workspace times
+two tiles once per process and element type. Both tiles give the same
+bits. Calls with a workspace can use the cached choice without starting
+a timing. The workspace must meet the default tile's minimum, and the
+wide tile runs only when the workspace also meets its minimum.
+Other algorithms, including \code{Fast} with a profile, bypass this choice.
 
 The \code{Fast} policy selects existing drivers using its fields,
 shape, type, layout and workspace availability. It permits reassociation and

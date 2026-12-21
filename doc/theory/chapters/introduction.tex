@@ -12,9 +12,10 @@ derivatives.
 
 Each kernel runs on the calling thread. Callers can supply scratch storage
 to avoid allocating it during a call. Eligible \code{Fast} calls can also
-create or grow a byte vector in task-local storage. On x86-64, a GEMM call
-that omits both the algorithm and the workspace can allocate when it first
-times the candidate tiles. Types such as
+create or grow a byte vector in task-local storage. On x86-64, the first
+GEMM call with unprofiled \code{Fast} and no workspace can allocate
+operands to time two candidate tiles. This includes calls that omit the
+algorithm. Types such as
 \code{BigFloat} allocate through their arithmetic and through typed
 intermediates that a byte workspace cannot hold. Their own precision and
 rounding settings also affect results. These types provide higher-precision
