@@ -210,7 +210,8 @@ end
                                         zeros(UInt8, bytes - 1), packed)
     @test Cw == fill(2.0, 3, 3)
     @test IB.syrk_workspace_size(Float64, 100, 100) ==
-          IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast())
+          IB.gemm_workspace_size(Float64, 100, 100, 100,
+                                 IB.Fast(IB.gemm_profile(Float64, :default)))
     # BySize packs by its thresholds of syrk!, whatever those of gemm!: here
     # never with op(A) = A and from n = 4 with op(A) transposed. Without them,
     # they are those of the forms of gemm!.

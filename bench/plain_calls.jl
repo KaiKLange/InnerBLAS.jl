@@ -11,8 +11,8 @@
 #   first    the first and the second call of this process for each type,
 #            with scalars of the element type; `first-int` with integer
 #            scalars, whose entry point the process compiles
-#   warm     warm calls: without an algorithm, `Fast()` with a workspace, and
-#            the default algorithm with a workspace
+#   warm     warm calls: without an algorithm, Fast with the default tile
+#            and a workspace, and the default algorithm with a workspace
 #   growth   the bytes that calls of growing and shrinking orders allocate
 #            in a new task
 #   callers  the time of a call with 1, 2, 4, ... tasks calling at once, one
@@ -77,6 +77,10 @@ function least(loop, args...; seconds=0.01, rounds=7)
     return minimum(loop(args..., N) for _ in 1:rounds)
 end
 
+# Fast with the default tile: unprofiled Fast reads the tile choice of the
+# process, and a profile bypasses it.
+default_tile(::Type{T}) where {T} = IB.Fast(IB.gemm_profile(T, :default))
+
 tile_state(::Type{T}) where {T} = (c = IB.plain_tile_choice(T);
                                    c === nothing ? "none" :
                                    ("open", "timing", "default", "wide")[(@atomic c.state) + 1])
@@ -98,12 +102,13 @@ function warm_calls(types)
     for T in types
         IB.gemm!('N', 'N', 1, ones(T, 2, 2), ones(T, 2, 2), 0, zeros(T, 2, 2))
         d = IB.default_algorithm(IB.gemm!, T)
+        fast = default_tile(T)
         for n in (2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512)
             A, B, C = operands(T, n, n, n)
             ws = Vector{UInt8}(undef, max(IB.gemm_workspace_size(T, n, n, n, IB.Fast()),
                                           IB.gemm_workspace_size(T, n, n, n, d)))
             p = least(plain_loop, 'N', 'N', A, B, C)
-            f = least(explicit_loop, 'N', 'N', A, B, C, ws, IB.Fast())
+            f = least(explicit_loop, 'N', 'N', A, B, C, ws, fast)
             e = least(explicit_loop, 'N', 'N', A, B, C, ws, d)
             println(T, '\t', n, '\t', tile_state(T), '\t', round(p; digits=1), '\t',
                     round(f; digits=1), '\t', round(e; digits=1), '\t', round(p / f; digits=3),
@@ -193,8 +198,8 @@ function order(types)
         ws = Vector{UInt8}(undef, max(IB.gemm_workspace_size(T, n, n, n, IB.PLAIN_FAST),
                                       IB.gemm_workspace_size(T, n, n, n, wide)))
         w1 = IB.least_gemm_time(A, B, C, ws, wide)
-        d1 = IB.least_gemm_time(A, B, C, ws, IB.PLAIN_FAST)
-        d2 = IB.least_gemm_time(A, B, C, ws, IB.PLAIN_FAST)
+        d1 = IB.least_gemm_time(A, B, C, ws, default_tile(T))
+        d2 = IB.least_gemm_time(A, B, C, ws, default_tile(T))
         w2 = IB.least_gemm_time(A, B, C, ws, wide)
         IB.gemm!('N', 'N', 1, A, B, 0, C)
         println(T, '\t', round(w1 / d1; digits=3), '\t', round(w2 / d2; digits=3), '\t',
@@ -229,7 +234,7 @@ function shapes(types)
                        padded(C0, m + 7))
             ws = Vector{UInt8}(undef, max(IB.gemm_workspace_size(T, m, n, k, IB.PLAIN_FAST),
                                           IB.gemm_workspace_size(T, m, n, k, wide)))
-            d = least(explicit_loop, ta, tb, A, B, C, ws, IB.PLAIN_FAST)
+            d = least(explicit_loop, ta, tb, A, B, C, ws, default_tile(T))
             w = least(explicit_loop, ta, tb, A, B, C, ws, wide)
             println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', layout, '\t',
                     round(d; digits=1), '\t', round(w; digits=1), '\t', round(w / d; digits=3),
@@ -250,7 +255,8 @@ function grid(types)
             C = zeros(T, m, n)
             ws = Vector{UInt8}(undef, max(IB.gemm_workspace_size(T, m, n, k, IB.PLAIN_FAST),
                                           IB.gemm_workspace_size(T, m, n, k, wide)))
-            d = least(explicit_loop, ta, tb, A, B, C, ws, IB.PLAIN_FAST; seconds=0.001, rounds=5)
+            d = least(explicit_loop, ta, tb, A, B, C, ws, default_tile(T); seconds=0.001,
+                      rounds=5)
             w = least(explicit_loop, ta, tb, A, B, C, ws, wide; seconds=0.001, rounds=5)
             println(T, '\t', m, '\t', n, '\t', k, '\t', ta, tb, '\t', round(d; digits=1), '\t',
                     round(w; digits=1), '\t', round(w / d; digits=3), '\t',

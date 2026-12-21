@@ -402,16 +402,17 @@ end
                        transposed_inner=(Float32=1, Float64=1, ComplexF32=8, ComplexF64=1),
                        order=96, calls=5, gain=0.9)
 
-The second tile of `gemm!` without an algorithm, on x86-64, for arrays of one
-BLAS element type: the profile of [`gemm_profile`](@ref)`(T, :avx512)`,
-whose tile takes 32 registers of 64 bytes. It gives the bits of the default
-tile and changes the speed only. The first call of `gemm!` without an
-algorithm and without a workspace in a process, for each element type, times
-both tiles on a product of order `order`, each as the least time of `calls`
-calls, on the calling thread, and the process then runs the wide tile in the
-calls of `gemm!` without an algorithm when its time is below `gain` times
-that of the default tile, for the shapes of this rule; the others keep the
-default tile:
+The second tile of `gemm!` with unprofiled [`Fast`](@ref), on x86-64, for
+arrays of one BLAS element type: the profile of
+[`gemm_profile`](@ref)`(T, :avx512)`, whose tile takes 32 registers of 64
+bytes. A call without an algorithm and a call with `Fast()` both run
+unprofiled Fast and take the same choice. The wide tile gives the bits of
+the default tile and changes the speed only. The first such call without a
+workspace in a process, for each element type, times both tiles on a
+product of order `order`, each as the least time of `calls` calls, on the
+calling thread. The process then runs the wide tile in these calls when its
+time is below `gain` times that of the default tile, for the shapes of this
+rule; the others keep the default tile:
 
 - `op(A) = A`: the columns of the `m × n` output exceed `row_bytes` bytes.
 - Both operands transposed: its rows exceed `row_bytes` bytes, `n` elements,
@@ -428,10 +429,14 @@ the cases.
 The timing measures the code variant that the process loaded. It takes about
 a millisecond and allocates its operands. Calls before or during the
 timing, from any thread, run the default tile and do not wait. A call with a
-workspace reads the choice and never times. Work on other threads of the
-same core during the timing can change the choice. The choice is not saved
-in the package image, and other architectures have the default tile only.
-A call with an algorithm, including `Fast()`, bypasses this tile decision.
+workspace reads the choice and never times, and keeps the default tile
+when the workspace is smaller than the wide tile needs; the workspace query
+of unprofiled Fast covers both tiles. Work on other threads of the same
+core during the timing can change the choice. The choice is not saved in
+the package image, and other architectures have the default tile only.
+A call with another algorithm bypasses this tile decision, including Fast
+with a profile: `Fast(gemm_profile(T, :default))` keeps the default tile.
+Other kernels and compositions under Fast do not read the choice.
 """
 const PLAIN_WIDE_TILE = (register_file=:avx512, row_bytes=64, transposed_row_bytes=128,
                          transposed_columns=(Float32=12, Float64=1, ComplexF32=1,
@@ -471,17 +476,18 @@ function measure_wide_tile(::Type{T}) where {T}
         A[i, j] = T((i + 2j) % 7 - 3) / 4
         B[i, j] = T((3i + j) % 5 - 2) / 4
     end
-    ws = Vector{UInt8}(undef, max(gemm_workspace_size(T, n, n, n, PLAIN_FAST),
-                                  gemm_workspace_size(T, n, n, n, wide)))
+    ws = Vector{UInt8}(undef, gemm_workspace_size(T, n, n, n, PLAIN_FAST))
     return least_gemm_time(A, B, C, ws, wide) <
            PLAIN_WIDE_TILE.gain * least_gemm_time(A, B, C, ws, PLAIN_FAST)
 end
+# The checked entry point runs the tile of `alg`: the public call with
+# unprofiled Fast reads the choice that this timing makes.
 @noinline function least_gemm_time(A, B, C, ws, alg::Fast)
-    gemm!(1, A, B, 0, C, ws, alg)
+    gemm_checked!(NoTrans(), NoTrans(), 1, A, B, 0, C, ws, alg)
     least = typemax(UInt64)
     for _ in 1:PLAIN_WIDE_TILE.calls
         start = time_ns()
-        gemm!(1, A, B, 0, C, ws, alg)
+        gemm_checked!(NoTrans(), NoTrans(), 1, A, B, 0, C, ws, alg)
         least = min(least, time_ns() - start)
     end
     return least
@@ -502,11 +508,11 @@ end
     return state
 end
 
-# Whether `gemm!` without an algorithm runs the wide tile: arrays of one
-# element type, a process that chose the tile, and a shape of the rule of
-# `PLAIN_WIDE_TILE`. `ta` and `tb` state whether `op(A)` and `op(B)` are
-# transposed, and `k` is the inner dimension. `time` permits the timing, in a
-# call without a workspace.
+# Whether the process chose the wide tile for a product of this shape:
+# arrays of one element type, a process that chose the tile, and a shape of
+# the rule of `PLAIN_WIDE_TILE`. `ta` and `tb` state whether `op(A)` and
+# `op(B)` are transposed, and `k` is the inner dimension. `time` permits the
+# timing, in a call without a workspace.
 @inline function plain_gemm_wide(ta::Bool, tb::Bool, k::Int, ::AbstractMatrix{T},
                                  ::AbstractMatrix{T}, C::AbstractMatrix{T},
                                  time::Bool) where {T}
@@ -540,15 +546,77 @@ end
     size(A, plain_transposed(trans) ? 1 : 2)
 @inline plain_inner(opA::AbstractMatrix) = size(opA, 2)
 
-# `gemm!` with the wide tile for element type `T`. The algorithm is a large
-# value with references: the call boundary keeps its copy and its GC frame
-# out of the entry point, which runs the default tile without either.
-@noinline function gemm_wide!(::Type{T}, args::Vararg{Any,N}) where {T,N}
-    return gemm!(args..., plain_wide(T))
+# The public call with unprofiled Fast, with `Fast()` or without an
+# algorithm. Machine scalars are converted first, so that the call reuses
+# the checked method compiled for the BLAS type of the arrays
+# (`plain_scalar`). On x86-64 it reads the tile choice of the process
+# (`fast_gemm_wide`).
+@inline function gemm_unprofiled!(alg::Fast{Nothing}, transA::AbstractChar,
+                                  transB::AbstractChar, α::Number, A::AbstractMatrix,
+                                  B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                                  ws::Union{Workspace,Nothing})
+    a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
+    if fast_gemm_wide(alg, plain_transposed(transA), plain_transposed(transB),
+                      plain_inner(transA, A), A, B, C, ws)
+        ws === nothing && return gemm_wide!(alg, eltype(C), transA, transB, a, A, B, b, C)
+        return gemm_wide!(alg, eltype(C), transA, transB, a, A, B, b, C, ws)
+    end
+    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, a, A, B, b, C, ws, alg)
+end
+@inline function gemm_unprofiled!(alg::Fast{Nothing}, α::Number, opA::AbstractMatrix,
+                                  opB::AbstractMatrix, β::Number, C::AbstractMatrix,
+                                  ws::Union{Workspace,Nothing})
+    a = plain_scalar(:gemm!, :α, α, opA, opB, C)
+    b = plain_scalar(:gemm!, :β, β, opA, opB, C)
+    if fast_gemm_wide(alg, plain_transposed(opA), plain_transposed(opB), plain_inner(opA),
+                      opA, opB, C, ws)
+        ws === nothing && return gemm_wide!(alg, eltype(C), a, opA, opB, b, C)
+        return gemm_wide!(alg, eltype(C), a, opA, opB, b, C, ws)
+    end
+    fa, A = unwrap_op(opA)
+    fb, B = unwrap_op(opB)
+    return gemm_checked!(fa, fb, a, A, B, b, C, ws, alg)
 end
 
-# The bytes of a query without an algorithm, which cover both tiles.
-@inline function plain_gemm_bytes(query::F, ::Type{T}) where {F,T}
-    wide = plain_wide(T)
-    return wide === nothing ? query(PLAIN_FAST) : max(query(PLAIN_FAST), query(wide))
+# Whether a public call of `gemm!` with the algorithm `alg` runs the wide
+# tile (`gemm_unprofiled!`): unprofiled Fast, the choice of the process for
+# the shape, and for a call with a workspace one that holds the blocks of
+# the wide tile. A shorter
+# workspace keeps the default tile, so that the size that a call accepts
+# does not depend on the choice of the process. The dimensions are those of
+# the arguments before the checks of the entry point, which the selected
+# call runs.
+@inline function fast_gemm_wide(::Fast{Nothing}, ta::Bool, tb::Bool, k::Int,
+                                A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix,
+                                ws::Union{Workspace,Nothing})
+    plain_gemm_wide(ta, tb, k, A, B, C, ws === nothing) || return false
+    ws === nothing && return true
+    return holds_wide_tile(eltype(C), size(C, 1), size(C, 2), k, ws)
+end
+@noinline function holds_wide_tile(::Type{T}, m::Int, n::Int, k::Int, ws::Workspace) where {T}
+    tiles = fast_tiles(plain_wide(T), default_gemm(T), T)
+    return length(ws) >= gemm_minimum_workspace(T, m, n, k, tiles)
+end
+
+# `gemm!` with the wide tile for element type `T` and the thresholds of
+# `alg`. The algorithm is a large value with references: the call boundary
+# keeps its copy and its GC frame out of the entry point, which runs the
+# default tile without either.
+@noinline function gemm_wide!(alg::Fast{Nothing}, ::Type{T},
+                              args::Vararg{Any,N}) where {T,N}
+    # The stored algorithm passes by reference. One expression for both
+    # cases copies its 2.4 kB on every call (55 ns on a Xeon W-2145).
+    alg === PLAIN_FAST && return gemm!(args..., plain_wide(T))
+    return gemm!(args..., fast_wide(alg, T))
+end
+@inline fast_wide(alg::Fast{Nothing}, ::Type{T}) where {T} =
+    with_policy_profile(alg, plain_wide(T).profile)
+
+# The bytes of a workspace query of `gemm!` with Fast. For unprofiled Fast on
+# x86-64 they cover both tiles.
+@inline function fast_gemm_bytes(query::F, alg::Fast, ::Type{T}) where {F,T}
+    bytes = query(fast_tiles(alg, default_gemm(T), T))
+    wide = alg isa Fast{Nothing} ? plain_wide(T) : nothing
+    wide === nothing && return bytes
+    return max(bytes, query(fast_tiles(wide, default_gemm(T), T)))
 end

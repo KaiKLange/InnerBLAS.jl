@@ -36,8 +36,7 @@ tiled `trsm!` also requires dimensions: its compute-type copies grow with the
 matrix sizes, so its dimension-free query raises an `ArgumentError`. This
 applies to a `Sided` algorithm with either side using such copies.
 """
-gemm_workspace_size(::Type{T}) where {T} =
-    plain_gemm_bytes(alg -> gemm_workspace_size(T, alg), T)
+gemm_workspace_size(::Type{T}) where {T} = gemm_workspace_size(T, PLAIN_FAST)
 function gemm_workspace_size(::Type{T}, alg::Algorithm) where {T}
     check_gemm_algorithm(alg, NoElements{T}())
     p = bounding_packed(alg)

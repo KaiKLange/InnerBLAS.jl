@@ -17,11 +17,14 @@ pullbacks use their reproducible defaults. For a portable, reproducible
 schedule, pass the result of [`default_algorithm`](@ref)`(kernel, T)`.
 The individual kernel docstrings specify the argument and output contracts.
 
-On x86-64, `gemm!` has an extra choice when you omit the algorithm. The
-first call without a workspace for each BLAS element type times two
-bitwise-equivalent tiles. A call with a workspace can use the cached choice
-but never initiates timing. Passing `Fast()` explicitly skips this choice.
-See [`PLAIN_WIDE_TILE`](@ref) for the shape and timing rules.
+On x86-64, `gemm!` has an extra choice with unprofiled Fast: a call with
+`Fast()` or without an algorithm. The first such call without a workspace
+for each BLAS element type times two bitwise-equivalent tiles. A call with
+a workspace can use the cached choice but never initiates timing, and
+keeps the default tile when its workspace is too small for the wide tile.
+Fast with a profile skips this choice: `Fast(gemm_profile(T, :default))`
+keeps the default tile. Other kernels do not read the choice. See
+[`PLAIN_WIDE_TILE`](@ref) for the shape and timing rules.
 
 Level 3 calls with optional scratch space can borrow the calling task's
 workspace when all operands have the same BLAS element type. In the rules

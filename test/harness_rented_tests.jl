@@ -31,8 +31,14 @@ end
                  "openblas", "mkl", "aocl", "armpl", "blis")
         @test H.backend_name(H.backend_from_name(name)) == name
     end
+    # The fast mode resolves the tile of gemm! too, and names it where the
+    # architecture has a second tile.
     fast = H.resolve_backend(H.backend_from_name("innerblas-fast"), [Float64])
-    @test H.backend_config(fast) == "Fast() on every kernel"
+    @test H.backend_config(fast) ==
+          (Sys.ARCH === :x86_64 ?
+           "Fast() on every kernel; gemm! tile: Float64: $(fast.profiles.Float64)" :
+           "Fast() on every kernel")
+    @test H.backend_config(H.InnerBLASBackend{:fast}()) == "Fast() on every kernel"
     # The plain mode calls without an algorithm or a workspace; it resolves
     # the tile of gemm! of each BLAS type before the calibration.
     plain = H.resolve_backend(H.backend_from_name("innerblas-plain"), [Float64, Float16])

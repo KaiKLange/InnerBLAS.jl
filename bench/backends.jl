@@ -21,8 +21,9 @@ each call ([`backend_algorithm`](@ref)):
 
 - `:default` (backend `innerblas`): the default algorithms;
 - `:fast` (`innerblas-fast`): `Fast()`, the selections of the explicit Fast
-  policy with the portable tiles, including the Level 1 and Level 2
-  selections;
+  policy, including the Level 1 and Level 2 selections, and for `gemm!` on
+  x86-64 the tile that the process timed (`InnerBLAS.PLAIN_WIDE_TILE`),
+  which the configuration states for each type;
 - `:plain` (`innerblas-plain`): calls without an algorithm and without a
   workspace, as a program that passes neither makes them: `Fast()` with the
   workspace of the task, and for `gemm!` on x86-64 the tile that the process
@@ -40,9 +41,9 @@ each call ([`backend_algorithm`](@ref)):
 
 `profiles` is a named tuple of the measured profiles by element type
 (`type_key`), which [`resolve_backend`](@ref) measures once per process,
-before the calibration; for the plain mode it holds the tile of `gemm!`
-that the process chose for each type (`:wide`, `:default`, or `:none` where
-no second tile exists), and it is empty for the other modes. The profiles are
+before the calibration; for the fast and the plain mode it holds the tile of
+`gemm!` that the process chose for each type (`:wide`, `:default`, or `:none`
+where no second tile exists), and it is empty for the other modes. The profiles are
 fields of the backend, so that every call takes a concrete algorithm without
 dynamic dispatch.
 """
@@ -195,7 +196,11 @@ end
 # Each row states the algorithm of its kernel (`case_algorithm`); the
 # configuration names the mode and, for a measured profile, its parameters.
 backend_config(::InnerBLASBackend{:default}) = "default algorithms"
-backend_config(::InnerBLASBackend{:fast}) = "Fast() on every kernel"
+function backend_config(b::InnerBLASBackend{:fast})
+    tiles = join(("$T: $tile" for (T, tile) in pairs(b.profiles) if tile !== :none), ", ")
+    return isempty(tiles) ? "Fast() on every kernel" :
+           "Fast() on every kernel; gemm! tile: " * tiles
+end
 function backend_config(b::InnerBLASBackend{:plain})
     tiles = isempty(b.profiles) ? "not timed" :
             join(("$T: $tile" for (T, tile) in pairs(b.profiles)), ", ")
@@ -232,14 +237,15 @@ end
 The backend with what its mode needs measured before the calibration: for
 `innerblas-tuned` and `innerblas-profile`, `tuned_profile(T)` of each BLAS
 type among `eltypes`, measured once in this process and stored in the
-backend; for `innerblas-plain`, the tile of `gemm!` that the process chose
-for each BLAS type among `eltypes` (`plain_tile`, which times the tiles when
-no earlier call has); every other backend unchanged.
+backend; for `innerblas-fast` and `innerblas-plain`, the tile of `gemm!`
+that the process chose for each BLAS type among `eltypes` (`plain_tile`,
+which times the tiles when no earlier call has); every other backend
+unchanged.
 """
 resolve_backend(b::Backend, eltypes) = b
 function resolve_backend(::InnerBLASBackend{M}, eltypes) where {M}
     blas = filter(T -> T in (Float32, Float64, ComplexF32, ComplexF64), unique(eltypes))
-    M === :plain &&
+    M in (:fast, :plain) &&
         return InnerBLASBackend{M}(NamedTuple{Tuple(type_key.(blas))}(Tuple(plain_tile.(blas))))
     M in (:tuned, :profile) || return InnerBLASBackend{M}()
     profiles = NamedTuple{Tuple(type_key.(blas))}(Tuple(InnerBLAS.tuned_profile.(blas)))
@@ -249,7 +255,7 @@ end
 """
     plain_tile(T) -> Symbol
 
-The tile of `gemm!` without an algorithm for the BLAS type `T` in this
+The tile of `gemm!` with unprofiled Fast for the BLAS type `T` in this
 process: `:none` where the architecture has the default tile only, and
 otherwise `:wide` or `:default` after one call without an algorithm and
 without a workspace, which times the tiles when no earlier call has

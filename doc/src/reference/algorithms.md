@@ -52,9 +52,9 @@ task_workspace
 TASK_WORKSPACE_WORK
 ```
 
-On x86-64, `gemm!` without an algorithm can time two register tiles once
-per process and BLAS element type. Only a call without a workspace starts
-the timing.
+On x86-64, `gemm!` with unprofiled Fast, with `Fast()` or without an
+algorithm, can time two register tiles once per process and BLAS element
+type. Only a call without a workspace starts the timing.
 
 ```@docs
 PLAIN_WIDE_TILE

@@ -112,10 +112,12 @@ do not commit when a check fails.
 - Ordinary primal entry points use `Fast()` when the caller omits the
   algorithm. Direct pullbacks have their own documented defaults. Use
   `default_algorithm(kernel, ...)` for the portable reproducible schedule.
-  On x86-64, plain GEMM can time two bitwise-equivalent tiles once per BLAS
-  element type per process. Only a call without a workspace initiates timing.
-  The wide tile applies to eligible shapes if its time is below 90% of the
-  default tile's time. Explicit algorithms bypass this choice. The vector
+  On x86-64, GEMM with unprofiled Fast, with `Fast()` or without an
+  algorithm, can time two bitwise-equivalent tiles once per BLAS element
+  type per process. Only a call without a workspace initiates timing. The
+  wide tile applies to eligible shapes if its time is below 90% of the
+  default tile's time. Other algorithms, including Fast with a profile,
+  bypass this choice. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
   for a kernel whose operands and scalar broadcasts of one vector exceed the
   nominal register budget of 384 bytes at 64. This is a design heuristic,
@@ -126,7 +128,7 @@ do not commit when a check fails.
   can exceed the budget. `doc/design.md`, section 3, records these
   qualifications.
 - Parameters tuned to a machine are an input, never a default, except the
-  timed tile of `gemm!` without an algorithm (`PLAIN_WIDE_TILE`). A caller
+  timed tile of `gemm!` with unprofiled Fast (`PLAIN_WIDE_TILE`). A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a
   measurement on the host (doc/design.md, section 10), and passes them as the

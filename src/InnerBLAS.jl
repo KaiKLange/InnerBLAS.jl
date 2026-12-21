@@ -32,9 +32,9 @@ With a resolved algorithm and sufficient workspace, numerical kernels
 allocate nothing for element types with non-allocating arithmetic. Eligible
 Level 3 calls can borrow [`task_workspace`](@ref) when you omit the
 workspace. Creating or growing that vector can allocate. Resolving a
-[`Tuned`](@ref) profile can also allocate. On x86-64, a plain `gemm!` call
-without a workspace can time two register tiles once per BLAS element
-type per process ([`PLAIN_WIDE_TILE`](@ref)). Types such as `BigFloat`
+[`Tuned`](@ref) profile can also allocate. On x86-64, a `gemm!` call with
+unprofiled Fast and without a workspace can time two register tiles once
+per BLAS element type per process ([`PLAIN_WIDE_TILE`](@ref)). Types such as `BigFloat`
 can allocate for arithmetic and intermediate arrays. Their precision and
 rounding settings affect the result.
 """

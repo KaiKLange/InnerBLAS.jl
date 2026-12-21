@@ -608,7 +608,7 @@ The general harness implements these backends in `bench/backends.jl`:
 | backend | kernels |
 |---|---|
 | `innerblas` | the reproducible default algorithms (`default_algorithm`), passed explicitly |
-| `innerblas-fast` | `Fast()` on every kernel, including the Level 1 and Level 2 selections; a call without an algorithm runs the same, except the timed tile of `gemm!` on x86-64 |
+| `innerblas-fast` | `Fast()` on every kernel, including the Level 1 and Level 2 selections, and the timed tile of `gemm!` on x86-64, which the configuration of the record names for each type; a call without an algorithm runs the same. Records before December 21, 2026 ran the default tile in this mode |
 | `innerblas-plain` | calls without an algorithm and without a workspace: `Fast()` with the workspace of the task, and the timed tile of `gemm!` on x86-64, which the configuration of the record names for each type; the compositions that require a workspace keep it |
 | `innerblas-tuned` | `Fast(tuned_profile(T))` for the four BLAS types, `Fast()` for others |
 | `innerblas-profile` | the same-bits algorithms of `tuned_profile(T)` for the kernels that `Tuned()` serves, defaults otherwise |
@@ -1204,12 +1204,12 @@ tree shows is placement. The limits belong to this CPU and grid.
 
 The `innerblas-plain` backend omits the algorithm argument. It also omits
 the workspace for kernels that support that form. Compositions with a
-required workspace receive the buffer prepared for the case. An eligible
-plain GEMM on x86-64 can use the tile selected by the process
-(`PLAIN_WIDE_TILE`). The backend resolves that choice for each measured
-BLAS element type before calibration and records it. The `innerblas-fast`
-backend passes `Fast()` explicitly and supplies the case workspace where
-the kernel accepts it.
+required workspace receive the buffer prepared for the case. The
+`innerblas-fast` backend passes `Fast()` explicitly and supplies the case
+workspace where the kernel accepts it. An eligible GEMM of either backend
+on x86-64 can use the tile selected by the process (`PLAIN_WIDE_TILE`).
+Both backends resolve that choice for each measured BLAS element type
+before calibration, with a call without a workspace, and record it.
 
 `bench/plain_calls.jl` measures what the suites do not: the first call of a
 process for each element type, with scalars of the element type and with
@@ -1231,8 +1231,9 @@ first call takes 0.3 to 2.2 ms, and 7 to 11 ms with integer scalars, whose
 entry point the process compiles; the choice is the wide tile in every
 process, at ratios of 0.48 to 0.64 against the limit of 0.9, which the
 order of the measurement moves by at most 0.04; a warm call takes 0.80 to
-1.01 of the time of `Fast()` with a workspace for output columns of at
-most 64 bytes, which keep the default tile, and 0.37 to 0.77 with the wide
+1.01 of the time of the default tile with a workspace, which `Fast()` ran
+in that record, for output columns of at most 64 bytes, which keep the
+default tile, and 0.37 to 0.77 with the wide
 tile; a task allocates only when a product needs more than its
 workspace holds. The eight-caller results in that report used the earlier
 caller setup. The current runner warms each newly created caller before

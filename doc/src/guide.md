@@ -630,16 +630,20 @@ when it needs more bytes. Give each caller a workspace of sufficient size
 to avoid those allocations. Compositions with a non-bits compute type such
 as `BigFloat` still allocate typed intermediates. See [Element types](@ref).
 
-On x86-64, `gemm!` without an algorithm has two register tiles: the default
-tile and a tile for 32 registers of 64 bytes (`PLAIN_WIDE_TILE`). The first
-call without an algorithm and without a workspace of a process, for each BLAS
-element type, times both on a small product, about a millisecond, and
-allocates the operands of that timing. Later calls of `gemm!` without an
-algorithm use the wide tile on eligible shapes when its measured time is
-below 90% of the default tile's time. The rule in the docstring of
-`PLAIN_WIDE_TILE` gives the shape and flag criteria. Both tiles give the same bits.
-A call with a workspace skips timing and uses the choice from an earlier
-call, or the default tile if no timing is available. An explicit algorithm bypasses this tile choice.
+On x86-64, `gemm!` with unprofiled Fast has two register tiles: the default
+tile and a tile for 32 registers of 64 bytes (`PLAIN_WIDE_TILE`). A call
+with `Fast()` and a call without an algorithm both run unprofiled Fast. The
+first such call without a workspace of a process, for each BLAS element
+type, times both tiles on a small product, about a millisecond, and
+allocates the operands of that timing. Later calls use the wide tile on
+eligible shapes when its measured time is below 90% of the default tile's
+time. The rule in the docstring of `PLAIN_WIDE_TILE` gives the shape and
+flag criteria. Both tiles give the same bits. A call with a workspace skips
+timing and uses the choice from an earlier call, or the default tile if no
+timing is available or the workspace is too small for the wide tile; the
+workspace query of unprofiled Fast covers both. Another algorithm bypasses
+this tile choice, including Fast with a profile:
+`Fast(gemm_profile(T, :default))` keeps the default tile.
 `Tuned()` has its own process-local profile cache.
 
 

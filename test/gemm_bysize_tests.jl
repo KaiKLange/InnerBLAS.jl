@@ -164,21 +164,30 @@ end
     @test IB.gemm_workspace_size(Float64, 16, 512, 512, alg) ==
           IB.gemm_workspace_size(Float64, 16, 512, 512, alg.packed)
     @test IB.gemm_workspace_size(Float64, 15, 7, 512, alg) == 0
-    @test IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast()) ==
+    # Fast with the default profile takes the size of the packed default;
+    # unprofiled Fast on x86-64 covers its wide tile too (`PLAIN_WIDE_TILE`).
+    dflt = IB.Fast(IB.gemm_profile(Float64, :default))
+    @test IB.gemm_workspace_size(Float64, 100, 100, 100, dflt) ==
           IB.gemm_workspace_size(Float64, 100, 100, 100,
                                  IB.default_algorithm(IB.gemm!, zeros(1, 1), zeros(1, 1),
                                                       zeros(1, 1)).packed)
+    @test IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast()) >=
+          IB.gemm_workspace_size(Float64, 100, 100, 100, dflt)
+    @test (IB.gemm_workspace_size(Float64, 100, 100, 100, IB.Fast()) ==
+           IB.gemm_workspace_size(Float64, 100, 100, 100, dflt)) == (Sys.ARCH !== :x86_64)
     @test IB.gemm_workspace_size(BigFloat, 100, 100, 100) == 0
     # A short workspace raises an error for a product that packs, before
     # anything is written; no workspace runs the unpacked driver.
     A, B, C0 = test_randn(rng, Float64, 80, 70), test_randn(rng, Float64, 70, 90),
                 test_randn(rng, Float64, 80, 90)
-    bytes = IB.gemm_workspace_size(Float64, 80, 90, 70, IB.Fast())
-    @test bytes > 0
-    Cw = copy(C0)
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 0.5, Cw,
-                                        zeros(UInt8, bytes - 1), IB.Fast())
-    @test Cw == C0
+    bytes = IB.gemm_workspace_size(Float64, 80, 90, 70, dflt)
+    @test 0 < bytes <= IB.gemm_workspace_size(Float64, 80, 90, 70, IB.Fast())
+    for alg in (IB.Fast(), dflt)
+        Cw = copy(C0)
+        @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 0.5, Cw,
+                                            zeros(UInt8, bytes - 1), alg)
+        @test Cw == C0
+    end
     @test bits_equal(IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), IB.Fast()),
                      IB.gemm!('N', 'N', 1.0, A, B, 0.5, copy(C0), zeros(UInt8, bytes),
                               IB.Fast()))

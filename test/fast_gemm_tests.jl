@@ -44,10 +44,12 @@
     IB.gemm!('N', 'N', 1, ones(Float16, 65, 257), ones(Float16, 257, 67), 0, exact, IB.Fast())
     @test all(==(Float16(257)), exact)
     # The type-only workspace query is enforced for the mixed reference path too.
+    # The minimum of unprofiled Fast is that of the default tile; its query
+    # also covers the wide tile on x86-64.
     m, n, k = 65, 67, 257
     A, B, C = ones(Float32, m, k), ones(k, n), zeros(m, n)
-    bytes = IB.gemm_workspace_size(Float64, m, n, k, IB.Fast())
-    @test bytes > 0
+    bytes = IB.gemm_workspace_size(Float64, m, n, k, IB.Fast(IB.gemm_profile(Float64, :default)))
+    @test IB.gemm_workspace_size(Float64, m, n, k, IB.Fast()) >= bytes > 0
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, C,
                                        zeros(UInt8, bytes - 1), IB.Fast())
     @test iszero(C)
@@ -56,8 +58,9 @@
     # the default tiles and for a profile.
     for T in (Float32, ComplexF64), alg in (IB.Fast(), IB.Fast(IB.gemm_profile(T, :avx512)))
         X, Y, Z = ones(T, m, k), ones(T, k, n), zeros(T, m, n)
-        bytes = IB.gemm_workspace_size(T, m, n, k, alg)
-        @test bytes > 0
+        least = alg isa IB.Fast{Nothing} ? IB.Fast(IB.gemm_profile(T, :default)) : alg
+        bytes = IB.gemm_workspace_size(T, m, n, k, least)
+        @test IB.gemm_workspace_size(T, m, n, k, alg) >= bytes > 0
         @test_throws ArgumentError IB.gemm!('N', 'N', 1, X, Y, 0, Z,
                                            zeros(UInt8, bytes - 1), alg)
         @test iszero(Z)

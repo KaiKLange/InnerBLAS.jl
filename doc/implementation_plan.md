@@ -302,17 +302,9 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row blocks at large orders.
   Extend thin-product packing choices, both-transposed tiles, widened real
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
-- Decide whether unprofiled Fast GEMM on x86-64 reads the timed tile choice
-  of the plain call (`PLAIN_WIDE_TILE`). An explicit algorithm bypasses
-  that choice today. On the
-  [Xeon W-2145](../bench/results/2026-12-20_x86_fast_gemm/README.md#choices-not-taken)
-  the plain call took 0.66 of the Fast time (0.45 to 1.56) for thin outputs
-  of tall products with more than one inner step and 0.62 (0.45 to 1.01)
-  for square products of orders 16 to 256; MKL took 0.55 and 0.66. The
-  wide tile was slower for some real products of 4,096 and 16,384 rows with
-  32 and 48 steps, by up to 1.56.
-- x86-64 GEMM rules after the same record. Pack complex outputs of fewer
-  than 12 columns in Fast: from 4,096 rows and 32 inner steps the packed
+- x86-64 GEMM rules after the
+  [Xeon W-2145 record](../bench/results/2026-12-20_x86_fast_gemm/README.md#choices-not-taken).
+  Pack complex outputs of fewer than 12 columns in Fast: from 4,096 rows and 32 inner steps the packed
   driver with exact edges took 0.54 of the unpacked time (0.24 to 1.03).
   The rule needs the Fast workspace query to return the packed size for
   these shapes and a fit below 4,096 rows and 32 steps. Fit the real
@@ -325,6 +317,17 @@ explicit algorithm or an explicit `Fast` choice.
   per tile
   ([record](../bench/results/2026-12-20_xeon_projection/README.md)) and is
   not ported.
+- The tile choice of unprofiled Fast GEMM on x86-64
+  ([record](../bench/results/2026-12-21_x86_fast_tile/README.md)). The rule
+  of `PLAIN_WIDE_TILE` was fitted with `beta = 0`. For real updates
+  (`beta != 0`) of 4 to 64 columns whose rows end in a masked vector after
+  one to three whole vectors of the wide tile, 9 to 15 and 17 to 31 rows of
+  `Float64`, the wide tile took 1.45 of the default tile's time (1.00 to
+  2.13) and 1.07 (0.75 to 1.52): each masked store delays the load of the
+  next column. Remove the delay or exclude these updates from the rule. For
+  real products of 16,384 rows, 16 columns and 32 inner steps the wide tile
+  took 1.15 to 1.22 of the default tile's time. Check the choice with AVX2
+  code and on Zen.
 - AArch64 GEMM: compare the exact edge for the other column remainders and
   the rank-one stream for real types and shorter columns on the M1, which
   both gain on the Xeon. Check the full package image for the

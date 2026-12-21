@@ -246,9 +246,9 @@ end
     gemm_dots(Fast(), fa, fb, T, m, n, k)
 
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
-    gemm_workspace_size(T, m, n, k, fast_tiles(alg, default_gemm(T), T))
+    fast_gemm_bytes(tiles -> gemm_workspace_size(T, m, n, k, tiles), alg, T)
 gemm_workspace_size(::Type{T}, alg::Fast) where {T} =
-    gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
+    fast_gemm_bytes(tiles -> gemm_workspace_size(T, tiles), alg, T)
 
 # Mixed operands can select Reference even when their promotion is a BLAS type.
 function rounding_depth(f::typeof(gemm!), ::Fast, ::Type{T}, m::Integer,

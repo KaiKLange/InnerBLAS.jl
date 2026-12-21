@@ -50,12 +50,14 @@ This includes calls that omit the algorithm. Creating or growing the
 vector can allocate. To avoid this cost, pass a sufficient workspace and
 a concrete algorithm.
 
-On x86-64, a call without an algorithm can run `Fast()` with a second tile
-for 32 registers of 64 bytes. Its use depends on the measured gain and the
-shape rules of [`PLAIN_WIDE_TILE`](@ref). Both tiles give the same bits. The first call
-without an algorithm and without a workspace of a process, for each BLAS
-element type, runs the timing and allocates its operands; a call with a
-workspace never times. Supplying an algorithm bypasses this tile decision.
+On x86-64, a call with unprofiled Fast, which a call without an algorithm
+also is, can run a second tile for 32 registers of 64 bytes. Its use
+depends on the measured gain and the shape rules of
+[`PLAIN_WIDE_TILE`](@ref). Both tiles give the same bits. The first such
+call without a workspace of a process, for each BLAS element type, runs the
+timing and allocates its operands; a call with a workspace never times.
+Another algorithm, including Fast with a profile, bypasses this tile
+decision.
 
 Size the optional workspace with [`gemm_workspace_size`](@ref), using the
 promoted array element type, dimensions and algorithm. It must be exclusive to the
@@ -70,27 +72,24 @@ an output type that cannot represent the kind of result.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    alg isa Fast{Nothing} &&
+        return gemm_unprofiled!(alg, transA, transB, α, A, B, β, C, nothing)
     return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, nothing, alg)
 end
-function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix)
-    a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
-    plain_gemm_wide(plain_transposed(transA), plain_transposed(transB),
-                    plain_inner(transA, A), A, B, C, true) &&
-        return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C)
-    return gemm!(transA, transB, a, A, B, b, C, PLAIN_FAST)
-end
-function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
-               B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace)
-    a, b = plain_scalar(:gemm!, :α, α, A, B, C), plain_scalar(:gemm!, :β, β, A, B, C)
-    plain_gemm_wide(plain_transposed(transA), plain_transposed(transB),
-                    plain_inner(transA, A), A, B, C, false) &&
-        return gemm_wide!(eltype(C), transA, transB, a, A, B, b, C, ws)
-    return gemm!(transA, transB, a, A, B, b, C, ws, PLAIN_FAST)
-end
+# A call without an algorithm passes `PLAIN_FAST`. Unprofiled Fast takes its
+# own entry (`gemm_unprofiled!`), which the methods with an algorithm select
+# at compile time.
+gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+      B::AbstractMatrix, β::Number, C::AbstractMatrix) =
+    gemm!(transA, transB, α, A, B, β, C, PLAIN_FAST)
+gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+      B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace) =
+    gemm!(transA, transB, α, A, B, β, C, ws, PLAIN_FAST)
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
                alg::Algorithm)
+    alg isa Fast{Nothing} &&
+        return gemm_unprofiled!(alg, transA, transB, α, A, B, β, C, ws)
     return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
 end
 
@@ -104,30 +103,18 @@ gemm_flag_b!(fa::OpFlag, transB::AbstractChar, α::Number, A::AbstractMatrix,
 
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, alg::Algorithm)
+    alg isa Fast{Nothing} && return gemm_unprofiled!(alg, α, opA, opB, β, C, nothing)
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
     return gemm_checked!(fa, fb, α, A, B, β, C, nothing, alg)
 end
-function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
-               C::AbstractMatrix)
-    a = plain_scalar(:gemm!, :α, α, opA, opB, C)
-    b = plain_scalar(:gemm!, :β, β, opA, opB, C)
-    plain_gemm_wide(plain_transposed(opA), plain_transposed(opB), plain_inner(opA), opA, opB,
-                    C, true) &&
-        return gemm_wide!(eltype(C), a, opA, opB, b, C)
-    return gemm!(a, opA, opB, b, C, PLAIN_FAST)
-end
-function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
-               C::AbstractMatrix, ws::Workspace)
-    a = plain_scalar(:gemm!, :α, α, opA, opB, C)
-    b = plain_scalar(:gemm!, :β, β, opA, opB, C)
-    plain_gemm_wide(plain_transposed(opA), plain_transposed(opB), plain_inner(opA), opA, opB,
-                    C, false) &&
-        return gemm_wide!(eltype(C), a, opA, opB, b, C, ws)
-    return gemm!(a, opA, opB, b, C, ws, PLAIN_FAST)
-end
+gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number, C::AbstractMatrix) =
+    gemm!(α, opA, opB, β, C, PLAIN_FAST)
+gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number, C::AbstractMatrix,
+      ws::Workspace) = gemm!(α, opA, opB, β, C, ws, PLAIN_FAST)
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    alg isa Fast{Nothing} && return gemm_unprofiled!(alg, α, opA, opB, β, C, ws)
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, alg)
@@ -231,7 +218,7 @@ an algorithm that `gemm!` rejects for arrays of element type `T` raises the
 `ArgumentError` of `gemm!`.
 """
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer) where {T} =
-    plain_gemm_bytes(alg -> gemm_workspace_size(T, m, n, k, alg), T)
+    gemm_workspace_size(T, m, n, k, PLAIN_FAST)
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)

@@ -128,8 +128,8 @@ reference implementations by default. Public names are qualified, as in
    caller-owned workspace and nonallocating element arithmetic, they
    allocate nothing. Compositions can require typed intermediates when
    the compute type cannot be stored in the byte workspace. The entry
-   layer handles process state for `Tuned()` and the plain x86-64 GEMM
-   tile choice. Eligible Fast calls may borrow task-local storage, which
+   layer handles process state for `Tuned()` and the x86-64 GEMM tile
+   choice of unprofiled Fast. Eligible Fast calls may borrow task-local storage, which
    can allocate on first use or growth.
 2. Each operation has a reference implementation: a plain loop or a composition
    of reference kernels. Primitive loops live in `src/reference/`; compositions
@@ -2735,9 +2735,12 @@ the following rules.
    that call. `default_algorithm` returns the reproducible algorithm of a
    kernel, which a caller passes for portable bits and which `Fast` starts
    from.
-   On x86-64, only a GEMM call without an algorithm reads the process
-   tile choice. It can select the `:avx512` tile if its minimum time is
-   below 90% of the default tile's minimum. The shape rule
+   On x86-64, a public GEMM call with unprofiled Fast reads the process
+   tile choice: a call with `Fast()`, with any thresholds, or without an
+   algorithm, which passes `Fast()`. Fast with a profile, every other
+   algorithm, and the GEMM calls inside other kernels and compositions do
+   not read it. The call can select the `:avx512` tile if its minimum time
+   is below 90% of the default tile's minimum. The shape rule
    (`plain_wide_shape`) requires output columns longer than 64 bytes
    when `op(A) = A`. With both operands transposed, output rows must
    exceed 64 bytes and ComplexF32 needs at least eight inner steps.
@@ -2745,12 +2748,20 @@ the following rules.
    and Float32 needs at least 12 columns.
    The state is one atomic integer per
    BLAS element type, which the package image holds unset; the entry point
-   reads it and passes an ordinary algorithm, so the kernels keep no state.
+   reads it and passes an ordinary algorithm, Fast with the profile of the
+   wide tile and the thresholds of the caller, so the kernels keep no state.
    The call with the wide tile is a separate function (`gemm_wide!`), so
    the entry point sets up no GC frame.
    Both tiles give the same bits. The timing runs in a call without a
-   workspace only, so a call with a workspace allocates nothing, and the
-   workspace query without an algorithm covers both tiles. The tile is
+   workspace only, so a call with a workspace allocates nothing. The
+   workspace query of unprofiled Fast covers both tiles, and a call whose
+   workspace holds the blocks of the default tile only keeps that tile
+   (`fast_gemm_wide`), so the size that a call accepts does not depend on
+   the choice of the process. On the Xeon W-2145 a call with `Fast()` took
+   0.64 of the time with the default tile for thin outputs of tall products
+   with more than one inner step and 0.62 for square products of orders 16
+   to 256, and the test of the choice added 5 ns to a product of order 4
+   ([record](../bench/results/2026-12-21_x86_fast_tile/README.md)). The tile is
    precompiled for the forms of `gemm!` in the workload (about 133 MB of the
    image).
    Other kernels accept a tuned profile explicitly.
