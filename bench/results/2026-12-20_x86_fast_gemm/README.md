@@ -252,10 +252,13 @@ drivers for `Float64` and `Float32` with 256 to 32,768 rows, 8 to 32
 columns and 4 to 64 inner steps (1,176 cases per process). Fast took 1.026
 and 1.021 of the time of the faster driver on average with one and with two
 callers, more than 1.10 in 108 and 90 cases and more than 1.20 in 39 and
-25. Where Fast packs at 16 to 32 inner steps, the unpacked driver took 0.92
-and 0.85 of the packed time on average for 8 columns with one caller (1.00
-and 1.11 with two) and 1.00 to 1.19 for 13 to 32 columns. The AArch64 rule for 16
-columns does not gain here.
+25. For 16 to 32 inner steps, the packing decision follows the shape and
+NT stride thresholds of `6b623b06`. The fixture supplies a full workspace
+and both caller counts use the same strides. Where Fast packs, the
+unpacked driver took 0.92 and 0.85 of the packed time for 8 columns with
+one caller (1.00 and 1.11 with two). For 13 to 32 columns it took 1.00 to 1.19 with one
+caller and 1.08 to 1.31 with two. The AArch64 rule for 16 columns gives no
+gain here.
 
 **Thin complex outputs with packing.** The default thresholds pack no
 complex output of fewer than 12 columns. With exact edges the packed

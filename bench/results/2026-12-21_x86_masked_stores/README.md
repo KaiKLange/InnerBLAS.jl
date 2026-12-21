@@ -24,11 +24,11 @@ The elements and their operations do not change, so every result keeps
 its bits. Results, with the full package image and AVX-512 code:
 
 - Real updates of 4 to 64 columns with the wide tile took 0.55 and 0.56 of
-  the time before (0.34 to 0.82) for rows of one to two vectors, and 0.71
+  the time before (0.34 to 0.82) for rows of one to two vectors, and 0.63
   (`Float64`) and 0.60 (`Float32`) for two to four vectors. The wide tile now takes
   0.80 of the default tile's time there, as it does with `beta = 0`, in
-  place of 1.45; it took more than 1.05 of the default tile's time in 42 of
-  1,760 updates, in place of 305.
+  place of 1.45. Of 1,560 tile comparisons with `beta = 1`, 259 exceeded a
+  time ratio of 1.05 before the change and none did afterwards.
 - The default tile has one vector, which is masked for a real product of
   fewer rows than lanes. An update of order 4 took 39 to 45 ns in place of
   54 to 64 ns, and a `Float32` update of order 8 took 62 to 64 ns in place
@@ -40,7 +40,7 @@ its bits. Results, with the full package image and AVX-512 code:
 - Complex updates with real scalars and one masked vector, 5 to 7 rows of
   `ComplexF64` and 9 to 15 of `ComplexF32` with the wide tile, took 0.60
   and 0.62 of the time before.
-- Products with `beta = 0` took 1.00 to 1.02 of the time before, and
+- Real products with `beta = 0` took 0.99 to 1.02 of the time before, and
   whole vectors and the default tile of 9 rows or more 0.98 to 1.03.
 - The library grew by 1,827,280 bytes (0.3%).
 - Two groups keep the order of the columns and the wait: complex tiles of
@@ -100,12 +100,19 @@ the tables give the rows in vectors of the wide tile: 8 elements of
 `Float64` and `ComplexF64`, 16 of `Float32` and `ComplexF32`. The scalars
 have the element type.
 
+Each set of 1,760 cases per `beta` includes 200
+[rank-one controls](../2026-12-21_x86_fast_tile/README.md#products-of-few-rows)
+where both profiles stream the update. Tables of tile timings exclude
+these controls. With `beta = 1`, 46 controls exceeded a ratio of 1.05
+before the change and 42 afterwards. The separate complex grid with
+real scalars excludes 80 such controls per `beta`.
+
 The wide tile over the default tile, before and after:
 
 | Type | beta | 1 to 2 vectors, before | after | 2 to 4 vectors, before | after |
 |:--|--:|--:|--:|--:|--:|
-| Float64 | 0 | 0.80 (0.69–0.98) | 0.78 (0.68–0.91) | 0.73 (0.52–1.02) | 0.75 (0.57–1.04) |
-| Float64 | 1 | 1.45 (0.97–2.15) | 0.80 (0.69–0.91) | 1.06 (0.76–1.53) | 0.75 (0.58–1.04) |
+| Float64 | 0 | 0.80 (0.69–0.98) | 0.78 (0.68–0.91) | 0.66 (0.52–0.80) | 0.68 (0.57–0.79) |
+| Float64 | 1 | 1.45 (0.97–2.15) | 0.80 (0.69–0.91) | 1.09 (0.76–1.53) | 0.68 (0.58–0.82) |
 | Float32 | 0 | 0.79 (0.65–0.95) | 0.79 (0.59–0.97) | 0.66 (0.50–0.86) | 0.68 (0.54–0.88) |
 | Float32 | 1 | 1.44 (0.99–2.09) | 0.80 (0.62–0.97) | 1.13 (0.79–1.59) | 0.68 (0.55–0.87) |
 
@@ -113,14 +120,14 @@ The time of each tile after over its time before:
 
 | Type | beta | Wide tile, 1 to 2 vectors | 2 to 4 vectors | 4 to 8 vectors | whole vectors | Default tile, all rows |
 |:--|--:|--:|--:|--:|--:|--:|
-| Float64 | 0 | 1.00 (0.92–1.08) | 1.02 (0.91–1.26) | 1.01 (0.97–1.07) | 1.01 (0.87–1.08) | 1.00 to 1.01 |
-| Float64 | 1 | 0.55 (0.34–0.82) | 0.71 (0.41–1.23) | 1.01 (0.97–1.07) | 1.01 (0.90–1.09) | 1.00 to 1.01 |
-| Float32 | 0 | 1.00 (0.91–1.06) | 1.02 (0.93–1.17) | 1.00 (0.91–1.07) | 1.01 (0.92–1.09) | 0.99 to 1.00 |
-| Float32 | 1 | 0.56 (0.34–0.80) | 0.60 (0.39–0.82) | 1.00 (0.91–1.06) | 1.01 (0.94–1.08) | 1.00 to 1.01 |
-| ComplexF64 | 0 | 1.01 (0.96–1.06) | 0.99 (0.89–1.08) |  | 1.00 (0.90–1.16) | 1.00 to 1.01 |
-| ComplexF64 | 1 | 1.00 (0.95–1.09) | 0.98 (0.91–1.06) |  | 0.98 (0.86–1.10) | 0.99 to 1.00 |
-| ComplexF32 | 0 | 1.02 (0.96–1.12) | 0.99 (0.92–1.03) |  | 1.00 (0.93–1.09) | 0.99 to 1.00 |
-| ComplexF32 | 1 | 1.01 (0.95–1.06) | 0.98 (0.93–1.03) |  | 0.99 (0.94–1.07) | 0.98 to 0.99 |
+| Float64 | 0 | 1.00 (0.92–1.08) | 1.02 (0.94–1.16) | 1.01 (0.97–1.07) | 1.01 (0.95–1.08) | 0.99 to 1.01 |
+| Float64 | 1 | 0.55 (0.34–0.82) | 0.63 (0.41–0.82) | 1.01 (0.97–1.07) | 1.01 (0.94–1.07) | 1.00 to 1.01 |
+| Float32 | 0 | 1.00 (0.91–1.06) | 1.02 (0.93–1.17) | 0.99 (0.91–1.02) | 1.01 (0.95–1.09) | 0.99 to 1.00 |
+| Float32 | 1 | 0.56 (0.34–0.80) | 0.60 (0.39–0.82) | 0.99 (0.91–1.03) | 1.01 (0.94–1.08) | 1.00 to 1.01 |
+| ComplexF64 | 0 | 1.01 (0.96–1.06) | 0.98 (0.89–1.06) |  | 1.00 (0.94–1.08) | 1.00 to 1.01 |
+| ComplexF64 | 1 | 1.00 (0.95–1.09) | 0.97 (0.91–1.05) |  | 0.98 (0.86–1.06) | 0.99 to 1.00 |
+| ComplexF32 | 0 | 1.02 (0.96–1.12) | 0.99 (0.96–1.01) |  | 1.00 (0.96–1.08) | 0.99 to 1.00 |
+| ComplexF32 | 1 | 1.01 (0.95–1.06) | 0.98 (0.93–1.03) |  | 1.00 (0.95–1.07) | 0.98 to 0.99 |
 
 The rows of the default tile in this grid are whole vectors or follow
 whole tiles, whose masked vector does not start a column; its gain is in
@@ -133,16 +140,18 @@ argument `real`). The wide tile after over before, with 4 to 64 columns:
 
 | Type | beta | under 1 vector | 1 to 2 vectors | 2 to 4 vectors | whole vectors |
 |:--|--:|--:|--:|--:|--:|
-| ComplexF64 | 0 | 0.97 (0.77–1.06) | 1.01 (0.94–1.11) | 1.00 (0.92–1.07) | 1.01 (0.90–1.11) |
-| ComplexF64 | 1 | 0.60 (0.40–0.84) | 1.00 (0.93–1.12) | 1.00 (0.91–1.09) | 1.01 (0.94–1.15) |
-| ComplexF32 | 0 | 1.01 (0.88–1.10) | 1.04 (0.95–1.17) | 1.02 (0.94–1.12) | 1.01 (0.92–1.11) |
-| ComplexF32 | 1 | 0.62 (0.42–0.85) | 1.00 (0.95–1.08) | 1.01 (0.95–1.12) | 1.01 (0.96–1.08) |
+| ComplexF64 | 0 | 0.97 (0.77–1.06) | 1.01 (0.94–1.11) | 1.00 (0.92–1.07) | 1.01 (0.96–1.11) |
+| ComplexF64 | 1 | 0.60 (0.40–0.84) | 1.00 (0.93–1.12) | 0.99 (0.91–1.04) | 1.01 (0.97–1.11) |
+| ComplexF32 | 0 | 1.01 (0.88–1.10) | 1.04 (0.95–1.17) | 1.01 (0.94–1.07) | 1.00 (0.92–1.08) |
+| ComplexF32 | 1 | 0.62 (0.42–0.85) | 1.00 (0.95–1.08) | 1.00 (0.95–1.04) | 1.01 (0.96–1.05) |
 
 The wide tile over the default tile for these updates of fewer rows than
 one vector went from 1.03 (0.73 to 1.40) to 0.61 for `ComplexF64` and from
 1.07 (0.78 to 1.53) to 0.67 for `ComplexF32`. With one to two vectors it
 stays at 0.82 and 0.85 (0.52 to 1.24), where the products with `beta = 0`
-take 0.60 and 0.64.
+take 0.60 and 0.64. Across all column counts, the number of complex
+updates with real scalars for which the wide tile took more than 1.05
+times the default time fell from 122 to 30 out of 784.
 
 ## Updates of orders 4 and 8
 
@@ -247,25 +256,25 @@ type; each order beside the tree `tile` of its own session:
 
 | Type | Order | beta = 1, 1 to 2 vectors | beta = 0, 1 to 2 vectors | beta = 0, 2 to 4 vectors | Default tile, all cases |
 |:--|:--|--:|--:|--:|--:|
-| Float64 | `store` | 0.55 (0.34–0.82) | 1.00 (0.92–1.08) | 1.02 (0.91–1.26) | 1.00 (0.91–1.23) |
-| Float64 | `columns` | 0.55 (0.34–0.80) | 1.00 (0.90–1.20) | 1.02 (0.94–1.12) | 1.00 (0.86–1.16) |
-| Float64 | `first` | 0.56 (0.36–0.80) | 1.03 (0.93–1.13) | 1.06 (0.93–1.26) | 1.00 (0.90–1.15) |
-| Float64 | `branch` | 0.55 (0.34–0.83) | 0.97 (0.87–1.18) | 0.98 (0.89–1.07) | 0.98 (0.85–1.20) |
+| Float64 | `store` | 0.55 (0.34–0.82) | 1.00 (0.92–1.08) | 1.02 (0.94–1.16) | 1.00 (0.91–1.14) |
+| Float64 | `columns` | 0.55 (0.34–0.80) | 1.00 (0.90–1.20) | 1.03 (0.94–1.12) | 1.00 (0.89–1.16) |
+| Float64 | `first` | 0.56 (0.36–0.80) | 1.03 (0.93–1.13) | 1.09 (0.95–1.26) | 1.00 (0.90–1.15) |
+| Float64 | `branch` | 0.55 (0.34–0.83) | 0.97 (0.87–1.18) | 0.98 (0.89–1.07) | 0.97 (0.85–1.20) |
 | Float32 | `store` | 0.56 (0.34–0.80) | 1.00 (0.91–1.06) | 1.02 (0.93–1.17) | 1.00 (0.86–1.19) |
 | Float32 | `columns` | 0.56 (0.36–0.81) | 0.99 (0.91–1.11) | 1.03 (0.93–1.18) | 1.02 (0.91–1.18) |
 | Float32 | `first` | 0.56 (0.36–0.79) | 1.01 (0.91–1.11) | 1.07 (0.94–1.28) | 1.01 (0.88–1.17) |
 | Float32 | `branch` | 0.54 (0.34–0.77) | 0.95 (0.86–1.05) | 0.96 (0.89–1.08) | 0.99 (0.86–1.20) |
-| ComplexF64 | `store` | 1.00 (0.95–1.09) | 1.01 (0.96–1.06) | 0.99 (0.89–1.08) | 1.00 (0.87–1.12) |
-| ComplexF64 | `columns` | 1.03 (0.93–1.19) | 1.08 (0.97–1.30) | 0.99 (0.88–1.06) | 1.00 (0.82–1.18) |
-| ComplexF64 | `first` | 0.99 (0.91–1.11) | 1.01 (0.96–1.08) | 0.99 (0.89–1.05) | 1.00 (0.88–1.08) |
-| ComplexF64 | `branch` | 0.95 (0.85–1.13) | 0.98 (0.89–1.14) | 0.97 (0.86–1.07) | 1.00 (0.80–1.39) |
-| ComplexF32 | `store` | 1.01 (0.95–1.06) | 1.02 (0.96–1.12) | 0.99 (0.92–1.03) | 0.99 (0.90–1.11) |
-| ComplexF32 | `columns` | 1.03 (0.94–1.16) | 1.06 (0.92–1.37) | 0.98 (0.91–1.03) | 0.99 (0.84–1.12) |
-| ComplexF32 | `first` | 1.01 (0.95–1.07) | 0.99 (0.92–1.05) | 0.99 (0.93–1.03) | 1.00 (0.86–1.09) |
-| ComplexF32 | `branch` | 1.00 (0.93–1.12) | 1.02 (0.89–1.28) | 0.96 (0.89–1.03) | 0.97 (0.84–1.09) |
+| ComplexF64 | `store` | 1.00 (0.95–1.09) | 1.01 (0.96–1.06) | 0.98 (0.89–1.06) | 1.00 (0.87–1.10) |
+| ComplexF64 | `columns` | 1.03 (0.93–1.19) | 1.08 (0.97–1.30) | 1.00 (0.93–1.06) | 1.00 (0.94–1.10) |
+| ComplexF64 | `first` | 0.99 (0.91–1.11) | 1.01 (0.96–1.08) | 0.99 (0.89–1.04) | 1.00 (0.88–1.08) |
+| ComplexF64 | `branch` | 0.95 (0.85–1.13) | 0.98 (0.89–1.14) | 0.97 (0.86–1.04) | 1.01 (0.84–1.39) |
+| ComplexF32 | `store` | 1.01 (0.95–1.06) | 1.02 (0.96–1.12) | 0.99 (0.96–1.01) | 0.99 (0.90–1.11) |
+| ComplexF32 | `columns` | 1.03 (0.94–1.16) | 1.06 (0.92–1.37) | 0.98 (0.93–1.02) | 0.99 (0.88–1.12) |
+| ComplexF32 | `first` | 1.01 (0.95–1.07) | 0.99 (0.92–1.05) | 1.00 (0.95–1.03) | 1.00 (0.92–1.09) |
+| ComplexF32 | `branch` | 1.00 (0.93–1.12) | 1.02 (0.89–1.28) | 0.97 (0.91–1.03) | 0.97 (0.89–1.09) |
 
 - `first` holds the values of the whole tile, and real products with
-  `beta = 0` of two to four vectors took 1.06 and 1.07 of the time before.
+  `beta = 0` of two to four vectors took 1.09 and 1.07 of the time before.
 - `branch` has no cost with `beta = 0` and holds both orders in each tile:
   the library grew by 7,450,368 bytes, four times the growth of `store`.
 - `columns` gains for complex updates of several vectors with real
@@ -318,7 +327,7 @@ instructions in every tree.
   products of fewer rows than one tile. An edge tile after whole tiles
   does not load the bytes that its masked stores cover.
 - One build per tree. Single cases of the default tile, whose code for
-  these rows does not change, differ by 0.86 to 1.23 between the builds,
+  these rows does not change, differ by 0.86 to 1.19 between the builds,
   and its class means by 0.98 to 1.03.
 - The test suite ran on six other physical cores during the sessions.
 

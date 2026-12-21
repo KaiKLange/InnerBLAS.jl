@@ -17,6 +17,8 @@ def read(name):
     rows = {}
     with open(HERE / (name + ".csv")) as file:
         for r in csv.DictReader(file):
+            if name in ("thin1", "thin2") and r["flag"] != "C":
+                raise ValueError(f"{name} requires the N,C packing rule")
             key = (r["group"], r["type"], int(r["m"]), int(r["n"]), int(r["k"]),
                    int(r["pad"]), r["scalar"], int(r["callers"]))
             rows[key, r["method"]] = [float(r[f"us{i}"]) for i in range(1, 12)]
@@ -143,7 +145,7 @@ def thin():
         for n in (8, 13, 16, 18, 24, 32):
             # Inner steps of 16 to 32, where the two schedules cross.
             ks = [k for k in cases(one) if k[1] == T and k[3] == n and 16 <= k[4] <= 32
-                  and packs(one, k)]
+                  and packs(k)]
             print(f"| {T} | {n} | {len(ks)} | "
                   f"{span(paired(one, k, 'direct', 'packed') for k in ks)} | "
                   f"{span(paired(two, (*k[:7], 2), 'direct', 'packed') for k in ks)} |")
@@ -169,9 +171,22 @@ def thin_complex():
           f"{span(paired(data, k, 'fast', 'direct') for k in tall)}")
 
 
-def packs(data, k):
-    fast, packed, direct = (median(data[k, m]) for m in ("fast", "packed", "direct"))
-    return abs(fast - packed) < abs(fast - direct)
+def packs(key):
+    """BySize for the real N,C products of thin1 and thin2 at 6b623b06.
+
+    The fixture supplies the packed workspace. Both operands have unit
+    row stride and leading dimensions m + pad and n + pad. The NT rule
+    uses the larger power of two dividing either byte stride.
+    """
+    _, T, m, n, k, pad, _, _ = key
+    size, work, min_rows, stride_work = {
+        "Float64": (8, 96**3, 16, 24**3),
+        "Float32": (4, 128**3, 24, 32**3),
+    }[T]
+    if m >= 96 and n >= 6 and k >= 12 and m * n * k >= work:
+        return True
+    period = size * max(ld & -ld for ld in (m + pad, n + pad))
+    return m >= min_rows and n >= 16 and m * n * k >= stride_work and k * period >= 192 * 1024
 
 
 def landscape():

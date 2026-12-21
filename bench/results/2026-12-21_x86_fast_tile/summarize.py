@@ -187,9 +187,21 @@ def row_class(T, m):
     return CLASSES[0 if m < lanes else 1 if m < 2 * lanes else 2 if m < 4 * lanes else 3]
 
 
+def streams(case):
+    """Both profiles call the same rank-one kernel at these x86 row counts and above."""
+    T, _, m, _, k = case[:5]
+    return k == 1 and m >= {"Float64": 16, "Float32": 64, "ComplexF64": 16, "ComplexF32": 32}[T]
+
+
 def updates(rows=None):
     """A ratio per case, the wide tile over the default tile, by the rows in vectors."""
     rows = read_updates("updates") if rows is None else rows
+    for beta in (0, 1):
+        controls = [r[6] for r in rows if r[5] == beta and streams(r)]
+        print(f"Rank-one controls, beta = {beta}: {sum(v > 1.05 for v in controls)} of "
+              f"{len(controls)} above 1.05")
+    rows = [r for r in rows if not streams(r)]
+    print()
     print("| Type | beta | Columns | " + " | ".join(CLASSES) + " |\n|:--|--:|:--|" + "--:|" * 5)
     for T in sorted({r[0] for r in rows}, key=TYPES.index):
         for beta in (0, 1):

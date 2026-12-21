@@ -35,7 +35,7 @@ Results, with the full package image and AVX-512 code:
   of real products whose rows end in a masked vector after one to three
   whole vectors, 9 to 15 and 17 to 31 rows of `Float64`. With 4 to 64
   columns it took 1.45 of the default tile's time for one to two vectors
-  (1.00 to 2.13) and 1.07 for two to four (0.75 to 1.52). The call without
+  (1.00 to 2.13) and 1.09 for two to four (0.75 to 1.52). The call without
   an algorithm had this cost before this commit; `Fast()` has it now. A
   masked store covers the bytes of its whole vector, which reach into the
   next column, and the load of that column waits for the store. The
@@ -153,7 +153,7 @@ calls took 0.025 to 0.104 ms.
 ## Products of few rows
 
 `updates.jl` compares the two tiles as explicit algorithms with a
-workspace, for products of 9 to 128 rows by type, 1 to 64 columns and 1 to
+workspace, for products of 5 to 128 rows by type, 1 to 64 columns and 1 to
 16 inner steps, with `op(B) = B` and `op(B) = B'`, for `C = A*op(B)`
 (`beta = 0`) and for the update `C = C - A*op(B)` (`beta = 1`). The table
 gives the time of the wide tile over that of the default tile by the
@@ -161,28 +161,35 @@ number of vectors of the wide tile that the rows take: eight elements of
 `Float64` and `ComplexF64`, sixteen of `Float32` and `ComplexF32`. The
 last vector is masked unless the rows are whole vectors.
 
+The table excludes 200 rank-one controls per value of `beta`. Both
+profiles stream the same update when `k = 1` from 16 rows for `Float64`
+and `ComplexF64`, 32 for `ComplexF32` and 64 for `Float32`. In those
+controls the wide profile took more than 1.05 times the default profile's
+time in 37 cases with `beta = 0` and 39 with `beta = 1`.
+
 | Type | beta | Columns | under 1 vector | 1 to 2 vectors | 2 to 4 vectors | 4 to 8 vectors | whole vectors |
 |:--|--:|:--|--:|--:|--:|--:|--:|
-| Float64 | 0 | 1 |  | 0.86 (0.74–0.93) | 0.77 (0.62–0.99) | 0.78 (0.64–0.97) | 0.78 (0.58–1.14) |
-| Float64 | 0 | 4 to 64 |  | 0.80 (0.68–0.96) | 0.74 (0.54–1.01) | 0.82 (0.69–1.11) | 0.77 (0.56–1.11) |
-| Float64 | 1 | 1 |  | 0.86 (0.74–0.93) | 0.78 (0.63–0.98) | 0.79 (0.63–1.01) | 0.78 (0.58–1.11) |
-| Float64 | 1 | 4 to 64 |  | 1.45 (1.00–2.13) | 1.07 (0.75–1.52) | 0.81 (0.67–1.08) | 0.78 (0.57–1.10) |
-| Float32 | 0 | 1 |  | 0.86 (0.74–0.95) | 0.73 (0.60–0.83) | 0.90 (0.75–1.24) | 0.86 (0.67–1.25) |
-| Float32 | 0 | 4 to 64 |  | 0.80 (0.61–0.94) | 0.66 (0.47–0.84) | 0.84 (0.67–1.17) | 0.77 (0.57–1.19) |
-| Float32 | 1 | 1 |  | 0.87 (0.76–0.94) | 0.73 (0.60–0.85) | 0.91 (0.75–1.25) | 0.85 (0.67–1.22) |
-| Float32 | 1 | 4 to 64 |  | 1.43 (0.94–2.11) | 1.12 (0.80–1.63) | 0.84 (0.67–1.21) | 0.78 (0.57–1.21) |
-| ComplexF64 | 0 | 1 | 0.68 (0.50–1.01) | 0.48 (0.34–0.71) | 0.84 (0.61–1.06) |  | 0.71 (0.51–1.03) |
-| ComplexF64 | 0 | 4 to 64 | 0.63 (0.54–0.78) | 0.58 (0.44–0.69) | 0.67 (0.53–1.04) |  | 0.57 (0.39–1.02) |
-| ComplexF64 | 1 | 1 | 0.67 (0.54–0.84) | 0.48 (0.35–0.62) | 0.85 (0.67–1.07) |  | 0.72 (0.51–1.07) |
-| ComplexF64 | 1 | 4 to 64 | 0.81 (0.66–0.93) | 0.72 (0.50–0.92) | 0.69 (0.55–1.04) |  | 0.58 (0.39–1.04) |
-| ComplexF32 | 0 | 1 | 0.79 (0.68–0.94) | 0.63 (0.44–0.74) | 0.91 (0.76–1.06) |  | 0.82 (0.66–1.42) |
-| ComplexF32 | 0 | 4 to 64 | 0.65 (0.57–0.82) | 0.62 (0.44–0.80) | 0.72 (0.60–1.02) |  | 0.60 (0.44–1.18) |
-| ComplexF32 | 1 | 1 | 0.72 (0.68–0.81) | 0.60 (0.47–0.72) | 0.92 (0.78–1.04) |  | 0.81 (0.67–1.32) |
-| ComplexF32 | 1 | 4 to 64 | 0.82 (0.67–0.98) | 0.74 (0.50–0.93) | 0.72 (0.59–1.02) |  | 0.60 (0.46–1.11) |
+| Float64 | 0 | 1 |  | 0.86 (0.74–0.93) | 0.72 (0.62–0.80) | 0.73 (0.64–0.78) | 0.73 (0.58–0.90) |
+| Float64 | 0 | 4 to 64 |  | 0.80 (0.68–0.96) | 0.67 (0.54–0.80) | 0.75 (0.69–0.83) | 0.70 (0.56–0.87) |
+| Float64 | 1 | 1 |  | 0.86 (0.74–0.93) | 0.73 (0.63–0.82) | 0.73 (0.63–0.80) | 0.73 (0.58–0.91) |
+| Float64 | 1 | 4 to 64 |  | 1.45 (1.00–2.13) | 1.09 (0.75–1.52) | 0.75 (0.67–0.81) | 0.71 (0.57–0.91) |
+| Float32 | 0 | 1 |  | 0.86 (0.74–0.95) | 0.73 (0.60–0.83) | 0.82 (0.75–0.87) | 0.80 (0.67–1.03) |
+| Float32 | 0 | 4 to 64 |  | 0.80 (0.61–0.94) | 0.66 (0.47–0.84) | 0.78 (0.67–0.91) | 0.73 (0.57–0.95) |
+| Float32 | 1 | 1 |  | 0.87 (0.76–0.94) | 0.73 (0.60–0.85) | 0.82 (0.75–0.88) | 0.80 (0.67–1.01) |
+| Float32 | 1 | 4 to 64 |  | 1.43 (0.94–2.11) | 1.12 (0.80–1.63) | 0.78 (0.67–0.88) | 0.74 (0.57–0.95) |
+| ComplexF64 | 0 | 1 | 0.68 (0.50–1.01) | 0.48 (0.34–0.71) | 0.79 (0.61–1.04) |  | 0.65 (0.51–0.86) |
+| ComplexF64 | 0 | 4 to 64 | 0.63 (0.54–0.78) | 0.58 (0.44–0.69) | 0.58 (0.53–0.65) |  | 0.50 (0.39–0.73) |
+| ComplexF64 | 1 | 1 | 0.67 (0.54–0.84) | 0.48 (0.35–0.62) | 0.80 (0.67–1.00) |  | 0.66 (0.51–0.83) |
+| ComplexF64 | 1 | 4 to 64 | 0.81 (0.66–0.93) | 0.72 (0.50–0.92) | 0.60 (0.55–0.67) |  | 0.51 (0.39–0.68) |
+| ComplexF32 | 0 | 1 | 0.79 (0.68–0.94) | 0.63 (0.44–0.74) | 0.88 (0.76–1.04) |  | 0.76 (0.66–0.93) |
+| ComplexF32 | 0 | 4 to 64 | 0.65 (0.57–0.82) | 0.62 (0.44–0.80) | 0.64 (0.60–0.72) |  | 0.53 (0.44–0.72) |
+| ComplexF32 | 1 | 1 | 0.72 (0.68–0.81) | 0.60 (0.47–0.72) | 0.89 (0.78–1.04) |  | 0.75 (0.67–0.94) |
+| ComplexF32 | 1 | 4 to 64 | 0.82 (0.67–0.98) | 0.74 (0.50–0.93) | 0.65 (0.59–0.75) |  | 0.53 (0.46–0.69) |
 
-With `beta = 0` the wide tile took more than 1.05 of the default tile's
-time in 37 of 1,760 cases, at most 1.42. With `beta = 1` it did in 300,
-at most 2.13 (`Float64`, 15 rows, 64 columns, one step): the real updates
+For `beta = 0`, the largest wide-to-default time ratio among the 1,560
+tile comparisons was 1.04. For `beta = 1`, 261 ratios exceeded 1.05.
+The largest was 2.13 (`Float64`, 15 rows, 64 columns, one step).
+The slowdowns concentrate in real updates
 of 4 to 64 columns whose rows end in a masked vector after one to three
 whole ones. The rule of `PLAIN_WIDE_TILE` was fitted with `beta = 0`
 ([measurements](../2026-11-21_plain_calls.md)), and takes the wide tile

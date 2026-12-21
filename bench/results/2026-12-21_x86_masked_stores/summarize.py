@@ -73,6 +73,9 @@ def updates(name="updates", types=TYPES):
     calls.updates(ratio(before))
     print("\n### The wide tile over the default tile, after\n")
     calls.updates(ratio(after))
+    # The rank-one controls above do not use either tile's stores.
+    before = {key: value for key, value in before.items() if not calls.streams(key)}
+    after = {key: value for key, value in after.items() if not calls.streams(key)}
     print("\n### The wide tile, after over before, by its vectors\n")
     across(before, after, 0, calls.row_class)
     print("\n### The default tile, after over before, by its vectors\n")
@@ -100,7 +103,7 @@ def orders(names=ORDERS, types=TYPES):
     for T in types:
         for title, name0, name1 in names:
             before, after = read_times("tile", name0), read_times("store", name1)
-            keys = [key for key in before if key[0] == T and key[3] > 1]
+            keys = [key for key in before if key[0] == T and key[3] > 1 and not calls.streams(key)]
             cells = []
             for beta, c in groups:
                 ratios = [after[key][0] / before[key][0] for key in keys
