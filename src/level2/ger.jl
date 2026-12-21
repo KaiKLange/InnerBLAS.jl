@@ -60,7 +60,7 @@ end
 # Check the arguments and run the selected kernel; the public entry point
 # returns `A`.
 function ger_checked!(kernel::Symbol, conj_y::Val, α::Number, x::AbstractVector,
-                      y::AbstractVector, A::AbstractMatrix, alg::Algorithm)
+                      y::AbstractVector, A::AbstractMatrix, alg::Algorithm, fast::Bool=false)
     check_arrays(kernel, x, y, A)
     m, n = check_ger_dims(x, y, A, kernel)
     check_algorithm(kernel, alg, x, y, A)
@@ -68,7 +68,16 @@ function ger_checked!(kernel::Symbol, conj_y::Val, α::Number, x::AbstractVector
     check_result_type(kernel, T, A, :A)
     αT = convert_scalar(kernel, :α, T, α)
     (m == 0 || n == 0 || exact_zero(αT)) && return nothing
-    ger_kernel!(alg, layout(A, x, y), conj_y, αT, x, y, A, m, n)
+    lay = layout(A, x, y)
+    if Sys.ARCH === :aarch64 && fast && alg isa Vectorized && T === ComplexF64 &&
+       lay isa UnitStride && 8192 <= m <= 24576 && 8 <= n <= 32 && αT == -1
+        # One complex element fits a NEON vector. Four columns can then
+        # share x while keeping both parts of each coefficient in registers.
+        GC.@preserve x y A ger_group_sizes!(Vectorized{1,2}(), Val(4), lay, T, conj_y,
+                                           αT, Contiguous(x), y, ColumnAddress(A), m, 1, n)
+    else
+        ger_kernel!(alg, lay, conj_y, αT, x, y, A, m, n)
+    end
     return nothing
 end
 

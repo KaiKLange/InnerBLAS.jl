@@ -339,9 +339,10 @@ explicit algorithm or an explicit `Fast` choice.
   registers through the stack in every order (76 instructions). Measure
   the order of the real tiles with AVX2 code and on Zen. Check the masked
   stores of the other tiled kernels for the same wait.
-- AArch64 GEMM: compare the exact edge for the other column remainders and
-  the rank-one stream for real types and shorter columns on the M1, which
-  both gain on the Xeon. Check the full package image for the
+- On the M1, compare exact final tiles for the other remainders of the
+  general six-column GEMM driver. Measure real rank-one streams outside
+  the tall Float64 update and complex streams on shorter columns.
+  Check the full package image for the
   [packed edge and rank-one update](../bench/results/2026-12-19_m1_projection_driver/README.md)
   and [packing during the first tile](../bench/results/2026-12-20_m1_tall_update/README.md).
 - Compare GER with a plain LLVM-compiled loop, including copied generic y and

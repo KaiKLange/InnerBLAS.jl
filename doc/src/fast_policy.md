@@ -125,6 +125,16 @@ floating-point environment; a copy at another address can give different bits.
 | Fused AXPY/DOT | Peeling from 128 kernel vectors when all operands share a cache-line offset. |
 | Transposed GEMV | Peeling requires at least sixteen vectors per column and a 16 KiB matrix whose columns share a cache-line offset; a masked remainder head can avoid a serial tail. |
 
+For ComplexF64 GERC on AArch64, Fast groups four output columns when
+the converted scalar is −1, the matrix has 8,192 to 24,576 rows and
+8 to 32 columns, and both vectors and the matrix have unit first stride.
+Each vector register holds one complex element.
+
+For ComplexF64 HER2 on AArch64, Fast updates both terms in one pass
+at orders 32 to 64 when both vectors and the rows within each matrix
+column have unit stride. Each term keeps the arithmetic of a separate
+rank-one update.
+
 ### Symmetric and Hermitian matrix–vector products
 
 For SYMV and HEMV, the table gives the **largest order that keeps the
@@ -206,7 +216,7 @@ tile when A is untransposed, all three matrices have unit row stride and
 the same BLAS element type, and `α` is nonzero. B can have any transpose
 flag. The stream keeps GEMM's complex multiply-add order and applies both
 scalars. It needs no scratch: a call without a workspace does not borrow
-the workspace of the task. A profile does not change it.
+the workspace of the task. A profile keeps the standard stream below.
 
 - On x86-64, it runs for `Float64`, `ComplexF64` and `ComplexF32` from two
   64-byte vectors of rows per component (16, 16 and 32 rows) and for
@@ -214,7 +224,7 @@ the workspace of the task. A profile does not change it.
   load of A, and the last one to three columns take one pass. A complex
   output takes one column per pass.
 - On AArch64, it runs for complex matrices with at least 1,024 rows, with
-  32-byte vectors and one column per pass.
+  32-byte vectors and one column per pass except for the tall updates below.
 
 On AArch64, real matrices with 2,048 to 4,096 rows, 16 output columns and
 24 to 32 inner steps run the default tiles without packing. A must be
@@ -223,14 +233,26 @@ element type, and A and C need columns without padding between them. A
 profile with other tiles packs as usual. The workspace checks still apply,
 and a call without a workspace does not borrow the workspace of the task.
 
-On AArch64, unprofiled Fast also specializes the Float64 update
-`C -= A * transpose(B)` with unit row strides, 8,192 to 24,576 rows
-and 16 output columns. The transpose and adjoint flags are equivalent
-here. With 24 to 48 inner steps, the kernel copies ten rows of A into
-workspace while computing the first four columns. It reuses the copy
-for the other twelve. With one inner step it streams four columns at
-a time without packing. These choices require the converted scalars
-to be exactly −1 and 1. The workspace query and checks are unchanged.
+On AArch64, unprofiled Fast specializes `C -= A * B'` for 8,192 to
+24,576 rows and 8 to 64 output columns. A is untransposed, all three
+arrays have the same element type and unit row stride, and the converted
+scalars are −1 and 1. The workspace query and checks are unchanged.
+
+- For Float64, either transpose flag on B is accepted. With at most 52 columns,
+  24 to 48 inner steps and enough scratch, the first four columns share a pass
+  with the copy of A. The remaining groups reuse that copy. An exact
+  final tile covers one to three columns. With one inner step, four
+  columns at a time share each load of A without packing.
+- For ComplexF64, B is conjugate-transposed. With one or two inner
+  steps, three output columns share the loads of A. Both cases stream
+  without packing. For two steps the kernel accumulates both products
+  before updating C. Two separate `gerc!` calls round after each update.
+
+For ComplexF64 HER2K on AArch64, unprofiled Fast can update one triangle
+in a single pass when A and B each have one stored column, `β = 1`,
+`α` is nonzero, the order is 32 to 1,024 and all operands have unit
+row stride. The first product is rounded before the second update, and
+the diagonal is made real.
 
 SYRK, HERK and GEMMT can use the corresponding inner products for a
 triangle with unit-stride operands and at least 256 inner steps. Float64

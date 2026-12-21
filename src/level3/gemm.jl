@@ -45,9 +45,10 @@ types, plus BFloat16 with `F = Float32`. [`Fast`](@ref) permits the
 alternative associations described by that policy.
 
 For arrays of one BLAS type, a Fast call without a supplied workspace
-borrows [`task_workspace`](@ref) when `m*n*k >= TASK_WORKSPACE_WORK`.
-This includes calls that omit the algorithm. Creating or growing the
-vector can allocate. To avoid this cost, pass a sufficient workspace and
+normally borrows [`task_workspace`](@ref) when `m*n*k >= TASK_WORKSPACE_WORK`.
+This includes calls that omit the algorithm. Streaming and direct paths
+that need no scratch can skip this step. Creating or growing the vector
+can allocate. To avoid this cost, pass a sufficient workspace and
 a concrete algorithm.
 
 On x86-64, a call with unprofiled Fast, which a call without an algorithm

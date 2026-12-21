@@ -160,7 +160,7 @@ const Syr2Kernel = Union{typeof(syr2!),typeof(her2!)}
 
 function syr2_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,
                        y::AbstractVector, A::AbstractMatrix, ws::Union{Workspace,Nothing},
-                       alg::Algorithm)
+                       alg::Algorithm, fast::Bool=false)
     check_arrays(kernel, x, y, A)
     n = check_syr2_dims(kernel, x, y, A)
     check_algorithm(kernel, alg, x, y, A)
@@ -170,7 +170,14 @@ function syr2_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::Abs
     ws === nothing || check_workspace(kernel, ws, syr_workspace_size(T, n, alg))
     (n == 0 || exact_zero(αT)) && return nothing
     h = T <: Real ? Val(false) : herm
-    if ws !== nothing && copies_vectors(alg, A, x, y)
+    if Sys.ARCH === :aarch64 && fast && h === Val(true) && T === ComplexF64 &&
+       eltype(x) === eltype(y) === eltype(A) === T &&
+       32 <= n <= 64 && layout(x, y, A) isa UnitStride
+        GC.@preserve x y A hermitian_pair!(uplo, αT, address(UnitStride(), x),
+                                           address(UnitStride(), y), ColumnAddress(A), n,
+                                           Val(false))
+        hermitian_diagonal!(A, n)
+    elseif ws !== nothing && copies_vectors(alg, A, x, y)
         syr2_copied!(alg, uplo, h, αT, x, y, A, n, ws)
     else
         syr2_kernel!(alg, layout(x, y, A), uplo, h, αT, x, y, A, n)

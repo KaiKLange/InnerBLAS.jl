@@ -357,7 +357,7 @@ end
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     if Sys.ARCH === :aarch64
         P = IB.ColumnPanel{Float64}
-        args = (P, IB.RowPanel{Float64,1}, P, Int, Int, P)
+        args = (P, IB.RowPanel{Float64,1}, P, Int, Int, Int, P)
         mktempdir() do dir
             loops = inspect_code(IB.gemm_tall_update!, args; name="tall_update", outdir=dir)
             # An out-of-line tuple closure moves the sums to the stack at

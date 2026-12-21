@@ -10,26 +10,40 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     tiles = fast_tiles(alg, default_gemm(T), T)
     uniform = eltype(A) === T && eltype(B) === T && eltype(C) === T
     stored = uniform && fa isa NoTrans
+    tall_complex = stored && T === ComplexF64 && fb isa ConjTrans && (k == 1 || k == 2) &&
+                   gemm_tall_update(alg, fb, m, n, αT, βT) && layout(A, B, C) isa UnitStride
     # One inner step: the product is a rank-one update of C.
-    tall_one = stored && k == 1 && gemm_tall_update(alg, T, fb, m, n, αT, βT) &&
+    tall_one = stored && T === Float64 && k == 1 &&
+               gemm_tall_update(alg, fb, m, n, αT, βT) &&
                layout(A, B, C) isa UnitStride
-    streams = stored && k == 1 && !tall_one && n > 0 && gemm_streams(T, m) &&
+    streams = stored && k == 1 && !tall_complex && !tall_one && n > 0 && gemm_streams(T, m) &&
               !exact_zero(αT) && layout(A, B, C) isa UnitStride
     direct = stored && gemm_tall_direct(T, m, n, k) && tiles === default_gemm(T) &&
              layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m
     if ws === nothing
         # Without a workspace a large product takes the workspace of the task.
-        uniform && !(tall_one || streams || direct) &&
+        uniform && !(tall_complex || tall_one || streams || direct) &&
             takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
             (ws = task_workspace(gemm_workspace_size(T, m, n, k, tiles)))
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
     end
+    if tall_complex
+        GC.@preserve A B C begin
+            a, b, c = ColumnAddress(A), ColumnAddress(B), ColumnAddress(C)
+            if k == 2
+                gemm_tall_rank_two!(αT, a, b, βT, c, m, n)
+            else
+                gemm_outer!(Val(2), Val(3), αT, a, b, βT, c, m, n, false, true)
+            end
+        end
+        return C
+    end
     if tall_one
         GC.@preserve A B C begin
             gemm_tall_rank_one!(ColumnPanel{Float64}(first_address(A), stride(A, 2)),
                                 RowPanel{Float64}(first_address(B), stride(B, 2)),
-                                ColumnPanel{Float64}(first_address(C), stride(C, 2)), m)
+                                ColumnPanel{Float64}(first_address(C), stride(C, 2)), m, n)
         end
         return C
     end
@@ -39,15 +53,16 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     end
     # A stored-by-transposed update can pack A during its first use.
     # Keep the profile, workspace and zero-scalar contracts of the entry point.
-    if stored && 24 <= k <= 48 && gemm_tall_update(alg, T, fb, m, n, αT, βT) &&
-       ws !== nothing && length(ws) >= 10 * k * sizeof(Float64) + 63 &&
+    if stored && T === Float64 && 24 <= k <= 48 && n <= 52 &&
+       gemm_tall_update(alg, fb, m, n, αT, βT) &&
+       ws !== nothing && length(ws) >= tall_panel_rows(n) * k * sizeof(Float64) + 63 &&
        layout(A, B, C) isa UnitStride
         GC.@preserve A B C ws begin
             a = ColumnPanel{Float64}(first_address(A), stride(A, 2))
             b = RowPanel{Float64}(first_address(B), stride(B, 2))
             c = ColumnPanel{Float64}(first_address(C), stride(C, 2))
             scratch = ColumnPanel{Float64}(Ptr{Float64}(first(workspace_buffers(ws))), 10)
-            gemm_tall_update!(a, b, c, m, k, scratch)
+            gemm_tall_update!(a, b, c, m, n, k, scratch)
         end
         return C
     end
@@ -66,12 +81,11 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
 end
 
-# The Float64 update `C -= A * transpose(B)` with 16 columns that AArch64
-# runs with the kernels of `level3/gemm/tall_update.jl`, for unprofiled Fast.
-@inline function gemm_tall_update(alg::Fast, ::Type{T}, fb::OpFlag, m::Int, n::Int, α,
-                                  β) where {T}
-    return Sys.ARCH === :aarch64 && T === Float64 && alg isa Fast{Nothing} &&
-           !(fb isa NoTrans) && n == 16 && 8192 <= m <= 24576 && α == -1.0 && β == 1.0
+# Shared shape and scalar limits for the tall projection updates. Each
+# caller checks the element type, inner dimension and storage layout.
+@inline function gemm_tall_update(alg::Fast, fb::OpFlag, m::Int, n::Int, α, β)
+    return Sys.ARCH === :aarch64 && alg isa Fast{Nothing} && !(fb isa NoTrans) &&
+           8 <= n <= 64 && 8192 <= m <= 24576 && α == -1 && β == 1
 end
 
 # The rows from which a product with one inner step streams the columns of
@@ -332,6 +346,17 @@ function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Numb
         return rank_2k!(kernel, herm, uplo, fa, alpha, A, B, beta, C, ws, d)
     check_rank_k_algorithm(kernel, d, A, B, C)
     requires_workspace(d) && ws === nothing && throw_rank_2k_workspace(kernel, d)
+    if Sys.ARCH === :aarch64 && alg isa Fast{Nothing} && herm === Val(true) &&
+       T === ComplexF64 && eltype(A) === eltype(B) === eltype(C) === T &&
+       fa isa NoTrans && k == 1 && 32 <= n <= 1024 &&
+       βT == 1 && !exact_zero(αT) && layout(A, B, C) isa UnitStride
+        GC.@preserve A B C begin
+            x, y = tile_column(ColumnAddress(A), 1), tile_column(ColumnAddress(B), 1)
+            hermitian_pair!(uplo, αT, x, y, ColumnAddress(C), n, Val(true))
+        end
+        hermitian_diagonal!(C, n)
+        return C
+    end
     return rank_2k_run!(herm, uplo, fa, αT, A, B, βT, C, ws, d, T, n, k)
 end
 

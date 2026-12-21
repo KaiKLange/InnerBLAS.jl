@@ -121,9 +121,14 @@ const FAST_NARROW_ORDERS = (trmv=256, trsv=128)
 @inline fast_transposed(f, ::Type{T}, n::Integer) where {T} =
     fast_narrow(f, default_algorithm(f, T), Trans(), Int(n))
 
-for f in (:ger!, :geru!, :gerc!)
+for f in (:ger!, :geru!)
     @eval $f(alpha::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
              ::Fast) = $f(alpha, x, y, A, default_algorithm($f, x, y, A))
+end
+function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix, ::Fast)
+    ger_checked!(:gerc!, Val(eltype(y) <: Complex), α, x, y, A,
+                 default_algorithm(gerc!, x, y, A), true)
+    return A
 end
 for f in (:syr!, :her!)
     @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, A::AbstractMatrix,
@@ -131,13 +136,11 @@ for f in (:syr!, :her!)
     @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, A::AbstractMatrix,
              ws::Workspace, ::Fast) = $f(uplo, alpha, x, A, ws, default_algorithm($f, x, A))
 end
-for f in (:syr2!, :her2!)
-    @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, y::AbstractVector,
-             A::AbstractMatrix, ::Fast) = $f(uplo, alpha, x, y, A,
-                                           default_algorithm($f, x, y, A))
-    @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, y::AbstractVector,
-             A::AbstractMatrix, ws::Workspace, ::Fast) =
-        $f(uplo, alpha, x, y, A, ws, default_algorithm($f, x, y, A))
+function syr2_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,
+                       y::AbstractVector, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+                       ::Fast)
+    f = herm === Val(true) ? her2! : syr2!
+    return syr2_checked!(kernel, herm, uplo, α, x, y, A, ws, default_algorithm(f, x, y, A), true)
 end
 
 # Queries cover the homogeneous default and the mixed-type reference fallback.

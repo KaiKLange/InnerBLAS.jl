@@ -297,3 +297,28 @@ end
         end
     end
 end
+
+@testitem "Fast GERC on tall complex panels" tags = [:other, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, n, α)
+        m = 8193
+        x = randn(rng, ComplexF64, m)
+        y = randn(rng, ComplexF64, n)
+        x[1] = complex(floatmax(Float64), -0.0)
+        x[end] = complex(-0.0, Inf)
+        y[1] = 2 + 1im
+        P = randn(rng, ComplexF64, m + 2, n)
+        guard = P[[1, end], :]
+        C = view(P, 2:(m + 1), n:-1:1)
+        ref = IB.gerc!(α, x, y, copy(C), IB.Reference())
+        @test IB.gerc!(α, x, y, C, IB.Fast()) === C
+        @test isequal(C, ref)
+        @test (@allocated IB.gerc!(α, x, y, C, IB.Fast())) == 0
+        @test P[[1, end], :] == guard
+    end
+    rng = Xoshiro(2155)
+    for n in (7, 8, 9, 10, 11, 32, 33), α in (-1.0, -one(ComplexF64))
+        check(rng, n, α)
+    end
+end

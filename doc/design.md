@@ -1157,7 +1157,10 @@ second complex operand unconjugated and `gerc!` conjugates it. Like GEMV, it
 loads and stores the matrix by its own layout and loads `x` by its own, so a
 contiguous matrix keeps vector access and column groups with a strided or
 reversed `x` or `y`, and with a generic `y` of the element type of `A`, which
-is read one element per column.
+is read one element per column. For tall ComplexF64 updates with
+`α = -1`, AArch64 Fast GERC can group four columns and keep one complex
+number per vector. The [Fast policy](src/fast_policy.md) gives the
+shape limits.
 
 SYMV and HEMV multiply a symmetric or Hermitian matrix given by one stored
 triangle with a vector: the reference is the GEMV reference with a symmetric
@@ -1229,17 +1232,16 @@ the bandwidth of the triangle
 workspace of `syr_workspace_size` bytes, a strided vector operand of the
 element type of a unit-stride matrix is copied into it once, and the columns
 load the copy with unit stride, with the same bits; without one, each column
-loads the strided elements of its rows again. The
-depth and
-the underflow weight are those of `ger!` on an `n × n` matrix. SYR2 and
-HER2 apply the two rank-one updates of
-the rank-two product one after the other, each the column update of GER,
-so each element of the triangle receives the operations of two calls of
-`ger!`, with one rounding to storage after the second update when `A` is
-narrower than the compute type; the depth and the underflow weight are twice
-those of `ger!`. The
-BLAS of Julia wraps no rank-two level-2 update, so the tests compare with
-two of its rank-one updates.
+loads the strided elements of its rows again. The depth and underflow
+weight are those of `ger!` on an `n × n` matrix.
+
+SYR2 and HER2 apply two GER updates in order to each stored element.
+When `A` is narrower than the compute type, only the second result is
+rounded to storage. The depth and underflow weight are twice those of
+`ger!`. For small ComplexF64 matrices, AArch64 Fast HER2 can hold the
+first result in registers and store each element once. Julia's BLAS
+interface has no Level 2 rank-two update, so the tests compare with two
+rank-one calls.
 
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
@@ -1462,12 +1464,21 @@ tile ([Xeon record](../bench/results/2026-12-20_x86_fast_gemm/README.md)).
 For the [tall Float64 update](../bench/results/2026-12-20_m1_tall_update/README.md),
 unprofiled Fast on AArch64 combines the copy of A with the first 10 × 4
 tile. Columns of B already supply contiguous pairs of coefficients.
-The scratch panel holds ten rows across at most 48 inner steps, so only
-3,840 bytes plus alignment are needed within the usual GEMM buffer.
-The other three tiles read this panel. A scalar tail handles up to nine
-rows. Each sum starts at zero and is subtracted from C only after the
-last product. At one inner step the update instead reuses each vector
+For 8 to 31 columns the scratch panel holds ten rows across at most
+48 inner steps. For 32 to 52 columns the driver groups four panels so
+each group of output columns receives 40 contiguous rows before moving
+on. The buffers need at most 3,840 and 15,360 bytes plus alignment,
+respectively. An exact tile of one to three columns finishes a partial
+group without reading past B. A scalar tail handles up to nine rows.
+Each sum starts at zero and is subtracted from C only after the last
+product. At one inner step the update instead reuses each vector
 of A across four output columns and needs no packed panel.
+
+For a tall ComplexF64 update with an adjointed B and one or two inner
+steps, three columns share each load of A. With two steps the kernel
+forms the full inner product from zero before applying the scalars.
+Two separate rank-one calls instead round the first update to C before
+starting the second.
 
 The whole micro-panels of an untransposed `A` with unit stride are packed one
 micro-panel after the other, or, for an `A` of at least `PACK_A_COLUMN_BYTES`
@@ -1765,15 +1776,19 @@ flags can compile every flag pair, as for GEMM. The precompile workload
 covers these entries; specialization and image-size checks constrain changes
 to their shared drivers and stores.
 
-SYR2K and HER2K are two GEMMT calls on the same triangle with the same
-algorithm and workspace: `α op(A) op(B)ᵀ + β C`, stored, and then
-`α op(B) op(A)ᵀ` added with `β = 1`, with `conj(α)` and adjoints for HER2K,
+SYR2K and HER2K have the arithmetic of two GEMMT calls on the same
+triangle with the same algorithm and workspace. The first stores
+`α op(A) op(B)ᵀ + β C`. The second computes the update with
+`α op(B) op(A)ᵀ` and `β = 1`, with `conj(α)` and adjoints for HER2K,
 whose diagonal is then made real. The contract is the bits of that
 composition. The terms of the first call pass through the store of the
 second once per block of steps, so the rounding depth is that of GEMM plus
 one rounding per block for a real type and two for a complex one, and the
-underflow weight is twice that of GEMM. A single pass over the `2k` terms
-would round less but needs both operand pairs in one driver.
+underflow weight is twice that of GEMM. With one column per operand and
+`β = 1`, the AArch64 Fast HER2K path can keep the first result in registers
+and update the triangle in one pass. It preserves the two separate
+roundings. Each product starts with a fused multiply-add from zero.
+HER2 uses a different product order, even for the same vectors.
 
 SYMM and HEMM multiply a symmetric or Hermitian matrix given by one stored
 triangle with a dense matrix on either side. The contract is the bits of GEMM

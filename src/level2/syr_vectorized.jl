@@ -184,3 +184,47 @@ end
                         rows::Int) where {T} = Strided{T}(pointer(A, first, j), A.rs)
 @inline triangle_column(::GenericLayout, A::AbstractMatrix, j::Int, first::Int, rows::Int) =
     kernel_view(A, first:(first + rows - 1), j)
+
+# A Hermitian rank-two update needs both terms of the same output. Fuse the
+# two column passes, but keep the distinct rounding rules of HER2 and HER2K.
+# For K = 1, HER2K forms each product by accumulating from zero, whereas
+# HER2 scales the vector by the conjugated entry of the other operand.
+@noinline function hermitian_pair!(uplo, α, x, y, c, n, gemm::Val)
+    V = Vec{2,Float64}
+    lay = UnitStride()
+    for j in 1:n
+        u, v = conj(y[j]), conj(x[j])
+        col = tile_column(c, j)
+        rows = triangle_rows(uplo isa Lower, j, n)
+        i = first(rows)
+        if gemm === Val(true)
+            while i <= last(rows) - 1
+                xr, xi = load_split(V, x, i)
+                yr, yi = load_split(V, y, i)
+                cr, ci = load_split(V, col, i)
+                pr, pi = split_fma(Val(false), zero(V), zero(V), xr, xi, V(real(u)), V(imag(u)))
+                qr, qi = split_fma(Val(false), zero(V), zero(V), yr, yi, V(real(v)), V(imag(v)))
+                tr, ti = split_axpy(α, pr, pi, cr, ci)
+                store_split!(col, i, split_axpy(conj(α), qr, qi, tr, ti)...)
+                i += 2
+            end
+        else
+            # HER2 can multiply interleaved components in storage order.
+            bu = scale_broadcasts(Vec{4,Float64}, u)
+            bv = scale_broadcasts(Vec{4,Float64}, v)
+            while i <= last(rows) - 1
+                p = raw_scale(bu, rget(lay, Val(2), ComplexF64, x, i))
+                q = raw_scale(bv, rget(lay, Val(2), ComplexF64, y, i))
+                t = raw_axpy(α, p, rget(lay, Val(2), ComplexF64, col, i))
+                rput!(lay, col, i, raw_axpy(conj(α), q, t))
+                i += 2
+            end
+        end
+        for r in i:last(rows)
+            p = gemm === Val(true) ? fma_dot(zero(ComplexF64), x[r], u) : scale(u, x[r])
+            q = gemm === Val(true) ? fma_dot(zero(ComplexF64), y[r], v) : scale(v, y[r])
+            col[r] = fma_axpy(conj(α), q, fma_axpy(α, p, col[r]))
+        end
+    end
+    return nothing
+end

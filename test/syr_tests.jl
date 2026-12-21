@@ -401,3 +401,51 @@ end
         end
     end
 end
+
+@testitem "Fast Hermitian rank-two updates with one vector pair" tags = [:other, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, n, ul, α)
+        T = ComplexF64
+        A, B = randn(rng, T, n, 1), randn(rng, T, n, 1)
+        x, y = vec(A), vec(B)
+        x[1] = complex(-0.0, 0.0)
+        y[2] = complex(floatmax(Float64), -floatmax(Float64))
+        x[end] = complex(2.0, NaN)
+        P = randn(rng, T, n+2, n)
+        C = view(P, 2:(n+1), n:-1:1)
+        C[3, 3] = complex(0.5, NaN)
+        guard = P[[1, end], :]
+        initial = copy(C)
+        ws = zeros(UInt8, max(IB.gemmt_workspace_size(T, n, 1, IB.Fast()),
+                              IB.syr_workspace_size(T, n, IB.Fast())))
+        for gemm in (false, true)
+            copyto!(C, initial)
+            if gemm
+                ref = IB.her2k!(ul, 'N', α, A, B, 1.0, copy(C), IB.Reference())
+                IB.her2k!(ul, 'N', α, A, B, 1.0, C, ws, IB.Fast())
+                @test isequal(C, ref)
+                @test (@allocated IB.her2k!(ul, 'N', α, A, B, 1.0, C, ws, IB.Fast())) == 0
+            else
+                ref = IB.her2!(ul, α, x, y, copy(C), IB.Reference())
+                IB.her2!(ul, α, x, y, C, ws, IB.Fast())
+                @test isequal(C, ref)
+                @test (@allocated IB.her2!(ul, α, x, y, C, ws, IB.Fast())) == 0
+            end
+            # Exercise both fused loops on architectures using the general path.
+            copyto!(C, initial)
+            GC.@preserve x y C begin
+                IB.hermitian_pair!(IB.uplo_flag(ul), α, IB.address(IB.UnitStride(), x),
+                                   IB.address(IB.UnitStride(), y), IB.ColumnAddress(C), n,
+                                   Val(gemm))
+            end
+            IB.hermitian_diagonal!(C, n)
+            @test isequal(C, ref)
+            @test P[[1, end], :] == guard
+        end
+    end
+    rng = Xoshiro(2125)
+    for n in (31, 32, 33, 63, 64, 65, 127, 128), ul in ('L', 'U'), α in (-1.0, -0.75 + 0.25im)
+        check(rng, n, ul, α)
+    end
+end

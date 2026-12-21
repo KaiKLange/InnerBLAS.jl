@@ -94,14 +94,14 @@ end
     using Random
     const IB = InnerBLAS
 
-    function check_update(rng, m, k, flag, reverse)
+    function check_update(rng, m, n, k, flag, reverse)
         # A, B and C have padding, and the workspace starts at an odd address.
         cols = reverse ? (k:-1:1) : (1:1:k)
         A = view(randn(rng, m + 3, k), 1:m, cols)
-        B = view(randn(rng, 19, k), 1:16, cols)
-        parent = randn(rng, m + 3, 16)
+        B = view(randn(rng, n + 3, k), 1:n, cols)
+        parent = randn(rng, m + 3, n)
         guard = copy(parent[m+1:end, :])
-        C = view(parent, 1:m, reverse ? (16:-1:1) : (1:1:16))
+        C = view(parent, 1:m, reverse ? (n:-1:1) : (1:1:n))
         A[1, 1] = A[end, 1] = floatmax(Float64)
         B[1, 1] = 2.0
         C[1, 1] = C[end, 1] = floatmax(Float64)
@@ -109,7 +109,7 @@ end
         A[2, :] .= -0.0
         C[2, :] .= -0.0
         A[3, 1] = NaN
-        bytes = IB.gemm_workspace_size(Float64, m, 16, k, IB.Fast())
+        bytes = IB.gemm_workspace_size(Float64, m, n, k, IB.Fast())
         buf = fill(0xa5, bytes + 2)
         ws = view(buf, 2:(bytes + 1))
         ref = IB.gemm!('N', flag, -1, A, B, 1, copy(C), IB.Reference())
@@ -123,12 +123,12 @@ end
 
     # The kernels that AArch64 selects, called directly so that every host
     # runs them: all row remainders of the ten-row tile and of the stream.
-    function check_kernel(rng, m, k)
-        A, B, C = randn(rng, m + 1, k), randn(rng, 17, k), randn(rng, m + 1, 16)
+    function check_kernel(rng, m, n, k)
+        A, B, C = randn(rng, m + 1, k), randn(rng, n, k), randn(rng, m + 1, n)
         A[1, 1] = floatmax(Float64)
         B[1, 1] = 2.0
         C[1, 1] = floatmax(Float64)
-        Av, Bv, Cv = view(A, 1:m, :), view(B, 1:16, :), view(C, 1:m, :)
+        Av, Bv, Cv = view(A, 1:m, :), view(B, 1:n, :), view(C, 1:m, :)
         ref = IB.gemm!('N', 'T', -1, Av, Bv, 1, copy(Cv), IB.Reference())
         guard = C[m + 1, :]
         ws = zeros(UInt8, 10 * k * sizeof(Float64) + 63)
@@ -137,11 +137,11 @@ end
             b = IB.RowPanel{Float64}(IB.first_address(Bv), stride(Bv, 2))
             c = IB.ColumnPanel{Float64}(IB.first_address(Cv), stride(Cv, 2))
             if k == 1
-                IB.gemm_tall_rank_one!(a, b, c, m)
+                IB.gemm_tall_rank_one!(a, b, c, m, n)
             else
                 scratch = IB.ColumnPanel{Float64}(Ptr{Float64}(first(IB.workspace_buffers(ws))),
                                                   10)
-                IB.gemm_tall_update!(a, b, c, m, k, scratch)
+                IB.gemm_tall_update!(a, b, c, m, n, k, scratch)
             end
         end
         @test isequal(Cv, ref)
@@ -149,12 +149,77 @@ end
     end
     rng = Xoshiro(2047)
     for m in 0:41, k in (1, 2, 24, 33)
-        check_kernel(rng, m, k)
+        check_kernel(rng, m, 8 + m % 11, k)
     end
-    for r in 0:9
-        check_update(rng, 8192 + r, (24, 32, 39, 48)[1 + r % 4], isodd(r) ? 'T' : 'C', r > 4)
+    for (i, n) in enumerate((8, 9, 10, 11, 16, 18, 25, 50, 63, 64))
+        check_update(rng, 8191 + i, n, (24, 32, 39, 48)[1 + i % 4],
+                     isodd(i) ? 'T' : 'C', i > 5)
     end
-    for m in (8192, 8193, 8194, 8195, 24576)
-        check_update(rng, m, 1, 'C', isodd(m))
+    for (m, n) in ((8192, 16), (8193, 9), (8194, 18), (8195, 11), (24576, 50))
+        check_update(rng, m, n, 1, 'C', isodd(m))
+    end
+end
+
+@testitem "Fast GEMM tall complex projection updates" tags = [:products, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(rng, m, n, k, α, β)
+        # Exercise a reversed column stride and a short final group of columns.
+        A = view(randn(rng, ComplexF64, m + 2, k), 2:(m + 1), k:-1:1)
+        B = view(randn(rng, ComplexF64, n + 1, k), 2:(n + 1), k:-1:1)
+        P = randn(rng, ComplexF64, m + 2, n)
+        guard = P[[1, end], :]
+        C = view(P, 2:(m + 1), n:-1:1)
+        A[1, 1] = A[end, 1] = complex(floatmax(Float64), -0.0)
+        B[end, 1] = 2 + 1im
+        C[1, 1] = complex(Inf, -0.0)
+        C[end, end] = complex(-0.0, NaN)
+        ref = IB.gemm!('N', 'C', α, A, B, β, copy(C), IB.Reference())
+        ws = zeros(UInt8, IB.gemm_workspace_size(ComplexF64, m, n, k, IB.Fast()))
+        initial = copy(C)
+        IB.gemm!('N', 'C', α, A, B, β, C, ws, IB.Fast())
+        @test isequal(C, ref)
+        @test (@allocated IB.gemm!('N', 'C', α, A, B, β, C, ws, IB.Fast())) == 0
+        copyto!(C, initial)
+        GC.@preserve A B C begin
+            a, b, c = IB.ColumnAddress(A), IB.ColumnAddress(B), IB.ColumnAddress(C)
+            if k == 2
+                IB.gemm_tall_rank_two!(α, a, b, β, c, m, n)
+            else
+                IB.gemm_outer!(Val(2), Val(3), α, a, b, β, c, m, n, false, true)
+            end
+        end
+        @test isequal(C, ref)
+        @test P[[1, end], :] == guard
+    end
+    rng = Xoshiro(2119)
+    for k in 1:2, n in (8, 9, 16, 25, 50)
+        check(rng, 8192 + n % 2, n, k, -1.0, 1.0)
+        check(rng, 8193, n, k, -one(ComplexF64), one(ComplexF64))
+    end
+end
+
+@testitem "Fast GEMM projection widths sweep" tags = [:products, :sweep] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(2131)
+    # Widths on either side of the dispatch limits and all column remainders.
+    # These small row blocks exercise the drivers on every architecture.
+    for n in 7:65
+        m = 80 + n % 10
+        k = 24 + n % 25
+        A, B, C = randn(rng, m, k), randn(rng, n, k), randn(rng, m, n)
+        ref = IB.gemm!('N', 'T', -1, A, B, 1, copy(C), IB.Reference())
+        buf = fill(0xa5, 40 * k * sizeof(Float64) + 65)
+        ws = view(buf, 2:(length(buf) - 1))
+        GC.@preserve A B C buf begin
+            a = IB.ColumnPanel{Float64}(IB.first_address(A), m)
+            b = IB.RowPanel{Float64}(IB.first_address(B), n)
+            c = IB.ColumnPanel{Float64}(IB.first_address(C), m)
+            scratch = IB.ColumnPanel{Float64}(Ptr{Float64}(first(IB.workspace_buffers(ws))), 10)
+            IB.gemm_tall_update!(a, b, c, m, n, k, scratch)
+        end
+        @test isequal(C, ref)
+        @test buf[1] == buf[end] == 0xa5
     end
 end
