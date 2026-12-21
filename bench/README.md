@@ -566,9 +566,13 @@ therefore run in no CI job.
 in a separate weekly and manual workflow. Coverage instrumentation prevents
 the reuse of the package image, so 24 jobs with a 120-minute limit each run
 one shard of the default suite (`--shard=k/24`) with four threads and one
-worker. A job fails when its shard executes no source line. A final job
+worker. A job fails when its shard executes no source line. The report job
 merges the line counts of the shards, writes the covered fraction to the
-run summary and uploads the merged `lcov.info`. Test items that assert on
+run summary and saves the merged `lcov.info` as the `line-coverage` artifact.
+On `main`, a separate job submits that report to Codecov using GitHub's
+OpenID Connect token. The artifact remains available if submission fails.
+
+Test items that assert on
 GC frames or on LLVM memory copies skip those assertions under coverage,
 which changes the generated code. A worker that restarts at the memory
 threshold writes its line counts when it exits: in a local run with a
