@@ -436,6 +436,10 @@ struct PackThreshold
     end
 end
 
+# Up to kc only the four size and stride conditions can select packing.
+# All four are monotone in the three dimensions.
+const TRSM_SMALL_DIM = 32
+
 """
     TrsmThreshold(size, span, aliased[, unaligned]; large, near)
     TrsmThreshold(size; large, near)
@@ -478,13 +482,17 @@ struct TrsmThreshold
     unaligned::PackThreshold
     large::PackThreshold
     near::PackThreshold
+    packs_small::Bool
     function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold,
                            unaligned::PackThreshold=TRSM_NO_PACKING;
                            large::PackThreshold=TRSM_NO_PACKING,
                            near::PackThreshold=TRSM_NO_PACKING)
         1 <= span <= typemax(Int) ||
             throw(ArgumentError("TrsmThreshold needs a positive Int span, got $span"))
-        return new(size, Int(span), aliased, unaligned, large, near)
+        d = TRSM_SMALL_DIM
+        small = packs(size, d, d, d) || packs(aliased, d, d, d) ||
+                packs(unaligned, d, d, d) || packs(near, d, d, d)
+        return new(size, Int(span), aliased, unaligned, large, near, small)
     end
 end
 TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING,

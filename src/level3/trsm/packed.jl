@@ -49,6 +49,8 @@
     (m == 0 || n == 0) && return false
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
+    m <= TRSM_SMALL_DIM && n <= TRSM_SMALL_DIM && k <= alg.packed.kc &&
+        !t.packs_small && return false
     return trsm_large_order(alg.packed, t, T, left, m, n) ||
            packs(t.size, m, n, k) ||
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
@@ -123,6 +125,8 @@ end
 # need a workspace.
 @inline function trsm_packs_some(alg::BySize, ::Type{T}, left::Bool, m::Integer,
                                  n::Integer) where {T}
+    m <= TRSM_SMALL_DIM && n <= TRSM_SMALL_DIM && (left ? m : n) <= alg.packed.kc &&
+        !alg.trsm.packs_small && !alg.trsm_transposed.packs_small && return false
     return trsm_packs(alg, T, left, false, m, n, 0, false) ||
            trsm_packs(alg, T, left, true, m, n, 0, false) ||
            (m > 0 && n > 0 && (packs(alg.trsm.near, m, n, left ? m : n) ||

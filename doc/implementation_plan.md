@@ -266,12 +266,6 @@ explicit algorithm or an explicit `Fast` choice.
   orders and the fixed cost of the solve. Fit the scalar-panel crossover by row count,
   column count and type. Validate it beyond the [M1 rectangular LU cases](../bench/results/2026-12-02_m1_rectangular_kernels/README.md)
   on held-out shapes and padded matrices. Measure `GETRF_SCALAR_ORDER` on an AVX2 machine.
-- A workspace query of `trsm!` with the size-based algorithm takes 24 ns on
-  the Xeon, for the tests of its twelve thresholds, and the kernel tests
-  the thresholds of the call again. `potrs!` and `getrs!` with a workspace
-  run one query and take 99 ns at order 1 against 53 ns without a
-  workspace. One saturating product for all thresholds saved 4 ns. Order
-  the tests so that a small call leaves early.
 - Further gaps to MKL of calls without an algorithm in the Xeon comparison
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held

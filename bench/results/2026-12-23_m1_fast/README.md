@@ -24,3 +24,13 @@ The [Xeon study](../2026-12-20_x86_fast_gemm/README.md#choices-not-taken)
 reported 0.54 packed/unpacked over 48 cases. The new x86 rule uses those
 bounds and the same default tile for a stored left operand and transposed
 or adjointed right operand. Timings of the new dispatch on x86 remain open.
+
+## Small solve workspace queries
+
+`queries.jl` reports median ns per call over 21 batches of 20,000 queries
+with adjacent row counts and a consumed result. Across four BLAS types and
+the three small cases (4/5 by 1, 16/17 by 8 and 31/32 by 32), the median
+times fell from 25.13 to 18.57 ns for TRSM, 13.73 to 5.10 ns for POTRS
+and 13.58 to 5.09 ns for GETRS. The 64/65 and 512/513 row controls took
+about 6–7% longer by median ratio. This is a tradeoff for the small
+calls. All 60 pairs of workspace counts matched and allocated zero bytes.
