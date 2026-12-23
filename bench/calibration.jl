@@ -815,8 +815,15 @@ end
 
 The largest relative difference between two calibrations in the FMA peaks
 and the bandwidths of the last cache level and memory, for every recorded
-caller count and kind. A non-finite or missing value gives infinite drift. These reveal a change of the machine, such as a
+caller count and kind. These reveal a change of the machine, such as a
 lower clock or another process competing for the shared cache or memory.
+A non-finite or missing value gives infinite drift, with one exception: a
+bandwidth of the last cache level that both calibrations report unmeasured
+(`NaN`, see `level_values`) is not compared. The level is unmeasured for a
+caller count at which the share of one caller holds no working set of the
+sweep above the previous level, as with eight callers on 11 MiB of L3 beside
+1 MiB of L2 per core. The memory bandwidth and the FMA peaks are required for
+every caller count.
 Cache levels before the last are excluded because their dependence on preceding
 working sets can obscure stable throughput. On a machine whose last cache is
 L2, that L2 is watched. All levels remain in the record for inspection.
@@ -834,8 +841,10 @@ function calibration_drift(before::AbstractDict, after::AbstractDict)
     watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]
     for callers in keys(before["level_bandwidth"]), level in watched,
         (kind, v) in before["level_bandwidth"][callers][level]
-        after_values = get(get(get(after["level_bandwidth"], callers, Dict()), level, Dict()), kind, NaN)
-        drift = max(drift, rel(v, after_values))
+        w = get(get(get(after["level_bandwidth"], callers, Dict()), level, Dict()), kind, nothing)
+        w === nothing && return Inf
+        level != "memory" && isnan(v) && isnan(w) && continue
+        drift = max(drift, rel(v, w))
     end
     for T in keys(before["fma"]), (callers, v) in get(before["fma"][T], "peak_gflops_per_caller", Dict())
         after_values = get(get(after["fma"][T], "peak_gflops_per_caller", Dict()), callers, NaN)

@@ -29,7 +29,7 @@ def require(condition, message):
 
 
 def validate(r, path):
-    require(math.isclose(drift(r), r['calibration_drift'], abs_tol=1e-14), path)
+    require(any(math.isclose(drift(r,skip), r['calibration_drift'], abs_tol=1e-14) for skip in (True, False)), path)
     require(r['source_changed'] is False and r['innerblas_dirty'] is False, path)
     require(r['rows'] or r['suite'] == 'calibration-stability', path)
     for row in r['rows']:
@@ -52,7 +52,10 @@ def watched_levels(c):
     return ([c['levels'][-1]['name']] if c['levels'] else [])+['memory']
 
 
-def drift(r):
+def drift(r,skip_unmeasured=True):
+    # bench/calibration.jl, calibration_drift: a bandwidth of the last cache
+    # level that both calibrations report unmeasured (NaN) is not compared.
+    # Records written before that rule store infinite drift for it.
     a,b=r['calibration_before'],r['calibration_after'];values=[]
     if a.get('calibration_version',1)>=2 and (not a['levels'] or a['levels']!=b['levels']):return math.inf
     for typ,d in a['fma'].items():
@@ -60,7 +63,10 @@ def drift(r):
         for c,v in d.get('peak_gflops_per_caller',{}).items():values.append(rel(v,b['fma'][typ]['peak_gflops_per_caller'][c]))
     for c,ls in a['level_bandwidth'].items():
         for level in watched_levels(a):
-            for kind,v in ls[level].items():values.append(rel(v,b['level_bandwidth'][c][level][kind]))
+            for kind,v in ls[level].items():
+                w=b['level_bandwidth'][c][level][kind]
+                if skip_unmeasured and level!='memory' and math.isnan(v) and math.isnan(w):continue
+                values.append(rel(v,w))
     return max(values)
 
 

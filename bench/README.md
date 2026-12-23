@@ -187,7 +187,13 @@ The default drift limit is 5%, a fixed convention: no record measures the
 distribution of calibration drift between quiet runs. The drift check compares FMA throughput for
 every recorded caller count and bandwidth at the last cache level and in
 memory. A missing or nonfinite comparison, unknown cache hierarchy, or changed cache metadata
-also marks the run as disturbed. Unknown cache sizes cannot identify memory
+also marks the run as disturbed. The exception is a last cache level that
+both calibrations report unmeasured for a caller count, because the share of
+one caller holds no working set of the sweep above the previous level: with
+8 or 16 callers on a Xeon W-2145, 11 MiB of L3 give each caller 1.375 MiB
+beside 1 MiB of L2. That level is not compared, and memory bandwidth and FMA
+throughput decide. Records written before this rule store infinite drift for
+such caller counts. Unknown cache sizes cannot identify memory
 bandwidth: the per-level summary is unmeasured, while the full working-set
 spectrum is retained. Calibration records retain cache-discovery diagnostics;
 on macOS the benchmark process must be permitted to query `sysctl`. On Linux

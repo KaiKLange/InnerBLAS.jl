@@ -67,6 +67,29 @@ class ExportStudies(unittest.TestCase):
         with self.assertRaises(ValueError):
             pair_record(data, "fixture")
 
+    def test_unmeasured_last_cache_level_is_not_compared(self):
+        from export_studies import drift, validate
+        data = record('level2-test')
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['level_bandwidth']['8'] = {'L2': {'read': math.nan},
+                                                   'memory': {'read': 3.0}}
+        self.assertEqual(drift(data), 0.0)
+        self.assertEqual(drift(data, skip_unmeasured=False), math.inf)
+        validate(data, 'fixture')
+        # A record written before the rule stores infinite drift.
+        data.update(calibration_drift=math.inf, disturbed=True)
+        validate(data, 'fixture')
+        data['calibration_drift'] = 0.5
+        with self.assertRaises(ValueError):
+            validate(data, 'fixture')
+        # Unmeasured in one calibration only, or unmeasured memory, is infinite drift.
+        data['calibration_after']['level_bandwidth']['8']['L2']['read'] = 2.0
+        self.assertEqual(drift(data), math.inf)
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['level_bandwidth']['8'] = {'L2': {'read': math.nan},
+                                                   'memory': {'read': math.nan}}
+        self.assertEqual(drift(data), math.inf)
+
     def test_level2_pairs_and_evidence(self):
         from export_studies import validate, pair_record
         for base in ("default-workspace", "default-no-workspace", "gemv-batch"):

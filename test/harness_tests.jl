@@ -912,6 +912,26 @@ end
     after = deepcopy(before)
     after["level_bandwidth"]["2"]["memory"]["sum"] /= 2
     @test Harness.calibration_drift(before, after) == 0.5
+    # The last cache level is not compared for a caller count at which both
+    # calibrations report it unmeasured. The other terms still count.
+    unmeasured = deepcopy(before)
+    for kind in keys(unmeasured["level_bandwidth"]["2"]["L2"])
+        unmeasured["level_bandwidth"]["2"]["L2"][kind] = NaN
+    end
+    after = deepcopy(unmeasured)
+    @test Harness.calibration_drift(unmeasured, after) == 0
+    after["level_bandwidth"]["1"]["L2"]["sum"] *= 0.75
+    @test Harness.calibration_drift(unmeasured, after) == 0.25
+    @test isinf(Harness.calibration_drift(before, unmeasured))
+    @test isinf(Harness.calibration_drift(unmeasured, before))
+    after = deepcopy(unmeasured)
+    delete!(after["level_bandwidth"]["2"]["L2"], "sum")
+    @test isinf(Harness.calibration_drift(unmeasured, after))
+    # Memory is required: unmeasured in both calibrations is infinite drift.
+    after = deepcopy(before)
+    before["level_bandwidth"]["2"]["memory"]["sum"] = NaN
+    after["level_bandwidth"]["2"]["memory"]["sum"] = NaN
+    @test isinf(Harness.calibration_drift(before, after))
 end
 
 @testitem "harness: case-derived timing protocol" tags = [:other] setup = [Harness] begin
