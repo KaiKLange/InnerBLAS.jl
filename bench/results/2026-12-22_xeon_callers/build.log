@@ -1,0 +1,31 @@
+Precompiling packages...
+1074.2 s  ✓ InnerBLAS
+   2.4 s  ✓ InnerBLAS → InnerBLASEnzymeCoreExt
+  2 dependencies successfully precompiled in 1082 seconds. 50 already precompiled.
+loaded
+	Command being timed: "julia -t1 --startup-file=no --project=bench -e using Pkg; Pkg.instantiate(); Pkg.precompile(); using InnerBLAS, MKL; println("loaded")"
+	User time (seconds): 1063.11
+	System time (seconds): 8.11
+	Percent of CPU this job got: 97%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 18:16.23
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 9823980
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 221
+	Minor (reclaiming a frame) page faults: 2365819
+	Voluntary context switches: 1586
+	Involuntary context switches: 7955
+	Swaps: 0
+	File system inputs: 87072
+	File system outputs: 2771824
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+EXIT 0
+1700584 bytes $TMPDIR/callers/depot/compiled/v1.13/InnerBLASEnzymeCoreExt/4ASdv_doNMY.so
+670356016 bytes $TMPDIR/callers/depot/compiled/v1.13/InnerBLAS/fNaLr_mzYvX.so
