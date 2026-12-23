@@ -51,3 +51,16 @@ at order 8, and 0.837 for transposed Float64 at order 16. Stored Float64
 at order 16 took up to 1.17 times the ordinary tile and keeps that tile.
 The new choice applies on AArch64 only to the unpacked driver. Explicit
 packing decisions remain in effect. Warmed solves allocated zero bytes.
+
+## Complex structured products
+
+`structured.jl` compares each profile against unprofiled Fast on SYMM,
+HEMM, SYRK and HERK for both complex BLAS types at 64 × 64, 127 × 65 and
+256 × 256. The wide profile took 1.372 times the control before and
+about 1.37 times after. The selector chose the default in all 24 cases.
+Its median ratio was 1.000. Each measured call with a resolved profile
+allocated zero bytes. Setup and compilation are outside the paired timing.
+
+The [Xeon caller study](../2026-12-22_xeon_callers/README.md) found gains
+with tuned profiles. The setup query measures one full operation on the
+caller's machine. It leaves unprofiled Fast and other operations unchanged.

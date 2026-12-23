@@ -929,6 +929,13 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 # IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 ```
 
+For repeated complex symmetric or Hermitian products, measure the whole
+operation at setup. For example, `p, times = IB.measure_structured_profile(
+IB.hemm!, ComplexF64, 256, 128)` measures a left product with 256 rows
+and 128 columns. Pass `IB.Fast(p)` only to the calls for which you selected
+the profile, including their workspace queries. The measurement uses a
+single caller, dense operands, the lower triangle and a zero output scalar.
+
 Use a profile's `bysize` and `trsm` fields as the inner algorithms of
 `Blocked` for Cholesky and LU, as shown in [Factorizations](guide.md#Factorizations).
 `Fast(Tuned())` combines measured tiles with the schedule choices of

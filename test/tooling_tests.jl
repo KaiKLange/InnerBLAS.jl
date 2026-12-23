@@ -169,7 +169,7 @@ end
                                          :gemv_workspace_size, :gemv_batch_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
                                          :task_workspace,
-                                         :measure_gemm_profile,
+                                         :measure_gemm_profile, :measure_structured_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,
                                          :trmm_workspace_size, :trsv_workspace_size,
                                          :gemmt_workspace_size,

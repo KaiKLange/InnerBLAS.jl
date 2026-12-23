@@ -14,6 +14,7 @@ convenience entry that can allocate during resolution.
 GemmProfile
 gemm_profile
 measure_gemm_profile
+measure_structured_profile
 Tuned
 tuned_profile
 PROFILE_KC

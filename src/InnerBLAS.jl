@@ -86,7 +86,8 @@ public geqrf!, geqrf_workspace_size, vectorized_geqrf, blocked_geqrf, DEFAULT_QR
        DEFAULT_QR_CROSSOVER
 public gemm_tiles, trsm_left_tile, gemm_row_block_bytes, gemm_thresholds, trsm_thresholds
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
-       PROFILE_KC, PACKED_A_BYTES, gemm_profile, measure_gemm_profile, Tuned, tuned_profile
+       PROFILE_KC, PACKED_A_BYTES, gemm_profile, measure_gemm_profile,
+       measure_structured_profile, Tuned, tuned_profile
 public GEMM_ROW_BLOCK_SPAN, GEMM_COLUMN_BLOCK_SPAN
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
@@ -234,6 +235,7 @@ include("fast_level1.jl")
 include("fast_widened.jl")
 include("fast_level2.jl")
 include("fast_level3.jl")
+include("structured_tuning.jl")
 include("fast_congruence.jl")
 include("fast_pullback.jl")
 include("fast_packed.jl")

@@ -256,8 +256,8 @@ explicit algorithm or an explicit `Fast` choice.
   33 GF/s for a `Float64` `potrs!` of 16 × 1024), also with the `:avx512`
   profile. `Float32` runs on the rows of `B` (`TRSM_LEFT_ROWS`); for
   `Float64` the same form took 0.8 to 1.9 times the time of the left tile,
-  because the right tile reaches 24 GF/s only. Measure a tile with a
-  right-hand side per lane that holds the solved rows in registers.
+  because the right tile reaches 24 GF/s only. Measure the register solve of orders 8 and 16 on x86-64, and extend
+  the M1 trials to other orders and double-precision complex solves.
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2
@@ -274,8 +274,8 @@ explicit algorithm or an explicit `Fast` choice.
   ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
   tile and take 1.45 to 2.0 times the time of MKL; the tuned profile takes
-  0.89 to 1.31. Decide whether unprofiled Fast takes another tile for these
-  kernels on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
+  0.89 to 1.31. Validate the setup-time structured profile choice for these
+  kernels with 8 and 16 callers on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
   times the time of MKL, the rank-2k products 1.09 to 1.31, complex `trmm!`
   1.16 to 1.31 (2.0 to 2.9 for `ComplexF64` left products of orders 512 and
   1024), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
