@@ -35,7 +35,8 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
-        if left_row_form(flags, T, B, m, n)
+        if left_row_form(flags, T, B, m, n) ||
+           (is_left(flags) && eltype(B) === T && trsm_many_rhs(T, fa, m, n))
             GC.@preserve A B trsm_left_rows!(flags, fa, α, first_address(A), stride(A, 2),
                                              first_address(B), stride(B, 2), m, n)
             return nothing
@@ -141,6 +142,39 @@ const TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
                       n::Int) where {T} =
     T === Float32 && eltype(B) === T && is_left(flags) &&
     TRSM_LEFT_ROWS.least <= m <= TRSM_LEFT_ROWS.most && n >= TRSM_LEFT_ROWS.columns
+
+@inline function trsm_many_rhs(::Type{T}, fa::OpFlag, m::Int, n::Int) where {T}
+    Sys.ARCH === :aarch64 && 32 <= n <= 2048 && (m == 8 || m == 16) || return false
+    return T === ComplexF32 || (T === Float64 && (m == 8 || !(fa isa NoTrans)))
+end
+
+# The entire column fits in one or two vectors. Give the generated row
+# solve its exact height so the transposes and substitutions need no masks.
+@inline function trsm_left_rows!(flags::TrsmFlags, fa::OpFlag, α::Number, pa::Ptr{T},
+                                 lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
+                                 n::Int) where {T<:Union{Float64,ComplexF32}}
+    form = tile_product(T, fa, NoTrans(), Val(false))
+    d = op_panel(fa, pa, lda, 1, 1, 1, 1)
+    a = tile_scalar(T, α)
+    full = n & -4
+    trsm_full_rows!(m == 8 ? Val(1) : Val(2), flags.forward, flags.unit, form, a, d,
+                    pb, ldb, full)
+    full == n || trsm_left!(Val(8), Val(1), Val(1), Val(1), flags.forward, form,
+                            flags.unit, fa, a, pa, lda, pb + full * ldb * sizeof(T), ldb,
+                            m, n - full)
+    return nothing
+end
+
+@noinline function trsm_full_rows!(::Val{R}, forward::Bool, unit::Bool, form::TileProduct,
+                                   α, d::StridedPanel{T}, pb::Ptr{T}, ldb::Int,
+                                   n::Int) where {R,T}
+    for j in 0:4:(n - 1)
+        c = ColumnPanel{T}(pb + j * ldb * sizeof(T), ldb)
+        accs = trsm_tile_start(Val(8), Val(R), Val(4), α, c, 8R)
+        trsm_solve_left!(Val(8), Val(R), Val(4), forward, form, unit, d, c, accs, 8R)
+    end
+    return nothing
+end
 
 @inline function trsm_left_rows!(flags::TrsmFlags, fa::OpFlag, α::Number, pa::Ptr{T},
                                  lda::Int, pb::Ptr{T}, ldb::Int, m::Int,

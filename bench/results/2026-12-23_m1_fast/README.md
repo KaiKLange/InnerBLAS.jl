@@ -34,3 +34,20 @@ times fell from 25.13 to 18.57 ns for TRSM, 13.73 to 5.10 ns for POTRS
 and 13.58 to 5.09 ns for GETRS. The 64/65 and 512/513 row controls took
 about 6–7% longer by median ratio. This is a tradeoff for the small
 calls. All 60 pairs of workspace counts matched and allocated zero bytes.
+
+## Short left solves
+
+`solves.jl` compares the public default and Fast calls and checks both
+against Reference and one-thread BLAS. The first candidate transposed a
+strip into stack storage. At 16 × 1,024 its time rose from 14.6 to 29.4 µs
+for Float64 and from 52.6 to 63.0 µs for ComplexF32. The selected kernel
+solves four columns in registers. The ComplexF32 call took 41.1 µs and
+the 8 × 256 Float64 call fell from 1.46 to 1.17 µs.
+
+`direct_solve.jl` compares the ordinary left tile with the register driver
+in the same process. Median ratios across 32 to 2,048 right-hand sides
+were 0.653 and 0.764 for ComplexF32 at orders 8 and 16, 0.864 for Float64
+at order 8, and 0.837 for transposed Float64 at order 16. Stored Float64
+at order 16 took up to 1.17 times the ordinary tile and keeps that tile.
+The new choice applies on AArch64 only to the unpacked driver. Explicit
+packing decisions remain in effect. Warmed solves allocated zero bytes.

@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [Fast kernels on an Apple M1, December 23](2026-12-23_m1_fast/README.md) | Narrow products, workspace queries, triangular solves, structured profiles, compilation and rank-two updates |
 | [Level 3 with 8 and 16 callers on a Xeon W-2145, December 22](2026-12-22_xeon_callers/README.md) | The suite `level3_focus` for the four BLAS types with `Fast()` and the tuned profile against OpenBLAS and MKL, 8 callers on separate cores and 16 on all logical CPUs; the calibration drift of the records by the rule that skips an unmeasured cache level; two timing modes of small cases with 16 callers |
 | [Molecular contraction shapes on M1, December 21](2026-12-21_m1_molecular/README.md) | Pair weights with a small transposed operand, large untransposed GEMV and orbital rotations with lazy adjoints |
 | [Projection widths and complex rank-two updates on M1, December 21](2026-12-21_m1_projection_widths/README.md) | Complete projections with 9, 16, 18, 25 and 50 columns, isolated tall products, separate GERC calls and Hermitian updates with one and two callers |

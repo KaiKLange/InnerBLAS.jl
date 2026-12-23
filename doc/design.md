@@ -1990,6 +1990,12 @@ A left solve of `Float32` arrays with an order of `TRSM_LEFT_ROWS`, 9 to
 `B`: a buffer on the stack takes the transpose of a chunk of its columns,
 so that each lane holds a right-hand side, where the left tile solves the
 rows of a block one after the other. The bits are the same.
+On AArch64, unpacked left solves with unit row strides and 32 to 2,048
+right-hand sides solve four columns at a time in registers for orders 8
+and 16 of ComplexF32, order 8 of Float64 and order 16 of Float64 with a
+transposed operand. The full row count removes partial-row masks. The
+last one to three columns use single-column tiles. These solves keep
+the substitution order and use no extra workspace.
 A stored solve without a workspace, from the orders and counts of
 right-hand sides of `TRSM_BLOCK_ORDERS`, runs by blocks in place: the tiles
 solve `TRSM_BLOCK_KC` (64) unknowns, and the update tiles of the packed
