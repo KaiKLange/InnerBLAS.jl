@@ -108,10 +108,10 @@ default_algorithm(::PairedCongruenceKernel, A::AbstractMatrix{T}, U::AbstractMat
     default_gemm(T)
 array_kinds(::PairedCongruenceKernel) = (:matrix, :matrix, :matrix, :matrix)
 
-function rounding_depth(::PairedCongruenceKernel, alg::Algorithm, ::Type{T}, m::Integer,
+function rounding_depth(f::PairedCongruenceKernel, alg::Algorithm, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
-    (m == 0 || n == 0) && return 0
+    (m == 0 || n == 0) && return congruence_scale_depth(f, T, n)
     return checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
                              rounding_depth(syr2k!, alg, T, n, m))
 end

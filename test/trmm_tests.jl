@@ -225,6 +225,26 @@ end
           Matrix(B') * transpose(UnitUpperTriangular(A))
 end
 
+@testitem "trmm!: complex scaling rounds twice" tags = [:structured] begin
+    const IB = InnerBLAS
+    x, y = nextfloat(1.0), nextfloat(0.25)
+    z = complex(x, y)
+    # Trace the real component of α*(A*B) for α = A[1,1] = B[1,1] = z.
+    r1 = x * x
+    r2 = fma(-y, y, r1)
+    s = fma(y, x, x * y)
+    r3 = x * r2
+    r4 = fma(-y, s, r3)
+    @test BigFloat(r1) != BigFloat(x)^2
+    @test BigFloat(r2) != BigFloat(r1) - BigFloat(y)^2
+    @test BigFloat(r3) != BigFloat(x) * BigFloat(r2)
+    @test BigFloat(r4) != BigFloat(r3) - BigFloat(y) * BigFloat(s)
+    B = IB.trmm!('L', 'U', 'N', 'N', z, fill(z, 1, 1), fill(z, 1, 1), IB.Reference())
+    @test real(only(B)) == r4
+    @test IB.rounding_depth(IB.trmm!, IB.Reference(), ComplexF64, 1) == 4
+    @test IB.rounding_depth(IB.trmm!, IB.Reference(), Float64, 1) == 2
+end
+
 @testitem "trmm!: allocation, concurrent calls and depth" tags = [:structured, :allocation] setup = [TestUtils, Level3AllocationCases, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -239,7 +259,8 @@ end
         # The depth: that of trmv! for the order plus the scaling.
         for alg in triangular_algorithms(T), k in (0, 1, 5, 64, 200)
             @test IB.rounding_depth(IB.trmm!, alg, T, k) ==
-                  (k == 0 ? 0 : IB.rounding_depth(IB.trmv!, alg, T, k) + 1)
+                  IB.rounding_depth(IB.trmv!, alg, T, k) +
+                  IB.rounding_depth(IB.scal!, IB.Reference(), T, k)
             @test IB.underflow_weight(IB.trmm!, alg, T, α, k) >=
                   (k == 0 ? 0 : abs(α) * IB.underflow_weight(IB.trmv!, alg, T, k))
         end

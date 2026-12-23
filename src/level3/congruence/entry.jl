@@ -18,7 +18,8 @@ and `'C'`, with the same result in both kernels.
 Hermitian updates require real `α` and `β`, ignore imaginary diagonal
 parts of `A` and `C`, and write a real diagonal. With `β == 0`, `C` is
 not read. With `α == 0` or `m == 0`, scale the selected triangle by `β`
-without reading `A` or `U`.
+without reading `A` or `U`. For `m == 0` and `n > 0`, the depth counts
+this scaling, one rounding for real `β` and up to two for complex `β`.
 
 A call without an algorithm runs [`Fast`](@ref). The reproducible default composes [`symm!`](@ref) or [`hemm!`](@ref) with
 [`gemmt!`](@ref): first compute `Y = U*A` for `'N'` or `Y = A*U`
@@ -111,10 +112,10 @@ Use `Symmetric` or `Hermitian` for both `A` and `C`. When `A` is real,
 the wrapper of `C` selects the operation. When both matrices are complex,
 their wrapper kinds must agree or the call raises `ArgumentError`.
 
-For a symmetric update with `U = transpose(V)`, the call uses `'N'` on
+For a symmetric update with `U = transpose(V)` of a matrix, the call uses `'N'` on
 `V`. The same applies to a Hermitian update with `U = adjoint(V)`. Either
 wrapper works for real `V`. Otherwise the call uses `'T'` or `'C'` on
-`U` itself, including any other wrapper.
+`U` itself, including a row formed by transposing or taking the adjoint of a vector.
 
 Use that same flag in [`sycong_workspace_size`](@ref), since the two
 orientations can require different workspace sizes. The result, algorithm
@@ -150,10 +151,10 @@ end
 # symmetric update and `adjoint(V)` of a Hermitian one, or either of a real
 # `V`, take `'N'` on `V`; another `U` takes `'T'` or `'C'` on itself.
 congruence_basis(U::AbstractMatrix, ::Val{herm}) where {herm} = (U, herm ? 'C' : 'T')
-congruence_basis(U::Transpose, ::Val{false}) = (parent(U), 'N')
-congruence_basis(U::Adjoint, ::Val{true}) = (parent(U), 'N')
-congruence_basis(U::Transpose{<:Real}, ::Val{true}) = (parent(U), 'N')
-congruence_basis(U::Adjoint{<:Real}, ::Val{false}) = (parent(U), 'N')
+congruence_basis(U::Transpose{<:Any,<:AbstractMatrix}, ::Val{false}) = (parent(U), 'N')
+congruence_basis(U::Adjoint{<:Any,<:AbstractMatrix}, ::Val{true}) = (parent(U), 'N')
+congruence_basis(U::Transpose{<:Real,<:AbstractMatrix}, ::Val{true}) = (parent(U), 'N')
+congruence_basis(U::Adjoint{<:Real,<:AbstractMatrix}, ::Val{false}) = (parent(U), 'N')
 
 @noinline throw_congruence_kind(herm::Bool) =
     throw(ArgumentError("congruence!: C must be " * (herm ? "Hermitian" : "Symmetric") *

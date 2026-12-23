@@ -43,6 +43,27 @@
     report(worst, "gemm3!")
 end
 
+@testitem "gemm3!: scaling depth with empty inner dimensions" tags = [:products] begin
+    const IB = InnerBLAS
+    x = nextfloat(1.0)
+    for order in ('L', 'R'), (p, q) in ((0, 1), (1, 0), (0, 0))
+        alg = IB.Reference()
+        ws = zeros(UInt8, IB.gemm3_workspace_size(Float64, order, 1, p, q, 1, alg))
+        C = IB.gemm3!(order, 'N', 'N', 1, zeros(1, p), zeros(p, q), zeros(q, 1),
+                      x, fill(x, 1, 1), ws, alg)
+        @test only(C) == x * x
+        @test BigFloat(only(C)) != BigFloat(x)^2
+        for a in (alg, IB.Fast(), IB.Widened{Float64}(alg))
+            @test IB.rounding_depth(IB.gemm3!, a, Float64, order, 1, p, q, 1) == 1
+            @test IB.rounding_depth(IB.gemm3!, a, ComplexF64, order, 1, p, q, 1) == 2
+            @test IB.rounding_depth(IB.gemm3!, a, Float64, order, 0, p, q, 1) == 0
+            @test IB.rounding_depth(IB.gemm3!, a, Float64, order, 1, p, q, 0) == 0
+        end
+    end
+    @test_throws ArgumentError IB.rounding_depth(IB.gemm3!, IB.Reference(), Float64,
+                                                  'L', 0, IB.MAX_DEPTH_DIM + 1, 1, 1)
+end
+
 @testitem "gemm3!: order, quick paths, errors and allocation" tags = [:products, :allocation] setup = [TestUtils] begin
     const IB = InnerBLAS
     @test IB.gemm3_order(100, 10, 10, 1) == 'R'

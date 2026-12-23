@@ -13,7 +13,8 @@ diagonal that is not read; `'N'` reads it. Lowercase flags are accepted.
 
 The compute type `T` promotes the element types of `A` and `B`; `α`
 converts as in [`gemv!`](@ref). Each sum is scaled by `α` in `T` and
-stored once, so narrower output storage receives one rounding. With
+stored once, so narrower output storage receives one rounding. The depth
+of scaling is one for real `T` and up to two for complex `T`. With
 `α == 0` after conversion, write zeros without reading either operand.
 An empty `B` is untouched.
 

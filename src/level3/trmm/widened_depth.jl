@@ -32,7 +32,8 @@ default_algorithm(::typeof(trmm!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_triangular(T)
 
 # The depth and the underflow weight: those of trmv! for the order of A,
-# plus the scaling by α, one rounding, which multiplies the earlier ones;
+# plus the scaling by α, a product and an FMA for a complex scalar,
+# or one product for a real scalar.
 # `Packed` has the bits, and so the bounds, of `Reference`.
 rounding_depth(::typeof(trmm!), ::Packed, ::Type{T}, k::Integer) where {T<:Number} =
     rounding_depth(trmm!, Reference(), T, k)
@@ -47,7 +48,7 @@ function rounding_depth(::typeof(trmm!), alg::Union{Reference,Vectorized}, ::Typ
                         k::Integer) where {T<:Number}
     check_dims(k)
     k == 0 && return 0
-    return rounding_depth(trmv!, alg, T, k) + 1
+    return rounding_depth(trmv!, alg, T, k) + rounding_depth(scal!, Reference(), T, k)
 end
 function underflow_weight(::typeof(trmm!), alg::Union{Reference,Vectorized}, ::Type{T},
                           α::Number, k::Integer) where {T<:Number}

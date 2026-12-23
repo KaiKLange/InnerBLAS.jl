@@ -78,13 +78,19 @@ function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     return Int(total)
 end
 
+# Only the symmetric forms can scale C by a complex β.
+function congruence_scale_depth(f, ::Type{T}, n::Integer) where {T}
+    S = f === sycong! || f === sy2cong! ? T : real(T)
+    return rounding_depth(scal!, Reference(), S, n)
+end
+
 # The depth of the composition: that of the product Y and that of gemmt! on
 # Y with inner dimension m; the error of Y reaches C through |op(U)|, and the
 # two bounds compose to γ(D1 + D2).
-function rounding_depth(::CongruenceKernel, alg::Algorithm, ::Type{T}, m::Integer,
+function rounding_depth(f::CongruenceKernel, alg::Algorithm, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
-    (m == 0 || n == 0) && return 0
+    (m == 0 || n == 0) && return congruence_scale_depth(f, T, n)
     return checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
                              rounding_depth(gemmt!, alg, T, n, m))
 end
@@ -92,10 +98,10 @@ end
 # product with inner dimension m; |H| + |H|ᴴ = |A| elementwise, so the bound
 # keeps the form of the composition. The halving is exact unless its result
 # is subnormal.
-function rounding_depth(::CongruenceKernel, alg::Split, ::Type{T}, m::Integer,
+function rounding_depth(f::CongruenceKernel, alg::Split, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
-    (m == 0 || n == 0) && return 0
+    (m == 0 || n == 0) && return congruence_scale_depth(f, T, n)
     p = triangular_product_algorithm(alg.inner, T)
     return checked_depth_sum(rounding_depth(trmm!, p, T, m),
                              rounding_depth(syr2k!, alg.inner, T, n, m))

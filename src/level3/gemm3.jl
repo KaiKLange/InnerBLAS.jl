@@ -14,7 +14,8 @@ The two orders can round differently. [`gemm3_order`](@ref)`(m, p, q, n)`
 minimizes the number of multiplications and chooses `'L'` on a tie.
 The rounding depths of the two products add. If `β == 0`, the call
 overwrites `C` without reading it. If `α == 0`, `p == 0` or `q == 0`,
-the call scales `C` by `β` without reading `V`, `A` or `U`.
+the call scales `C` by `β` without reading `V`, `A` or `U`. For an empty
+inner dimension and a nonempty output the depth is that of [`scal!`](@ref).
 
 Read-only inputs may alias each other. For example, use the same matrix
 for `V` and `U` with `transV = 'C'` and `transU = 'N'` to form `Uᴴ*A*U`.
@@ -187,9 +188,9 @@ array_kinds(::typeof(gemm3!)) = (:matrix, :matrix, :matrix, :matrix)
 function rounding_depth(::typeof(gemm3!), alg::Algorithm, ::Type{T}, order::AbstractChar,
                         m::Integer, p::Integer, q::Integer, n::Integer) where {T<:Number}
     left = order_flag(order)
-    (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
-        throw_negative_dims(:rounding_depth, :m => m, :p => p, :q => q, :n => n)
-    (m == 0 || n == 0 || p == 0 || q == 0) && return 0
+    check_dims(m, p, q, n)
+    (m == 0 || n == 0) && return 0
+    (p == 0 || q == 0) && return rounding_depth(scal!, Reference(), T, m)
     if left
         intermediate = rounding_depth(gemm!, alg, T, m, q, p)
         output = rounding_depth(gemm!, alg, T, m, n, q)

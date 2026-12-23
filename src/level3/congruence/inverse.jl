@@ -23,7 +23,8 @@ call. Use the same algorithm for both kernels. Options include `Reference()`,
 `BySize` and [`Fast`](@ref). Omitting the algorithm selects `Fast()`.
 The reproducible choice [`default_algorithm(pocong!, F, U, C)`](@ref default_algorithm)
 uses the GEMM default. The depth is the sum of the solve and product depths
-([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
+([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`). With `m == 0` and
+`n > 0`, only the scaling by real `β` contributes to the depth.
 
 Incompatible shapes raise `DimensionMismatch` and a short workspace raises
 `ArgumentError`. The checks of `trsm!` and `herk!` also apply. For a
@@ -109,7 +110,7 @@ array_kinds(::typeof(pocong!)) = (:matrix, :matrix, :matrix)
 function rounding_depth(::typeof(pocong!), alg::Algorithm, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
-    (m == 0 || n == 0) && return 0
+    (m == 0 || n == 0) && return congruence_scale_depth(pocong!, T, n)
     return checked_depth_sum(rounding_depth(trsm!, solve_algorithm(alg), T, m),
                              rounding_depth(syrk!, alg, T, n, m))
 end

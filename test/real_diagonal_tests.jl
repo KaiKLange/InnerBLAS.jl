@@ -1,3 +1,21 @@
+@testitem "herk!: scaling ignores the imaginary diagonal" tags = [:products] begin
+    const IB = InnerBLAS
+    T = Complex{Int8}
+    C = T[2+100im 3+4im; 5-6im 7-120im]
+    for uplo in ('U', 'L'), (α, k) in ((0, 1), (1, 0))
+        A = zeros(T, 2, k)
+        expected = uplo == 'U' ? T[4 6+8im; 5-6im 14] : T[4 3+4im; 10-12im 14]
+        @test IB.herk!(uplo, 'N', α, A, 2, copy(C), IB.Checked()) == expected
+        @test IB.her2k!(uplo, 'N', α, A, A, 2, copy(C), IB.Checked()) == expected
+        ws = zeros(UInt8, IB.syrkw_workspace_size(T, 2, k, IB.Checked()))
+        @test IB.herkw!(uplo, 'N', α, A, ones(Int8, k), 2, copy(C), ws, IB.Checked()) ==
+              expected
+    end
+    # The zero-β path may receive uninitialized elements.
+    B = Matrix{Complex{BigFloat}}(undef, 1, 1)
+    @test iszero(only(IB.herk!('L', 'N', 0, similar(B), 0, B, IB.Reference())))
+end
+
 @testitem "herk!: the real diagonal of strided and generic matrices" tags = [:products] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS

@@ -239,6 +239,22 @@ end
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
 
+@testitem "congruence!: rows backed by vectors" tags = [:compositions] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    for v in ([1.0, 2.0], ComplexF64[1+im, 2-im]), U in (transpose(v), adjoint(v)),
+        W in (Symmetric, Hermitian), alg in (IB.Reference(), IB.Fast())
+        T = eltype(v)
+        A = W(fill(T(2), 1, 1))
+        C = W(fill(T(NaN), 2, 2))
+        op = W === Hermitian ? adjoint : transpose
+        flag = W === Hermitian ? 'C' : 'T'
+        ws = zeros(UInt8, IB.sycong_workspace_size(T, flag, 1, 2, alg))
+        @test IB.congruence!(1, A, U, 0, C, ws, alg) === C
+        @test Matrix(C) == op(Matrix(U)) * Matrix(A) * Matrix(U)
+    end
+end
+
 @testitem "congruence!: the bits of the flag form of the wrappers, and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -506,6 +522,25 @@ end
     end
 end
 
+@testitem "congruence rounding depths with an empty basis" tags = [:compositions] begin
+    const IB = InnerBLAS
+    R = IB.Reference()
+    for T in (Float64, ComplexF64), f in (IB.sycong!, IB.hecong!, IB.sy2cong!,
+                                          IB.he2cong!, IB.pocong!)
+        symmetric = f === IB.sycong! || f === IB.sy2cong!
+        expected = symmetric && T <: Complex ? 2 : 1
+        algs = (R, IB.Fast(), IB.Widened{Float64}(IB.Fast()))
+        if f === IB.sycong! || f === IB.hecong!
+            algs = (algs..., IB.Tuned(), IB.Split(R), IB.Split(IB.Fast()))
+        end
+        for alg in algs
+            @test IB.rounding_depth(f, alg, T, 0, 2) == expected
+            @test IB.rounding_depth(f, alg, T, 2, 0) == 0
+            @test IB.rounding_depth(f, alg, T, 0, 0) == 0
+        end
+    end
+end
+
 @testitem "congruence rounding depths at the Int limit" tags = [:compositions] begin
     const IB = InnerBLAS
     R = IB.Reference()
@@ -513,7 +548,7 @@ end
     # Complex reference products count two roundings per inner step. The
     # constant counts the extra scaling, triangular or rank-2k stores.
     for (f, alg, extra) in ((IB.sycong!, R, 4), (IB.hecong!, R, 4),
-                            (IB.sycong!, IB.Split(R), 5), (IB.hecong!, IB.Split(R), 5),
+                            (IB.sycong!, IB.Split(R), 6), (IB.hecong!, IB.Split(R), 6),
                             (IB.sy2cong!, R, 6), (IB.he2cong!, R, 6), (IB.pocong!, R, 6))
         last = (typemax(Int) - extra) ÷ 4
         @test IB.rounding_depth(f, alg, ComplexF64, big(last), 1) === Int(4 * big(last) + extra)
@@ -527,8 +562,8 @@ end
     @test IB.congruence_fast_route(Float64, true, 256, N) === :composition
 
     for f in (IB.sygst!, IB.hegst!), itype in 1:3
-        # A complex reference side has depth 2n+4 for a solve, 2n+1 for a product.
-        offset = itype == 1 ? 4 : 1
+        # A complex reference side has depth 2n+4 for a solve, 2n+2 for a product.
+        offset = itype == 1 ? 4 : 2
         last = min(N, (typemax(Int) - 2 * offset) ÷ 4)
         @test IB.rounding_depth(f, R, ComplexF64, itype, last) === Int(4 * big(last) + 2 * offset)
         if last < N

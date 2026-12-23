@@ -232,16 +232,21 @@ check_rank_k_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray.
 check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
-# The quick path: the triangle times β, column by column (`scale_output!`),
-# and for herk! of a complex type a real diagonal, β times its real part.
+# Scaling a discarded imaginary part can overflow in checked arithmetic.
+# A zero β fills the whole stored triangle without reading the diagonal.
 @noinline function scale_triangle!(alg::Algorithm, ::Val{herm}, uplo::UpLo, C::AbstractMatrix,
                          β::Number, n::Int) where {herm}
     loop = scale_algorithm(alg)
+    realdiag = herm && eltype(C) <: Complex && !exact_zero(β)
+    realdiag && exact_one(β) && return real_diagonal!(C, n)
     for j in 1:n
         rows = triangle_rows(uplo, j, n)
-        scale_output!(loop, kernel_view(C, rows, j), β, length(rows))
+        if realdiag
+            rows = uplo isa Upper ? (1:(j - 1)) : ((j + 1):n)
+            @inbounds C[j, j] = complex(store_value(real(eltype(C)), β * real(C[j, j])))
+        end
+        isempty(rows) || scale_output!(loop, kernel_view(C, rows, j), β, length(rows))
     end
-    herm && eltype(C) <: Complex && real_diagonal!(C, n)
     return nothing
 end
 

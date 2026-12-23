@@ -165,7 +165,7 @@ end
 function rounding_depth(f::CongruenceKernel, alg::Fast, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
-    (m == 0 || n == 0) && return 0
+    (m == 0 || n == 0) && return congruence_scale_depth(f, T, n)
     d = checked_depth_sum(rounding_depth(symm!, alg, T, m, n, m),
                           rounding_depth(gemmt!, alg, T, n, m))
     is_blas_type(T) || return d
