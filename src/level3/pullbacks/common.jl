@@ -4,6 +4,13 @@ function pullback_flag(c::AbstractChar)
     return uppercase(c)
 end
 
+# A finite component above half the range cannot be doubled in this type.
+@inline doubling_overflows(x) = false
+@inline doubling_overflows(x::R) where {R<:AbstractFloat} =
+    isfinite(x) && abs(x) > floatmax(R) / 2
+@inline doubling_overflows(x::Complex) =
+    doubling_overflows(real(x)) || doubling_overflows(imag(x))
+
 # dest[j, i] = src[i, j] for the r × c matrix src.
 function transpose_copy!(dest::AbstractMatrix, src::AbstractMatrix, r::Int, c::Int)
     @inbounds for i in 1:r, j in 1:c

@@ -22,8 +22,12 @@ matrix `W` of the compute type in the workspace that starts as `H`: for
 F, W)` and `trsm!('R', 'L', 'C', 'N', 1, F, W)`; for `'U'`, `trsm!('L',
 'U', 'C', 'N', 1, F, W)`, `trsm!('R', 'U', 'N', 'N', 1, F, W)` and
 `trsm!('R', 'U', 'C', 'N', 1, F, W)`; then the triangle of `C̄` is `-W`
-there. The doubling and the negation are exact. The pullback is defined for
-a factor with a nonzero diagonal, `info == 0`; it does not check `F`.
+there. If doubling a finite diagonal entry would overflow, the first solve
+uses forward substitution in increasing index order. For each such entry
+it starts with the undoubled seed and adds a second copy divided by the
+pivot after the division. The intermediate results of the solves must
+fit the compute type. The pullback is defined for a factor with a nonzero
+diagonal, `info == 0`; it does not check `F`.
 
 The workspace `ws`, of at least [`potri_pullback_workspace_size`](@ref)`(T,
 n, alg)` bytes, holds `W` and the workspace of `trsm!`; it is required,
@@ -67,33 +71,53 @@ function potri_pullback_checked!(uplo::AbstractChar, F::AbstractMatrix, C̄::Abs
     # type of a BLAS element type shares their compiled instances.
     GC.@preserve F ws let F = canonical_matrix(F)
         W, rest = pullback_buffer(T, ws, n, n)
-        # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
-        # The diagonal is stored after its column, so that the loop over a
-        # column has no branch.
+        split = false
         @inbounds for j in 1:n
-            for i in (lower ? (j:n) : (1:j))
+            c = convert(real(T), real(C̄[j, j]))
+            large = doubling_overflows(c)
+            split |= large
+            W[j, j] = T(large ? c : c + c)
+            for i in (lower ? ((j + 1):n) : (1:(j - 1)))
                 W[i, j] = convert(T, C̄[i, j])
             end
-            # Converted before the doubling, which can leave the range of a
-            # narrower storage type.
-            c = convert(real(T), real(C̄[j, j]))
-            W[j, j] = T(c + c)
         end
         mirror_conj!(W, n, lower)
+        if split
+            potri_first_solve!(lower ? NoTrans() : ConjTrans(), F, W, C̄, n)
+        else
+            trsm!('L', lower ? 'L' : 'U', lower ? 'N' : 'C', 'N', one_, F, W, rest, alg)
+        end
         if lower
-            trsm!('L', 'L', 'N', 'N', one_, F, W, rest, alg)
             trsm!('L', 'L', 'C', 'N', one_, F, W, rest, alg)
             trsm!('R', 'L', 'C', 'N', one_, F, W, rest, alg)
         else
-            trsm!('L', 'U', 'C', 'N', one_, F, W, rest, alg)
             trsm!('R', 'U', 'N', 'N', one_, F, W, rest, alg)
             trsm!('R', 'U', 'C', 'N', one_, F, W, rest, alg)
         end
         @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
-            C̄[i, j] = -W[i, j]
+            C̄[i, j] = store_value(eltype(C̄), -W[i, j])
         end
     end
     return C̄
+end
+
+# Defer just the extra diagonal contribution. Scaling a whole column
+# instead could discard a subnormal seed before a small pivot amplifies it.
+@noinline function potri_first_solve!(fa, F, W::AbstractMatrix{T}, C̄, n) where {T}
+    R = real(T)
+    @inbounds for j in 1:n, i in 1:n
+        t = W[i, j]
+        for p in 1:(i - 1)
+            t = fma_dot(t, -op_widened(fa, R, F, i, p), W[p, j])
+        end
+        a = op_widened(fa, R, F, i, i)
+        x = divide(t, a)
+        if i == j && doubling_overflows(convert(R, real(C̄[i, i])))
+            x += divide(W[i, i], a)
+        end
+        W[i, j] = x
+    end
+    return W
 end
 
 """

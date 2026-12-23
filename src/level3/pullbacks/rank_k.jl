@@ -16,7 +16,7 @@ The cotangent of `op(A)` is `α*H*op(A)` for `herk!`, with `H` the
 Hermitian matrix of the triangle of `C̄` whose diagonal is doubled, `H =
 C̄ₜ + C̄ₜᴴ` for the triangle `C̄ₜ`; for `syrk!` it is `conj(α)*S*conj(op(A))`
 with `S = C̄ₜ + C̄ₜᵀ`. The triangle of `C̄` is copied into a matrix of the
-compute type in the workspace with its diagonal doubled, which is exact,
+compute type in the workspace with its diagonal doubled when representable,
 conjugated for `syrk!` with a complex type, and the cotangent is one call
 of [`hemm!`](@ref) or [`symm!`](@ref) with that copy: `hemm!('L', uplo, α,
 H, A, β, Ā)` for `trans = 'N'` and `hemm!('R', uplo, α, H, A, β, Ā)`
@@ -24,7 +24,13 @@ otherwise, and `symm!` for a real type. For `syrk!` with a complex type the
 conjugate of `Ā` is updated: `Ā` is conjugated in place unless `β == 0`,
 updated by `symm!` with `α`, `conj(β)` and the conjugated copy, and
 conjugated again. The bits are those of these calls with the algorithm
-`alg`.
+`alg`. For finite `α`, if doubling a finite diagonal component would
+overflow in the compute type, the call instead sums the products in
+increasing index order, omitting just those diagonal entries that would
+overflow. After applying `α` and `β`, it adds each omitted contribution
+twice before storing. Such a diagonal is multiplied first by the smaller
+factor by largest component magnitude. As with the ordinary product,
+the products and partial sums must fit the compute type.
 
 The workspace `ws`, of at least
 [`syrk_pullback_workspace_size`](@ref)`(T, n, k, alg)` bytes, holds the copy
@@ -88,8 +94,10 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     GC.@preserve A Ā ws let A = canonical_matrix(A), Ā = canonical_matrix(Ā)
         S, rest = pullback_buffer(T, ws, n, n)
         # With α == 0, symm! reads neither A nor S, so C̄ is not copied.
-        exact_zero(αT) || doubled_triangle!(S, C̄, lower, !h, n)
-        if h
+        if !exact_zero(αT) && !doubled_triangle!(S, C̄, lower, !h, n, αT)
+            H = SymmetricView{T,h}(C̄, !lower)
+            rank_k_large_diagonal!(s == 'L', αT, A, H, βT, Ā)
+        elseif h
             (T <: Complex ? hemm! : symm!)(s, u, αT, S, A, βT, Ā, rest, alg)
         else
             exact_zero(βT) || conj_matrix!(Ā, size(Ā)...)
@@ -100,13 +108,54 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     return Ā
 end
 
-# The triangle of C̄ with its diagonal doubled, conjugated for `conj`, in S.
+# Return false if the product must apply a diagonal entry twice.
 function doubled_triangle!(S::AbstractMatrix{T}, C̄::AbstractMatrix, lower::Bool, conj_::Bool,
-                           n::Int) where {T}
-    @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
-        c = convert(T, C̄[i, j])
-        c = conj_ ? conj(c) : c
-        S[i, j] = i == j ? c + c : c
+                           n::Int, α::Number) where {T}
+    @inbounds for j in 1:n
+        d = convert(T, C̄[j, j])
+        d = conj_ ? conj(d) : real(d)
+        doubling_overflows(d) && isfinite(α) && return false
+        S[j, j] = d + d
+        for i in (lower ? ((j + 1):n) : (1:(j - 1)))
+            c = convert(T, C̄[i, j])
+            S[i, j] = conj_ ? conj(c) : c
+        end
+    end
+    return true
+end
+
+@noinline function rank_k_large_diagonal!(left, α, A, H::SymmetricView{T,herm}, β, Ā) where {T,herm}
+    a = herm ? α : conj(α)
+    magnitude(x) = max(abs(real(x)), abs(imag(x)))
+    @inbounds for j in axes(A, 2), i in axes(A, 1)
+        r = left ? i : j
+        d = herm ? real(H[r, r]) : H[r, r]
+        defer = doubling_overflows(d)
+        s = zero(T)
+        for p in axes(H, 1)
+            if p == r
+                defer && continue
+                c = T(d + d)
+            else
+                c = left ? H[r, p] : H[p, r]
+            end
+            v = widen_to(real(T), left ? A[p, j] : A[i, p])
+            s = fma_dot(s, c, herm ? v : conj(v))
+        end
+        old = exact_zero(β) ? -zero(T) : scale(β, convert(T, Ā[i, j]))
+        y = fma_axpy(a, s, old)
+        if defer
+            x = widen_to(real(T), A[i, j])
+            v = herm ? x : conj(x)
+            if magnitude(a) <= magnitude(v)
+                t = scale(a, d)
+                y = fma_axpy(v, t, fma_axpy(v, t, y))
+            else
+                t = scale(v, d)
+                y = fma_axpy(a, t, fma_axpy(a, t, y))
+            end
+        end
+        Ā[i, j] = store_value(eltype(Ā), y)
     end
     return nothing
 end

@@ -395,6 +395,63 @@ end
     end
 end
 
+@testitem "rank-k pullbacks: finite products with large diagonal seeds" tags = [:compositions] begin
+    const IB = InnerBLAS
+    ref = IB.Reference()
+    for R in (Float16, Float32, Float64), T in (R, Complex{R})
+        d = floatmax(R)
+        ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, 1, 1, ref))
+        for f in (IB.syrk_pullback!, IB.herk_pullback!), (α, v) in ((0.5, 0.25), (0.125, 2.0))
+            G = fill(T(NaN), 1, 1)
+            @test f('L', 'N', α, fill(T(v), 1, 1), fill(T(d), 1, 1), 0, G, ws, ref) === G
+            @test only(G) == T(d * R(2α * v))
+        end
+        for uplo in ('L', 'U')
+            seed = fill(T(d), 1, 1)
+            w = zeros(UInt8, IB.potri_pullback_workspace_size(T, 1, ref))
+            @test IB.potri_pullback!(uplo, fill(T(2), 1, 1), seed, w, ref) === seed
+            @test only(seed) == T(-d / 4)
+        end
+    end
+    # A large seed must not rescale unrelated tiny entries before the product.
+    d = floatmax(Float64)
+    ws = zeros(UInt8, IB.syrk_pullback_workspace_size(Float64, 2, 1, ref))
+    for f in (IB.syrk_pullback!, IB.herk_pullback!)
+        G = zeros(2, 1)
+        f('L', 'N', 2.0^-600, reshape([0.0, 2.0^600], 2, 1),
+          [d 0.0; 0.0 2.0^-600], 0, G, ws, ref)
+        @test vec(G) == [0.0, 2.0^-599]
+        @test only(f('U', 'N', Inf, ones(1, 1), fill(d, 1, 1), 0, zeros(1, 1), ws, ref)) == Inf
+    end
+    for uplo in ('L', 'U')
+        F = [2.0 0 0; 0 2.0^-300 0; 0 0 2.0^-300]
+        seed = zeros(3, 3)
+        i, j = uplo == 'L' ? (3, 2) : (2, 3)
+        seed[1, 1], seed[i, j] = d, nextfloat(0.0)
+        w = zeros(UInt8, IB.potri_pullback_workspace_size(Float64, 3, ref))
+        IB.potri_pullback!(uplo, F, seed, w, ref)
+        @test seed[1, 1] == -d / 4
+        @test seed[i, j] == -2.0^-174
+    end
+    # An undoubled diagonal, a nonzero prior gradient and both orientations.
+    for herm in (true, false), uplo in ('U', 'L'), trans in ('N', herm ? 'C' : 'T')
+        f = herm ? IB.herk_pullback! : IB.syrk_pullback!
+        α = herm ? 0.5 : 0.25 + 0.125im
+        C = ComplexF64[1e308+1e307im 0.25+0.5im; -0.125im 0.5+0.25im]
+        A = ComplexF64[0.25+0.125im 0.5; 0.125im -0.25]
+        G = ones(ComplexF64, 2, 2)
+        C[uplo == 'U' ? CartesianIndex(2, 1) : CartesianIndex(1, 2)] = NaN
+        S = [((uplo == 'U' ? i <= j : i >= j) ? big(C[i, j]) : zero(Complex{BigFloat}))
+             for i in 1:2, j in 1:2]
+        H = S + (herm ? adjoint(S) : transpose(S))
+        V = herm ? big.(A) : conj.(big.(A))
+        expected = conj(big(α)) * (trans == 'N' ? H * V : V * H) .+ 0.5
+        ws = zeros(UInt8, IB.syrk_pullback_workspace_size(ComplexF64, 2, 2, ref))
+        @test f(uplo, trans, α, A, C, 0.5, G, ws, ref) === G
+        @test all(isapprox.(G, expected; rtol=8eps(Float64)))
+    end
+end
+
 @testitem "syrk_pullback!, herk_pullback!: compositions and cotangents" tags = [:compositions] setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
