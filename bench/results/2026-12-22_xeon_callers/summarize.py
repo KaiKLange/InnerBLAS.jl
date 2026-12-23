@@ -27,7 +27,7 @@ import tomllib
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parents[1]))
-from export_studies import drift, rel, watched_levels  # noqa: E402
+from export_studies import drift, rel  # noqa: E402
 
 INNER = ["innerblas-fast", "innerblas-tuned"]
 LIBRARIES = ["openblas", "mkl"]
@@ -47,6 +47,11 @@ def gmean(values):
 
 def fmt(x):
     return "–" if math.isnan(x) else f"{x:.2f}"
+
+
+def watched_levels(calibration):
+    """The last cache level and memory: the levels that the drift rule compares."""
+    return [calibration["levels"][-1]["name"], "memory"]
 
 
 def drift_terms(record):
