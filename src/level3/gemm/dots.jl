@@ -345,8 +345,12 @@ end
 end
 @inline dot_tail(as::Tuple, x, t::Tuple) = map((a, s) -> fma_dot(s, a, x), as, t)
 
-rounding_depth(::typeof(gemm!), alg::Vectorized, ::Type{T}, m::Integer, n::Integer,
-               k::Integer) where {T<:Number} = rounding_depth(gemv!, alg, T, m, k)
-underflow_weight(::typeof(gemm!), alg::Vectorized, ::Type{T}, α::Number, m::Integer,
+function rounding_depth(::typeof(gemm!), alg::Vectorized, ::Type{T}, m::Integer,
+                        n::Integer, k::Integer) where {T<:Number}
+    check_dims(m, n, k)
+    n == 0 && return 0
+    return rounding_depth(gemv!, alg, T, m, k)
+end
+underflow_weight(f::typeof(gemm!), ::Vectorized, ::Type{T}, α::Number, m::Integer,
                  n::Integer, k::Integer) where {T<:Number} =
-    underflow_weight(gemv!, alg, T, α, m, k)
+    underflow_weight(f, Reference(), T, α, m, n, k)

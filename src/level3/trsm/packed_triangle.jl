@@ -124,6 +124,7 @@ function packed_triangle_size(::Type{T}, side::AbstractChar, k::Integer,
     k >= 0 || throw(ArgumentError("packed_triangle_size: the order must be nonnegative, " *
                                   "got $k"))
     check_trsm_algorithm(alg, NoElements{T}())
+    k <= typemax(Int) || throw_product_workspace_overflow(:packed_triangle_size)
     e = max(triangle_elements(T, alg, left, true, k), triangle_elements(T, alg, left, false, k))
     total = sat_add(sat_mul(e, sizeof(T)), 63)
     total <= typemax(Int) || throw_product_workspace_overflow(:packed_triangle_size)
@@ -282,6 +283,7 @@ bytes than [`packed_triangle_size`](@ref).
 """
 function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspace) where {T}
     check_arrays(:trsm!, B)
+    check_written(:trsm!, B)
     m, n = size(B)
     (A.left ? m : n) == A.k ||
         throw(DimensionMismatch("trsm!: the packed triangle has order $(A.k), B has size " *
@@ -291,7 +293,7 @@ function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspac
                             "element type $T of the packed triangle"))
     αT = convert_scalar(:trsm!, :α, T, α)
     check_workspace(:trsm!, ws, trsm_workspace_size(A, A.left ? n : m))
-    check_packed_buffer(:trsm!, A.buffer,
+    check_packed_buffer(:trsm!, A.buffer, A.offset,
                         packed_triangle_size(T, A.left ? 'L' : 'R', A.k, A.alg))
     (m == 0 || n == 0) && return B
     if exact_zero(αT)

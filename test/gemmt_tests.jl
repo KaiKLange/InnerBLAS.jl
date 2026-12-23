@@ -119,11 +119,11 @@ end
         for (i, (_, Cv)) in enumerate(matrix_variants(C0))
             Av = As[mod1(i + 1, length(As))][2]
             Bv = Bs[mod1(i + 2, length(Bs))][2]
-            Cw = copy(Cv)
             IB.gemmt!(uplo, ta, tb, α, Av, Bv, β, Cv)
             @test bits_equal(collect(Cv), C)
-            IB.gemmt!(uplo, ta, tb, α, Av, Bv, β, Cw, ws, packed)
-            @test bits_equal(collect(Cw), Cp)
+            copyto!(Cv, C0)
+            @test IB.gemmt!(uplo, ta, tb, α, Av, Bv, β, Cv, ws, packed) === Cv
+            @test bits_equal(collect(Cv), Cp)
         end
     end
     # α == 0 or k == 0: the triangle times β, without reading A or B; β == 0

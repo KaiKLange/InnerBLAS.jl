@@ -57,6 +57,30 @@
     end
 end
 
+@testitem "trsm! with a packed triangle: output views and buffer checks" tags = [:structured] begin
+    const IB = InnerBLAS
+    for side in ('L', 'R')
+        bytes = IB.packed_triangle_size(Float64, side, 1)
+        PA = IB.pack_triangle(side, 'L', 'N', 'N', fill(2.0, 1, 1), zeros(UInt8, bytes))
+        ws = zeros(UInt8, IB.trsm_workspace_size(PA, 2))
+        P = fill(8.0, side == 'L' ? (1, 2) : (2, 1))
+        for idx in ([1, 1], StepRangeLen(1, 0, 2)), α in (0.0, 1.0)
+            B = side == 'L' ? view(P, :, idx) : view(P, idx, :)
+            @test_throws ArgumentError IB.trsm!(α, PA, B, ws)
+            @test all(==(8.0), P)
+        end
+        @test_throws ArgumentError IB.trsm!(1, PA, reshape(1.0:2.0, size(P)), ws)
+        for (buffer, offset) in ((PA.buffer, -1), (PA.buffer, 64),
+                                  (view(zeros(UInt8, 2bytes), 1:2:2bytes), PA.offset))
+            bad = IB.PackedTriangle{Float64}(PA.alg, buffer, offset, PA.left, PA.forward,
+                                             PA.unit, PA.k)
+            @test_throws ArgumentError IB.trsm!(0, bad, P, ws)
+            @test all(==(8.0), P)
+        end
+        @test_throws ArgumentError IB.packed_triangle_size(Float64, side, big(2)^150)
+    end
+end
+
 @testitem "trsm! with a packed triangle: reuse, concurrent calls, errors and allocation" tags = [:structured, :allocation] setup = [
     TestUtils,
 ] begin

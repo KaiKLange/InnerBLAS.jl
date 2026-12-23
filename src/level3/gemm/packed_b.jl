@@ -55,6 +55,8 @@ function packed_b_size(::Type{T}, k::Integer, n::Integer,
                        alg::Packed=default_packed(:packed_b_size, T)) where {T}
     (k >= 0 && n >= 0) || throw_packed_b_dims(k, n)
     check_gemm_algorithm(alg, NoElements{T}())
+    (iszero(k) || iszero(n)) && return 63
+    max(k, n) <= typemax(Int) || throw_product_workspace_overflow(:packed_b_size)
     total = sat_add(sat_mul(packed_b_elements(alg, Int128(k), Int128(n)), sizeof(T)), 63)
     total <= typemax(Int) || throw_product_workspace_overflow(:packed_b_size)
     return Int(total)
@@ -93,7 +95,10 @@ end
 
 # The bytes of a packed operand must still hold its blocks: a buffer that
 # shrank after the packing raises an `ArgumentError`.
-function check_packed_buffer(kernel::Symbol, buffer::Workspace, required::Int)
+function check_packed_buffer(kernel::Symbol, buffer::Workspace, offset::Int, required::Int)
+    0 <= offset < 64 || throw(ArgumentError("$kernel: packed offset must be in 0:63"))
+    Base.has_offset_axes(buffer) && throw_workspace_axes(kernel)
+    stride(buffer, 1) == 1 || throw_workspace_stride(kernel)
     length(buffer) >= required && return nothing
     throw_packed_buffer(kernel, length(buffer), required)
 end
@@ -204,6 +209,7 @@ end
 function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::PackedB{T},
                                 β::Number, C::AbstractMatrix, ws::Workspace) where {T}
     check_arrays(:gemm!, A, C)
+    check_written(:gemm!, C)
     m, k = op_size(fa, A)
     n = B.n
     (k == B.k && size(C) == (m, n)) || throw_gemm_dims((m, k), (B.k, n), size(C))
@@ -212,7 +218,7 @@ function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::Pa
     βT = convert_scalar(:gemm!, :β, T, β)
     alg = B.alg
     check_workspace(:gemm!, ws, gemm_workspace_size(B, m))
-    check_packed_buffer(:gemm!, B.buffer, packed_b_size(T, B.k, n, alg))
+    check_packed_buffer(:gemm!, B.buffer, B.offset, packed_b_size(T, B.k, n, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)

@@ -32,12 +32,16 @@
                     @test bits_equal(IB.gemm!(ta, α, A, PB, β, nan_filled(T, m, n), ws), expected)
                 end
             end
-            # Every layout of A and C: the strided ones take the loops of the
-            # reference kernel on the packed operand.
+            # Mutate the view itself and check the unused rows of its parent.
             for (_, Av) in matrix_variants(A), (_, Cv) in matrix_variants(C)
-                expected = IB.gemm!(ta, tb, T(0.5), Av, B, T(2), copy(Cv), full, p)
-                @test bits_equal(collect(IB.gemm!(ta, T(0.5), Av, PB, T(2), copy(Cv), ws)),
-                                 collect(expected))
+                expected = IB.gemm!(ta, tb, T(0.5), Av, B, T(2), copy(C), full, p)
+                outside = Cv isa SubArray ? copy(parent(Cv)) : nothing
+                @test IB.gemm!(ta, T(0.5), Av, PB, T(2), Cv, ws) === Cv
+                @test bits_equal(collect(Cv), expected)
+                if outside !== nothing
+                    view(outside, parentindices(Cv)...) .= expected
+                    @test bits_equal(parent(Cv), outside)
+                end
             end
             # A complex α with a real type is rejected; α = 0 gives β C
             # without reading A.
@@ -48,6 +52,35 @@
             end
         end
     end
+end
+
+@testitem "gemm! with a packed B: output views and buffer checks" tags = [:products] begin
+    const IB = InnerBLAS
+    bytes = IB.packed_b_size(Float64, 1, 2)
+    PB = IB.pack_b('N', [2.0 3.0], zeros(UInt8, bytes))
+    ws = zeros(UInt8, IB.gemm_workspace_size(PB, 2))
+    A = ones(1, 1)
+    P = fill(8.0, 1, 2)
+    for cols in ([1, 1], StepRangeLen(1, 0, 2)), α in (0.0, 1.0)
+        C = view(P, :, cols)
+        @test_throws ArgumentError IB.gemm!('N', α, A, PB, 0, C, ws)
+        @test all(==(8.0), P)
+    end
+    @test_throws ArgumentError IB.gemm!('N', 1, A, PB, 0, reshape(1.0:2.0, 1, 2), ws)
+    C = view(P, :, 2:-1:1)
+    @test IB.gemm!('N', 1, A, PB, 0, C, ws) === C
+    @test P == [3.0 2.0]
+    for (buffer, offset) in ((PB.buffer, -1), (PB.buffer, 64),
+                              (view(zeros(UInt8, 2bytes), 1:2:2bytes), PB.offset))
+        bad = IB.PackedB{Float64}(PB.alg, buffer, offset, 1, 2)
+        @test_throws ArgumentError IB.gemm!('N', 0, A, bad, 0, P, ws)
+        @test P == [3.0 2.0]
+    end
+    huge = big(2)^150
+    for dims in ((huge, 1), (1, huge))
+        @test_throws ArgumentError IB.packed_b_size(Float64, dims...)
+    end
+    @test IB.packed_b_size(Float64, 0, huge) == IB.packed_b_size(Float64, huge, 0) == 63
 end
 
 @testitem "gemm! with a packed B: reuse, concurrent calls, errors and allocation" tags = [:products, :allocation] setup = [

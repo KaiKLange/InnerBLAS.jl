@@ -370,6 +370,14 @@ end
 
 @testitem "gemm!: depth and underflow weight" tags = [:products] begin
     const IB = InnerBLAS
+    vectorized = IB.Vectorized{4,1}()
+    for n in (-1, IB.MAX_DEPTH_DIM + 1)
+        @test_throws ArgumentError IB.rounding_depth(IB.gemm!, vectorized, Float64, 2, n, 3)
+        @test_throws ArgumentError IB.underflow_weight(IB.gemm!, vectorized, Float64, 1, 2, n, 3)
+    end
+    @test IB.rounding_depth(IB.gemm!, vectorized, Float64, 2, 0, 3) == 0
+    @test IB.underflow_weight(IB.gemm!, vectorized, Float64, 1, 2, 0, 3) ==
+          IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 1, 2, 0, 3)
     for alg in (IB.Reference(), IB.Unpacked{8,1,6,1}())
         @test IB.rounding_depth(IB.gemm!, alg, Float64, 0, 3, 5) == 0
         @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 0, 5) == 0
