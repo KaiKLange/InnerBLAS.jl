@@ -97,6 +97,50 @@ end
 @inline rotg_scale(m::R, lo::R, hi::R) where {R} = clamp(m, lo, hi)
 @inline rotg_scale(m::Float16, lo::Float16, hi::Float16) = m
 
+# Rescaling a rounded radius can overflow even when the exact component
+# fits. For a component with phase p / hypot(p, q), compare its squared
+# magnitude to the squared overflow midpoint H² without taking a root:
+# p² (|a|² + |b|²) < H² (p² + q²). Equality rounds to infinity.
+@inline function rotg_rescale(r::R, a, b, p::R=one(R), q::R=zero(R)) where {R}
+    if R <: Base.IEEEFloat && isinf(r) && isfinite(a) && isfinite(b)
+        rotg_fits(a, b, p, q) && return copysign(floatmax(R), r)
+    end
+    return r
+end
+
+# Each square is an integer significand times a power of two. The midpoint
+# has at most 54 significant bits, so two UInt128 words hold a product of
+# squares exactly. Extract 64 bits at a time, starting at exponent k.
+@inline function rotg_square(x)
+    # The exact conversion avoids tuple-conversion allocations in the
+    # Float16 and Float32 methods of Base.decompose.
+    m, e, _ = Base.decompose(Float64(x))
+    u = UInt128(m)
+    return (u * u, 2e)
+end
+@inline function rotg_product((m, e), (n, f))
+    return (m * n, Base.mul_hi(m, n), e + f)
+end
+@inline function rotg_digit((lo, hi, e), k)
+    return Int128(((lo >> (k - e)) | (hi >> (k - e - 128))) % UInt64)
+end
+
+@noinline function rotg_fits(a, b, p::R, q::R) where {R<:Base.IEEEFloat}
+    m = (one(UInt128) << (precision(R) + 1)) - 1
+    h2 = (m * m, 2 * (exponent(floatmax(R)) - precision(R)))
+    p2 = rotg_square(p)
+    lhs = map(x -> rotg_product(p2, rotg_square(x)), (real(a), imag(a), real(b), imag(b)))
+    rhs = (rotg_product(h2, p2), rotg_product(h2, rotg_square(q)))
+    # The final signed carry is negative exactly when the left side is smaller.
+    exponents = map(last, (lhs..., rhs...))
+    carry = Int128(0)
+    for k in minimum(exponents):64:(maximum(exponents) + 255)
+        carry = (carry + sum(t -> rotg_digit(t, k), lhs) -
+                 sum(t -> rotg_digit(t, k), rhs)) >> 64
+    end
+    return carry < 0
+end
+
 @inline function rotg_kernel(::Reference, a::R, b::R) where {R<:AbstractFloat}
     safmin, safmax, _ = rotg_constants(R)
     anorm = abs(a)
@@ -110,7 +154,7 @@ end
     p = a / scl
     q = b / scl
     rs = copysign(sqrt(fma(p, p, q * q)), ifelse(big, a, b))
-    r = scl * rs
+    r = rotg_rescale(scl * rs, a, b)
     # With scl = safmin both inputs were below safmin and are scaled up
     # exactly, and r can be subnormal, rounded far more than rs. Float16
     # and an overflowing norm also use ratios of the scaled values.
@@ -136,7 +180,7 @@ function rotg_kernel(::Reference, f::Complex{R}, g::Complex{R}) where {R<:Abstra
         u = rotg_scale(g1, safmin, safmax)
         gs = cdiv(g, u)
         d = sqrt(abssq(gs))
-        return (zero(R), cdiv(conj(gs), d), complex(d * u))
+        return (zero(R), cdiv(conj(gs), d), complex(rotg_rescale(d * u, f, g)))
     end
     f1 = max(abs(real(f)), abs(imag(f)))
     g1 = max(abs(real(g)), abs(imag(g)))
@@ -163,7 +207,10 @@ function rotg_kernel(::Reference, f::Complex{R}, g::Complex{R}) where {R<:Abstra
         h2 = f2 + g2
     end
     c, s, r = rotg_parts(fs, gs, f2, h2, safmin, rtmin, 2 * rtmax)
-    return (c * w, s, scale(u, r))
+    fr, fi = reim(f)
+    rr = rotg_rescale(u * real(r), f, g, fr, fi)
+    ri = rotg_rescale(u * imag(r), f, g, fi, fr)
+    return (c * w, s, complex(rr, ri))
 end
 
 # c, s and r from f, g, f2 = |f|² and h2 = |f|² + |g|² of scaled inputs.

@@ -70,7 +70,8 @@ function nrm2_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::In
         end
         asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
     end
-    depth = () -> rounding_depth(nrm2, Reference(), eltype(x), n)
+    S = eltype(x) <: Complex ? Complex{R} : R
+    depth = () -> rounding_depth(nrm2, Reference(), S, n)
     out isa NormSums && return (asml, amed, abig, depth)
     return nrm2_combine(asml, amed, abig, ssml, sbig, depth)
 end

@@ -86,7 +86,11 @@ of Anderson (2017) as in the reference BLAS `drotg` and `zrotg` since LAPACK
 harmfully when `r` is representable. When `r` is subnormal, `c` and `s` are
 computed from the scaled inputs, so that `c² + |s|² = 1` still holds to a few
 units of roundoff; the reference `drotg` gives `c = s = 1` for the smallest
-subnormal `a = b`.
+subnormal `a = b`. For finite Float16, Float32 and Float64 inputs and
+their complex types, a component of `r` that overflows on rescaling is
+checked against the exact overflow midpoint. If its exact magnitude is
+below the midpoint, the component is returned at the largest finite
+magnitude with its computed sign.
 
 The inputs are converted to `T`, the floating-point type of their promotion;
 `c` has type `real(T)`, and `s` and `r` have type `T`. The conventions are

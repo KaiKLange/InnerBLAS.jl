@@ -22,11 +22,22 @@
                 s = IB.sumsq(xv, alg)
                 @test s isa IB.SumOfSquares{typeof(IB.nrm2(xv, alg))}
                 @test bits_equal(IB.nrm2(s), IB.nrm2(xv, alg))
-                alg isa IB.Widened ||
-                    @test s.depth == (n == 0 ? 0 : IB.rounding_depth(IB.nrm2, alg, T, n))
+                @test s.depth == IB.rounding_depth(IB.nrm2, alg, T, n)
             end
         end
     end
+    for T in (Float16, ComplexF16), inner in (IB.Reference(), IB.Fast())
+        alg = IB.Widened{Float32}(inner)
+        x = ones(T, 32)
+        s = IB.sumsq(x, alg)
+        @test s.depth == IB.rounding_depth(IB.nrm2, alg, T, length(x))
+        @test s.depth == IB.sumsq(promote_type(Float32, T).(x), IB.Reference()).depth
+    end
+    # Serial accumulation loses the small squares one by one.
+    x = [1.0; fill(2.0^-27, 15)]
+    alg = IB.Widened{Float64}(IB.Fast())
+    @test IB.sumsq(x, alg) === IB.sumsq(x, IB.Fast())
+    @test bits_equal(IB.nrm2(IB.sumsq(x, alg)), IB.nrm2(x, alg))
     # Infinite and NaN components, and norms beyond floatmax.
     for x in ([Inf, 1.0], [1.0, -Inf], [NaN, Inf], [1.0, NaN], [floatmax(), floatmax()],
               [-0.0], [floatmax(), 0.0])

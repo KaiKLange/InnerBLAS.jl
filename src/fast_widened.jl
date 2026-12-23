@@ -264,15 +264,13 @@ end
 # Resolve before validation so execution and type-only queries use one policy.
 fast_reference(::Widened{F,<:Fast}) where {F} = Widened{F}(Reference())
 native_precision(alg::Widened, ::Type{T}) where {T} = is_blas_type(T) && widened(alg, T) === T
-for f in (:asum, :nrm2)
+for f in (:asum, :nrm2, :sumsq)
     @eval function $f(x::AbstractVector{T}, alg::Widened{F,<:Fast}) where {T,F}
         return $f(x, native_precision(alg, T) ? alg.inner : fast_reference(alg))
     end
 end
-for f in (:iamax, :sumsq)
-    @eval $f(x::AbstractVector, alg::Widened{F,<:Fast}) where {F} =
-        $f(x, fast_reference(alg))
-end
+iamax(x::AbstractVector, alg::Widened{F,<:Fast}) where {F} =
+    iamax(x, fast_reference(alg))
 for f in (:copy!, :swap!)
     @eval $f(x::AbstractVector, y::AbstractVector, alg::Widened{F,<:Fast}) where {F} =
         $f(x, y, fast_reference(alg))

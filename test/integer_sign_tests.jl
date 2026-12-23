@@ -8,6 +8,14 @@
     x, y = Int8[1, 2, -1, 3], UInt8[10, 10, 10, 10]
     @test_throws ArgumentError IB.axpy!(1, x, y)
     @test y == UInt8[10, 10, 10, 10]
+    # The third operand can widen the joint type without changing the update.
+    for alg in (IB.Reference(), IB.Fast(), IB.Checked(), IB.Saturating()), α in (0, 1)
+        output = UInt8[1, 1]
+        @test_throws ArgumentError IB.axpy_dot!(α, Int8[1, -1], output, Int16[1, 1], alg)
+        @test output == UInt8[1, 1]
+        @test_throws ArgumentError IB.axpy_dot!(α, UInt8[1, 1], output, Int8[1, -1], alg)
+        @test output == UInt8[1, 1]
+    end
     A, B, C = Int8[1 -1; 1 1], UInt8[1 2; 3 4], fill(UInt8(7), 2, 2)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 1, C)
     @test C == fill(UInt8(7), 2, 2)

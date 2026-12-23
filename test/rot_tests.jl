@@ -758,6 +758,30 @@ end
     end
 end
 
+@testitem "rotg: finite and overflowing radii at the upper boundary" tags = [:other] begin
+    const IB = InnerBLAS
+    a, b = Float16(47424), Float16(45184)
+    for t in (b, nextfloat(b)), sign in (-1, 1)
+        expected = Float16(sqrt(big(a)^2 + big(t)^2))
+        @test isfinite(expected) == (t == b)
+        @test last(IB.rotg(sign * a, t)) === sign * expected
+        @test last(IB.rotg(zero(ComplexF16), complex(a, t))) === complex(expected)
+    end
+    for (f, g) in ((ComplexF16(30112, 109.9375), ComplexF16(-58144, -1470)),
+                   (complex(7.461128733559417e305), complex(1.7976776514962634e308)))
+        R = real(typeof(f))
+        for phase in (one(f), -one(f), complex(zero(R), -one(R)))
+            x = phase * f
+            norm = sqrt(abs2(big(x)) + abs2(big(g)))
+            @test norm < big(floatmax(R))
+            expected = big(x) * (norm / abs(big(x)))
+            r = last(IB.rotg(x, g))
+            @test isfinite(r)
+            @test abs(big(r) - expected) <= 4eps(R) * norm
+        end
+    end
+end
+
 @testitem "rotg: separate-scale and small-ratio bounds" tags = [:other] setup = [TestUtils, RotgChecks] begin
     using Random, StableRNGs
     const IB = InnerBLAS

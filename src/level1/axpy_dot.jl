@@ -26,7 +26,8 @@ type and `Reference()` otherwise. For mixed types, compare the result
 with separate calls that also use `Reference()`.
 
 Raises the dimension, element-type, scalar-conversion, and output-type errors
-of axpy! and dotc.
+of axpy! and dotc. Both pairs of element types are checked before any write,
+including when the converted alpha is zero.
 """
 function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector)
     a = plain_scalar(:axpy_dot!, :α, α, x, y)
@@ -37,7 +38,8 @@ function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::Abstract
     check_arrays(:axpy_dot!, x, y, z)
     n = check_lengths(:axpy_dot!, x, y)
     check_lengths(:axpy_dot!, y, z)
-    check_algorithm(:axpy_dot!, alg, x, y, z)
+    check_algorithm(:axpy_dot!, alg, x, y)
+    check_algorithm(:axpy_dot!, alg, z, y)
     T = compute_type(alg, x, y)
     check_result_type(:axpy_dot!, T, y)
     αT = convert_scalar(:axpy_dot!, :α, T, α)

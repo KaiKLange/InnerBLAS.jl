@@ -93,7 +93,9 @@ The sums of squares of `x` from which `nrm2(x, alg)` forms the norm: the
 accumulators of the kernel before its last step, so that `nrm2(sumsq(x,
 alg))` gives the bits of `nrm2(x, alg)`, with `depth` for the schedule actually used.
 [`rounding_depth`](@ref) bounds the possible schedules for the array type and
-length. An empty input has zero sums and zero depth. The checks and
+length. The depth counts accumulator transfers in the compute precision.
+When widening leaves a BLAS type unchanged, widened Fast uses the same
+schedule as Fast for both functions. An empty input has zero sums and zero depth. The checks and
 errors are those of `nrm2`. Omitting `alg` selects [`Fast`](@ref).
 The reproducible default is
 [`default_algorithm(sumsq, x)`](@ref default_algorithm), the default of
