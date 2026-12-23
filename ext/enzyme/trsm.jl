@@ -20,8 +20,18 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trsm!)}, ::Type,
         # the other component of a nonfinite B or dB.
         a = IB.convert_scalar(:trsm!, :α, T, value(α))
         dα = α isa Dup ? IB.convert_scalar(:trsm!, :α, T, α.dval) : zero(real(T))
-        # Preserve the original right-hand side only for a nonzero tangent.
-        Bold = IB.exact_zero(dα) ? nothing : copy(B.val)
+        # A later direction can need the original B even when the first
+        # scale tangent is zero. Check the converted tangents before reading B.
+        rec = PRIMAL[]
+        if !IB.exact_zero(dα)
+            Bold = saved_input(() -> copy(B.val))
+        else
+            if rec !== nothing && rec.first &&
+               any(x -> !IB.exact_zero(IB.convert_scalar(:trsm!, :α, T, x)), rec.scale_tangents)
+                saved_input(() -> copy(B.val))
+            end
+            Bold = nothing
+        end
     end
     primal_call(() -> IB.trsm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
     if B isa Dup

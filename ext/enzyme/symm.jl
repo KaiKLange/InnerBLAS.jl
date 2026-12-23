@@ -39,7 +39,7 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                 end
                 store_tangent!(C.dval, dC)
             end
-            primal_call() do
+            finish_primal() do
                 IB.$f(sd, u, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
             end
             return forward_return(config, C)

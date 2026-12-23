@@ -250,7 +250,9 @@ Compute the Euclidean norm of each column of the `m × b` matrix `X`.
 Store the result for column `j` in `r[j]`, which is zero when `m == 0`.
 The vector `r` must have length `b` and must not alias `X`. Use the
 real result type of [`nrm2`](@ref) or another supported floating-point
-type. In the latter case, each norm rounds when stored.
+type. In the latter case, each norm rounds when stored. A complex output
+stores a zero imaginary part. The Enzyme reverse rule uses only the real
+part of its cotangent.
 
 Omitting `alg` selects [`Fast`](@ref), which resolves
 [`default_algorithm(nrm2_batch!, r, X)`](@ref default_algorithm) once.

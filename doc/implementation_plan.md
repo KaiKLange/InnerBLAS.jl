@@ -46,15 +46,12 @@ explicit algorithm or an explicit `Fast` choice.
   is at `c415069`. Confirm the first result of the weekly digest comparison.
   Compare full grids on Zen 4 and Sapphire Rapids, including BFloat16.
   Explicit `Fast` lies outside the cross-machine bitwise contract.
-- Keep a real scalar real in the Enzyme rules that convert it to a complex
-  compute type before it multiplies a tangent or cotangent, as the forward
-  `trsm!` rule and `reverse_beta` do: the product with a complex scalar of
-  zero imaginary part puts NaN beside an infinite component. The conversions
-  are in `trmm_cotangent_b!` (`ext/enzyme/trmm.jl`), the direct branch of
-  reverse `symv!` and `hemv!`, reverse `syr!`, `syr2!` and `her2!`
+- Keep a real scalar real when multiplying a tangent or cotangent. A
+  complex scalar with zero imaginary part puts NaN beside an infinite
+  component. Check the direct branch of reverse `symv!` and `hemv!`,
+  reverse `syr!`, `syr2!` and `her2!`
   (`ext/enzyme/symv.jl`), reverse `syr2k!` and `her2k!`
-  (`ext/enzyme/triangle_products.jl`), `add_scaled!` for a widened algorithm
-  (`ext/enzyme/level1.jl`) and forward `rot!`
+  (`ext/enzyme/triangle_products.jl`) and forward `rot!`
   (`ext/enzyme/vector_updates.jl`). Reproduce each with a nonfinite seed
   before changing it.
 

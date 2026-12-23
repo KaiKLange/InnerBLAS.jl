@@ -443,9 +443,11 @@ within a call. Their derivative arithmetic has its own explicit association.
 Array activity can be `Const`, `Duplicated` or `BatchDuplicated`; scalar
 activity can also be `Active`. If one array appears in several read-only
 roles, it has one shadow: forward rules use that tangent in each role, and
-reverse rules add each role's cotangent to it. Batch activity evaluates the
-primal once, then computes each direction using the width-one derivative
-rules.
+reverse rules add each role's cotangent to it. Batch activity shares one
+primal call across all directions. Each direction uses the width-one
+derivative rule. Forward rules can compute all tangents before updating
+the primal, or share the completed primal result. Only rules that need
+both the original and updated values save the original input.
 
 A reverse rule saves inputs that the primal or later writes would overwrite
 before the pullback reads them. For example, active `β` needs the old output.

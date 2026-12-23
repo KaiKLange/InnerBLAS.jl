@@ -66,7 +66,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 precision = precision_algorithm(rest)
                 Tc = IB.compute_type(precision, value(A), value(x), y.val)
                 dy = tangent_buffer(precision, Tc, y.dval, value(β))
-                yold = β isa Dup ? copy(y.val) : nothing
+                yold = y.val
                 s = value(β)
                 if A isa Dup
                     IB.$f(u, value(α), A.dval, value(x), s, dy, precision_policy(rest)...)
@@ -85,7 +85,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
                 store_tangent!(y.dval, dy)
             end
-            primal_call() do
+            finish_primal() do
                 IB.$f(u, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
             end
             return forward_return(config, y)
@@ -160,7 +160,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 end
                 dA === A.dval || store_triangle!(A.dval, dA, is_lower(u))
             end
-            primal_call(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
+            finish_primal(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
             return forward_return(config, A)
         end
         function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$fr)},
@@ -228,7 +228,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 end
                 dA === A.dval || store_triangle!(A.dval, dA, is_lower(u))
             end
-            primal_call() do
+            finish_primal() do
                 IB.$fr2(u, value(α), value(x), value(y), A.val, map(value, rest)...)
             end
             return forward_return(config, A)

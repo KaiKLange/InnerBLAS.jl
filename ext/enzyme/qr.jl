@@ -62,7 +62,7 @@ end
 function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.geqrf!)}, ::Type,
                              A::Annotation{<:AbstractMatrix}, tau::Annotation{<:AbstractVector},
                              rest::Annotation...)
-    S = A isa Dup ? copy(A.val) : nothing
+    S = A isa Dup ? saved_input(() -> copy(A.val), true) : nothing
     primal_call(() -> IB.geqrf!(A.val, tau.val, map(value, rest)...))
     if A isa Dup
         dτ = qr_tangent!(A.dval, S, A.val, tau.val)

@@ -31,7 +31,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv_batch!)}, ::Ty
         end
         store_tangent!(Y.dval, dY)
     end
-    primal_call() do
+    finish_primal() do
         IB.gemv_batch!(t, value(α), value(A), value(X), value(β), Y.val, map(value, rest)...)
     end
     return forward_return(config, Y)
@@ -242,10 +242,11 @@ function EnzymeRules.reverse(config::Rev1, ::Const{typeof(IB.nrm2_batch!)}, dret
     if r isa Dup
         if X isa Dup
             Xv = saved_value(X, keepX)
-            # X̄[:, j] += r̄[j] X[:, j] / r[j], nothing where the norm is zero.
+            # Norms are real even when r uses complex storage. Only the
+            # real part of the seed contributes, and zero norms add nothing.
             for j in eachindex(keepr)
                 iszero(keepr[j]) && continue
-                norm_cotangent!(view(X.dval, :, j), view(Xv, :, j), keepr[j], r.dval[j])
+                norm_cotangent!(view(X.dval, :, j), view(Xv, :, j), keepr[j], real(r.dval[j]))
             end
         end
         fill!(r.dval, zero(eltype(r.dval)))

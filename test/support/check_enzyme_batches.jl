@@ -7,10 +7,7 @@ const IB = InnerBLAS
 function check_enzyme_batch_products()
     rng = StableRNG(5213)
     B = BatchDuplicated
-    # A width above one calls the kernel once: forward, the rule of each
-    # direction after the first reads the restored inputs of the call and
-    # takes the outputs and the result of the first direction; reverse, one
-    # augmented primal and its tape serve the reverse rule of each direction.
+    # The directions share one primal execution and, in reverse, one tape.
     T = ComplexF64
     α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
     A, Bm, C = test_randn(rng, T, 3, 2), test_randn(rng, T, 2, 4), test_randn(rng, T, 3, 4)

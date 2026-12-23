@@ -3,11 +3,13 @@
 # The cotangent of B of trmm!, X̄ = conj(α) op(A)ᴴ X̄, the second step of
 # trmm_pullback!, for a constant A.
 function trmm_cotangent_b!(::Type{T}, s, u, t, d, α, A, X̄, policy...) where {T}
+    a = IB.convert_scalar(:trmm!, :α, T, α)
+    IB.exact_zero(a) && return fill!(X̄, zero(eltype(X̄)))
     tconj = T <: Complex && (t == 'T' || t == 't')
     tconj && (X̄ .= conj.(X̄))
     IB.trmm!(s, u, tconj || !(t == 'N' || t == 'n') ? 'N' : 'C', d, one(real(T)), A, X̄, policy...)
     tconj && (X̄ .= conj.(X̄))
-    IB.exact_one(α) || scale_matrix!(T, conj(convert(T, α)), X̄)
+    IB.exact_one(a) || scale_matrix!(T, conj(a), X̄)
     return X̄
 end
 
@@ -16,28 +18,31 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.trmm!)}, ::Type,
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
                              B::Annotation{<:AbstractMatrix}, rest::Annotation...)
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    Bold = B isa Dup && (A isa Dup || α isa Dup) ? copy(B.val) : nothing
     if B isa Dup
         # dX = α M dB + α dM B + dα M B, with the B before the call.
         # The algorithm of the call, which may widen, and its compute type
         # for the tangent.
         alg = derivative_algorithm(IB.default_algorithm(IB.trmm!, value(A), B.val), rest)
         T = IB.compute_type(alg, value(A), B.val)
-        dX = tangent_buffer(alg, T, B.dval, value(α))
+        a = IB.convert_scalar(:trmm!, :α, T, value(α))
+        da = α isa Dup ? IB.convert_scalar(:trmm!, :α, T, α.dval) : zero(real(T))
+        dX = tangent_buffer(alg, T, B.dval, a)
         dX === B.dval || (alg = widened_derivative(alg, T))
         ws = zeros(UInt8, IB.trmm_workspace_size(T, s, size(dX)..., alg))
-        IB.trmm!(s, u, t, d, value(α), value(A), dX, ws, alg)
-        if A isa Dup
+        IB.trmm!(s, u, t, d, a, value(A), dX, ws, alg)
+        # Neither zero term needs to read the original right-hand side.
+        if A isa Dup && !IB.exact_zero(a)
             lower = u == 'L' || u == 'l'
             unit = d == 'U' || d == 'u'
-            dX .+= IB.trmm!(s, u, t, 'N', value(α), triangle_copy(A.dval, lower, unit),
-                            copyto!(similar(Bold, T), Bold))
+            dX .+= IB.trmm!(s, u, t, 'N', a, triangle_copy(A.dval, lower, unit),
+                            copyto!(similar(B.val, T), B.val))
         end
-        α isa Dup &&
-            (dX .+= IB.trmm!(s, u, t, d, α.dval, value(A), copyto!(similar(Bold, T), Bold)))
+        if !IB.exact_zero(da)
+            dX .+= IB.trmm!(s, u, t, d, da, value(A), copyto!(similar(B.val, T), B.val))
+        end
         store_tangent!(B.dval, dX)
     end
-    primal_call(() -> IB.trmm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
+    finish_primal(() -> IB.trmm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
     return forward_return(config, B)
 end
 

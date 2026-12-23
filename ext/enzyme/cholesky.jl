@@ -151,7 +151,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.potri!)}, ::Type,
                              rest::Annotation...)
     u = uplo.val
     lower = is_lower(u)
-    F = A isa Dup ? triangle_copy(A.val, lower, false) : nothing
+    F = A isa Dup ? saved_input(() -> triangle_copy(A.val, lower, false)) : nothing
     _, info = primal_call(() -> IB.potri!(u, A.val, map(value, rest)...))
     if A isa Dup
         # dC = -C dA C with dA = dF Fᴴ + F dFᴴ ('L') or dFᴴ F + Fᴴ dF ('U').

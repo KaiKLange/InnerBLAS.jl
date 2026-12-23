@@ -3,11 +3,9 @@
 # BatchDuplicated directions share one primal execution and the width-one
 # rules. Their untyped fallback signatures keep width-one methods more specific.
 #
-# Forward mode restores the original arrays before each later direction, then
-# substitutes the first direction's saved primal outputs instead of running
-# the primal again. Reverse mode builds one tape, since activity is shared
-# by all directions, and applies the width-one reverse rule to each shadow.
-# Arrays written by the call are copied twice for each later forward direction.
+# Forward rules that read the updated result call the primal on the first
+# direction. Rules that need only the inputs update the primal on the last
+# direction. Reverse rules use one tape with a separate shadow per direction.
 single_annotation(a::BatchDuplicated, k::Int) = Duplicated(a.val, a.dval[k])
 single_annotation(a::BatchDuplicatedNoNeed, k::Int) = DuplicatedNoNeed(a.val, a.dval[k])
 single_annotation(a::Annotation, ::Int) = a
@@ -19,57 +17,62 @@ single_dret(dret::Tuple, k::Int) = dret[k]
 single_dret(dret, ::Int) = dret
 single_config(::FwdConfig{P,S,W,R,Z}) where {P,S,W,R,Z} = FwdConfig{P,S,1,R,Z}()
 single_config(::RevConfig{P,S,W,O,R,Z}) where {P,S,W,O,R,Z} = RevConfig{P,S,1,O,R,Z}()
-array_snapshot(args) = map(a -> value(a) isa AbstractArray ? copy(value(a)) : nothing, args)
-function restore_arrays!(args, snapshot)
-    foreach((a, c) -> c === nothing || copyto!(value(a), c), args, snapshot)
-    return nothing
-end
 
-# The primal call of a forward rule: the kernel call `f`, or, for a
-# direction after the first of a call of several directions, the arrays
-# and the result that the first left (`batch_forward`). The record lives in
-# a scoped value of the task, which the batch sets around each direction.
+# A scoped record shares the result and, for rules that need both the input
+# and the result, one saved input. No rule has to compare array contents or
+# restore mutable arguments between directions.
 mutable struct PrimalRecord
-    replay::Bool
-    args::Any
-    before::Any
-    after::Any
+    first::Bool
+    last::Bool
     result::Any
+    saved::Any
+    scale_tangents::Tuple
 end
 const PRIMAL = Base.ScopedValues.ScopedValue{Union{PrimalRecord,Nothing}}(nothing)
-# The result keeps the inferred type of the call, which the rules return.
+
+# Call once and share the completed outputs and the inferred return type.
 function primal_call(f::F) where {F}
     rec = PRIMAL[]
     rec === nothing && return f()
-    R = Base.promote_op(f)
-    if rec.replay
-        restore_arrays!(rec.args, rec.after)
-        return rec.result::R
-    end
-    r = f()
-    rec.result = r
-    rec.after = array_snapshot(rec.args)
-    return r
+    rec.first && (rec.result = f())
+    return rec.result::Base.promote_op(f)
 end
-# The snapshot `after` with `nothing` for every array that the call left as
-# `before` held it, so that only the arrays the call wrote are restored.
-written(before, after) = map((b, a) -> b !== nothing && isequal(a, b) ? nothing : a, before,
-                             after)
+
+# The tangents use the inputs in place until the last direction finishes.
+function finish_primal(f::F) where {F}
+    rec = PRIMAL[]
+    (rec === nothing || rec.last) && f()
+    return nothing
+end
+
+# QR changes its copy during each tangent and can consume the saved copy on
+# the last direction. Other rules read the same input in every direction.
+function saved_input(f::F, consume::Bool=false) where {F}
+    rec = PRIMAL[]
+    rec === nothing && return f()
+    rec.first && (rec.saved = f())
+    input = rec.saved::Base.promote_op(f)
+    return consume && !rec.last ? copy(input) : input
+end
+
+# A solve needs the original right-hand side if any scale tangent is nonzero.
+# The scale is the only numeric argument in both forms of trsm!.
+scale_tangents(f, args) = ()
+function scale_tangents(::Const{typeof(IB.trsm!)}, args)
+    for a in args
+        a isa Union{BatchDuplicated,BatchDuplicatedNoNeed} && value(a) isa Number &&
+            return a.dval
+    end
+    return ()
+end
 
 function batch_forward(config::FwdConfig, f, RT, args)
     n = width(config)
     c1, RT1 = single_config(config), single_return(RT)
-    rec = PrimalRecord(false, args, array_snapshot(args), nothing, nothing)
+    rec = PrimalRecord(true, false, nothing, nothing, scale_tangents(f, args))
     rs = ntuple(Val(n)) do k
-        if k == 2
-            # Only the arrays that the call wrote change between directions.
-            rec.after = written(rec.before, rec.after)
-            rec.before = map((b, a) -> a === nothing ? nothing : b, rec.before, rec.after)
-        end
-        if k > 1
-            restore_arrays!(args, rec.before)
-            rec.replay = true
-        end
+        rec.first = k == 1
+        rec.last = k == n
         Base.ScopedValues.with(PRIMAL => rec) do
             EnzymeRules.forward(c1, f, RT1, map(a -> single_annotation(a, k), args)...)
         end

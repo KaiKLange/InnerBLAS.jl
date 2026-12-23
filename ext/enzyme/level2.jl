@@ -94,7 +94,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemv!)}, ::Type,
         yold !== nothing && IB.axpy!(db, yold, dy, compute_policy(T, rest, yold, dy)...)
         store_tangent!(y.dval, dy)
     end
-    primal_call() do
+    finish_primal() do
         IB.gemv!(t, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
     end
     return forward_return(config, y)
@@ -237,9 +237,8 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
                                      diag::Const{<:AbstractChar}, A,
                                      x::Annotation{<:AbstractVector}, rest::Annotation...)
             u, t, d = uplo.val, trans.val, diag.val
-            xold = $(f === :trmv!) && x isa Dup && A isa Dup ? copy(x.val) :
-                   nothing
-            primal_call(() -> IB.$f(u, t, d, value(A), x.val, map(value, rest)...))
+            primal = () -> IB.$f(u, t, d, value(A), x.val, map(value, rest)...)
+            $(f === :trsv!) && primal_call(primal)
             if x isa Dup
                 dx = x.dval
                 T, tangent_alg = pullback_algorithm(IB.$f, (value(A), x.val), rest)
@@ -255,10 +254,11 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
                     IB.trmv!(u, t, d, value(A), work, policy...)
                     A isa Dup &&
                         (work .+= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
-                                          convert(Vector{T}, xold), policy...))
+                                          copyto!(similar(x.val, T), x.val), policy...))
                     store_tangent!(dx, work)
                 end
             end
+            $(f === :trmv!) && finish_primal(primal)
             return forward_return(config, x)
         end
         function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},

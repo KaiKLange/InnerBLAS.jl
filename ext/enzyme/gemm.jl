@@ -36,7 +36,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemm!)}, ::Type,
         end
         store_tangent!(C.dval, dC)
     end
-    primal_call() do
+    finish_primal() do
         IB.gemm!(a, b, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
     end
     return forward_return(config, C)

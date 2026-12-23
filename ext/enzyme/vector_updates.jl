@@ -139,12 +139,8 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.rot!)}, ::Type, x, 
     if x isa Dup && y isa Dup && !(c isa Dup) && !(s isa Dup)
         # The rotation is linear in x and y: the tangents take the rotation.
         IB.rot!(x.dval, y.dval, value(c), value(s), map(value, rest)...)
-        primal_call(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
-        return pair_return(config, x, y)
-    end
-    xo, yo = copy(value(x)), copy(value(y))
-    primal_call(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
-    if x isa Dup || y isa Dup
+    elseif x isa Dup || y isa Dup
+        xo, yo = value(x), value(y)
         # dx' = dc x + c dx + ds y + s dy, dy' = dc y + c dy - conj(ds) x - conj(s) dx.
         dx = x isa Dup ? x.dval : zero(xo)
         dy = y isa Dup ? y.dval : zero(yo)
@@ -157,6 +153,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.rot!)}, ::Type, x, 
         x isa Dup && copyto!(x.dval, nx)
         y isa Dup && copyto!(y.dval, ny)
     end
+    finish_primal(() -> IB.rot!(value(x), value(y), value(c), value(s), map(value, rest)...))
     return pair_return(config, x, y)
 end
 function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.rot!)}, ::Type, x, y,

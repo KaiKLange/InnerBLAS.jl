@@ -9,7 +9,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
             triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, precision_algorithm(args))
-            primal_call(() -> IB.$f(map(value, args)...))
+            finish_primal(() -> IB.$f(map(value, args)...))
             return forward_return(config, C)
         end
         function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},
@@ -53,7 +53,7 @@ for (f, herm) in ((:sygst!, false), (:hegst!, true))
                 vals = chain_values(T, chains)
                 dA = chain_tangent(T, vals[1], chains[1][2])
             end
-            primal_call() do
+            finish_primal() do
                 IB.$f(itype.val, uplo.val, A.val, value(B), map(value, rest)...)
             end
             dA === nothing || store_region!(A.dval, region, dA)

@@ -12,23 +12,17 @@ shadow_or_zero(x) = nothing
 # y += a op(x) element by element, op the conjugate for `c`. A zero `a`
 # leaves `y` unchanged without reading `x`, as the primal with a zero scalar
 # does not read its operand, so that a nonfinite `x` adds no NaN.
-function add_scaled!(y::AbstractVector, a::Number, x::AbstractVector, c::Bool)
-    IB.exact_zero(a) && return y
-    for i in eachindex(y, x)
-        y[i] += project(eltype(y), a * (c ? conj(x[i]) : x[i]))
-    end
-    return y
-end
-# The cotangent ȳ += a v of an operand, projected onto its space: the real
-# part for a real operand of a complex computation.
-accumulate!(ȳ::AbstractVector, a::Number, v::AbstractVector) = add_scaled!(ȳ, a, v, false)
-add_scaled!(y, a, x, c, ::IB.Reference) = add_scaled!(y, a, x, c)
-function add_scaled!(y, a, x, c, alg::IB.Widened)
+# Accumulate in compute precision before projecting onto the shadow. A
+# narrow shadow can hold the sum even when the new term alone overflows it.
+function add_scaled!(y::AbstractVector, a::Number, x::AbstractVector, c::Bool,
+                     alg::IB.Algorithm)
     T = IB.compute_type(alg, y, x)
-    IB.exact_zero(convert(T, a)) && return y
+    s = IB.convert_scalar(:pullback, :α, T, a)
+    IB.exact_zero(s) && return y
+    V = eltype(x) <: Real ? real(T) : T
     for i in eachindex(y, x)
-        v = convert(T, x[i])
-        y[i] = project(eltype(y), convert(T, y[i]) + convert(T, a) * (c ? conj(v) : v))
+        v = convert(V, x[i])
+        y[i] = project(eltype(y), convert(T, y[i]) + IB.scale(s, c ? conj(v) : v))
     end
     return y
 end
@@ -238,7 +232,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.axpby!)}, ::Type, �
         dy = tangent_buffer(precision, Tc, y.dval, value(β))
         # dy = β dy + dβ y + α dx + dα x, the terms of y in the compute type
         # of the primal.
-        yold = β isa Dup ? copy(y.val) : nothing
+        yold = y.val
         T = primal_type(IB.axpby!, (value(x), y.val), rest)
         IB.scal!(value(β), dy, compute_policy(T, rest, dy)...)
         β isa Dup && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
@@ -246,7 +240,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.axpby!)}, ::Type, �
         α isa Dup && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
         store_tangent!(y.dval, dy)
     end
-    primal_call(() -> IB.axpby!(value(α), value(x), value(β), y.val, map(value, rest)...))
+    finish_primal(() -> IB.axpby!(value(α), value(x), value(β), y.val, map(value, rest)...))
     return forward_return(config, y)
 end
 function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.axpby!)}, ::Type, α,
@@ -289,12 +283,11 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.scal!)}, ::Type, α
         Tc = IB.compute_type(precision, x.val)
         dx = tangent_buffer(precision, Tc, x.dval, value(α))
         # dx = α dx + dα x.
-        α isa Dup && (xold = copy(x.val))
         IB.scal!(value(α), dx, precision_policy(rest)...)
-        α isa Dup && IB.axpy!(α.dval, xold, dx, precision_policy(rest)...)
+        α isa Dup && IB.axpy!(α.dval, x.val, dx, precision_policy(rest)...)
         store_tangent!(x.dval, dx)
     end
-    primal_call(() -> IB.scal!(value(α), x.val, map(value, rest)...))
+    finish_primal(() -> IB.scal!(value(α), x.val, map(value, rest)...))
     return forward_return(config, x)
 end
 function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.scal!)}, ::Type, α,

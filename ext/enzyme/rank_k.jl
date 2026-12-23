@@ -43,7 +43,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 a = IB.product_scalar($(QuoteNode(f)), :α, Tc, value(α))
                 da = α isa Dup ? IB.product_scalar($(QuoteNode(f)), :α, Tc, α.dval) : nothing
                 db = β isa Dup ? IB.product_scalar($(QuoteNode(f)), :β, Tc, β.dval) : nothing
-                Cold = β isa Dup && !IB.exact_zero(db) ? copy(C.val) : nothing
+                Cold = β isa Dup && !IB.exact_zero(db) ? C.val : nothing
                 if A isa Dup
                     IB.$f2(u, t, a, A.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
@@ -67,7 +67,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 end
                 dC === C.dval || store_triangle!(C.dval, dC, lower)
             end
-            primal_call() do
+            finish_primal() do
                 IB.$f(u, t, value(α), value(A), value(β), C.val, map(value, rest)...)
             end
             return forward_return(config, C)

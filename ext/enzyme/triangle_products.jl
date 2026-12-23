@@ -75,7 +75,7 @@ function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.gemmt!)}, ::Type,
         end
         dC === C.dval || store_triangle!(C.dval, dC, lower)
     end
-    primal_call() do
+    finish_primal() do
         IB.gemmt!(u, a, b, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
     end
     return forward_return(config, C)
@@ -166,7 +166,7 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
                 end
                 dC === C.dval || store_triangle!(C.dval, dC, lower)
             end
-            primal_call() do
+            finish_primal() do
                 IB.$f(u, t, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
             end
             return forward_return(config, C)
