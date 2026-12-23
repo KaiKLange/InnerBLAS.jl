@@ -233,6 +233,13 @@ the workspace of the task. A profile keeps the standard stream below.
 - On AArch64, it runs for complex matrices with at least 1,024 rows, with
   32-byte vectors and one column per pass except for the tall updates below.
 
+For complex BLAS types on x86-64, unprofiled Fast uses the default packed
+tile for 4,096 to 16,384 rows, 4 to 10 columns and 32 to 64 inner steps.
+A must be stored, B transposed or adjointed and all three matrices of the
+same type with unit row stride. The size query includes the packed blocks
+regardless of flags. With a shorter buffer the ordinary minimum and
+`BySize` policy apply. An explicit profile keeps its own tile and thresholds.
+
 On AArch64, real matrices with 2,048 to 4,096 rows, 16 output columns and
 24 to 32 inner steps run the default tiles without packing. A must be
 untransposed, the three matrices need unit row stride and the same BLAS

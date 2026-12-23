@@ -587,10 +587,11 @@ end
 # regardless of the process choice. The dimensions are those of
 # the arguments before the checks of the entry point, which the selected
 # call runs.
-@inline function fast_gemm_wide(::Fast{Nothing}, ta::Bool, tb::Bool, k::Int,
+@inline function fast_gemm_wide(alg::Fast{Nothing}, ta::Bool, tb::Bool, k::Int,
                                 A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix,
                                 ws::Union{Workspace,Nothing})
     plain_gemm_wide(ta, tb, k, A, B, C, ws === nothing) || return false
+    !ta && tb && thin_complex(alg, eltype(C), size(C, 1), size(C, 2), k) && return false
     ws === nothing && return true
     return holds_wide_tile(eltype(C), size(C, 1), size(C, 2), k, ws)
 end

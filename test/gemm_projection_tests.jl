@@ -251,3 +251,55 @@ end
         check(rng, m, n, k)
     end
 end
+
+@testitem "Fast GEMM thin complex packing and optional scratch" tags = [:products, :allocation] begin
+    using Random
+    const IB = InnerBLAS
+    function check(T)
+        m, n, k = 4096, 7, 33
+        rng = Xoshiro(917)
+        A = view(randn(rng, T, m + 3, k), 1:m, :)
+        B = randn(rng, T, n, k)
+        C = fill(T(NaN), m, n)
+        alg, d = IB.Fast(), IB.default_gemm(T)
+        bytes = IB.thin_workspace(T, m, n, k, d, true)
+        @test bytes == IB.gemm_workspace_size(T, m, n, k, d.packed)
+        @test bytes <= IB.gemm_workspace_size(T, alg)
+        if Sys.ARCH === :x86_64
+            @test IB.gemm_workspace_size(T, m, n, k, alg) >= bytes
+        else
+            @test IB.gemm_workspace_size(T, m, n, k, alg) ==
+                  IB.gemm_workspace_size(T, m, n, k, d)
+        end
+        ref = IB.gemm!('N', 'C', -1, A, B, 0, copy(C), IB.Reference())
+        run(ws) = IB.gemm_checked!(IB.NoTrans(), IB.ConjTrans(), -1, A, B, 0, C, ws,
+                                   alg, Val(:x86_64))
+        buf = fill(0xa5, bytes + 2)
+        for len in (IB.gemm_minimum_workspace(T, m, n, k, d), bytes - 1, bytes)
+            ws = view(buf, 2:(len + 1))
+            fill!(C, T(NaN))
+            @test run(ws) === C
+            @test isequal(C, ref)
+            @test (@allocated run(ws)) == 0
+            @test buf[1] == buf[end] == 0xa5
+        end
+        @test isequal(run(nothing), ref)
+        @test isequal(IB.gemm!(-1, A, B', 0, C, alg), ref)
+        fill!(A, T(NaN))
+        @test all(iszero, IB.gemm_checked!(IB.NoTrans(), IB.ConjTrans(), 0, A, B, 0,
+                                           C, zeros(UInt8, bytes), alg, Val(:x86_64)))
+    end
+    check(ComplexF32)
+    check(ComplexF64)
+end
+
+@testitem "Fast GEMM thin complex cutoff sweep" tags = [:products, :sweep] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), arch in (:x86_64, :aarch64),
+        m in (4095, 4096, 16384, 16385), n in 3:12, k in (31, 32, 64, 65)
+        want = arch === :x86_64 && T <: Complex && 4096 <= m <= 16384 &&
+               4 <= n <= 10 && 32 <= k <= 64
+        @test IB.thin_complex(IB.Fast(), T, m, n, k, arch) == want
+        @test !IB.thin_complex(IB.Fast(IB.gemm_profile(T, :avx512)), T, m, n, k, arch)
+    end
+end

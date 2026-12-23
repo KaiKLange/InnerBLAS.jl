@@ -1,3 +1,15 @@
+# The x86 measurements cover the default packed tile, including its exact
+# edge stores. The workspace query has no flags or layout information.
+@inline function thin_complex(alg::Fast, ::Type{T}, m, n, k, arch=Sys.ARCH) where {T}
+    return arch === :x86_64 && alg isa Fast{Nothing} && T <: Union{ComplexF32,ComplexF64} &&
+           4096 <= m <= 16384 && 4 <= n <= 10 && 32 <= k <= 64
+end
+
+@inline function thin_workspace(::Type{T}, m, n, k, tiles, thin) where {T}
+    bytes = gemm_workspace_size(T, m, n, k, tiles)
+    return thin ? max(bytes, gemm_workspace_size(T, m, n, k, tiles.packed)) : bytes
+end
+
 # A tall, narrow product can cross the packing work threshold without
 # enough reuse across columns to repay the copy. Keep the measured rules
 # local to Fast and leave explicit tiles and workspace minima unchanged.
@@ -5,11 +17,14 @@
 # task is borrowed.
 function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
-                       ws::Union{Workspace,Nothing}, alg::Fast)
+                       ws::Union{Workspace,Nothing}, alg::Fast,
+                       ::Val{Arch}=Val(Sys.ARCH)) where {Arch}
     m, n, k, T, αT, βT = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
     tiles = fast_tiles(alg, default_gemm(T), T)
     uniform = eltype(A) === T && eltype(B) === T && eltype(C) === T
     stored = uniform && fa isa NoTrans
+    thin = stored && !(fb isa NoTrans) && thin_complex(alg, T, m, n, k, Arch) &&
+           layout(A, B, C) isa UnitStride
     tall_complex = stored && T === ComplexF64 && fb isa ConjTrans && (k == 1 || k == 2) &&
                    gemm_tall_update(alg, fb, m, n, αT, βT) && layout(A, B, C) isa UnitStride
     # One inner step: the product is a rank-one update of C.
@@ -24,9 +39,12 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
         # Without a workspace a large product takes the workspace of the task.
         uniform && !(tall_complex || tall_one || streams || direct) &&
             takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
-            (ws = task_workspace(gemm_workspace_size(T, m, n, k, tiles)))
+            (ws = task_workspace(thin_workspace(T, m, n, k, tiles, thin)))
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
+    end
+    if thin && ws !== nothing && length(ws) >= gemm_minimum_workspace(T, m, n, k, tiles.packed)
+        return gemm_run!(fa, fb, αT, A, B, βT, C, ws, tiles.packed, m, n, k, T)
     end
     if tall_complex
         GC.@preserve A B C begin
@@ -265,8 +283,11 @@ end
 @inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
     gemm_dots(Fast(), fa, fb, T, m, n, k)
 
-gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
-    fast_gemm_bytes(tiles -> gemm_workspace_size(T, m, n, k, tiles), alg, T)
+function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T}
+    bytes = fast_gemm_bytes(tiles -> gemm_workspace_size(T, m, n, k, tiles), alg, T)
+    thin_complex(alg, T, m, n, k) || return bytes
+    return max(bytes, gemm_workspace_size(T, m, n, k, default_gemm(T).packed))
+end
 gemm_workspace_size(::Type{T}, alg::Fast) where {T} =
     fast_gemm_bytes(tiles -> gemm_workspace_size(T, tiles), alg, T)
 

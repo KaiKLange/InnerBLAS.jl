@@ -315,10 +315,8 @@ explicit algorithm or an explicit `Fast` choice.
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
 - x86-64 GEMM rules after the
   [Xeon W-2145 record](../bench/results/2026-12-20_x86_fast_gemm/README.md#choices-not-taken).
-  Pack complex outputs of fewer than 12 columns in Fast: from 4,096 rows and 32 inner steps the packed
-  driver with exact edges took 0.54 of the unpacked time (0.24 to 1.03).
-  The rule needs the Fast workspace query to return the packed size for
-  these shapes and a fit below 4,096 rows and 32 steps. Fit the real
+  Check the complex packing rule on AVX2 and Zen and fit the ranges
+  below 4,096 rows and 32 steps and above 16,384 rows and 64 steps. Fit the real
   outputs of about 8 columns with 16 to 32 inner steps, where the unpacked
   driver took 0.9 of the packed time that Fast selects. Check the stream
   thresholds and the exact edges on an AVX2 CPU and on Zen; the record has

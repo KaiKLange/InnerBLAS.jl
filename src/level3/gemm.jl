@@ -212,6 +212,9 @@ larger and a product with `op(A)` transposed and `op(B) = B` copies it
 ([`BySize`](@ref)); the query does not see strides, so a product that packs
 only by the strides of its operands ([`StrideThreshold`](@ref)) needs the
 workspace of the packed algorithm, as the query without dimensions gives.
+On x86-64 unprofiled Fast includes optional packing space for tall, narrow
+complex products. A shorter workspace that meets the ordinary minimum
+uses the usual size and stride thresholds.
 It is 0 for the reference and the unpacked algorithms. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the default algorithm of `gemm!` for arrays of element type `T`. A call
 with a workspace smaller than that of `mc` rows raises an `ArgumentError`. Negative dimensions
 raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
