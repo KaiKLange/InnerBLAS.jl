@@ -334,7 +334,7 @@ end
         # The depth: max(Dy, 2) for a real and Dy + 6 for a complex type,
         # with Dy that of trmv! of order n - 1; for the blocks, the sum of
         # the depths of trmm! and trsm! of a block column.
-        for k in (0, 1, 2, 5, 64, 65, 200)
+        for k in (0, 1, 2, 5, 6, 10, 11, 64, 65, 200)
             Dy = IB.rounding_depth(IB.trmv!, IB.Reference(), T, max(k - 1, 0))
             unblocked = k == 0 ? 0 : T <: Complex ? Dy + 6 : max(Dy, 2)
             @test IB.rounding_depth(IB.trtri!, IB.Reference(), T, k) == unblocked
@@ -342,11 +342,12 @@ end
             @test IB.rounding_depth(IB.trtri!, default.panel, T, k) ==
                   (k == 0 ? 0 : T <: Complex ? Dv + 6 : max(Dv, 2))
             # A block column with m rows beside a block of b columns has
-            # (m + 1) + (b + 1) for a real and (2m + 1) + (2b + 4) for a
-            # complex type, largest with m + b = k.
+            # (m + 1) + (b + 1) for a real and (2m + 2) + (2b + 4) for a
+            # complex type, largest with m + b = k. The complex trmm! bound
+            # counts both the product and the FMA in the final scaling.
             blocked = IB.Blocked(5, default.update, default.solve, IB.Reference())
             @test IB.rounding_depth(IB.trtri!, blocked, T, k) ==
-                  (k <= 5 ? unblocked : T <: Complex ? 2k + 5 : k + 2)
+                  (k <= 5 ? unblocked : T <: Complex ? 2k + 6 : k + 2)
             # The weight of the product, multiplied by √2 for a complex type,
             # whose bound of the scaling contains the computed product.
             wy = k <= 1 ? 0 : IB.underflow_weight(IB.trmv!, IB.Reference(), T, k - 1)
