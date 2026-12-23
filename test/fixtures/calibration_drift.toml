@@ -1,0 +1,29 @@
+# Each path is removed from one of two otherwise identical calibrations.
+missing = [
+    ["fma"],
+    ["fma", "Float64"],
+    ["fma", "Float64", "peak_gflops"],
+    ["fma", "Float64", "peak_gflops_per_caller", "2"],
+    ["level_bandwidth"],
+    ["level_bandwidth", "2"],
+    ["level_bandwidth", "1", "L2"],
+    ["level_bandwidth", "2", "L2", "sum"],
+    ["level_bandwidth", "1", "memory"],
+    ["level_bandwidth", "1", "memory", "sum"],
+]
+
+[calibration]
+calibration_version = 2
+levels = [{name = "L2"}]
+
+[calibration.fma.Float64]
+peak_gflops = 3.0
+peak_gflops_per_caller = {"1" = 3.0, "2" = 2.0}
+
+[calibration.level_bandwidth."1"]
+L2 = {sum = 3.0, copy = 2.0}
+memory = {sum = 2.0, copy = 1.0}
+
+[calibration.level_bandwidth."2"]
+L2 = {sum = nan, copy = nan}
+memory = {sum = 1.0, copy = 0.5}

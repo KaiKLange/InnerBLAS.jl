@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 
 from study_statistics import ratio_interval
@@ -56,6 +57,28 @@ def record(suite, baseline='default', candidate='current', count=3, paired=False
 
 
 class ExportStudies(unittest.TestCase):
+    def test_missing_calibration_readings_in_either_snapshot(self):
+        from export_studies import drift, validate
+        root = pathlib.Path(__file__).resolve().parents[1]
+        with (root / 'test/fixtures/calibration_drift.toml').open('rb') as file:
+            fixture = tomllib.load(file)
+        data = record('level2-test')
+        before, after = 'calibration_before', 'calibration_after'
+        data[before] = data[after] = fixture['calibration']
+        self.assertEqual(drift(data), 0.0)
+        for path in fixture['missing']:
+            for phase in (before, after):
+                with self.subTest(path=path, phase=phase):
+                    partial = copy.deepcopy(data[phase])
+                    node = partial
+                    for key in path[:-1]:
+                        node = node[key]
+                    del node[path[-1]]
+                    bad = {**data, phase: partial}
+                    self.assertEqual(drift(bad), math.inf)
+                    with self.assertRaises(ValueError):
+                        validate(bad, 'fixture')
+
     def test_explicit_baseline(self):
         from export_studies import pair_record
         data = record("level2-test", "named-reference", "default")

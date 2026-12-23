@@ -934,6 +934,19 @@ end
     @test isinf(Harness.calibration_drift(before, after))
 end
 
+@testitem "harness: missing calibration readings in either snapshot" tags = [:other] setup = [Harness] begin
+    using TOML
+    fixture = TOML.parsefile(joinpath(@__DIR__, "fixtures", "calibration_drift.toml"))
+    complete = fixture["calibration"]
+    @test Harness.calibration_drift(complete, complete) == 0
+    for path in fixture["missing"]
+        partial = deepcopy(complete)
+        delete!(foldl(getindex, path[1:(end - 1)]; init=partial), last(path))
+        @test isinf(Harness.calibration_drift(complete, partial))
+        @test isinf(Harness.calibration_drift(partial, complete))
+    end
+end
+
 @testitem "harness: case-derived timing protocol" tags = [:other] setup = [Harness] begin
     using Random, StableRNGs
     for n in (0, 4, 100, 4096), k in (Harness.AxpyKernel(), Harness.GerKernel(false))

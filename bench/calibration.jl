@@ -831,24 +831,36 @@ L2, that L2 is watched. All levels remain in the record for inspection.
 function calibration_drift(before::AbstractDict, after::AbstractDict)
     levels = get(before, "levels", [])
     (isempty(levels) || levels != get(after, "levels", [])) && return Inf
+    version = get(before, "calibration_version", 1)
+    version == get(after, "calibration_version", 1) || return Inf
+    fa, fb = get(before, "fma", Dict()), get(after, "fma", Dict())
+    ba, bb = get(before, "level_bandwidth", Dict()), get(after, "level_bandwidth", Dict())
+    (isempty(fa) || isempty(ba) || keys(fa) != keys(fb) || keys(ba) != keys(bb)) && return Inf
     rel(a, b) = !isfinite(a) || !isfinite(b) ? Inf :
                 a == b ? 0.0 : abs(a - b) / max(abs(a), abs(b))
     drift = 0.0
-    for T in keys(before["fma"])
-        drift = max(drift,
-                    rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
+    for (T, a) in fa
+        b = fb[T]
+        drift = max(drift, rel(get(a, "peak_gflops", NaN), get(b, "peak_gflops", NaN)))
+        pa = get(a, "peak_gflops_per_caller", Dict())
+        pb = get(b, "peak_gflops_per_caller", Dict())
+        keys(pa) == keys(pb) || return Inf
+        version >= 2 && keys(pa) != keys(ba) && return Inf
+        for (callers, v) in pa
+            drift = max(drift, rel(v, pb[callers]))
+        end
     end
-    watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]
-    for callers in keys(before["level_bandwidth"]), level in watched,
-        (kind, v) in before["level_bandwidth"][callers][level]
-        w = get(get(get(after["level_bandwidth"], callers, Dict()), level, Dict()), kind, nothing)
-        w === nothing && return Inf
-        level != "memory" && isnan(v) && isnan(w) && continue
-        drift = max(drift, rel(v, w))
-    end
-    for T in keys(before["fma"]), (callers, v) in get(before["fma"][T], "peak_gflops_per_caller", Dict())
-        after_values = get(get(after["fma"][T], "peak_gflops_per_caller", Dict()), callers, NaN)
-        drift = max(drift, rel(v, after_values))
+    cache = get(levels[end], "name", nothing)
+    cache === nothing && return Inf
+    for (callers, a) in ba, level in (cache, "memory")
+        left = get(a, level, Dict())
+        right = get(bb[callers], level, Dict())
+        (isempty(left) || keys(left) != keys(right)) && return Inf
+        for (kind, v) in left
+            w = right[kind]
+            level != "memory" && isnan(v) && isnan(w) && continue
+            drift = max(drift, rel(v, w))
+        end
     end
     return drift
 end

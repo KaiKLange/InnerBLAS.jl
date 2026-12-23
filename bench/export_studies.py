@@ -48,26 +48,46 @@ def rel(a,b):
     return abs(a-b)/max(abs(a),abs(b)) if a!=b else 0.0
 
 
-def watched_levels(c):
-    return ([c['levels'][-1]['name']] if c['levels'] else [])+['memory']
-
-
-def drift(r,skip_unmeasured=True):
+def drift(r, skip_unmeasured=True):
     # bench/calibration.jl, calibration_drift: a bandwidth of the last cache
     # level that both calibrations report unmeasured (NaN) is not compared.
     # Records written before that rule store infinite drift for it.
-    a,b=r['calibration_before'],r['calibration_after'];values=[]
-    if a.get('calibration_version',1)>=2 and (not a['levels'] or a['levels']!=b['levels']):return math.inf
-    for typ,d in a['fma'].items():
-        values.append(rel(d['peak_gflops'],b['fma'][typ]['peak_gflops']))
-        for c,v in d.get('peak_gflops_per_caller',{}).items():values.append(rel(v,b['fma'][typ]['peak_gflops_per_caller'][c]))
-    for c,ls in a['level_bandwidth'].items():
-        for level in watched_levels(a):
-            for kind,v in ls[level].items():
-                w=b['level_bandwidth'][c][level][kind]
-                if skip_unmeasured and level!='memory' and math.isnan(v) and math.isnan(w):continue
-                values.append(rel(v,w))
-    return max(values)
+    a, b = r['calibration_before'], r['calibration_after']
+    version = a.get('calibration_version', 1)
+    levels = a.get('levels', [])
+    if version != b.get('calibration_version', 1) or levels != b.get('levels', []):
+        return math.inf
+    # Older records without cache discovery compared memory alone.
+    if (version >= 2 and not levels) or (levels and 'name' not in levels[-1]):
+        return math.inf
+    watched = [levels[-1]['name'], 'memory'] if levels else ['memory']
+    fa, fb = a.get('fma', {}), b.get('fma', {})
+    ba, bb = a.get('level_bandwidth', {}), b.get('level_bandwidth', {})
+    if not fa or not ba or fa.keys() != fb.keys() or ba.keys() != bb.keys():
+        return math.inf
+    largest = 0.0
+    for typ, peaks in fa.items():
+        other = fb[typ]
+        largest = max(largest, rel(peaks.get('peak_gflops', math.nan),
+                                   other.get('peak_gflops', math.nan)))
+        pa = peaks.get('peak_gflops_per_caller', {})
+        pb = other.get('peak_gflops_per_caller', {})
+        if pa.keys() != pb.keys() or (version >= 2 and pa.keys() != ba.keys()):
+            return math.inf
+        for callers, v in pa.items():
+            largest = max(largest, rel(v, pb[callers]))
+    for callers, readings in ba.items():
+        for level in watched:
+            left = readings.get(level, {})
+            right = bb[callers].get(level, {})
+            if not left or left.keys() != right.keys():
+                return math.inf
+            for kind, v in left.items():
+                w = right[kind]
+                if skip_unmeasured and level != 'memory' and math.isnan(v) and math.isnan(w):
+                    continue
+                largest = max(largest, rel(v, w))
+    return largest
 
 
 def json_safe(value):
