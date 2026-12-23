@@ -279,6 +279,20 @@ explicit algorithm or an explicit `Fast` choice.
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held
   in L1 (1.2 times OpenBLAS).
+- Level 3 with 8 and 16 callers on the Xeon W-2145
+  ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
+  `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
+  tile and take 1.45 to 2.0 times the time of MKL; the tuned profile takes
+  0.89 to 1.31. Decide whether unprofiled Fast takes another tile for these
+  kernels on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
+  times the time of MKL, the rank-2k products 1.09 to 1.31, complex `trmm!`
+  1.16 to 1.31 (2.0 to 2.9 for `ComplexF64` left products of orders 512 and
+  1024), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
+  1.6 to 2.8 for the single-precision types. Repeat the tuned records of
+  `Float64` and `ComplexF64` with 8 callers, which were outside the drift
+  threshold. Measure the cases held in L1 with 16 callers pinned to logical
+  CPUs: their times have two modes. `tuned_profile(Float64)` chose two
+  row-block parameters of the unpacked tile in four processes.
 - Real `symv!` takes 1.2 to 1.7 times the time of MKL on the lower triangle
   for `Float64` at orders 17 to 384 on the Xeon W-2145, 1.1 to 1.6 times for
   `Float32` from order 33 and 1.1 to 1.5 times on the upper triangle, with

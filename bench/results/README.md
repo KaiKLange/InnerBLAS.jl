@@ -14,6 +14,7 @@ scripts ([records](../README.md#15-records)).
 
 | Evidence | Scope |
 |:--|:--|
+| [Level 3 with 8 and 16 callers on a Xeon W-2145, December 22](2026-12-22_xeon_callers/README.md) | The suite `level3_focus` for the four BLAS types with `Fast()` and the tuned profile against OpenBLAS and MKL, 8 callers on separate cores and 16 on all logical CPUs; the calibration drift of the records by the rule that skips an unmeasured cache level; two timing modes of small cases with 16 callers |
 | [Molecular contraction shapes on M1, December 21](2026-12-21_m1_molecular/README.md) | Pair weights with a small transposed operand, large untransposed GEMV and orbital rotations with lazy adjoints |
 | [Projection widths and complex rank-two updates on M1, December 21](2026-12-21_m1_projection_widths/README.md) | Complete projections with 9, 16, 18, 25 and 50 columns, isolated tall products, separate GERC calls and Hermitian updates with one and two callers |
 | [The order of masked tile stores on a Xeon W-2145, December 21](2026-12-21_x86_masked_stores/README.md) | Updates and products of few rows with the wide and the default GEMM tile before and after the store of a tile with masked vectors takes its loads first, for real and complex types and scalars; a SIMD.jl model of the store orders; three orders not taken as patches, with library sizes and register counts |
