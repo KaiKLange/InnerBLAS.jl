@@ -1,0 +1,17 @@
+--- a/src/level3/gemm/tile.jl
++++ b/src/level3/gemm/tile.jl
+@@ -567,13 +567,7 @@
+                            skips::Bool)
+     body = store_statements(W, R, NR, parts, c, rows, false)
+     if skips && c <: ColumnPanel && rows <: Tuple
+-        body = quote
+-            if stores_column(rows, $NR)
+-                $body
+-            else
+-                $(store_statements(W, R, NR, parts, c, rows, true))
+-            end
+-        end
++        body = store_statements(W, R, NR, parts, c, rows, true)
+     end
+     return quote
+         $(Expr(:meta, :inline))

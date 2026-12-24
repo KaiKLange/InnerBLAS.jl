@@ -1464,7 +1464,9 @@ operations do not change, so the bits are those of the store that executes
 every column; the choice is an argument of the store, and the tests run both
 on every architecture. Other architectures execute the masked operations of
 every column: LLVM expands them into a test per lane there, and the choice
-is not measured. A limit remains for every masked edge of rows, in every
+is not measured
+([measurements](../bench/results/2026-12-24_xeon_caller_remedies/README.md#columns-without-lanes-in-padded-tiles)).
+A limit remains for every masked edge of rows, in every
 tile and driver: a masked vector that starts in the last rows of `C` covers
 up to `W - 1` elements after them, in the last column of `C` elements after
 its end. If those lie on such a page, the load and the store of that vector

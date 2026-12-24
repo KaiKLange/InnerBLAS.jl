@@ -357,6 +357,35 @@ explicit algorithm or an explicit `Fast` choice.
   registers through the stack in every order (76 instructions). Measure
   the order of the real tiles with AVX2 code and on Zen. Check the masked
   stores of the other tiled kernels for the same wait.
+- Columns without lanes in padded tiles on x86-64
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#columns-without-lanes-in-padded-tiles)).
+  The second store of a tile is inline: the image grew by 5.7 MB and the
+  first call of `gemm!` with a packed tile outside the image takes 0.67 s
+  against 0.54 s for `Float32` and 0.81 s against 0.66 s for `Float64`.
+  Measure the second store out of line for the tiles of several vectors in
+  a full image, and one store with its tests for `gemm!` alone, whose
+  image is 3.5 MB smaller but whose rank-k products of small orders take
+  2 to 6% longer. The row block of the unpacked tile that `tuned_profile`
+  selects for `Float64`, 4 or 8, differs between processes, and with the
+  profile the product of 4096 × 8 with 8 inner steps takes 16.7 or 18.4 µs:
+  make the choice stable, and establish whether the skipped columns change
+  its frequency (the shorter time in 4 of 12 processes before them and in
+  none of 12 after them; in 7 and 1 of 24 measurements of the profile).
+  The masks of a range of lanes compare 64-bit lane indices
+  (`lane_range`), four 512-bit compares for 16 `Float32` lanes; computed
+  twice per column they cost 2 to 10% of a thin `Float32` product:
+  measure 32-bit indices. Measure an exact final
+  tile for the tiles of several vectors or steps and for the products of a
+  triangle (`rank_k_macro!`), with the image size: with the profile tile a
+  `Float32` product of 4096 × 8 takes 17.5 µs against 17.2 µs for
+  4096 × 12, and a product of 1024 × 13 5.2 µs against 5.9 µs for
+  1024 × 16. A masked vector of the last rows that reaches past the output
+  keeps the dependence on the pages after it: squares of orders 30 to 46
+  take up to 1.12 times their time when no memory backs those pages,
+  `syrk!` of order 20 with the packed tiles up to 1.08 times, and `syrk!`
+  and `herk!` with the default algorithm up to 1.17 times. Measure the
+  store with AVX2 code and on Zen, the dependence on AArch64, and a
+  product on pages marked free (`MADV_FREE`).
 - On the M1, compare exact final tiles of the six-column GEMM driver
   for Float32 and complex types. Measure real rank-one streams outside
   the tall Float64 update and complex streams on shorter columns.

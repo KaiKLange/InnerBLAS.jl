@@ -8,6 +8,7 @@ one section per change, with the scripts of each section.
 | Section | Change |
 |:--|:--|
 | [Busy period of the timed rounds](#busy-period-of-the-timed-rounds) | `time_rounds` keeps every caller busy for 30 ms before its first timed round; the timing modes of small cases after idle, of callers that are not pinned, and of 512-bit work at a lower clock frequency |
+| [Columns without lanes in padded tiles](#columns-without-lanes-in-padded-tiles) | On x86-64 the store of a padded tile executes nothing at the addresses of its columns without lanes; the time of `gemm!` and of packed rank-k products by the state of the pages after the output, with present pages, and with the outputs that the harness allocates |
 
 ## Machine
 
@@ -380,3 +381,520 @@ the summary commands, `busy_idle_summary.txt`,
 `busy_idle_base_summary.txt`, `busy_idle_unpinned_summary.txt`,
 `busy_record_summary.txt`, `busy_case_summary.txt`,
 `busy_series_summary.txt` and `busy_frequency_summary.txt`.
+
+## Columns without lanes in padded tiles
+
+A packed tile that covers the last columns of the output with all of its
+columns stores no element in the columns after the last one, but before
+`8753629c` its store by ranges of lanes executed their masked loads and stores,
+at addresses outside the output. Since `8753629c` that store, on x86-64, tests
+the last column of the tile and, when it has no lanes, ends at the last
+column with lanes: it executes nothing at the addresses of the columns
+after it ([design](../../../doc/design.md#7-unpacked-gemm),
+`skips_dead_columns`, `padded_column_store`). The trees are `b5aa6c5b`
+(before) and `8753629c` (after). The bits of the outputs do not change.
+
+Results:
+
+- A masked load or store without a lane takes 1.1 and 0.29 ns on a page in
+  use, 12.8 and 11.1 ns when no memory backs the page (released with
+  `MADV_DONTNEED`) or the page is inaccessible (`PROT_NONE`), and 5.5 and
+  5.7 ns when the page is marked free (`MADV_FREE`).
+- Before the change the time of a product with a padded tile of several
+  vectors depended on the pages after the output: with no memory behind
+  them `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A` took 2.0
+  times its time with present pages for `Float32`, 2.7 to 3.0 times for
+  `Float64`, 1.6 to 1.7 times for `ComplexF32` and 1.9 to 2.1 times for
+  `ComplexF64` with the packed tile of the profile `:avx512`; products of
+  1024 × 16 with 16 inner steps 1.3 to 1.5 times and `Float32` products of
+  1024 × 13 2.1 to 2.2 times; `Float64` products of order 32 1.3 times;
+  and `syrk!` of order 32 with 64 inner steps 1.12 to 1.16 times. After the
+  change these ratios are 0.95 to 1.05.
+- With the outputs that the harness allocates, `Float32` products of
+  4096 × 8 with the tuned profile took 22.1 to 22.3 µs or, when memory did
+  not back the pages after the output, 43.8 to 44.7 µs before the change,
+  and 17.4 to 18.1 µs after it. With 8 callers the slowest caller took 1.27
+  and 1.71 times the time of the fastest in two of four processes before
+  the change, and at most 1.04 times in the four processes after it.
+- With present pages the thin products with the profile tile take 0.91 of
+  their time with one caller and with 8 (class means; 0.70 to 1.007 by
+  case). By the columns of the padded tile that exist,
+  `Float32` products take 0.76 to 0.87 of their time with one column, 0.78
+  to 0.93 with two, 0.92 with three, 0.95 to 0.96 with four and 0.90 to
+  0.98 with five; `Float64` products 0.70 to 0.92, 0.77 to 0.94, 0.94 to
+  0.96, 0.96 to 0.98 and 0.97 to 1.00. Products that do not read the
+  output (`beta = 0`) take 0.80 to 1.01 of their time.
+- The other classes of `gemm!` and the rank-k classes take 0.95 to 1.01 of
+  their time as class means, and the rank-k products of orders 6 to 100
+  0.996 to 1.009 (0.996 to 1.006 by order). Nine of the 556 pairs of a
+  case and a caller count take more than 1.02 of their time, one of them
+  with MKL; [the table](#present-pages) lists them. Two of them are the
+  `Float64` product of 4096 × 8 with the tuned profile, which has two
+  times by process (next result).
+- `tuned_profile` measures its profile in each process, and the row block
+  of the unpacked tile that the measurement selects for `Float64`, 4 or 8,
+  differs between measurements. With the profile the `Float64` product of
+  4096 × 8 takes one of two times in both trees: 16.6 to 16.8 µs or 18.2 to
+  18.8 µs in 24 measurements of the profile per tree (`padmask_profile.jl`;
+  the shorter time in 7 before the change and in 1 after it, each with a
+  block of 4; one measurement after the change selected 4 and took
+  18.5 µs). In the processes of this record the shorter time, 15.9 to
+  16.7 µs, occurs in 4 of 12 before the change, in 3 of 4 with the store of
+  two tests per column (below) and in none of 12 after it, which gives the
+  ratios 1.080 and 1.055 of this case. Whether the change alters how often
+  the measurement selects the faster profile is not established. The
+  unpacked tile takes 15.8 to 17.1 µs in every tree, and `Fast()` 18.0 to
+  18.9 µs before the change and 18.4 to 19.0 µs after it.
+- The times of `ComplexF32` products of 4096 × 8 with the profile tile
+  follow the build as well as the change: 61.0 and 70.2 µs for the two
+  builds before, and 54.1 and 62.7 µs for the two builds after.
+- The outputs keep their bits: each of the 278 pairs of a case and a
+  variant has one digest of its output in the 14 processes of the seven
+  builds of this section.
+- The package image grows from 673,240,120 to 678,894,792 bytes (0.84%);
+  the builds with padding from 673,277,248 to 678,926,200 bytes. These are
+  the images of the clones; the image of `8753629c` built in the directory of
+  the repository has 676,888,656 bytes. Loading
+  the package takes 0.93 s before and 0.94 to 0.95 s after. The first call
+  of `gemm!` with a packed tile outside the image takes 0.54 s before and
+  0.67 to 0.68 s after for `Float32`, and 0.66 to 0.67 s and 0.81 s for
+  `Float64`; that of `syrk!` after it 0.36 to 0.50 s and 0.36 to 0.37 s,
+  and 0.37 to 0.38 s and 0.39 s.
+- A dependence on the pages after the output remains where a masked vector
+  of the last rows reaches past the last element of the output: squares of
+  orders 30, 33, 40, 44 and 46 take up to 1.12 times their time with absent
+  pages, with the default tile as with the profile tile, before and after
+  the change; `Float32` products of 1000 × 16 1.01 to 1.04 times and
+  `syrk!` of order 20 with the packed tiles 1.04 to 1.08 times after the
+  change. The default algorithm and `Fast()` keep ratios up to 1.17 for
+  `syrk!` and `herk!`.
+
+### Method
+
+`padmask_callers.jl` times `gemm!`, `syrk!` and `herk!` through
+`time_rounds` of the harness with one caller and with 8 pinned callers
+(`JULIA_EXCLUSIVE=1`, `-t 8`), 25 rounds, in two passes of opposite variant
+order. Every case has `alpha = 1` and `beta = 0.5`, so that it reads its
+output, except the three cases per real type named `beta=0` and the two
+with complex scalars. Each caller times its own copy of the output, or
+with `beta = 0` the output of its operands, which the script places: at the
+end of an anonymous mapping whose following pages are written (`present`),
+released with `MADV_DONTNEED` (`absent`) or made inaccessible with
+`PROT_NONE` (`none`), or as the array that the harness allocates
+(`natural`). The variants are the packed tiles of the profile `:avx512`
+(`Packed{W,4,6,2}` for the real types, `Packed{W,2,6,1}` for the complex
+ones) and of the default profile, the default algorithm, `Fast()`, the
+tuned profile, an unpacked tile and MKL. The thin cases cover the columns
+of the padded tile that exist: 1 to 5 of 6 for 13 to 17 columns of 1024
+rows, 2 and 4 for 20 and 22 columns, 4 for 480 to 2048 rows of 16 columns,
+and 1, 2 and 5 for 7, 8 and 11 columns of 4096 rows; 12 and 18 columns have
+no padded tile. `triangle.jl` of the
+[record of December 21](../2026-12-21_x86_masked_stores/README.md) times
+rank-k products of orders 6 to 100 on the arrays that it allocates.
+`padmask_micro.jl` times a masked load and a masked store of 16 `Float32`
+lanes with an empty mask by the state of the page. `padmask_first_call.jl`
+times the load of the package and the first calls of `gemm!` and `syrk!`
+with the tile `Packed{W,3,5,2}`, whose code is not in the image.
+
+A tree is measured in two builds, each in two processes: a clone, and a
+clone with 5 steps of padding (`bench/placement.jl pad`), which places the
+code of the image at other addresses. The time of a case is the least over
+the passes and the processes of a build, and for a tree the geometric mean
+over its builds ([same-bits changes](../../README.md#same-bits-changes)).
+One build of a tree cannot be judged: the times of single cases differ by
+up to 15% between the builds of one tree.
+
+### Pages after the output
+
+Time with the profile tile and present pages, least and largest over the
+builds of a tree, and the time with absent and with inaccessible pages over
+it, least and largest over the processes:
+
+| Type | Case | Callers | Present before (µs) | Absent before | Inaccessible before | Present after (µs) | Absent after | Inaccessible after |
+|:--|:--|--:|:--|:--|:--|:--|:--|:--|
+| Float32 | gemm 4096x8x8 TN | 1 | 22.02 22.04 | 2.005 2.020 | 2.001 2.019 | 17.45 17.52 | 0.994 1.008 | 0.996 1.014 |
+| Float32 | gemm 4096x8x8 TN | 8 | 22.96 22.98 | 2.001 2.011 | 1.998 2.013 | 18.30 18.46 | 1.001 1.006 | 0.999 1.008 |
+| Float64 | gemm 4096x8x8 TN | 1 | 22.10 22.33 | 2.836 3.043 | 2.834 3.032 | 17.31 17.89 | 1.001 1.041 | 0.955 1.041 |
+| Float64 | gemm 4096x8x8 TN | 8 | 24.76 24.86 | 2.746 2.818 | 2.747 2.805 | 19.10 19.24 | 0.974 1.019 | 0.970 1.009 |
+| ComplexF32 | gemm 4096x8x8 TN | 1 | 61.00 70.23 | 1.604 1.698 | 1.599 1.701 | 54.09 62.70 | 0.999 1.017 | 1.002 1.017 |
+| ComplexF32 | gemm 4096x8x8 TN | 8 | 64.00 72.79 | 1.601 1.686 | 1.601 1.685 | 56.68 65.41 | 0.996 1.002 | 0.999 1.007 |
+| ComplexF32 | gemm 4096x8x8 TN complex scalars | 1 | 69.28 76.84 | 1.600 1.647 | 1.584 1.657 | 61.15 70.16 | 0.979 1.024 | 0.979 1.025 |
+| ComplexF32 | gemm 4096x8x8 TN complex scalars | 8 | 73.21 81.02 | 1.581 1.627 | 1.569 1.638 | 64.76 73.64 | 1.000 1.018 | 0.997 1.005 |
+| ComplexF64 | gemm 4096x8x8 TN | 1 | 77.50 77.55 | 2.074 2.098 | 2.072 2.096 | 64.39 64.62 | 0.988 1.024 | 0.992 1.026 |
+| ComplexF64 | gemm 4096x8x8 TN | 8 | 90.16 90.17 | 1.878 1.892 | 1.877 1.891 | 71.80 71.94 | 0.988 1.005 | 0.988 1.011 |
+| Float32 | gemm 1024x16x16 TN | 1 | 6.14 6.22 | 1.406 1.473 | 1.398 1.462 | 5.84 5.86 | 0.996 1.004 | 0.993 1.005 |
+| Float32 | gemm 1024x16x16 TN | 8 | 6.53 6.54 | 1.430 1.440 | 1.431 1.443 | 6.19 6.21 | 0.997 1.011 | 0.997 1.007 |
+| Float64 | gemm 1024x16x16 TN | 1 | 11.36 11.48 | 1.472 1.510 | 1.471 1.526 | 11.08 11.09 | 0.976 1.019 | 0.970 1.011 |
+| Float64 | gemm 1024x16x16 TN | 8 | 12.15 12.22 | 1.465 1.482 | 1.471 1.489 | 11.86 11.87 | 0.995 1.002 | 0.996 0.999 |
+| Float32 | gemm 1024x13x16 TN | 1 | 6.11 6.14 | 2.077 2.160 |  | 5.19 5.26 | 0.992 1.008 |  |
+| Float32 | gemm 1024x13x16 TN | 8 | 6.46 6.52 | 2.100 2.118 |  | 5.61 5.64 | 0.996 1.002 |  |
+| Float64 | gemm 32x32x32 TN | 1 | 1.33 1.36 | 1.281 1.314 | 1.282 1.308 | 1.31 1.32 | 0.992 1.017 | 0.985 1.002 |
+| Float64 | gemm 32x32x32 TN | 8 | 1.42 1.43 | 1.291 1.303 | 1.288 1.296 | 1.39 1.40 | 0.994 1.006 | 0.996 1.008 |
+| Float32 | gemm 4095x8x8 TN | 1 | 23.13 23.29 | 1.939 1.992 | 1.954 1.976 | 18.62 18.79 | 1.001 1.011 | 1.004 1.014 |
+| Float32 | gemm 4095x8x8 TN | 8 | 24.23 24.26 | 1.948 1.959 | 1.950 1.958 | 19.61 19.65 | 1.006 1.009 | 1.005 1.014 |
+| Float32 | gemm 1000x16x16 TN | 1 | 6.36 6.39 | 1.425 1.481 | 1.450 1.459 | 6.07 6.19 | 1.008 1.039 | 1.006 1.034 |
+| Float32 | gemm 1000x16x16 TN | 8 | 6.79 6.83 | 1.432 1.444 | 1.432 1.448 | 6.50 6.51 | 1.021 1.031 | 1.016 1.031 |
+| Float64 | gemm 4096x12x8 TN | 1 | 20.09 20.65 | 0.916 1.030 | 0.934 1.040 | 19.23 20.36 | 0.975 1.067 | 0.952 1.049 |
+| Float64 | gemm 4096x12x8 TN | 8 | 22.43 22.51 | 0.977 0.996 | 0.989 1.030 | 21.93 22.30 | 0.977 1.024 | 0.984 1.038 |
+| Float64 | syrk 32x64 UN | 1 | 2.98 3.00 | 1.128 1.147 | 1.126 1.157 | 2.96 2.98 | 0.984 0.997 | 1.001 1.016 |
+| Float64 | syrk 32x64 UN | 8 | 3.15 3.15 | 1.123 1.142 | 1.125 1.133 | 3.12 3.14 | 0.993 1.001 | 0.996 1.001 |
+| Float64 | syrk 20x64 UN | 1 | 2.31 2.34 | 1.173 1.199 | 1.168 1.196 | 2.31 2.32 | 1.040 1.066 | 1.039 1.067 |
+| Float64 | syrk 20x64 UN | 8 | 2.46 2.47 | 1.177 1.190 | 1.176 1.187 | 2.44 2.46 | 1.044 1.061 | 1.045 1.059 |
+| Float64 | syrk 100x64 UN | 1 | 13.65 13.76 | 1.042 1.067 | 1.045 1.065 | 13.66 13.68 | 1.005 1.017 | 1.004 1.011 |
+| Float64 | syrk 100x64 UN | 8 | 14.30 14.31 | 1.054 1.057 | 1.053 1.057 | 14.27 14.30 | 1.009 1.014 | 1.008 1.011 |
+| ComplexF32 | herk 32x64 UN | 1 | 4.58 4.65 | 1.080 1.086 | 1.082 1.091 | 4.55 4.57 | 1.003 1.005 | 1.002 1.010 |
+| ComplexF32 | herk 32x64 UN | 8 | 4.77 4.86 | 1.080 1.085 | 1.080 1.089 | 4.75 4.79 | 0.997 1.004 | 0.996 1.001 |
+
+The last columns of a product of 4096 × 12 lie in a full tile. A product of
+4095 or of 1000 rows has a masked vector of the last rows that reaches past
+the end of each column. The cases by the existing columns were not timed
+with inaccessible pages.
+
+Largest ratio of a class over its cases, builds and processes:
+
+| Class | 1 caller before | 1 caller after | 8 callers before | 8 callers after |
+|:--|--:|--:|--:|--:|
+| gemm square, default packed | 1.110 | 1.119 | 1.106 | 1.095 |
+| gemm square, innerblas-tuned | 1.289 | 1.099 | 1.281 | 1.009 |
+| gemm square, profile packed | 1.314 | 1.114 | 1.303 | 1.115 |
+| gemm thin, default packed | 1.049 | 1.050 | 1.053 | 1.048 |
+| gemm thin, innerblas-fast | 1.513 | 1.103 | 1.485 | 1.025 |
+| gemm thin, innerblas-tuned | 2.039 | 1.068 | 2.025 | 1.024 |
+| gemm thin, profile packed | 3.408 | 1.067 | 3.308 | 1.045 |
+| gemm, mkl (control) | 1.056 | 1.058 | 1.052 | 1.049 |
+| gemm, unpacked (control) | 1.048 | 1.059 | 1.030 | 1.021 |
+| rank-k, default | 1.170 | 1.164 | 1.159 | 1.156 |
+| rank-k, default packed | 1.228 | 1.082 | 1.219 | 1.076 |
+| rank-k, fast | 1.160 | 1.170 | 1.163 | 1.158 |
+| rank-k, profile packed | 1.199 | 1.082 | 1.190 | 1.065 |
+
+### Present pages
+
+Time of the tree after over the tree before. `builds` is the range of the
+ratios of one build after to one build before over the cases of the class.
+
+| Class | Cases | 1 caller: mean (least to largest) | 8 callers: mean (least to largest) | builds |
+|:--|--:|:--|:--|:--|
+| gemm square, default packed | 24 | 0.997 (0.952 to 1.009) | 1.001 (0.993 to 1.015) | 0.900 to 1.088 |
+| gemm square, innerblas-tuned | 2 | 0.965 (0.954 to 0.976) | 0.986 (0.973 to 1.000) | 0.913 to 1.004 |
+| gemm square, profile packed | 24 | 0.997 (0.972 to 1.016) | 0.995 (0.977 to 1.006) | 0.964 to 1.034 |
+| gemm thin, default packed | 54 | 1.001 (0.964 to 1.020) | 1.001 (0.985 to 1.018) | 0.935 to 1.045 |
+| gemm thin, innerblas-fast | 6 | 0.987 (0.947 to 1.024) | 0.984 (0.956 to 1.008) | 0.943 to 1.033 |
+| gemm thin, innerblas-tuned | 8 | 0.961 (0.792 to 1.080) | 0.952 (0.801 to 1.055) | 0.781 to 1.170 |
+| gemm thin, profile packed | 54 | 0.913 (0.700 to 1.004) | 0.914 (0.724 to 1.007) | 0.682 to 1.028 |
+| gemm, mkl (control) | 8 | 1.002 (0.994 to 1.022) | 0.998 (0.984 to 1.006) | 0.976 to 1.036 |
+| gemm, unpacked (control) | 2 | 1.007 (1.000 to 1.015) | 1.003 (0.999 to 1.008) | 0.982 to 1.032 |
+| rank-k, default | 24 | 1.002 (0.990 to 1.032) | 1.002 (0.993 to 1.011) | 0.953 to 1.072 |
+| rank-k, default packed | 24 | 0.997 (0.964 to 1.027) | 0.999 (0.988 to 1.021) | 0.931 to 1.059 |
+| rank-k, fast | 24 | 0.998 (0.970 to 1.015) | 1.002 (0.992 to 1.010) | 0.933 to 1.019 |
+| rank-k, profile packed | 24 | 0.994 (0.977 to 1.013) | 0.993 (0.943 to 1.015) | 0.903 to 1.027 |
+
+The cases of the table of the pages after the output, with the times of the
+builds `before`, `before_pad5` and `after`, `after_pad5`:
+
+| Type | Case | Callers | Before (µs) | After (µs) | Ratio |
+|:--|:--|--:|:--|:--|--:|
+| Float32 | gemm 4096x8x8 TN | 1 | 22.02 22.04 | 17.45 17.52 | 0.793 |
+| Float32 | gemm 4096x8x8 TN | 8 | 22.98 22.96 | 18.30 18.46 | 0.800 |
+| Float64 | gemm 4096x8x8 TN | 1 | 22.10 22.33 | 17.31 17.89 | 0.792 |
+| Float64 | gemm 4096x8x8 TN | 8 | 24.76 24.86 | 19.10 19.24 | 0.773 |
+| ComplexF32 | gemm 4096x8x8 TN | 1 | 61.00 70.23 | 54.09 62.70 | 0.890 |
+| ComplexF32 | gemm 4096x8x8 TN | 8 | 64.00 72.79 | 56.68 65.41 | 0.892 |
+| ComplexF32 | gemm 4096x8x8 TN complex scalars | 1 | 69.28 76.84 | 61.15 70.16 | 0.898 |
+| ComplexF32 | gemm 4096x8x8 TN complex scalars | 8 | 73.21 81.02 | 64.76 73.64 | 0.897 |
+| ComplexF64 | gemm 4096x8x8 TN | 1 | 77.55 77.50 | 64.39 64.62 | 0.832 |
+| ComplexF64 | gemm 4096x8x8 TN | 8 | 90.17 90.16 | 71.94 71.80 | 0.797 |
+| Float32 | gemm 1024x16x16 TN | 1 | 6.14 6.22 | 5.86 5.84 | 0.946 |
+| Float32 | gemm 1024x16x16 TN | 8 | 6.53 6.54 | 6.21 6.19 | 0.949 |
+| Float64 | gemm 1024x16x16 TN | 1 | 11.48 11.36 | 11.08 11.09 | 0.970 |
+| Float64 | gemm 1024x16x16 TN | 8 | 12.15 12.22 | 11.87 11.86 | 0.973 |
+| Float32 | gemm 1024x13x16 TN | 1 | 6.14 6.11 | 5.26 5.19 | 0.852 |
+| Float32 | gemm 1024x13x16 TN | 8 | 6.52 6.46 | 5.61 5.64 | 0.866 |
+| Float64 | gemm 32x32x32 TN | 1 | 1.36 1.33 | 1.32 1.31 | 0.975 |
+| Float64 | gemm 32x32x32 TN | 8 | 1.42 1.43 | 1.40 1.39 | 0.981 |
+| Float32 | gemm 4095x8x8 TN | 1 | 23.29 23.13 | 18.79 18.62 | 0.806 |
+| Float32 | gemm 4095x8x8 TN | 8 | 24.26 24.23 | 19.61 19.65 | 0.810 |
+| Float32 | gemm 1000x16x16 TN | 1 | 6.36 6.39 | 6.19 6.07 | 0.961 |
+| Float32 | gemm 1000x16x16 TN | 8 | 6.83 6.79 | 6.51 6.50 | 0.955 |
+| Float64 | gemm 4096x12x8 TN | 1 | 20.09 20.65 | 19.23 20.36 | 0.971 |
+| Float64 | gemm 4096x12x8 TN | 8 | 22.43 22.51 | 22.30 21.93 | 0.984 |
+| Float64 | syrk 32x64 UN | 1 | 3.00 2.98 | 2.98 2.96 | 0.993 |
+| Float64 | syrk 32x64 UN | 8 | 3.15 3.15 | 3.14 3.12 | 0.994 |
+| Float64 | syrk 20x64 UN | 1 | 2.34 2.31 | 2.32 2.31 | 0.996 |
+| Float64 | syrk 20x64 UN | 8 | 2.47 2.46 | 2.46 2.44 | 0.993 |
+| Float64 | syrk 100x64 UN | 1 | 13.76 13.65 | 13.66 13.68 | 0.997 |
+| Float64 | syrk 100x64 UN | 8 | 14.30 14.31 | 14.30 14.27 | 0.998 |
+| ComplexF32 | herk 32x64 UN | 1 | 4.58 4.65 | 4.55 4.57 | 0.986 |
+| ComplexF32 | herk 32x64 UN | 8 | 4.77 4.86 | 4.79 4.75 | 0.990 |
+
+`padmask_profile.jl`, three processes per tree with eight measurements of
+the profile each: the row block of the unpacked tile of the profile and
+the time of the product with `Fast` of the profile, in µs.
+
+| Tree | Process | Block 4 | Block 8 |
+|:--|--:|:--|:--|
+| before | 1 | 16.61 16.58 16.61 16.62 | 18.55 to 18.59 (4) |
+| before | 2 | | 18.19 to 18.31 (8) |
+| before | 3 | 16.79 16.79 16.80 | 18.34 to 18.41 (5) |
+| after | 1 | 16.69 | 18.30 to 18.45 (7) |
+| after | 2 | | 18.28 to 18.43 (8) |
+| after | 3 | 18.53 | 18.64 to 18.75 (7) |
+
+After the change the `Float32` product of 4096 × 8, a full tile and a tile
+with two of six columns per block of rows, takes 17.5 µs against 17.2 µs
+for 4096 × 12, two full tiles: the padded tile computes its six columns.
+
+The pairs of a case and a caller count above 1.02:
+
+| Type | Case | Variant | Callers | Before (µs) | After (µs) | Ratio |
+|:--|:--|:--|--:|:--|:--|--:|
+| Float64 | gemm 4096x8x8 TN | innerblas-fast | 1 | 18.23 18.50 | 18.83 18.78 | 1.024 |
+| ComplexF64 | gemm 4096x8x8 TN | innerblas-tuned | 1 | 55.57 54.17 | 57.03 56.07 | 1.031 |
+| Float64 | gemm 4096x8x8 TN | innerblas-tuned | 1 | 18.67 16.14 | 18.62 18.88 | 1.080 |
+| Float64 | gemm 4096x8x8 TN | innerblas-tuned | 8 | 19.44 18.10 | 19.70 19.87 | 1.055 |
+| ComplexF32 | gemm 4096x8x8 TN | mkl | 1 | 27.08 26.70 | 27.66 27.31 | 1.022 |
+| ComplexF32 | herk 100x64 UN | default | 1 | 35.16 35.18 | 34.97 37.68 | 1.032 |
+| Float32 | syrk 20x256 LN | default packed | 1 | 6.19 6.47 | 6.46 6.48 | 1.022 |
+| Float32 | syrk 20x256 UN | default packed | 1 | 5.79 6.11 | 6.08 6.13 | 1.027 |
+| Float32 | syrk 20x256 UN | default packed | 8 | 6.06 6.35 | 6.33 6.33 | 1.021 |
+
+The `Float64` product of 4096 × 8 with the tuned profile by process, one
+caller, in µs: `padmask_modes_<build>_p{3,4,5,6}.csv` hold four further
+processes of the four builds for the cases of this shape. The profile of a
+process is not recorded.
+
+| Build | Processes 1 to 6 |
+|:--|:--|
+| `before` | 18.69 18.67 16.68 18.30 18.42 18.37 |
+| `before_pad5` | 18.43 16.14 16.53 15.95 18.81 19.00 |
+| `after` | 19.00 18.62 18.39 18.61 18.53 18.75 |
+| `after_pad5` | 18.98 18.88 18.58 18.92 18.66 18.64 |
+| `twice`, `twice_pad5` | 16.26 15.95, 18.61 16.34 |
+| `one` | 18.92 18.58 |
+
+Thin `gemm!` cases of the real types with the profile tile by the columns
+of the padded tile that exist: time over the tree before, with the least
+and the largest ratio of one build to one build before, for the tree after
+and for the store with two tests per column (next section):
+
+| Type | Case | Existing columns | After, 1 caller | After, 8 callers | Two tests, 1 caller | Two tests, 8 callers |
+|:--|:--|--:|:--|:--|:--|:--|
+| Float32 | gemm 4095x8x8 TN | 2 | 0.806 (0.799 to 0.812) | 0.810 (0.808 to 0.811) | 0.875 (0.833 to 0.920) | 0.879 (0.842 to 0.918) |
+| Float32 | gemm 4096x7x8 TN | 1 | 0.761 (0.759 to 0.762) | 0.764 (0.757 to 0.771) | 0.816 (0.775 to 0.859) | 0.820 (0.779 to 0.864) |
+| Float32 | gemm 4096x8x8 NN | 2 | 0.779 (0.773 to 0.784) | 0.778 (0.775 to 0.782) | 0.850 (0.835 to 0.865) | 0.854 (0.851 to 0.856) |
+| Float32 | gemm 4096x8x8 TN | 2 | 0.793 (0.792 to 0.795) | 0.800 (0.796 to 0.804) | 0.878 (0.837 to 0.921) | 0.883 (0.842 to 0.925) |
+| Float32 | gemm 4096x11x8 TN | 5 | 0.900 (0.898 to 0.903) | 0.899 (0.896 to 0.903) | 1.066 (1.026 to 1.107) | 1.067 (1.025 to 1.111) |
+| Float32 | gemm 4096x12x8 TN | 6 | 0.901 (0.899 to 0.902) | 0.912 (0.905 to 0.918) | 0.951 (0.907 to 0.996) | 0.953 (0.909 to 0.999) |
+| Float32 | gemm 480x16x16 TN | 4 | 0.962 (0.958 to 0.966) | 0.958 (0.956 to 0.960) | 1.025 (1.023 to 1.028) | 1.022 (1.019 to 1.025) |
+| Float32 | gemm 500x16x16 TN | 4 | 0.953 (0.950 to 0.956) | 0.958 (0.954 to 0.962) | 1.018 (1.015 to 1.022) | 1.016 (1.013 to 1.019) |
+| Float32 | gemm 512x16x16 TN | 4 | 0.958 (0.957 to 0.959) | 0.951 (0.947 to 0.956) | 1.034 (1.030 to 1.038) | 1.027 (1.025 to 1.030) |
+| Float32 | gemm 960x16x16 TN | 4 | 0.947 (0.940 to 0.955) | 0.951 (0.946 to 0.956) | 1.040 (1.035 to 1.046) | 1.038 (1.031 to 1.045) |
+| Float32 | gemm 1000x16x16 TN | 4 | 0.961 (0.950 to 0.973) | 0.955 (0.951 to 0.959) | 1.037 (1.034 to 1.041) | 1.033 (1.027 to 1.038) |
+| Float32 | gemm 1024x13x16 TN | 1 | 0.852 (0.844 to 0.861) | 0.866 (0.860 to 0.872) | 0.878 (0.867 to 0.890) | 0.873 (0.864 to 0.882) |
+| Float32 | gemm 1024x14x16 TN | 2 | 0.888 (0.880 to 0.896) | 0.898 (0.894 to 0.902) | 0.931 (0.926 to 0.936) | 0.934 (0.929 to 0.938) |
+| Float32 | gemm 1024x15x16 TN | 3 | 0.923 (0.908 to 0.939) | 0.920 (0.916 to 0.925) | 0.986 (0.982 to 0.991) | 0.985 (0.980 to 0.990) |
+| Float32 | gemm 1024x16x16 NN | 4 | 0.949 (0.937 to 0.962) | 0.950 (0.946 to 0.954) | 1.037 (1.023 to 1.051) | 1.048 (1.047 to 1.050) |
+| Float32 | gemm 1024x16x16 TN | 4 | 0.946 (0.938 to 0.954) | 0.949 (0.947 to 0.950) | 1.031 (1.018 to 1.044) | 1.037 (1.035 to 1.038) |
+| Float32 | gemm 1024x17x16 TN | 5 | 0.978 (0.967 to 0.988) | 0.982 (0.980 to 0.984) | 1.097 (1.083 to 1.112) | 1.094 (1.088 to 1.099) |
+| Float32 | gemm 1024x18x16 TN | 6 | 0.981 (0.960 to 1.002) | 1.004 (1.000 to 1.008) | 0.982 (0.961 to 1.003) | 1.002 (1.000 to 1.004) |
+| Float32 | gemm 1024x20x16 TN | 2 | 0.926 (0.910 to 0.942) | 0.924 (0.921 to 0.927) | 0.945 (0.940 to 0.949) | 0.951 (0.948 to 0.955) |
+| Float32 | gemm 1024x22x16 TN | 4 | 0.957 (0.952 to 0.963) | 0.964 (0.958 to 0.970) | 1.036 (1.029 to 1.043) | 1.031 (1.029 to 1.034) |
+| Float32 | gemm 2048x16x16 TN | 4 | 0.955 (0.952 to 0.958) | 0.954 (0.948 to 0.959) | 1.046 (1.039 to 1.054) | 1.043 (1.039 to 1.046) |
+| Float32 | gemm 4096x8x8 TN beta=0 | 2 | 0.804 (0.796 to 0.813) | 0.810 (0.807 to 0.813) | 0.827 (0.779 to 0.878) | 0.836 (0.790 to 0.885) |
+| Float32 | gemm 1024x16x16 TN beta=0 | 4 | 0.960 (0.944 to 0.975) | 0.966 (0.964 to 0.969) | 0.942 (0.934 to 0.949) | 0.950 (0.949 to 0.951) |
+| Float32 | gemm 1024x17x16 TN beta=0 | 5 | 0.983 (0.977 to 0.990) | 0.996 (0.984 to 1.008) | 0.976 (0.970 to 0.982) | 0.974 (0.971 to 0.976) |
+| Float64 | gemm 4095x8x8 TN | 2 | 0.787 (0.779 to 0.794) | 0.784 (0.779 to 0.789) | 0.784 (0.776 to 0.791) | 0.798 (0.792 to 0.805) |
+| Float64 | gemm 4096x7x8 TN | 1 | 0.700 (0.682 to 0.718) | 0.724 (0.712 to 0.735) | 0.720 (0.702 to 0.738) | 0.719 (0.710 to 0.728) |
+| Float64 | gemm 4096x8x8 NN | 2 | 0.800 (0.788 to 0.812) | 0.793 (0.778 to 0.809) | 0.824 (0.818 to 0.829) | 0.805 (0.794 to 0.815) |
+| Float64 | gemm 4096x8x8 TN | 2 | 0.792 (0.775 to 0.810) | 0.773 (0.768 to 0.777) | 0.808 (0.790 to 0.828) | 0.784 (0.779 to 0.788) |
+| Float64 | gemm 4096x11x8 TN | 5 | 0.979 (0.960 to 0.999) | 0.968 (0.960 to 0.975) | 1.027 (1.005 to 1.050) | 1.008 (1.002 to 1.013) |
+| Float64 | gemm 4096x12x8 TN | 6 | 0.971 (0.931 to 1.013) | 0.984 (0.974 to 0.994) | 0.989 (0.954 to 1.025) | 0.993 (0.989 to 0.997) |
+| Float64 | gemm 480x16x16 TN | 4 | 0.961 (0.943 to 0.979) | 0.971 (0.969 to 0.973) | 0.972 (0.959 to 0.985) | 0.973 (0.970 to 0.977) |
+| Float64 | gemm 500x16x16 TN | 4 | 0.961 (0.955 to 0.966) | 0.974 (0.968 to 0.981) | 0.974 (0.967 to 0.980) | 0.982 (0.977 to 0.988) |
+| Float64 | gemm 512x16x16 TN | 4 | 0.970 (0.968 to 0.972) | 0.972 (0.966 to 0.978) | 0.982 (0.980 to 0.985) | 0.988 (0.979 to 0.997) |
+| Float64 | gemm 960x16x16 TN | 4 | 0.971 (0.964 to 0.977) | 0.974 (0.963 to 0.985) | 0.981 (0.971 to 0.991) | 0.992 (0.985 to 1.000) |
+| Float64 | gemm 1000x16x16 TN | 4 | 0.971 (0.969 to 0.974) | 0.970 (0.966 to 0.974) | 0.992 (0.990 to 0.995) | 0.986 (0.980 to 0.991) |
+| Float64 | gemm 1024x13x16 TN | 1 | 0.919 (0.912 to 0.926) | 0.903 (0.899 to 0.907) | 0.905 (0.902 to 0.908) | 0.912 (0.908 to 0.915) |
+| Float64 | gemm 1024x14x16 TN | 2 | 0.908 (0.902 to 0.914) | 0.922 (0.921 to 0.923) | 0.926 (0.922 to 0.931) | 0.925 (0.921 to 0.930) |
+| Float64 | gemm 1024x15x16 TN | 3 | 0.956 (0.946 to 0.967) | 0.943 (0.937 to 0.950) | 0.971 (0.958 to 0.984) | 0.957 (0.954 to 0.960) |
+| Float64 | gemm 1024x16x16 NN | 4 | 0.968 (0.960 to 0.976) | 0.968 (0.953 to 0.984) | 0.975 (0.958 to 0.992) | 0.995 (0.986 to 1.003) |
+| Float64 | gemm 1024x16x16 TN | 4 | 0.970 (0.965 to 0.976) | 0.973 (0.970 to 0.977) | 0.988 (0.970 to 1.006) | 0.986 (0.982 to 0.989) |
+| Float64 | gemm 1024x17x16 TN | 5 | 1.004 (0.993 to 1.016) | 0.991 (0.979 to 1.003) | 1.022 (1.006 to 1.039) | 1.002 (1.001 to 1.004) |
+| Float64 | gemm 1024x18x16 TN | 6 | 0.993 (0.981 to 1.004) | 0.996 (0.984 to 1.009) | 0.997 (0.987 to 1.008) | 0.996 (0.988 to 1.004) |
+| Float64 | gemm 1024x20x16 TN | 2 | 0.930 (0.924 to 0.935) | 0.941 (0.937 to 0.945) | 0.943 (0.939 to 0.947) | 0.943 (0.941 to 0.945) |
+| Float64 | gemm 1024x22x16 TN | 4 | 0.969 (0.958 to 0.981) | 0.972 (0.970 to 0.974) | 0.977 (0.970 to 0.985) | 0.990 (0.988 to 0.992) |
+| Float64 | gemm 2048x16x16 TN | 4 | 0.972 (0.959 to 0.985) | 0.980 (0.968 to 0.993) | 0.997 (0.975 to 1.019) | 0.986 (0.964 to 1.008) |
+| Float64 | gemm 4096x8x8 TN beta=0 | 2 | 0.831 (0.801 to 0.863) | 0.837 (0.819 to 0.855) | 0.785 (0.769 to 0.800) | 0.785 (0.773 to 0.798) |
+| Float64 | gemm 1024x16x16 TN beta=0 | 4 | 0.967 (0.953 to 0.981) | 0.983 (0.961 to 1.006) | 0.942 (0.932 to 0.952) | 0.948 (0.939 to 0.956) |
+| Float64 | gemm 1024x17x16 TN beta=0 | 5 | 1.000 (0.982 to 1.018) | 1.007 (0.999 to 1.015) | 0.950 (0.936 to 0.964) | 0.959 (0.954 to 0.964) |
+
+### Other forms of the store
+
+Two other forms were built as patches of the tree after:
+
+| Tree | Builds | Form |
+|:--|:--|:--|
+| `twice` (`padmask_twice.patch`) | `twice`, `twice_pad5` | The second store tests each column before its values and again before its stores, so that it computes the masks of a column twice when the product reads its output; for a tile of one vector it is out of line |
+| `one` (`padmask_one.patch`) | `one` | The tests of the second store in the one store of a tile, without the test of the last column |
+
+With two tests per column the `Float32` products with the profile tile take
+1.02 to 1.05 of their time before the change when four of the six columns
+of the padded tile exist and 1.07 to 1.10 when five exist (table above);
+`Fast()` and the tuned profile, which run this tile for 1024 × 17, take
+1.09 to 1.10. With `beta = 0` they take 0.83 to 0.98. The images have
+678,242,768 and 678,284,024 bytes.
+
+With one store the thin products take the times of the tree after (class
+mean 0.91 with the profile tile), and the rank-k products of small orders
+take longer. `triangle.jl`, class means by order over the tree before:
+
+| Order | After | Two tests per column | One store |
+|--:|--:|--:|--:|
+| 6 | 1.006 | 1.012 | 1.042 |
+| 12 | 1.000 | 1.010 | 1.052 |
+| 20 | 1.004 | 1.012 | 1.063 |
+| 31 | 1.004 | 1.012 | 1.051 |
+| 48 | 0.996 | 1.001 | 1.033 |
+| 100 | 0.998 | 1.001 | 1.017 |
+
+By type, algorithm and `beta` for the one store:
+
+| Type | Algorithm | beta | Cases | Mean | Least | Largest | Builds |
+|:--|:--|--:|--:|--:|--:|--:|:--|
+| ComplexF64 | default | 0 | 24 | 1.047 | 0.955 | 1.131 | 1.047 to 1.048 |
+| ComplexF64 | default | 1 | 24 | 1.013 | 0.945 | 1.071 | 1.012 to 1.013 |
+| ComplexF64 | fast | 0 | 24 | 1.047 | 0.952 | 1.128 | 1.047 to 1.047 |
+| ComplexF64 | fast | 1 | 24 | 1.014 | 0.944 | 1.084 | 1.012 to 1.016 |
+| ComplexF64 | wide | 0 | 24 | 1.024 | 0.949 | 1.090 | 1.023 to 1.025 |
+| ComplexF64 | wide | 1 | 24 | 1.017 | 0.935 | 1.084 | 1.016 to 1.017 |
+| Float32 | default | 0 | 24 | 1.058 | 1.019 | 1.133 | 1.056 to 1.060 |
+| Float32 | default | 1 | 24 | 1.036 | 0.975 | 1.125 | 1.033 to 1.039 |
+| Float32 | fast | 0 | 24 | 1.062 | 1.020 | 1.149 | 1.060 to 1.064 |
+| Float32 | fast | 1 | 24 | 1.039 | 0.983 | 1.123 | 1.037 to 1.041 |
+| Float32 | wide | 0 | 24 | 1.046 | 1.009 | 1.120 | 1.045 to 1.046 |
+| Float32 | wide | 1 | 24 | 1.038 | 0.973 | 1.139 | 1.032 to 1.044 |
+| Float64 | default | 0 | 24 | 1.048 | 1.004 | 1.134 | 1.047 to 1.050 |
+| Float64 | default | 1 | 24 | 1.053 | 1.003 | 1.135 | 1.051 to 1.054 |
+| Float64 | fast | 0 | 24 | 1.052 | 1.014 | 1.136 | 1.052 to 1.053 |
+| Float64 | fast | 1 | 24 | 1.059 | 1.017 | 1.139 | 1.055 to 1.062 |
+| Float64 | wide | 0 | 24 | 1.058 | 1.004 | 1.128 | 1.054 to 1.062 |
+| Float64 | wide | 1 | 24 | 1.067 | 1.014 | 1.137 | 1.063 to 1.072 |
+
+The image of the one store has 675,398,176 bytes.
+
+### Outputs that the harness allocates
+
+`Float32` `gemm!` of 4096 × 8 with 8 inner steps, a transposed `A` and the
+tuned profile; the eight results of a cell in µs. `Backed` counts the
+results for which memory backed every page after the outputs of all callers
+when they were made.
+
+| Callers | Build | Process | Least | Largest | Slowest over fastest | Backed |
+|--:|:--|--:|--:|--:|--:|--:|
+| 1 | before | 1 | 22.05 | 44.42 | 1.000 | 7/8 |
+| 1 | before | 2 | 22.12 | 43.77 | 1.000 | 7/8 |
+| 1 | before_pad5 | 1 | 22.05 | 44.08 | 1.000 | 7/8 |
+| 1 | before_pad5 | 2 | 22.26 | 44.72 | 1.000 | 6/8 |
+| 1 | after | 1 | 17.75 | 18.11 | 1.000 | 7/8 |
+| 1 | after | 2 | 17.47 | 17.94 | 1.000 | 6/8 |
+| 1 | after_pad5 | 1 | 17.46 | 17.88 | 1.000 | 7/8 |
+| 1 | after_pad5 | 2 | 17.43 | 17.93 | 1.000 | 7/8 |
+| 8 | before | 1 | 23.03 | 38.70 | 1.705 | 7/8 |
+| 8 | before | 2 | 23.05 | 23.13 | 1.018 | 8/8 |
+| 8 | before_pad5 | 1 | 23.02 | 28.83 | 1.273 | 7/8 |
+| 8 | before_pad5 | 2 | 22.93 | 23.11 | 1.019 | 8/8 |
+| 8 | after | 1 | 18.37 | 18.66 | 1.039 | 7/8 |
+| 8 | after | 2 | 18.44 | 18.56 | 1.029 | 7/8 |
+| 8 | after_pad5 | 1 | 18.36 | 18.52 | 1.032 | 8/8 |
+| 8 | after_pad5 | 2 | 18.36 | 18.55 | 1.030 | 8/8 |
+
+### Rank-k products of small orders
+
+`triangle.jl`: orders 6, 12, 20, 31, 48 and 100, both triangles, 4 and 32
+inner steps; time of the tree after over the tree before, and the least and
+the largest mean of a class for one build after against one build before.
+
+| Type | Algorithm | beta | Cases | Mean | Least | Largest | Builds |
+|:--|:--|--:|--:|--:|--:|--:|:--|
+| ComplexF64 | default | 0 | 24 | 0.999 | 0.977 | 1.019 | 0.995 to 1.003 |
+| ComplexF64 | default | 1 | 24 | 0.999 | 0.979 | 1.022 | 0.998 to 1.000 |
+| ComplexF64 | fast | 0 | 24 | 0.998 | 0.963 | 1.023 | 0.993 to 1.004 |
+| ComplexF64 | fast | 1 | 24 | 0.999 | 0.977 | 1.011 | 0.997 to 1.001 |
+| ComplexF64 | wide | 0 | 24 | 1.002 | 0.977 | 1.041 | 1.001 to 1.003 |
+| ComplexF64 | wide | 1 | 24 | 1.005 | 0.985 | 1.028 | 1.002 to 1.008 |
+| Float32 | default | 0 | 24 | 1.002 | 0.964 | 1.062 | 0.996 to 1.008 |
+| Float32 | default | 1 | 24 | 1.002 | 0.978 | 1.060 | 0.995 to 1.008 |
+| Float32 | fast | 0 | 24 | 1.002 | 0.961 | 1.064 | 0.995 to 1.010 |
+| Float32 | fast | 1 | 24 | 1.002 | 0.980 | 1.057 | 0.995 to 1.008 |
+| Float32 | wide | 0 | 24 | 1.000 | 0.979 | 1.034 | 0.995 to 1.004 |
+| Float32 | wide | 1 | 24 | 0.996 | 0.966 | 1.040 | 0.988 to 1.004 |
+| Float64 | default | 0 | 24 | 1.007 | 0.984 | 1.039 | 1.004 to 1.011 |
+| Float64 | default | 1 | 24 | 0.997 | 0.967 | 1.020 | 0.994 to 1.001 |
+| Float64 | fast | 0 | 24 | 1.009 | 0.986 | 1.051 | 1.007 to 1.011 |
+| Float64 | fast | 1 | 24 | 1.001 | 0.973 | 1.030 | 0.997 to 1.006 |
+| Float64 | wide | 0 | 24 | 1.001 | 0.983 | 1.022 | 0.996 to 1.006 |
+| Float64 | wide | 1 | 24 | 1.005 | 0.991 | 1.022 | 1.001 to 1.009 |
+
+| Order | Cases | Mean | Least | Largest | Builds |
+|--:|--:|--:|--:|--:|:--|
+| 6 | 72 | 1.006 | 0.977 | 1.041 | 1.003 to 1.010 |
+| 12 | 72 | 1.000 | 0.961 | 1.030 | 0.995 to 1.005 |
+| 20 | 72 | 1.004 | 0.963 | 1.064 | 1.003 to 1.005 |
+| 31 | 72 | 1.004 | 0.977 | 1.060 | 1.000 to 1.009 |
+| 48 | 72 | 0.996 | 0.966 | 1.034 | 0.994 to 0.997 |
+| 100 | 72 | 0.998 | 0.972 | 1.011 | 0.995 to 1.000 |
+
+### Load and first calls
+
+`padmask_first_call.jl`, least of the two processes of a build:
+
+| Quantity (s) | `before` | `before_pad5` | `after` | `after_pad5` | `twice` | `twice_pad5` | `one` |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| load | 0.932 | 0.934 | 0.954 | 0.937 | 0.941 | 0.955 | 0.937 |
+| gemm Float32 first call | 0.543 | 0.540 | 0.678 | 0.671 | 0.655 | 0.669 | 0.723 |
+| syrk Float32 first call | 0.504 | 0.355 | 0.360 | 0.372 | 0.341 | 0.346 | 0.355 |
+| gemm Float64 first call | 0.663 | 0.666 | 0.809 | 0.808 | 0.788 | 0.794 | 0.711 |
+| syrk Float64 first call | 0.375 | 0.373 | 0.389 | 0.389 | 0.371 | 0.375 | 0.385 |
+
+### Limits
+
+- One machine; AVX-512 code. The store with AVX2 code, on Zen and on
+  AArch64 is not measured, and other architectures keep the masked
+  operations of every column.
+- Two builds per tree, and one of the one store. Single cases differ by
+  more than 2% between the builds of one tree, so that the pairs above 1.02
+  are not separated from the builds.
+- The profiles of `tuned_profile` in the processes of the record are not
+  recorded, and the frequency of its two row blocks is known from 12
+  processes and 24 measurements per tree only.
+- The first calls were timed for one tile outside the image; the time to
+  build the image was not measured.
+- The pages marked free were measured for the masked operation alone, not
+  for a product.
+- The outputs of `triangle.jl` are the arrays that Julia allocates; the
+  state of the pages after them is not recorded.
+
+### Reproduction
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/padmask_run.sh OUT after
+python3 bench/results/2026-12-24_xeon_caller_remedies/padmask_summarize.py OUT
+python3 bench/results/2026-12-24_xeon_caller_remedies/padmask_summarize.py OUT twice
+python3 bench/results/2026-12-24_xeon_caller_remedies/padmask_summarize.py OUT one
+```
+
+`padmask_run.sh` runs in the root of a clone of a tree with the label of
+its build and the scripts of this section copied into it: `before` and
+`before_pad5` at `b5aa6c5b`, `after` and `after_pad5` at `8753629c`, and
+`twice`, `twice_pad5` and `one` at `8753629c` with the patch of the form; the
+clones with `pad5` after `julia bench/placement.jl pad CLONE 5`, and each
+clone with a depot of its own in front of the user depot
+(`JULIA_DEPOT_PATH`). The data files of this section are
+`padmask_callers_<build>_p{1,2}.csv`, `padmask_triangle_<build>_p{1,2}.csv`,
+`padmask_micro_<build>_p{1,2}.csv`, `padmask_first_call_<build>.csv` and
+`padmask_<build>.log` for the seven builds, `padmask_modes_<build>_p{3,4,5,6}.csv`
+for the four builds of the trees before and after (`padmask_callers.jl`
+with the filter `"Float64 4096x8x8 TN"`), `padmask_profile.txt` (the lines
+of `padmask_profile.jl`, run three times in the clones `before` and
+`after`), and the outputs of the summary commands, `padmask_summary.txt`,
+`padmask_twice_summary.txt` and `padmask_one_summary.txt`.
