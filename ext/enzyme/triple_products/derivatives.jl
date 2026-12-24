@@ -223,8 +223,12 @@ function chain_tangent(::Type{T}, vals, fs, product=nothing) where {T}
         end
         dV = factor_tangent(T, fs[k], vals[k])
         dV === nothing && continue
-        tv = Any[vals...]
-        tv[k] = dV
+        if vals isa Tuple
+            tv = Base.setindex(vals, dV, k)
+        else
+            tv = Any[vals...]
+            tv[k] = dV
+        end
         term = chain_product(tv, fs)
         dP === nothing ? (dP = term) : (dP .+= term)
     end
@@ -304,6 +308,16 @@ function chain_values(::Type{T}, chains) where {T}
     end for f in fs] for (_, fs) in chains]
 end
 
+# Both ends of a symmetric congruence use the same basis. The forward
+# rule finishes reading it before the primal update. Only the symmetric
+# factor needs expansion, and all three values have the same matrix type.
+function sycong_forward_values(::Type{T}, chains) where {T}
+    _, fs = only(chains)
+    U = convert(Matrix{T}, value(fs[1].src))
+    S = symmetric_of(T, value(fs[2].src), fs[2].lower)
+    return ((U, S, U),)
+end
+
 # The region of M as a dense matrix of T with zeros elsewhere, the real part
 # on a Hermitian diagonal.
 region_matrix(::Type{T}, r::Region, M::AbstractMatrix) where {T} =
@@ -316,14 +330,15 @@ end
 
 # The tangent of the region of C: Σ (dsᵢ Pᵢ + sᵢ dPᵢ) + dβ C₀ + β dC₀, before
 # the call writes C.
-function triple_tangent!(kernel, region::Region, chains, α, β, C, alg=IB.Reference())
+function triple_tangent!(kernel, region::Region, chains, α, β, C, alg=IB.Reference(),
+                         values_for=chain_values)
     C isa Dup || return nothing
     T = IB.widened(alg, chain_type(chains, C))
     a = IB.product_scalar(kernel, :α, T, value(α))
     b = IB.product_scalar(kernel, :β, T, value(β))
     da = α isa Dup ? IB.product_scalar(kernel, :α, T, α.dval) : zero(a)
     db = β isa Dup ? IB.product_scalar(kernel, :β, T, β.dval) : zero(b)
-    vals = chain_values(T, chains)
+    vals = values_for(T, chains)
     out = zeros(T, size(C.val))
     for (c, (kind, fs)) in enumerate(chains)
         P = !IB.exact_zero(da) ? chain_product(vals[c], fs) : nothing

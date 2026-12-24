@@ -64,3 +64,25 @@ allocated zero bytes. Setup and compilation are outside the paired timing.
 The [Xeon caller study](../2026-12-22_xeon_callers/README.md) found gains
 with tuned profiles. The setup query measures one full operation on the
 caller's machine. It leaves unprofiled Fast and other operations unchanged.
+
+## Compilation
+
+Run `cold.jl gemmt ComplexF64 rows 37 9` in a fresh process for each
+revision. For `cold.jl sycong Float64 forward 2 2 9` use the test
+environment with Enzyme 0.13.227 and `-O1`. Both measurements used
+`--compiled-modules=existing` with the source tree loaded directly and
+no InnerBLAS package image. Each first call includes compilation of the
+caller and excludes loading packages. Warm figures are medians of nine
+restored calls. These are single runs, so the cold ratios are indicative.
+
+| Case | First call before / after (s) | Warm before / after (µs) |
+|:--|--:|--:|
+| GEMMT with stepped rows | 5.960 / 6.931 | 28.79 / 29.63 |
+| GEMMT with both dimensions stepped, immediately after | 5.924 / 0.736 | 28.96 / 28.08 |
+| SYCONG forward, Split Fast | 233.30 / 50.75 | 4.58 / 2.42 |
+
+The two stepped calls together fell from 11.88 to 7.67 s. The first
+layout alone compiled more slowly. All stepped calls allocated zero
+bytes when warm. The SYCONG caller used a preallocated workspace. Warm
+allocation fell from 3,008 to 2,368 bytes. It still constructs numerical
+intermediates. The rule boundary applies to the forward update only.

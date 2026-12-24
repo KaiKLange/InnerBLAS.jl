@@ -189,13 +189,14 @@ end
                              alg::Algorithm, ::Type{T}, n::Int, k::Int) where {T}
     # Views and matrices in a workspace run on canonical matrices
     # (`runs_canonical`), so that they share one compiled driver.
+    X, Z = product_view(A), product_view(C)
     if runs_canonical(A, C)
         GC.@preserve A C begin
-            a, c = canonical_matrix(A), canonical_matrix(C)
+            a, c = canonical_matrix(X), canonical_matrix(Z)
             rank_k_arrays!(herm, uplo, fa, αT, a, βT, c, ws, alg, T, n, k)
         end
     else
-        rank_k_arrays!(herm, uplo, fa, αT, A, βT, C, ws, alg, T, n, k)
+        rank_k_arrays!(herm, uplo, fa, αT, X, βT, Z, ws, alg, T, n, k)
     end
     return C
 end

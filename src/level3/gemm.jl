@@ -156,13 +156,14 @@ end
                            k::Int, ::Type{T}) where {T}
     # Views and matrices in a workspace run on canonical matrices
     # (`runs_canonical`), so that they share one compiled driver.
+    X, Y, Z = product_view(A), product_view(B), product_view(C)
     if runs_canonical(A, B, C)
         GC.@preserve A B C begin
-            a, b, c = canonical_matrix(A), canonical_matrix(B), canonical_matrix(C)
+            a, b, c = canonical_matrix(X), canonical_matrix(Y), canonical_matrix(Z)
             gemm_arrays!(fa, fb, αT, a, b, βT, c, ws, alg, m, n, k, T)
         end
     else
-        gemm_arrays!(fa, fb, αT, A, B, βT, C, ws, alg, m, n, k, T)
+        gemm_arrays!(fa, fb, αT, X, Y, βT, Z, ws, alg, m, n, k, T)
     end
     return C
 end

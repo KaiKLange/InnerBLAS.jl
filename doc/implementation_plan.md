@@ -363,15 +363,14 @@ explicit algorithm or an explicit `Fast` choice.
   pairs, wrappers and full AD calls before expanding precompilation. Select target-specific budgets from
   repeated comparable records, using the [268 first-call measurements on the M1](../bench/results/2026-11-28_m1_compilation/README.md) as a baseline.
 - Measure the incremental image cost of covering complex compositions and
-  noncontiguous matrix operands. Compare normalizing the [stepped index types](../bench/results/2026-12-17_m1_compilation_followup/README.md#stepped-operands)
-  with compiling each layout separately, including warmed throughput.
+  noncontiguous matrix operands. Compare sharing [stepped index types](../bench/results/2026-12-17_m1_compilation_followup/README.md#stepped-operands)
+  for additional layouts, including operands backed by workspace storage.
   At orders 2–4, compare complex canonical addressing with direct view access.
   Check the [order-2 ComplexF64 Split timings](../bench/results/2026-12-17_m1_compilation_followup/README.md#explicit-split)
   across code placements and input alignments in fresh processes.
-- Test the [Enzyme rule boundary](../bench/results/2026-12-17_m1_compilation_followup/README.md#enzyme)
-  with active scalars, multiple directions and nested differentiation.
-  Measure warmed costs on larger matrices and remove the added allocations
-  before changing the rules.
+- Measure the [Enzyme rule boundary](../bench/results/2026-12-17_m1_compilation_followup/README.md#enzyme)
+  on larger matrices, complex types and nested Enzyme calls. Evaluate
+  reverse-mode compilation separately from the typed tape.
 - Archive the measured files of the two M1 compilation studies of December 17
   ([images and first use](../bench/results/2026-12-17_m1_compilation/README.md),
   [follow-up](../bench/results/2026-12-17_m1_compilation_followup/README.md))

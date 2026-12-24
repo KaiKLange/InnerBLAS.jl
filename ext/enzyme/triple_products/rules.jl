@@ -2,14 +2,27 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
                              (:herkw!, 2, 2), (:sycong!, 3, 2), (:hecong!, 3, 2),
                              (:sy2cong!, 3, 3), (:he2cong!, 3, 3), (:pocong!, 2, 2))
     @eval begin
-        function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type,
-                                     args::Annotation...)
+        function triple_forward!(::typeof(IB.$f), args::Tuple)
             flags, α = args[1:$nflags], args[$nflags + 1]
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
-            triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, precision_algorithm(args))
+            values_for = $(f === :sycong! ? :sycong_forward_values : :chain_values)
+            triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, precision_algorithm(args),
+                            values_for)
             finish_primal(() -> IB.$f(map(value, args)...))
+            return nothing
+        end
+        function EnzymeRules.forward(config::Fwd1, ::Const{typeof(IB.$f)}, ::Type,
+                                     args::Annotation...)
+            C = args[$nflags + 3 + $narrays]
+            if $(f === :sycong!) && C isa Dup
+                # Keep the matrix computations out of Enzyme's inference
+                # of the rule while retaining the exact return annotation.
+                Base.inferencebarrier(triple_forward!)(IB.$f, args)::Nothing
+            else
+                triple_forward!(IB.$f, args)
+            end
             return forward_return(config, C)
         end
         function EnzymeRules.augmented_primal(config::Rev1, ::Const{typeof(IB.$f)},

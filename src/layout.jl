@@ -213,6 +213,16 @@ const CanonicalSource = Union{Matrix{<:BlasFloat},
                               SubArray{<:BlasFloat,2,<:Union{Matrix,PointerMatrix},
                                        <:Tuple{UnitRangeIndex,UnitRangeIndex}}}
 
+# With stepped rows the product drivers already handle signed strides.
+# Give the columns an explicit step too, so that a unit range and a step
+# range share a driver. Keep the original parent and both index offsets.
+@inline product_view(A::AbstractMatrix) = A
+@inline function product_view(A::SubArray{T,2,Matrix{T},I}) where {
+    T<:BlasFloat,I<:Tuple{StepRange{Int,Int},UnitRangeIndex}}
+    rows, cols = parentindices(A)
+    return @inbounds view(parent(A), rows, first(cols):1:last(cols))
+end
+
 """
     canonical_matrix(A) -> AbstractMatrix
     canonical_matrix(p::Ptr{T}, m, n, ld) -> CanonicalMatrix{T}
