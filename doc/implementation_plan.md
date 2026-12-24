@@ -281,8 +281,23 @@ explicit algorithm or an explicit `Fast` choice.
   1024), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
   1.6 to 2.8 for the single-precision types. Repeat the tuned records of
   `Float64` and `ComplexF64` with 8 callers, which were outside the drift
-  threshold. Measure the cases held in L1 with 16 callers pinned to logical
-  CPUs: their times have two modes. `tuned_profile(Float64)` chose two
+  threshold. Repeat the cases held in L1 with the busy period of the rounds
+  and with pinned callers (`JULIA_EXCLUSIVE=1`): in that record their
+  rounds could end before the cores had left their lowest clock frequency
+  ([measurements](../bench/results/2026-12-24_xeon_caller_remedies/README.md#busy-period-of-the-timed-rounds)),
+  the L1 ratios hold that mode where both passes of a backend had it, and
+  callers that are not pinned keep slow results in 1 to 3% of the calls with
+  the busy period. The cause of those is not measured, nor the busy period
+  that removes them (0.1 s left none in 80 calls).
+  The rounds of that record also ended before the clock frequency falls
+  under sustained 512-bit arithmetic: `gemm!` of order 128 takes 5 to 12%
+  longer after the busy period with 8 and 16 callers, and `gemm!` of order
+  32 takes 5% longer with 16, for InnerBLAS and for MKL. Only 23 `Float64`
+  cases were compared with and without the period; repeat the record with
+  it before a time of the current harness is compared with one of that
+  record. The calibration of the harness starts its callers without a busy
+  period; measure whether its results with several callers have the modes.
+  `tuned_profile(Float64)` chose two
   row-block parameters of the unpacked tile in four processes.
 - Real `symv!` takes 1.2 to 1.7 times the time of MKL on the lower triangle
   for `Float64` at orders 17 to 384 on the Xeon W-2145, 1.1 to 1.6 times for

@@ -242,18 +242,53 @@ without four `Float64` and `Float32` cases of order 32 with 16 callers
 (1.74 to 2.90, with `Fast()` at 0.75 to 1.37). They belong to the two
 timing modes of the next section.
 
-## Two timing modes of small cases with 16 callers
+## Two timing modes of small cases
 
-With 16 callers a case held in L1 has two timing modes: the slowest
-caller takes about twice as long in one as in the other, and the mode can
-change between the two passes of one backend. `Float64` `trmm!` of 32 × 32
-(left, lower, T) took 4.2 µs in one pass of `Fast()` and 10.1 µs in the
-other, 3.1 and 6.8 µs with MKL and 4.4 and 8.4 µs with OpenBLAS. The
-smaller pass hides the slow mode unless both passes have it: the tuned
-profile took 7.7 and 7.6 µs here, and 6.3 µs in both passes on the right
-side, where MKL took 2.2 and 5.1 µs. These ratios (2.5 and 2.9) do not
-compare the algorithms. With 8 callers the two passes of this case agree
-within 1% for `Fast()` and for the tuned profile.
+A case held in L1 has two timing modes in this record: the slowest caller
+takes two to three times as long in one as in the other, and the mode can
+change between the two passes of one backend. With 16 callers, `Float64`
+`trmm!` of 32 × 32 (left, lower, T) took 4.2 µs in one pass of `Fast()` and
+10.1 µs in the other, 3.1 and 6.8 µs with MKL and 4.4 and 8.4 µs with
+OpenBLAS. The smaller pass hides the slow mode unless both passes have it:
+the tuned profile took 7.7 and 7.6 µs here, and 6.3 µs in both passes on
+the right side, where MKL took 2.2 and 5.1 µs. These ratios (2.5 and 2.9)
+do not compare the algorithms. With 8 callers the two passes of this case
+agree within 1% for `Fast()` and for the tuned profile.
+
+The slow results have two causes. The first is a low clock frequency of
+the cores. The harness of `84ea321f` started the callers of a case on
+threads that had slept and timed the first round directly after one
+warm-up round, so the 20 rounds of a case of a few microseconds could end
+before the cores had left their lowest frequency. The
+[record of December 24](../2026-12-24_xeon_caller_remedies/README.md#busy-period-of-the-timed-rounds)
+reproduces this mode with 8 and with 16 pinned callers, for `Fast()` and
+for MKL, at 3.0 times the usual time, and on the path of this record in 12
+of 88 results of cases held in L1. It needs neither two callers on one core
+nor callers that are not pinned, and pinned callers have no slow result
+when every caller runs the case for 30 ms before its first timed round,
+which the harness does since `3e3c5926`. The second cause belongs to
+callers that are not pinned, as in this record: `gemm!` of order 32 then
+also has results near 1.6 to 1.8 and 3.3 to 3.6 times the usual time, and
+with that busy period 1 to 3% of the calls after 0.1 s or more of sleep
+stay at 1.5 to 1.9 times. This cause was not measured further.
+
+In this record the two passes of a backend differ by more than 1.5 for 59
+of the 772 pairs of results of cases held in L1 with 16 callers and for 18
+of 772 with 8 callers, and for 2 of 1552 of the cases held in L2 with
+either caller count (`summarize.py` prints the counts). A ratio of this
+record holds a slow mode where both passes of one of its two backends have
+it.
+
+The rounds without a busy period also end before the processor lowers its
+clock frequency under sustained 512-bit arithmetic, which takes about 3 ms
+from the start of the callers. `gemm!` of 128 × 128 with 128 inner steps
+for `Float64` takes 5 to 12% longer after a busy period than in such
+rounds, with 8 and with 16 callers, and more for MKL than for `Fast()`:
+their ratio is 1.05 to 1.06 without the period and 0.99 to 1.04 with it.
+The times of this record are those of callers that use a kernel briefly
+after idle. Of the other 22 `Float64` cases that the record of December 24
+repeated on the path of this record with 16 callers, none has this
+difference.
 
 | Callers | Type | `innerblas-fast` | `innerblas-tuned` | `openblas` | `mkl` |
 |--:|:--|--:|--:|--:|--:|
@@ -268,6 +303,9 @@ within 1% for `Fast()` and for the tuned profile.
 
 The table gives the geometric mean, and in parentheses the maximum, of the
 larger over the smaller time of a case in the two passes of one backend.
+`summarize.py` also prints the count of the pairs of passes that differ by
+more than 1.5 and the spread between the callers of a result: the
+slowest-caller minimum over the least time of any call, by cache level.
 
 ## 16 callers against 8
 
@@ -320,7 +358,13 @@ the threshold.
 
 - One machine with AVX-512 code. One build of the package image.
 - The callers of one job are not pinned to logical CPUs. With 16 callers
-  two callers share a core, and the times of small cases have two modes.
+  two callers share a core. Callers that are not pinned add slow results
+  to the times of small cases, also when the rounds have a busy period.
+- The rounds of a case started without a busy period, so the times of
+  cases held in L1 have two modes (section "Two timing modes of small
+  cases"), and a case whose 20 rounds end within about 3 ms was timed
+  before the clock frequency falls under 512-bit arithmetic: `gemm!` of
+  order 128 for `Float64` is 5 to 12% faster here than after a busy period.
 - Other work on the machine stayed below 0.75 cores during a job, not at
   zero.
 - 9 records with 8 callers are outside the drift threshold, among them all

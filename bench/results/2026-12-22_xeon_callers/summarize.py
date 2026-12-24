@@ -39,6 +39,7 @@ KERNELS = ["gemm!", "gemmt!", "symm!", "hemm!", "syrk!", "herk!", "syr2k!", "her
 CASE = ["kernel", "m", "n", "k", "side", "uplo", "trans", "transA", "transB", "diag",
         "alpha", "beta", "stride", "offset", "cache", "batch", "level", "input_index"]
 LEVEL = CASE.index("level")
+LEVELS = ["L1", "L2", "L3", "memory"]
 
 
 def gmean(values):
@@ -255,6 +256,42 @@ def main():
                           if len(v) == 2]
                 cells.append(f"{gmean(spread):.3f} ({max(spread):.2f})")
             print(f"| {callers} | {typ} | " + " | ".join(cells) + " |")
+
+    print("\nPairs of passes of one case and backend that differ by more than 1.5, of all")
+    print("pairs, by the level that holds the operands.\n")
+    print("| callers | " + " | ".join(LEVELS) + " |")
+    print("|--:|" + "--:|" * len(LEVELS))
+    for callers in (8, 16):
+        apart = collections.Counter()
+        pairs = collections.Counter()
+        for (count, _, _), cases in passes.items():
+            for case, v in cases.items():
+                if count == callers and len(v) == 2:
+                    pairs[case[LEVEL]] += 1
+                    apart[case[LEVEL]] += max(v) / min(v) > 1.5
+        print(f"| {callers} | " + " | ".join(
+            f"{apart[level]}/{pairs[level]}" if pairs[level] else "–" for level in LEVELS) + " |")
+
+    print("\n## The spread between callers\n")
+    print("Geometric mean of the slowest-caller minimum over the least time of any call of a")
+    print("row, and the share of the rows above 1.10, by the level that holds the operands. A")
+    print("dash is a level without rows.\n")
+    print("| callers | level | " + " | ".join(BACKENDS) + " |")
+    print("|--:|:--|" + "--:|" * len(BACKENDS))
+    callers_spread = collections.defaultdict(list)
+    for r in records:
+        for row in r["rows"]:
+            if not row.get("placement_sensitive"):
+                callers_spread[(r["callers"], row["level"], r["backend"])].append(
+                    row["seconds_slowest_min"] / row["seconds_min"])
+    for callers in (8, 16):
+        for level in LEVELS:
+            cells = []
+            for b in BACKENDS:
+                spread = callers_spread[(callers, level, b)]
+                above = sum(x > 1.10 for x in spread) / max(len(spread), 1)
+                cells.append(f"{gmean(spread):.3f} ({100 * above:.0f}%)" if spread else "–")
+            print(f"| {callers} | {level} | " + " | ".join(cells) + " |")
 
 
 if __name__ == "__main__":

@@ -605,6 +605,17 @@ warm-up round, and a caller that is ready spins at the barrier. A Julia
 thread without work sleeps, and a core that was idle can run below its full
 clock frequency for longer than all rounds of a case of a few microseconds
 take; the minimum over the rounds is then a time at the lower frequency.
+On a Xeon W-2145 that was three times the usual time of a `gemm!` of order
+32 in 143 of 240 calls with 8 pinned callers after 10 ms or more of sleep,
+and in none with the busy period
+([measurements](results/2026-12-24_xeon_caller_remedies/README.md#busy-period-of-the-timed-rounds)).
+Callers that are not pinned kept slow results in 1 to 3% of the calls with
+the busy period there: pin the callers (`JULIA_EXCLUSIVE=1`) for cases of a
+few microseconds. The busy period also puts the timed rounds after the
+time in which a processor lowers its clock frequency under sustained wide
+vector arithmetic. On that machine `gemm!` of order 128 takes 5 to 12%
+longer after it than in 20 rounds that end within 3 ms of the start, so
+times with and without a busy period are not comparable.
 `--busy-seconds=0` starts the timed rounds directly after the warm-up round.
 A row of the policies `rounds` and `composed-rounds` stores `busy_seconds`.
 A row without the field was measured without a busy period, and the report
