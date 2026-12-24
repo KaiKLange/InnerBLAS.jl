@@ -273,3 +273,117 @@ end
     @test concurrent_results_match(call, () -> (fill(NaN, 40, 25), zeros(UInt8, bytes)),
                                    (A, B))
 end
+
+@testitem "gemm!: Packed tiles of several vectors on padded column groups" tags = [:products] setup = [
+    TestUtils, PackedCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(118)
+    threads = BLAS.get_num_threads()
+    BLAS.set_num_threads(1)
+    # The tiles of the profile `:avx512`, of four vectors by six columns for
+    # a real type and of two for a complex one, with blocks that are not
+    # multiples of the tile. The tile of the last columns of `C` covers six
+    # columns for every `n`, and stores the existing ones: the bits are those
+    # of the reference kernel by blocks for a matrix, for columns twice the
+    # leading dimension apart, for columns in reverse order and for rows two
+    # elements apart, and every other element of the parent keeps its bits.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = 64 ÷ sizeof(real(T))
+        alg = T <: Real ? IB.Packed{W,4,6,2}(4W + 2, 7, 11) : IB.Packed{W,2,6,1}(2W + 2, 7, 11)
+        MR, NR = (T <: Real ? 4W : 2W), 6
+        F = real(T)
+        flags = T <: Real ? ('N', 'T') : ('N', 'T', 'C')
+        scalars = Any[(F(0.7), zero(F)), (F(-1.3), one(F)), (F(0.4), F(-2.1))]
+        T <: Complex && push!(scalars, (T(0.3 - 1.1im), zero(T)), (F(0.8), T(-0.5 + 0.9im)),
+                              (T(-1.2 + 0.4im), F(0.6)))
+        # The rows include those of a padded tile of three vectors.
+        for m in unique([0:(W + 1); 2W + 1; 3W - 1; MR - 1; MR; MR + 1; 2MR + 3; 3MR]),
+            n in 0:(3NR), k in (0, 1, alg.kc - 1, alg.kc + 1)
+
+            pairs = (m, n) == (MR + 1, NR + 2) ? [(ta, tb) for ta in flags for tb in flags] :
+                    [(rand(rng, flags), rand(rng, flags))]
+            for (ta, tb) in pairs
+                α, β = rand(rng, scalars)
+                A = test_randn(rng, T, op_dims(ta, m, k)...)
+                B = test_randn(rng, T, op_dims(tb, k, n)...)
+                P0 = iszero(β) ? nan_filled(T, 2m + 1, 2n + 2) : test_randn(rng, T, 2m + 1, 2n + 2)
+                ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+                for region in ((1:m, 1:n), (1:m, 1:2:(2n)), (1:m, n:-1:1), (1:2:(2m), 1:n))
+                    expected = blocked_reference(ta, tb, α, A, B, β, P0[region...], alg.kc)
+                    P = copy(P0)
+                    IB.gemm!(ta, tb, α, A, B, β, view(P, region...), ws, alg)
+                    @test bits_equal(P[region...], expected)
+                    P[region...] .= P0[region...]
+                    @test bits_equal(P, P0)
+                end
+                # BLAS at one thread, within the rounding of `k + 2` operations.
+                (iszero(β) || k == 0) && continue
+                C0 = P0[1:m, 1:n]
+                C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
+                library = BLAS.gemm!(ta, tb, T(α), A, B, T(β), copy(C0))
+                scale = abs(α) .* (abs.(op_matrix(ta, A)) * abs.(op_matrix(tb, B))) .+
+                        abs(β) .* abs.(C0)
+                @test all(abs.(C .- library) .<= 8 * (k + 2) * eps(F) .* scale)
+            end
+        end
+    end
+    BLAS.set_num_threads(threads)
+end
+
+@testitem "rank-k and symmetric products: Packed tiles of several vectors on padded column groups" tags = [
+    :products] setup = [TestUtils, PackedCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(119)
+    # The same tiles in the packed drivers of the products of a triangle and
+    # of the products with a symmetric or Hermitian operand. Their tiles of
+    # the last columns, and the tiles on the diagonal of a triangle, store a
+    # range of rows per column that is empty for some columns. The bits are
+    # those of the tile of one vector with the same blocks of the inner
+    # dimension, and for `syrk!` and `herk!` within one block those of the
+    # reference kernel.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = 64 ÷ sizeof(real(T))
+        wide = T <: Real ? IB.Packed{W,4,6,2}(4W + 2, 7, 11) : IB.Packed{W,2,6,1}(2W + 2, 7, 11)
+        single = IB.Packed{W,1,6,1}(W + 2, 7, 11)
+        MR, NR = (T <: Real ? 4W : 2W), 6
+        F = real(T)
+        ws = zeros(UInt8, 1 << 20)
+        for n in [0:(3NR); MR + 1], k in (1, wide.kc - 1, wide.kc + 1), uplo in ('U', 'L'),
+            (α, β) in ((F(0.7), zero(F)), (F(-1.3), F(0.4)))
+
+            A, B = test_randn(rng, T, n, k), test_randn(rng, T, n, k)
+            At = permutedims(A)
+            C0 = iszero(β) ? nan_filled(T, n, n) : test_randn(rng, T, n, n)
+            calls = Any[alg -> IB.syrk!(uplo, 'N', α, A, β, copy(C0), ws, alg),
+                        alg -> IB.syrk!(uplo, 'T', α, At, β, copy(C0), ws, alg),
+                        alg -> IB.herk!(uplo, 'N', α, A, β, copy(C0), ws, alg),
+                        alg -> IB.syr2k!(uplo, 'N', α, A, B, β, copy(C0), ws, alg),
+                        alg -> IB.her2k!(uplo, 'N', α, A, B, β, copy(C0), ws, alg),
+                        alg -> IB.gemmt!(uplo, 'N', 'T', α, A, B, β, copy(C0), ws, alg)]
+            for call in calls
+                @test bits_equal(call(wide), call(single))
+            end
+            if k < wide.kc
+                @test bits_equal(calls[1](wide),
+                                 IB.syrk!(uplo, 'N', α, A, β, copy(C0), IB.Reference()))
+                @test bits_equal(calls[2](wide),
+                                 IB.syrk!(uplo, 'T', α, At, β, copy(C0), IB.Reference()))
+                @test bits_equal(calls[3](wide),
+                                 IB.herk!(uplo, 'N', α, A, β, copy(C0), IB.Reference()))
+            end
+            for m in (3, MR + 1), side in ('L', 'R')
+                order = side == 'L' ? m : n
+                S, D = test_randn(rng, T, order, order), test_randn(rng, T, m, n)
+                E0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+                for f in (IB.symm!, IB.hemm!)
+                    @test bits_equal(f(side, uplo, α, S, D, β, copy(E0), ws, wide),
+                                     f(side, uplo, α, S, D, β, copy(E0), ws, single))
+                end
+            end
+        end
+    end
+end

@@ -46,6 +46,10 @@ const WORKSPACE = zeros(UInt8, 1 << 25)
 workspace(bytes) = view(WORKSPACE, 1:bytes)
 with_ws(f, ws, args...) = ws === nothing ? f(args...) : f(args..., ws)
 algorithms() = SWEEP ? (nothing, IB.Fast()) : (nothing,)
+function padded_tile(::Type{T}) where {T}
+    W = 64 ÷ sizeof(real(T))
+    return T <: Real ? IB.Packed{W,4,6,2}(4W + 2, 5, 7) : IB.Packed{W,2,6,1}(2W + 2, 5, 7)
+end
 call(f, alg, args...) = alg === nothing ? f(args...) : f(args..., alg)
 
 # Orders around the vector widths and the blocks of rows of the default
@@ -173,8 +177,12 @@ if FAMILY in ("all", "rank_products")
     for T in TYPES, n in LEVEL3_ORDERS, uplo in ('U', 'L')
         fits(T, n) || continue
         C0 = triangle_values(T, n)
-        for k in (1, 7, 33), β in (0.0, -1.5), alg in algorithms(),
+        # The packed tile of the profile `:avx512`, of several vectors by six
+        # columns, needs a workspace: its tiles on the diagonal and on the
+        # last columns store a range of rows per column, empty for some.
+        for k in (1, 7, 33), β in (0.0, -1.5), alg in (algorithms()..., padded_tile(T)),
             bytes in (nothing, 1 << 25)
+            alg isa IB.Packed && bytes === nothing && continue
             ws = bytes === nothing ? nothing : workspace(bytes)
             calls = Any[]
             for trans in ('N', T <: Complex ? 'C' : 'T')

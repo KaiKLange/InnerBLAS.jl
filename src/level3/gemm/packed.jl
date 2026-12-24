@@ -20,7 +20,9 @@
 # the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
 # partial micro-panel with the tiles of its edges. The tiles of the edges read
 # only existing A rows through masks. Column edges normally read all NR
-# columns and store only existing columns. An exact edge tile reads only
+# columns and store only existing columns; on x86-64 the store executes
+# nothing at the addresses of the other columns, which lie outside `C`
+# (`skips_dead_columns`). An exact edge tile reads only
 # the live columns of a six-column panel. Rank-k diagonal
 # tiles also read full A micro-panels. Both panels are zero-padded
 # (`pad_a!`, `pad_b!`). Zero padding

@@ -1425,6 +1425,51 @@ with the values of two columns; so does the store with a complex scalar,
 whose column stores are calls. Other architectures keep the order of the
 columns.
 
+A tile that stores a range of rows per column (`gemm_tile_lanes!`) can have
+columns without a row. The packed drivers cover the last columns of `C` with
+a tile of all `NR` columns that reads the zeros of a partial micro-panel:
+`gemm!` for every tile without an exact edge (several vectors or steps, or
+a column count other than 6, and on AArch64 outside its exact rules), and
+the products of a triangle (`syrk!`, `herk!`, `syr2k!`, `her2k!`, `gemmt!`)
+for every tile. The columns after the last column of `C` have no row, and
+their addresses lie outside `C`: after its last element, or elsewhere in
+the parent of a view whose columns are further apart or in reverse order.
+A tile on the diagonal of a triangle has columns without a row inside `C`.
+A masked load or store without a lane reads and writes nothing and raises
+nothing at any address, but on x86-64 its time depends on the page at that
+address: when no memory backs the page (memory never written, or released
+to the system), when the page is inaccessible, or when it is marked free
+(`MADV_FREE`), the operation is 5 to 40 times slower than on a page in use.
+A store that executes these operations makes the time of a product of few
+columns depend on what the allocator places after `C`. On x86-64 the store
+into columns with unit stride therefore tests the last column of the tile
+(`skips_dead_columns`, `column_store_code`). If it has a row, the store
+executes every column: the columns of the tile without a row then lie
+inside `C`. If it has none, a second store ends at the last column with a
+row (`padded_column_store`): it executes the columns up to that one in the
+order of the first store, and nothing at the addresses of the columns after
+it. The second store tests once per column, before the values of the
+column, whether that column or a later one has a row, and each branch of
+the test holds the stores that are due there, so that the stores of a
+column use the masks of its values. With a second test before the stores
+of a column the masks are computed twice: `Float32` products with the tile
+of 4 vectors of 16 lanes then take 2 to 5% longer than with the store of
+every column when 4 of the 6 columns of the padded tile exist and 7 to 10%
+when 5 exist. With the tests of the second store in the one store of a
+tile, rank-k products of orders 6 to 100, most of whose tiles have a row in
+the last column, take 2 to 6% longer. A complex tile of several vectors,
+whose store is column by column, and the store with a complex scalar
+execute nothing for a column without a row. The stored elements and their
+operations do not change, so the bits are those of the store that executes
+every column; the choice is an argument of the store, and the tests run both
+on every architecture. Other architectures execute the masked operations of
+every column: LLVM expands them into a test per lane there, and the choice
+is not measured. A limit remains for every masked edge of rows, in every
+tile and driver: a masked vector that starts in the last rows of `C` covers
+up to `W - 1` elements after them, in the last column of `C` elements after
+its end. If those lie on such a page, the load and the store of that vector
+take the longer time.
+
 `Vectorized{W,U}` is another association, an explicit algorithm: each element
 of `C` is an element of the `'T'` or `'C'` form of the vectorized `gemv!`, the
 stored matrix of `gemv!` holding the rows of `op(A)` as its columns (`A`

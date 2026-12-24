@@ -160,7 +160,10 @@ end
 
 `gemm_tile!` that stores, in column `q` of the tile, only its rows
 `lanes[q][1], ..., lanes[q][2]`, counted over its `R` vectors, by masks; an
-empty range stores nothing in that column. All `R W` rows of `A` and `NR`
+empty range stores nothing in that column, and on x86-64 the store into
+columns with unit stride executes no load and no store at the addresses of
+the columns after the last column whose range is not empty, which can lie
+outside `C` (`skips_dead_columns`). All `R W` rows of `A` and `NR`
 columns of `B` are read, or with `rows`, `(R - 1) W < rows <= R W`, only the
 first `rows` rows of `A`: by masked loads of the last vector from a column
 panel, and from a row panel by loading row `rows` of a vector again in the
@@ -196,6 +199,10 @@ end
 # first `rows`, or for a tile on a diagonal block a range of lanes per column.
 @inline column_rows(rows::Union{Nothing,Int}, j::Int) = rows
 @inline column_rows(lanes::Tuple, j::Int) = lanes[j]
+# Whether a store covers an element of column `j` of the tile: a range of
+# lanes can be empty.
+@inline stores_column(::Union{Nothing,Int}, j::Int) = true
+@inline stores_column(lanes::Tuple, j::Int) = lanes[j][1] <= lanes[j][2]
 # The rows of vector `r` of a tile among its first `rows` rows or its rows
 # `first, ..., last`, which count the rows of all `R` vectors of the tile, as
 # lanes of the vector.
@@ -444,35 +451,133 @@ end
 # columns, which is not measured there. `parts` states a complex tile,
 # whose accumulators are vectors of real and of imaginary parts.
 orders_masked_stores(R::Int, parts::Bool) = Sys.ARCH === :x86_64 && (R == 1 || !parts)
-# The body of `column_store!` in that order. The elements and their
-# operations are those of `store_rows!`.
-function masked_column_store(W::Int, R::Int, NR::Int, parts::Bool)
-    values, stores = Vector{Expr}[], Vector{Expr}[]
+# Whether a store by ranges of lanes into columns with unit stride executes
+# no load and no store at the addresses of the columns after the last column
+# whose range is not empty. A tile that pads the last columns of `C` has
+# such columns after the last column of `C`, and their addresses lie outside
+# `C`. A masked load or store without a lane reads and writes nothing and
+# raises nothing, but on x86-64 it takes 11 to 13 ns on a Xeon W-2145 when no
+# memory backs the page at its address or the page is inaccessible, and 5 to
+# 6 ns when the page is marked free (`MADV_FREE`), against 0.3 to 1.1 ns
+# otherwise. The store then tests the last column of the tile: if it has
+# lanes, the store is the one that executes every column, whose columns
+# without lanes lie inside `C` (the columns before a diagonal block); if
+# not, a second store ends at the last column with lanes
+# (`padded_column_store`). With the tests of the second store in the one
+# store of a tile, rank-k products of small orders take longer: most of
+# their tiles have lanes in the last column. A skipped column stores
+# nothing, so the bits do not depend on the choice.
+# Other architectures keep the masked operations of every column: LLVM
+# expands them into a test per lane there, and the choice is not measured.
+skips_dead_columns(arch::Symbol=Sys.ARCH) = arch === :x86_64
+# The values and the stores of the columns of a tile by masked vectors: the
+# elements and their operations are those of `store_rows!`.
+function masked_column_statements(W::Int, R::Int, NR::Int, parts::Bool)
+    values, stores = Expr[], Expr[]
     for j in 1:NR
-        push!(values, Expr[])
-        push!(stores, Expr[])
+        finishes, puts = Expr[], Expr[]
         for r in 1:R
             v = Symbol(:v_, j, :_, r)
             acc = parts ? (:(accs[1][$j][$r]), :(accs[2][$j][$r])) : (:(accs[$j][$r]),)
             place = (:(tile_column(c, $j)), (r - 1) * W + 1,
                      :(vector_rows(column_rows(rows, $j), Val(R), $r, W)))
-            push!(values[j], :($v = finish_rows(Val(W), α, β, $(place...), $(acc...))))
-            push!(stores[j], :(put_rows!(Val(W), $(place...), $v)))
+            push!(finishes, :($v = finish_rows(Val(W), α, β, $(place...), $(acc...))))
+            push!(puts, :(put_rows!(Val(W), $(place...), $v)))
         end
+        push!(values, Expr(:block, finishes...))
+        push!(stores, Expr(:block, puts...))
     end
+    return values, stores
+end
+# The statements of `column_store!` in the order of `orders_masked_stores`.
+# With `skip`, the statements end at the last column whose range of lanes is
+# not empty (`padded_column_store`).
+function masked_column_store(W::Int, R::Int, NR::Int, parts::Bool, skip::Bool)
+    values, stores = masked_column_statements(W, R, NR, parts)
+    skip && return padded_column_store(values, stores, R > 1)
     body = Expr[]
     if R == 1
-        append!(body, reduce(vcat, values), reduce(vcat, stores))
+        append!(body, values, stores)
     else
         for j in 1:NR
-            append!(body, values[j])
-            j > 1 && append!(body, stores[j - 1])
+            push!(body, values[j])
+            j > 1 && push!(body, stores[j - 1])
         end
-        append!(body, stores[NR])
+        push!(body, stores[NR])
+    end
+    return Expr(:block, body...)
+end
+# The statements of `masked_column_store` that execute the columns up to the
+# last one with lanes, in the order of the statements of every column, and
+# nothing for the columns after it. `tail_j` states that column `j` or a
+# later one has lanes (`stores_column`). The test of `tail_j` precedes the
+# values of column `j`, and each of its two branches holds the stores that
+# are due there: with `lagged` the stores of the column before, and without
+# it, after the last value, the stores of every column. A store thus follows
+# the values of its column on one path and uses their masks. With one test
+# before the values of a column and another before its stores, the masks
+# are computed twice, which costs 3 to 10% of a Float32 product of 16 or 17
+# columns by the tile of 4 vectors of 16 lanes on a Xeon W-2145.
+function padded_column_store(values::Vector{Expr}, stores::Vector{Expr}, lagged::Bool)
+    NR = length(values)
+    tail(j) = Symbol(:tail_, j)
+    tails = Expr[:($(tail(NR)) = stores_column(rows, $NR))]
+    for j in (NR - 1):-1:1
+        push!(tails, :($(tail(j)) = stores_column(rows, $j) | $(tail(j + 1))))
+    end
+    # The statements after the values of the columns before `j`.
+    function rest(j::Int)
+        due = lagged ? stores[max(j - 1, 1):(j - 1)] : stores[1:(j - 1)]
+        j > NR && return Expr(:block, due...)
+        after = lagged ? due : Expr[]
+        return Expr(:if, tail(j), Expr(:block, values[j], after..., rest(j + 1)),
+                    Expr(:block, due...))
+    end
+    return Expr(:block, tails..., rest(1))
+end
+# The statements of `column_store!` column by column, each vector by
+# `store_rows!`. With `skip`, a column whose range of lanes is empty
+# executes nothing.
+function column_store_body(W::Int, R::Int, NR::Int, parts::Bool, skip::Bool)
+    columns = map(1:NR) do j
+        stores = map(1:R) do r
+            acc = parts ? (:(accs[1][$j][$r]), :(accs[2][$j][$r])) : (:(accs[$j][$r]),)
+            :(store_rows!(lay, Val(W), α, β, tile_column(c, $j), $((r - 1) * W + 1),
+                          vector_rows(column_rows(rows, $j), Val(R), $r, W), $(acc...)))
+        end
+        skip ? Expr(:if, :(stores_column(rows, $j)), Expr(:block, stores...)) :
+        Expr(:block, stores...)
+    end
+    return quote
+        lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
+        $(columns...)
+    end
+end
+# The statements of the store of a tile into the panel type `c` for the type
+# `rows`: by masked vectors in the order of `orders_masked_stores` or column
+# by column.
+store_statements(W::Int, R::Int, NR::Int, parts::Bool, c::Type, rows::Type, skip::Bool) =
+    c <: ColumnPanel && !(rows <: Nothing) && orders_masked_stores(R, parts) ?
+    masked_column_store(W, R, NR, parts, skip) : column_store_body(W, R, NR, parts, skip)
+# The body of `column_store!`. With `skips`, a store by ranges of lanes into
+# columns with unit stride whose last column has no lanes is the store that
+# executes nothing for the columns without lanes after the last column with
+# lanes.
+function column_store_code(W::Int, R::Int, NR::Int, parts::Bool, c::Type, rows::Type,
+                           skips::Bool)
+    body = store_statements(W, R, NR, parts, c, rows, false)
+    if skips && c <: ColumnPanel && rows <: Tuple
+        body = quote
+            if stores_column(rows, $NR)
+                $body
+            else
+                $(store_statements(W, R, NR, parts, c, rows, true))
+            end
+        end
     end
     return quote
         $(Expr(:meta, :inline))
-        $(body...)
+        $body
         return nothing
     end
 end
@@ -506,25 +611,14 @@ end
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T,
                          c::Union{ColumnPanel{<:Real},ColumnAddress{<:Real}}, accs::Tuple,
                          rows) where {W,R,NR,T<:Real} =
-    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows, Val(skips_dead_columns()))
+# The store of the tile by columns (`column_store_code`). `S` states whether
+# a store by ranges of lanes into columns with unit stride skips the columns
+# without lanes of a tile whose last column has none (`skips_dead_columns`);
+# it is an argument so that both stores can run on every architecture.
 @generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::OutputPanel{<:Real},
-                               accs::Tuple, rows) where {W,R,NR,T<:Real}
-    c <: ColumnPanel && !(rows <: Nothing) && orders_masked_stores(R, false) &&
-        return masked_column_store(W, R, NR, false)
-    stores = Expr[]
-    for j in 1:NR, r in 1:R
-        values = (:(accs[$j][$r]),)
-        push!(stores, :(store_rows!(lay, Val(W), α, β, tile_column(c, $j),
-                                    $((r - 1) * W + 1),
-                                    vector_rows(column_rows(rows, $j), Val(R), $r, W),
-                                    $(values...))))
-    end
-    return quote
-        $(Expr(:meta, :inline))
-        lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
-        $(stores...)
-        return nothing
-    end
+                               accs::Tuple, rows, ::Val{S}) where {W,R,NR,T<:Real,S}
+    return column_store_code(W, R, NR, false, c, rows, S)
 end
 
 # The store of a vector of the tile (`store_block!`), and with `rows` of its
@@ -622,7 +716,7 @@ end
                             accs::Tuple, rows) where {W,R,NR,P,T}
     if P * sizeof(real(T)) < 32 || (T <: Complex && P < W && P < 8) ||
        2last_row(rows, R * W) < P || 2stored_columns(rows, NR) < P
-        column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+        column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows, Val(false))
     else
         transposed_store!(Val(W), Val(R), Val(NR), Val(P), α, β, c, accs, rows)
     end
@@ -807,32 +901,28 @@ end
 # per column to limit duplication of the four scalar-kind combinations.
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
                          c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
-    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows, Val(skips_dead_columns()))
 @generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
-                               c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR}
-    c <: ColumnPanel && !(rows <: Nothing) && orders_masked_stores(R, true) &&
-        return masked_column_store(W, R, NR, true)
-    stores = Expr[]
-    for j in 1:NR, r in 1:R
-        values = (:(accs[1][$j][$r]), :(accs[2][$j][$r]))
-        push!(stores, :(store_rows!(lay, Val(W), α, β, tile_column(c, $j),
-                                    $((r - 1) * W + 1),
-                                    vector_rows(column_rows(rows, $j), Val(R), $r, W),
-                                    $(values...))))
-    end
-    return quote
-        $(Expr(:meta, :inline))
-        lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
-        $(stores...)
-        return nothing
-    end
+                               c::OutputPanel{<:Complex}, accs::Tuple, rows,
+                               ::Val{S}) where {W,R,NR,S}
+    return column_store_code(W, R, NR, true, c, rows, S)
 end
-@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::Number,
-                                  c::OutputPanel{<:Complex}, accs::Tuple,
-                                  rows) where {W,R,NR}
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::Number,
+                         c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
+    scalar_column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows,
+                         Val(skips_dead_columns()))
+# The store with a complex scalar, by a call per column. With `S`, a store by
+# ranges of lanes into columns with unit stride makes no call for a column
+# without lanes.
+@inline function scalar_column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::Number,
+                                      c::OutputPanel{<:Complex}, accs::Tuple, rows,
+                                      ::Val{S}) where {W,R,NR,S}
     res, ims = accs
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
+    # A type, so that the column call of the other stores keeps its code.
+    skips = Val(S && c isa ColumnPanel && rows isa Tuple)
     ntuple(Val(NR)) do j
+        skips isa Val{true} && !stores_column(rows, j) && return nothing
         col = tile_column(c, j)
         ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
                                         vector_rows(column_rows(rows, j), Val(R), r, W), res[j][r], ims[j][r])),

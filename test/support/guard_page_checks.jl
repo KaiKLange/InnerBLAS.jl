@@ -259,6 +259,39 @@ end
     end
 end
 
+# The packed tiles of the profile `:avx512`, of four vectors by six columns
+# for a real type and of two for a complex one, with C at the guard pages.
+# The tile of the last columns of C covers six columns for every `n`; its
+# store executes nothing at the addresses of the missing columns on x86-64
+# (`IB.skips_dead_columns`) and masked operations without a lane elsewhere,
+# which read and write nothing in either case.
+@testset "guard pages: gemm! outputs of padded tiles of several vectors" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = 64 ÷ sizeof(real(T))
+        rows, NR = (T <: Real ? 4W : 2W), 6
+        alg = T <: Real ? IB.Packed{W,4,6,2}(rows + 2, 5, NR + 1) :
+              IB.Packed{W,2,6,1}(rows + 2, 5, NR + 1)
+        for (m, n, k) in ((rows + 3, NR + 1, W + 3), (rows - 1, 2NR + 1, 3),
+                          (2rows + 1, NR - 1, 7), (1, 1, 1)),
+            (ta, tb) in (('N', 'N'), ('T', 'N')), edge in (:start, :end)
+
+            A0 = guard_values(T, (ta == 'N' ? (m, k) : (k, m))...)
+            B0 = guard_values(T, k, n)
+            C0 = guard_values(T, m, n)
+            α = real(T)(0.5)
+            for β in real(T).((0, -0.25))
+                ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+                expected = IB.gemm!(ta, tb, α, A0, B0, β, copy(C0), ws, alg)
+                @test isequal(expected, IB.gemm!(ta, tb, α, A0, B0, β, copy(C0), IB.Reference()))
+                with_guarded_matrix(C0; edge) do C
+                    IB.gemm!(ta, tb, α, A0, B0, β, C, ws, alg)
+                    @test isequal(C, expected)
+                end
+            end
+        end
+    end
+end
+
 # A triangular matrix with the diagonal 2 and NaN in the other triangle, which
 # is not read.
 function guard_triangle(::Type{T}, uplo, n) where {T}
