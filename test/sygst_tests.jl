@@ -243,6 +243,34 @@ end
     end
 end
 
+@testitem "sygst!, hegst!: the query of Blocked bounds the queries of its trmm! calls" tags = [:compositions] begin
+    const IB = InnerBLAS
+    # For itype 2 and 3 the block of `kb` columns after `before` columns
+    # takes a product from the right and one from the left, of `kb × before`
+    # for the lower triangle and of `before × kb` for the upper one. A real
+    # left product packs above 64 rows and a complex one from
+    # `TRMM_LEFT_PACK_ORDER`, with the blocks that the default algorithm of
+    # `gemm!` gives it, also by a block rule.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (150, 500, 1100, 2200),
+        nb in (16, 64, 200), itype in 2:3
+
+        d = IB.default_algorithm(IB.gemm!, T)
+        p = IB.triangular_product_algorithm(d, T)
+        bytes = IB.hegst_workspace_size(T, itype, n, IB.Blocked(nb, d, d))
+        calls = 0
+        for k in (nb + 1):nb:n
+            kb, before = min(nb, n - k + 1), k - 1
+            calls = max(calls, IB.trmm_workspace_size(T, 'R', kb, before, p),
+                        IB.trmm_workspace_size(T, 'L', kb, before, p),
+                        IB.trmm_workspace_size(T, 'L', before, kb, p),
+                        IB.trmm_workspace_size(T, 'R', before, kb, p))
+        end
+        @test bytes >= calls
+        packs = n > nb + (T <: Real ? 64 : IB.TRMM_LEFT_PACK_ORDER)
+        packs && @test calls > 0
+    end
+end
+
 @testitem "sygst!, hegst!: errors and allocation" tags = [:compositions, :allocation] setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS

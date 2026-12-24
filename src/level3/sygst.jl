@@ -298,7 +298,8 @@ end
 
 # The blocked reduction: the largest of the workspaces of the diagonal blocks
 # and of the calls beside them, at the largest shapes, which bound the
-# others.
+# others; for `trmm!`, with the blocks of the packed algorithm, which bound
+# those of a block rule at every shape (`trmm_shapes_bound`).
 function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                                       alg::Blocked) where {T}
     real(T) <: Union{Integer,ArithmeticInt} && throw_blocked_integer(:hegst!, T)
@@ -310,7 +311,7 @@ function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     p = solve ? alg.solve : triangular_product_algorithm(alg.solve, T)
     for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
         bytes = max(bytes, solve ? trsm_workspace_size(T, s, r, c, p) :
-                           trmm_workspace_size(T, s, r, c, p))
+                           trmm_shapes_bound(T, s, r, c, p))
     end
     # The products multiply by the diagonal block, of order nb at most: an
     # nb × n block from the left and an n × nb block from the right.

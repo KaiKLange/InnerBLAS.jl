@@ -323,7 +323,8 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         lower = op_lower(upper, fa)
         if T <: Real && layout(A, B) isa UnitStride
             if ws !== nothing && fast_trmm_packs(alg, lower, m, n)
-                inner = fast_tiles(alg, default_gemm(T), T).packed
+                inner = trmm_packed_algorithm(fast_tiles(alg, default_gemm(T), T), T, true,
+                                              m, n)
             end
         end
     end
@@ -367,8 +368,8 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     end
     if side_flag(side) && is_blas_type(T) && T <: Real &&
        (fast_trmm_packs(alg, false, m, n) || fast_trmm_packs(alg, true, m, n))
-        bytes = max(bytes, trmm_workspace_size(T, side, m, n,
-                                               fast_tiles(alg, default_gemm(T), T).packed))
+        p = trmm_packed_algorithm(fast_tiles(alg, default_gemm(T), T), T, true, m, n)
+        bytes = max(bytes, trmm_workspace_size(T, side, m, n, p))
     end
     return bytes
 end

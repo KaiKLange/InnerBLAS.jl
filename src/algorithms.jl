@@ -697,8 +697,8 @@ weighted products and the inner roles of the factorizations and
 compositions also accept it; their docstrings state which of `unpacked` and
 `packed` they take.
 
-The fields `triangle_blocks` and `symmetric_blocks` hold block rules
-([`PackedBlocks`](@ref)), which only the keywords of the constructors set:
+The fields `triangle_blocks`, `symmetric_blocks` and `left_blocks` hold block
+rules ([`PackedBlocks`](@ref)), which only the keywords of the constructors set:
 the blocks of rows and columns that the packed driver takes in place of
 `packed.mc` and `packed.nc` where `BySize` selects it for one family of
 products. A call on another route reads no rule: a `symm!` or `hemm!` that
@@ -708,15 +708,20 @@ that the unpacked driver takes. `triangle_blocks` serves `syrk!`, `herk!`,
 `her2k!`, also inside a composition that calls them with this algorithm, for
 an order `n` in the orders of the rule and an inner dimension of at least
 their first order. `symmetric_blocks` serves `symm!` and `hemm!` for both
-dimensions of `C` in the orders of the rule. A rule changes neither `kc`,
-nor the tile, nor a threshold, so every call runs the driver and gives the
-bits that it has without the rule, and the workspace queries, which size the
-blocks of `packed`, hold the blocks of the rule. Without the keywords the
-fields are `PackedBlocks()`, which applies to no product. `gemm!`, `trsm!`,
-`trmm!`, `gemm3!`, the widened products and the weighted products that pack
-the weighted elements take the blocks of `packed`; a weighted product that
-runs `gemmt!` on a weighted copy takes `triangle_blocks`. A [`Packed`](@ref)
-that the caller passes has no rule.
+dimensions of `C` in the orders of the rule. `left_blocks` serves `trmm!` on
+the left, where this algorithm, `Tuned()` or `Fast` with its profile packs
+the product, for both dimensions of `B` in the orders of the rule. A rule
+changes neither `kc`, nor the tile, nor a threshold, so every call runs the
+driver and gives the bits that it has without the rule. The workspace
+queries of the products on a triangle and of the symmetric products size
+the blocks of `packed`, which hold the blocks of the rule;
+[`trmm_workspace_size`](@ref) sizes the blocks of the rule, the workspace
+that the call needs. Without the keywords the fields are `PackedBlocks()`,
+which applies to no product. `gemm!`, `trsm!`, `trmm!` on the right,
+`gemm3!`, the widened products and the weighted products that pack the
+weighted elements take the blocks of `packed`; a weighted product that runs
+`gemmt!` on a weighted copy takes `triangle_blocks`. A [`Packed`](@ref) that
+the caller passes has no rule.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -732,17 +737,18 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     strides::GemmStrides
     triangle_blocks::PackedBlocks
     symmetric_blocks::PackedBlocks
+    left_blocks::PackedBlocks
     # The positional form holds the thresholds; the block rules are keywords.
     function BySize(unpacked::U, packed::P, a_columns::PackThreshold, a_rows::PackThreshold,
                     both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold,
                     rank_k::PackThreshold, rank_k_transposed::PackThreshold,
                     rank_k_small::PackThreshold, strides::GemmStrides;
                     triangle_blocks::PackedBlocks=PackedBlocks(),
-                    symmetric_blocks::PackedBlocks=PackedBlocks()) where {U<:Unpacked,
-                                                                         P<:Packed}
+                    symmetric_blocks::PackedBlocks=PackedBlocks(),
+                    left_blocks::PackedBlocks=PackedBlocks()) where {U<:Unpacked,P<:Packed}
         return new{U,P}(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed,
                         rank_k, rank_k_transposed, rank_k_small, strides, triangle_blocks,
-                        symmetric_blocks)
+                        symmetric_blocks, left_blocks)
     end
 end
 # The form with the type parameters written out: the positional form with
@@ -774,14 +780,15 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
     BySize(unpacked, packed; a_columns, a_rows, both, trsm, trsm_transposed,
            rank_k = a_columns, rank_k_transposed = a_rows,
            rank_k_small = rank_k_transposed, strides = GEMM_NO_STRIDES,
-           triangle_blocks = PackedBlocks(), symmetric_blocks = PackedBlocks())
+           triangle_blocks = PackedBlocks(), symmetric_blocks = PackedBlocks(),
+           left_blocks = PackedBlocks())
 
 The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
 `a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
-the threshold of the positional form without them. `triangle_blocks` and
-`symmetric_blocks` are the block rules ([`PackedBlocks`](@ref)), which the
-positional form with every threshold and the stride thresholds takes as
-keywords as well.
+the threshold of the positional form without them. `triangle_blocks`,
+`symmetric_blocks` and `left_blocks` are the block rules
+([`PackedBlocks`](@ref)), which the positional form with every threshold and
+the stride thresholds takes as keywords as well.
 """
 BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold, trsm::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
@@ -789,9 +796,11 @@ BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::Pac
        rank_k::PackThreshold=a_columns, rank_k_transposed::PackThreshold=a_rows,
        rank_k_small::PackThreshold=rank_k_transposed, strides::GemmStrides=GEMM_NO_STRIDES,
        triangle_blocks::PackedBlocks=PackedBlocks(),
-       symmetric_blocks::PackedBlocks=PackedBlocks()) =
+       symmetric_blocks::PackedBlocks=PackedBlocks(),
+       left_blocks::PackedBlocks=PackedBlocks()) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
-           rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks)
+           rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
+           left_blocks)
 
 # `alg` with the given fields in place of its own. Every other field stays,
 # the block rules included, so a copy with other drivers or thresholds keeps
@@ -804,9 +813,11 @@ with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.pac
             rank_k_transposed::PackThreshold=alg.rank_k_transposed,
             rank_k_small::PackThreshold=alg.rank_k_small, strides::GemmStrides=alg.strides,
             triangle_blocks::PackedBlocks=alg.triangle_blocks,
-            symmetric_blocks::PackedBlocks=alg.symmetric_blocks) =
+            symmetric_blocks::PackedBlocks=alg.symmetric_blocks,
+            left_blocks::PackedBlocks=alg.left_blocks) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
-           rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks)
+           rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
+           left_blocks)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

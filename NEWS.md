@@ -5,13 +5,21 @@
 - `BySize` holds block rules for its packed driver: the public type
   `PackedBlocks` states a block of rows of `op(A)` in bytes, equal blocks of
   columns and the orders of the products that take them. The keywords
-  `triangle_blocks` (`syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`) and
-  `symmetric_blocks` (`symm!`, `hemm!`) of `BySize`, `GemmProfile`,
-  `gemm_profile` and `measure_gemm_profile` set them. The table
-  `PACKED_BLOCKS`, with the accessor `packed_blocks(T, register_file)`, holds
-  the rules of the profiles; every entry is `PackedBlocks()`, which applies
-  to no product, so every profile runs the blocks of its packed algorithm. A
-  rule changes the speed and neither the bits nor a workspace query.
+  `triangle_blocks` (`syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`),
+  `symmetric_blocks` (`symm!`, `hemm!`) and `left_blocks` (`trmm!` on the
+  left) of `BySize`, `GemmProfile`, `gemm_profile` and `measure_gemm_profile`
+  set them. The table `PACKED_BLOCKS`, with the accessor
+  `packed_blocks(T, register_file)`, holds the rules of the profiles; every
+  entry is `PackedBlocks()`, which applies to no product, so every profile
+  runs the blocks of its packed algorithm. A rule changes the speed and not
+  the bits. The workspace queries of the products on a triangle and of the
+  symmetric products do not change with a rule; `trmm_workspace_size` returns
+  the bytes of the blocks of `left_blocks`, which are no more than those of
+  the packed algorithm and can be fewer for a product of more columns. The
+  queries with dimensions of `trtri!` and `potri!` with a `BySize` panel
+  (`trtri_workspace_size(T, n, alg)`, `potri_workspace_size(T, n, alg)`) and
+  of the pullbacks under `Fast` with a profile size the same blocks; the
+  queries without dimensions do not change.
 - The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
   with the type parameters written out takes the block rules as keywords as
   well, and the printed form of a `BySize` is a call of `BySize(...)`

@@ -55,8 +55,10 @@ algorithm when the packing rule selects it. A complex left TRMM with
 `op(A) = A` keeps the default tile under a profile of the `:avx512` register
 file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits. `Fast(p)` reads the block rules of the profile's `bysize`
 ([`PackedBlocks`](@ref)) where it runs the packed driver of that algorithm
-for a product on a triangle or a symmetric product; the rules of `Fast()`
-are those of the default algorithm, which has none. Profiles do not change Level 1 or
+for a product on a triangle, a symmetric product or a left `trmm!`, also
+for the real transposed left `trmm!` that Fast packs, whose workspace query
+sizes the blocks of the rule; the rules of `Fast()` are those of the default
+algorithm, which has none. Profiles do not change Level 1 or
 Level 2 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or QR's vectorized solve role.
 When `Widened{F}(Fast(profile))` increases precision, the widened kernels

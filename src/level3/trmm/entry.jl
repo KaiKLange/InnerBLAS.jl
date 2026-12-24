@@ -144,8 +144,8 @@ function trmm_arrays!(alg::Algorithm, left::Bool, upper::Bool, fa::OpFlag, unit:
     elseif ws !== nothing && alg isa Union{Vectorized,BySize} && layout(A, B) isa UnitStride &&
            trmm_packs(eltype(B), left, fa, m, n, column_bytes(layout(B), B),
                       column_bytes(layout(A), A), columns_aligned(layout(B), B))
-        trmm_packed!(trmm_gemm(alg, eltype(B)).packed, trmm_lanes(alg, eltype(B)), left, upper,
-                     fa, unit, αT, A, B, m, n, ws)
+        trmm_packed!(trmm_packed_algorithm(trmm_gemm(alg, eltype(B)), eltype(B), left, m, n),
+                     trmm_lanes(alg, eltype(B)), left, upper, fa, unit, αT, A, B, m, n, ws)
     elseif left
         trmm_left!(alg, upper, fa, unit, αT, A, B, m, n)
     else
@@ -166,7 +166,14 @@ for [`Packed`](@ref), its packed blocks of `op(A)` and `B` and for
 `side = 'L'` a copy of a diagonal block of 64 columns; for `Vectorized`,
 those of the default `gemm!`, and for [`BySize`](@ref), those of its own
 packed algorithm, for the products that they pack, and 0 for the
-others. For [`Fast`](@ref), the query covers every path that its thresholds
+others. For `side = 'L'` the blocks are those of the rule `left_blocks` of
+that `BySize` where the rule applies to `m` and `n`
+([`PackedBlocks`](@ref)): the call runs these blocks, and the query returns
+their bytes, which are the least that the call accepts and no more than
+those of the packed algorithm. With a rule the query is not monotone in the
+dimensions, since a product of more columns can take smaller blocks: a
+workspace for calls of several sizes takes the largest of their queries.
+For [`Fast`](@ref), the query covers every path that its thresholds
 can select at these dimensions, including paths for other transpose flags
 or layouts. [`Reference`](@ref) needs no workspace. Without `alg` the query sizes a call without an algorithm, which runs [`Fast`](@ref). The reproducible default is the
 default algorithm for arrays of element type `T`. Negative dimensions, an
@@ -181,7 +188,8 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())
     left = side_flag(side)
     if alg isa Packed || (alg isa Union{Vectorized,BySize} && trmm_packs_some(T, left, m, n))
-        total = trmm_packed_bytes(T, alg isa Packed ? alg : trmm_gemm(alg, T).packed, left, m, n)
+        p = alg isa Packed ? alg : trmm_packed_algorithm(trmm_gemm(alg, T), T, left, m, n)
+        total = trmm_packed_bytes(T, p, left, m, n)
         total <= typemax(Int) || throw_trmm_workspace_dims(side, m, n)
         return Int(total)
     end
@@ -195,6 +203,17 @@ end
 @noinline throw_trmm_workspace_dims(side, m, n) =
     throw(ArgumentError("trmm_workspace_size: dimensions must be nonnegative and the byte " *
                         "count must fit Int; got side=$side, m=$m, n=$n"))
+
+# A bound on `trmm_workspace_size` with `alg` for `B` of `m × n` and of every
+# smaller size: the query with the blocks of the packed algorithm in place of
+# those of a rule `left_blocks`. The query with a rule is no such bound,
+# since the rule can give a product of fewer columns larger blocks.
+function trmm_shapes_bound(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                           alg::Algorithm) where {T}
+    bytes = trmm_workspace_size(T, side, m, n, alg)
+    (bytes > 0 && alg isa Union{Vectorized,BySize}) || return bytes
+    return trmm_workspace_size(T, side, m, n, trmm_gemm(alg, T).packed)
+end
 
 # The size of B, with A square of the order of its rows (left) or columns.
 function check_trmm_dims(left::Bool, A::AbstractMatrix, B::AbstractMatrix)

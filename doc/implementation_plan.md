@@ -195,8 +195,14 @@ explicit algorithm or an explicit `Fast` choice.
   the Xeon W-2145 with 1, 8 and 16 callers at orders 192 to 2048 and at the
   neighbours of the powers of two, for every form of the products, and enter
   a rule only for the orders at which every measured case gains with 8
-  callers and none loses more than 2% with one. Measure rules for the
-  default tile, for `:avx2` and for `:neon` before entering any.
+  callers and none loses more than 2% with one. Fit the `left` entries, a
+  cap of the columns of the left packed `trmm!`, the same way: at orders 384
+  to 1536 for the real types, and for the complex types from order 2048
+  (`TRMM_LEFT_PACK_ORDER`), below which a complex left product does not
+  pack. The dense copy of `symm!` and `hemm!` at a small order and the thin
+  products read no rule, so a `symmetric` entry is fitted on the calls that
+  reach the packed driver. Measure rules for the default tile, for
+  `:avx2` and for `:neon` before entering any.
 - Left `trsm!` with a workspace, after the refit of the left thresholds
   of `TRSM_THRESHOLDS`
   ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):

@@ -327,6 +327,22 @@ end
             end
         end
     end
+    # A left `trmm!` with the tiles of the default: its query sizes the
+    # blocks of the rule `left_blocks`, fewer bytes than those of `packed`.
+    for T in (Float32, Float64)
+        d = IB.default_gemm(T)
+        rows, NR = tile_shape(d)
+        base = IB.with_fields(d; packed=typeof(d.packed)(2rows, 24, 8NR))
+        alg = IB.with_fields(base; left_blocks=IB.PackedBlocks(1, NR, 2, 1:typemax(Int)))
+        m, n = 70, 4NR + 1
+        bytes = IB.trmm_workspace_size(T, 'L', m, n, alg)
+        @test 0 < bytes < IB.trmm_workspace_size(T, 'L', m, n, base)
+        for uplo in ('U', 'L')
+            A = guard_values(T, m, m)
+            check_workspace((out, ws) -> IB.trmm!('L', uplo, 'N', 'N', 0.5, A, out, ws, alg),
+                            guard_values(T, m, n), bytes)
+        end
+    end
 end
 
 # A triangular matrix with the diagonal 2 and NaN in the other triangle, which
@@ -338,6 +354,44 @@ function guard_triangle(::Type{T}, uplo, n) where {T}
         i != j && (uplo == 'U') == (i > j) && (A[i, j] = T(NaN))
     end
     return A
+end
+
+# `trtri!` and `potri!` with a panel that holds a rule `left_blocks`: their
+# queries with dimensions size the blocks of the rule in the left products,
+# and the bounds without dimensions hold them. The blocked reduction of
+# `sygst!` for itype 2 and 3 sizes the products of every block by the largest
+# ones, with the blocks that the default algorithm of `gemm!` gives a left
+# product.
+@testset "guard pages: workspace boundaries of compositions with block rules" begin
+    for T in (Float32, Float64)
+        d = IB.default_gemm(T)
+        rows, NR = tile_shape(d)
+        base = IB.with_fields(d; packed=typeof(d.packed)(2rows, 24, 8NR))
+        panel = IB.with_fields(base; left_blocks=IB.PackedBlocks(1, NR, 2, 1:typemax(Int)))
+        n, nb = 150, 4NR + 1
+        ruled, plain = IB.Blocked(nb, base, base, panel), IB.Blocked(nb, base, base, base)
+        for (f, query) in ((IB.trtri!, IB.trtri_workspace_size),
+                           (IB.potri!, IB.potri_workspace_size))
+            bytes, whole = query(T, n, ruled), query(T, n, plain)
+            @test bytes <= whole
+            f === IB.trtri! && @test 0 < bytes < whole
+            @test bytes <= query(T, ruled) == query(T, plain)
+            for uplo in ('U', 'L')
+                call(out, ws, alg) = f === IB.trtri! ? first(f(uplo, 'N', out, ws, alg)) :
+                                     first(f(uplo, out, ws, alg))
+                A = guard_triangle(T, uplo, n)
+                check_workspace((out, ws) -> call(out, ws, ruled), A, bytes)
+                @test isequal(call(copy(A), zeros(UInt8, bytes), ruled),
+                              call(copy(A), zeros(UInt8, whole), plain))
+            end
+        end
+        for itype in 2:3, uplo in ('U', 'L')
+            alg = IB.Blocked(24, d, d)
+            F = guard_triangle(T, uplo, n)
+            check_workspace((out, ws) -> IB.sygst!(itype, uplo, out, F, ws, alg),
+                            guard_values(T, n, n), IB.hegst_workspace_size(T, itype, n, alg))
+        end
+    end
 end
 
 # A and B at the guard pages on both sides for every triangle, flag and

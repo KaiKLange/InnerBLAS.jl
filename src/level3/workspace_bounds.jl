@@ -30,7 +30,9 @@ for the others. The same forms without dimensions are defined for
 `getrf_workspace_size`, `trtri_workspace_size`, `potri_workspace_size`,
 `potrs_workspace_size` and `getrs_workspace_size`, each a sufficient bound on
 its query over the dimensions; the queries of `gemv!`, `symv!`, `geqrf!`,
-`trsv!` and `trmm!` grow with the dimensions and have none. An algorithm that the kernel
+`trsv!` and `trmm!` have none: they grow with the dimensions, and that of
+`trmm!` on the left with a block rule ([`PackedBlocks`](@ref)) can also
+shrink when a dimension grows. An algorithm that the kernel
 rejects raises its `ArgumentError`, as in the query with dimensions. Widened
 tiled `trsm!` also requires dimensions: its compute-type copies grow with the
 matrix sizes, so its dimension-free query raises an `ArgumentError`. This
@@ -145,13 +147,15 @@ function trtri_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where
 end
 # The bound of the query of trmm! on the left: its packed blocks, which grow
 # with the dimensions up to the blocks of the packed algorithm, from the
-# order at which the product packs.
+# order at which the product packs. The blocks of a rule `left_blocks` are no
+# larger at any dimensions, so the packed algorithm without the rule bounds
+# them.
 function trmm_left_bound(::Type{T}, alg::Algorithm) where {T}
     (T <: BlasFloat && alg isa Union{Packed,Vectorized,BySize}) || return 0
     p = alg isa Packed ? alg : trmm_gemm(alg, T).packed
     d = max(block_bound(p), TRMM_DIAGONAL_ORDER + 1,
             alg isa Packed || T <: Real ? 0 : TRMM_LEFT_PACK_ORDER)
-    return trmm_workspace_size(T, 'L', d, d, alg)
+    return trmm_workspace_size(T, 'L', d, d, p)
 end
 function potri_workspace_size(::Type{T}, alg::Algorithm=plain_algorithm()) where {T}
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)

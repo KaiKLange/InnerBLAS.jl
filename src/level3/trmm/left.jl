@@ -98,6 +98,16 @@ trmm_lanes(alg::Vectorized, ::Type) = alg
 trmm_lanes(::BySize, ::Type{T}) where {T} = default_triangular(T)
 trmm_gemm(::Vectorized, ::Type{T}) where {T} = default_gemm(T)
 trmm_gemm(alg::BySize, ::Type) = alg
+# The packed algorithm of a product of `m × n` that packs with the algorithm
+# `g` of `trmm_gemm`: its packed algorithm, on the left with the blocks of
+# its rule `left_blocks` when both dimensions of `B` lie in the orders of the
+# rule (`block_packed`). The workspace query takes the same algorithm, so it
+# sizes the blocks that the call runs.
+@inline function trmm_packed_algorithm(g::BySize, ::Type{T}, left::Bool, m::Integer,
+                                       n::Integer) where {T}
+    (left && max(m, n) <= typemax(Int)) || return g.packed
+    return block_packed(g.packed, g.left_blocks, T, Int(n), Int(min(m, n)), Int(max(m, n)))
+end
 
 # Complex transposed left products use TransposedA tiles in place. Each
 # sum follows the reference order; only independent sums are grouped.

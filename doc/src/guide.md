@@ -919,10 +919,18 @@ entries of the tables for one element type are `gemm_tiles(T, file)`,
 `gemm_thresholds(T, file)`, `trsm_thresholds(T, file)` and
 `packed_blocks(T, file)`. The last holds the block rules of the profile's
 `BySize` (`PackedBlocks`): other blocks of rows and columns for its packed
-driver in the products on a triangle and the symmetric products, which the
-keywords `triangle_blocks` and `symmetric_blocks` of `gemm_profile` replace.
-Every entry of the table is `PackedBlocks()`, which applies to no product;
-a rule changes the speed and neither the bits nor a workspace query.
+driver in the products on a triangle, the symmetric products and `trmm!` on
+the left, which the keywords `triangle_blocks`, `symmetric_blocks` and
+`left_blocks` of `gemm_profile` replace. Every entry of the table is
+`PackedBlocks()`, which applies to no product. A rule changes the speed and
+not the bits. `trmm_workspace_size` returns the bytes of the blocks of
+`left_blocks`, which can be fewer for a product of more columns, so a
+workspace for several sizes takes the largest of their queries. The queries
+with dimensions of the kernels that call a left `trmm!` with the profile's
+`BySize` shrink with it: `trtri_workspace_size(T, n, alg)` and
+`potri_workspace_size(T, n, alg)` with a `BySize` panel, and the queries of
+the pullbacks under `Fast` with the profile. The queries without dimensions
+and the other workspace queries do not change.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

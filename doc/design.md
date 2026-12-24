@@ -448,7 +448,13 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   it (`src/level3/workspace_bounds.jl`), except those of a widened tiled
   `trsm!`; the queries of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`, the
   triple products, `hegst!` and the pullbacks grow with the dimensions or
-  are not bounded this way and have none.
+  are not bounded this way and have none. A query with dimensions is not
+  monotone in them for every algorithm: with a block rule `left_blocks`
+  (section 10), a left `trmm!` of more columns can take smaller blocks and
+  fewer bytes. A workspace for calls of several sizes takes the largest of
+  their queries, and a query that bounds calls of several sizes by the
+  largest one sizes the blocks of the packed algorithm
+  (`trmm_shapes_bound`, in the blocked `hegst!`).
 - The size covers every buffer at its padded size and the worst-case alignment
   slack. For `gemm`: a packed `A` block of `cld(min(r, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
@@ -1722,8 +1728,9 @@ traversal of a profile for a cache of another size; they change the speed
 only, and `kc` stays `PROFILE_KC`. `bench/tune_gemm.jl` sweeps them.
 
 A `BySize` also holds block rules, one `PackedBlocks` per family of
-products: `triangle_blocks` for the products on a triangle and
-`symmetric_blocks` for the symmetric products. A rule states a block of rows
+products: `triangle_blocks` for the products on a triangle,
+`symmetric_blocks` for the symmetric products and `left_blocks` for `trmm!`
+on the left. A rule states a block of rows
 of `op(A)` in bytes, equal blocks of columns of at most a stated count with
 a stated least number of blocks, and the orders of the products that take
 them. Where `BySize` selects its packed driver for a product of the family
@@ -1734,15 +1741,27 @@ matrix and runs `gemm!`, and a thin product that the unpacked driver takes.
 The rule changes
 neither `kc`, nor the tile, nor a threshold, and no block exceeds that of
 `packed`: the route and the bits of every call are those without the rule,
-and the workspace queries, which size the blocks of `packed`, stay
-sufficient and unchanged. The rules are stated inputs: fields of the
-algorithm that the caller passes, set by the keywords `triangle_blocks` and
-`symmetric_blocks` of `BySize`, `GemmProfile`, `gemm_profile` and
+and the workspace queries of the products on a triangle and of the
+symmetric products, which size the blocks of `packed`, stay sufficient and
+unchanged. A left `trmm!` takes the rule wherever the package builds its
+packed algorithm from a `BySize`: for `Vectorized`, from the default
+algorithm of `gemm!`; for a `BySize`, `Tuned()` and `Fast` with a profile,
+from that algorithm; and for the real transposed products that `Fast` packs
+(`trmm_packed_algorithm`). `trmm_workspace_size` sizes the blocks of the
+rule, so the query and the least workspace of a call agree with the blocks
+that the call runs and shrink with a rule. The queries with dimensions of
+the callers that size a left `trmm!` with a `BySize` at the dimensions of
+each call shrink with it: `trtri!` and `potri!` with a `BySize` panel, and
+the pullbacks under `Fast` with a profile. The bound of `trtri!` and
+`potri!` without dimensions keeps the blocks of `packed`
+(`trmm_left_bound`). The rules are stated inputs: fields of the
+algorithm that the caller passes, set by the keywords `triangle_blocks`,
+`symmetric_blocks` and `left_blocks` of `BySize`, `GemmProfile`, `gemm_profile` and
 `measure_gemm_profile`, with the entries of `PACKED_BLOCKS` for the register
 file as defaults of the profiles. Every entry of the table is
 `PackedBlocks()`, which applies to no product. An explicit `Packed` has no
-rule, and `gemm!`, `trsm!`, the widened products and the weighted products
-that pack the weighted elements read none. The positional constructors of
+rule, and `gemm!`, `trsm!`, `trmm!` on the right, the widened products and
+the weighted products that pack the weighted elements read none. The positional constructors of
 `BySize` hold no rule, and a copy with other drivers or thresholds
 (`with_fields`, `with_trsm`, `with_drivers`) keeps the rules.
 
