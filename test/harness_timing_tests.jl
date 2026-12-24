@@ -53,17 +53,23 @@ end
         @test row["check_passed"] && !row["allocated"]
         @test row["input_index"] == index && row["samples"] == 1
         @test row["checked_results"] >= 1 && row["protocol_version"] == 2
+        @test !haskey(row, "busy_seconds")
         @test isfinite(row["t_roof"]) && row["timed_footprint_bytes"] >= row["footprint_bytes"]
     end
     if Threads.nthreads() >= 2
         row = H.run_case(H.InnerBLASBackend(), first(cases), 1, machine, opts, 2, 64)
         @test row["policy"] == "rounds" && row["samples"] == 6
         @test row["check_passed"] && !row["allocated"] && row["checked_results"] >= 3
+        @test row["busy_seconds"] == H.DEFAULTS["busy-seconds"] == 0.03
+        direct = H.run_case(H.InnerBLASBackend(), first(cases), 1, machine,
+                            merge(opts, Dict("busy-seconds" => 0.0)), 2, 64)
+        @test direct["busy_seconds"] == 0 && direct["check_passed"] && !direct["allocated"]
     end
     for callers in unique((1, min(2, Threads.nthreads())))
         c = H.Case(H.ComposedKernel(8), Float64, 64, 4)
         row = H.run_case(H.InnerBLASBackend(), c, 1, machine, opts, callers, 64)
         @test row["policy"] == "composed-rounds" && row["samples"] == 3
+        @test row["busy_seconds"] == 0.03
         @test row["check_passed"] && !row["allocated"]
         @test occursin("one-caller", row["allocation_scope"])
         callers > 1 && @test row["speedup"] > 0

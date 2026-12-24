@@ -297,9 +297,10 @@ end
 
 # Chairmarks may choose different eval counts for read-only calls. Mutable
 # calls require matching policies and copies as well as a shared protocol.
+# Rounds without a stored busy period ran without one.
 protocol_key(row) = (get(row, "protocol_version", 0), get(row, "policy", ""),
                      get(row, "batch", 1), get(row, "cache", "warm"),
-                     get(row, "ring_copies", 0))
+                     get(row, "ring_copies", 0), Float64(get(row, "busy_seconds", 0.0)))
 
 geomean(v) = exp(sum(log, v) / length(v))
 

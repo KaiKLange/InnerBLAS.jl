@@ -599,10 +599,25 @@ headline is the minimum of these round maxima, while the minimum over all
 individual calls remains a separate latency statistic. A one-caller
 round uses the same protocol for a fair scaling comparison.
 
+Before its first timed round each caller runs the case untimed on restored
+operands until `--busy-seconds` (0.03) have passed since the start of its
+warm-up round, and a caller that is ready spins at the barrier. A Julia
+thread without work sleeps, and a core that was idle can run below its full
+clock frequency for longer than all rounds of a case of a few microseconds
+take; the minimum over the rounds is then a time at the lower frequency.
+`--busy-seconds=0` starts the timed rounds directly after the warm-up round.
+A row of the policies `rounds` and `composed-rounds` stores `busy_seconds`.
+A row without the field was measured without a busy period, and the report
+pairs only rows with equal busy periods. `time_rounds` and
+`time_composed_rounds` take the keyword `busy_seconds`. The longest busy
+period is 3600 s.
+
 Composed cases divide row chunks across persistent callers and combine partial
 results in fixed chunk order. Workers start once outside the timed rounds;
-phase barriers and the reductions are inside them. `--rounds` controls the
-sample count (three with `--quick`), including the one-caller comparison.
+phase barriers and the reductions are inside them. Untimed rounds warm the
+workers: one, and further ones until the busy period has passed. `--rounds`
+controls the sample count (three with `--quick`), including the one-caller
+comparison.
 Records use `policy = "composed-rounds"`, so they are not pooled with timings
 that include task creation per call. The allocation flag checks the one-caller
 workload and excludes worker orchestration; `allocation_scope` records this
@@ -888,7 +903,9 @@ caller count, layout, element type and transpose flag N or T. Layouts are
 It shares the matrix caller runner with `trmm_callers.jl`: every worker owns
 its inputs, output and algorithm-sized workspace, and every worker's residual
 and allocation status is checked on every pass. Three shuffled passes use
-30 synchronized rounds; actual strides and slowest-worker timing are recorded.
+30 synchronized rounds after the busy period of section 1.9, which the
+record header stores as `busy_seconds`; actual strides and slowest-worker
+timing are recorded.
 Run one configuration per process and retain the calibration gate.
 
 ### Cholesky diagonal panels
@@ -997,9 +1014,10 @@ julia -t2 --project=bench bench/tune_gemm.jl ComplexF32 --profile=neon --mc=96,1
 shapes take precedence. `--dry-run` validates the configuration and prints
 the algorithms without calibration or timing. `--layout` is `dense`, `padded`,
 `strided-a`, `strided-b` or `strided-ab`. Blocks and dimensions are positive
-integers; `--flags` lists operation pairs. `--rounds`, `--study-passes` and
-`--seconds` control the synchronized round count, shuffled passes and target
-seconds per round. Each caller count runs sequentially in the same process;
+integers; `--flags` lists operation pairs. `--rounds`, `--study-passes`,
+`--seconds` and `--busy-seconds` control the synchronized round count,
+shuffled passes, target seconds per round and the busy period before the
+rounds of a case (section 1.9). Each caller count runs sequentially in the same process;
 compilation fields therefore describe incremental first use in case order.
 Use separate processes for independent first-use measurements.
 

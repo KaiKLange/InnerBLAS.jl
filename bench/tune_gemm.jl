@@ -140,6 +140,7 @@ function tune_gemm_options(args)
                     "17x23x513", "512x32x256", "32x512x256",
                     "512x512x512", "1024x1024x1024"],
         "layout"=>"dense", "rounds"=>30, "study-passes"=>3, "seconds"=>2e-4,
+        "busy-seconds"=>0.03,
         "quick"=>false, "dry-run"=>false))
     opts["type"] in ("Float32", "Float64", "ComplexF32", "ComplexF64") ||
         throw(ArgumentError("type must be Float32, Float64, ComplexF32 or ComplexF64"))
@@ -182,7 +183,8 @@ function tune_gemm_main(args)
         path = matrix_callers_main([string(count), opts["layout"], opts["type"]];
             make_cases=_ -> cases, make_variants=_ -> variants, suite="gemm-cache-sweep",
             rounds=opts["rounds"], passes=opts["study-passes"],
-            seconds_per_round=opts["seconds"], quick=opts["quick"], extra)
+            seconds_per_round=opts["seconds"], busy_seconds=opts["busy-seconds"],
+            quick=opts["quick"], extra)
         push!(paths, path)
     end
     return paths

@@ -12,6 +12,8 @@
 # Concurrent callers are timed in rounds: in each round every caller restores
 # its operands, all callers pass a barrier, each times a batch of calls on its
 # own operands, and all pass a barrier again before the next restoration.
+# Before the first round every caller runs the case untimed for a busy
+# period, so that no round is timed on a core that has just left idle.
 
 using Chairmarks
 

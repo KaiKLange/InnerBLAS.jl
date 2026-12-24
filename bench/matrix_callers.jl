@@ -26,7 +26,8 @@ end
 
 function matrix_callers_main(args; make_cases, make_variants, suite,
                              rounds::Integer=30, passes::Integer=3,
-                             seconds_per_round::Real=2e-4, quick::Bool=false,
+                             seconds_per_round::Real=2e-4, busy_seconds::Real=0.03,
+                             quick::Bool=false,
                              input_seed::Int=1, order_seed::Int=12,
                              extra=Dict{String,Any}())
     length(args) == 3 || error("expected callers, layout and Float32, Float64, ComplexF32 or ComplexF64")
@@ -43,6 +44,7 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
     passes >= 1 || throw(ArgumentError("passes must be positive"))
     isfinite(seconds_per_round) && seconds_per_round > 0 ||
         throw(ArgumentError("seconds_per_round must be finite and positive"))
+    check_busy_seconds(busy_seconds)
     min(input_seed, order_seed) >= 0 || throw(ArgumentError("seeds must be nonnegative"))
     Base.Checked.checked_add(order_seed, passes)
     check_measurement_settings()
@@ -56,7 +58,8 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
         make = () -> caller_operands(b, c, index, layout, input_seed)
         o = make()
         first_call = @timed call!(b, c, restore!(c, o))
-        preparation = @timed time_rounds(b, c, make, callers; rounds=2, seconds_per_round)
+        preparation = @timed time_rounds(b, c, make, callers; rounds=2, seconds_per_round,
+                                         busy_seconds=0)
         preparation.value.allocated && error("$(b.name): warmed kernel allocates")
         o = make()
         check_results(b, c, o, preparation.value.results; λ=6.0).passed ||
@@ -74,7 +77,7 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
         calibration_before=before, source_state=source,
         extra=merge(extra, Dict("complete"=>false, "disturbed"=>true, "layout"=>layout,
                    "eltype"=>string(T), "passes"=>passes, "rounds"=>rounds, "prewarmed"=>true,
-                   "seconds_per_round"=>seconds_per_round,
+                   "seconds_per_round"=>seconds_per_round, "busy_seconds"=>busy_seconds,
                    "quick"=>quick, "protocol_version"=>2)))
     path = record_path(suite, "innerblas", callers, header["run_id"])
     rows = Dict{String,Any}[]
@@ -105,7 +108,8 @@ function matrix_callers_main(args; make_cases, make_variants, suite,
                     if c.kernel isa SyrkKernel
                         row["output_strides"] = collect(strides(o.y))
                     end
-                    t = time_rounds(b, c, make, callers; rounds, seconds_per_round)
+                    t = time_rounds(b, c, make, callers; rounds, seconds_per_round,
+                                    busy_seconds)
                     merge!(row, Dict("seconds_median"=>t.seconds_median,
                         "seconds_min"=>t.seconds_min, "seconds_slowest_median"=>t.slowest_median,
                         "seconds_slowest_min"=>t.slowest_min,

@@ -11,6 +11,7 @@
 #   --quick                        smallest sizes, one sample, reduced calibration
 #   --seconds=0.1                  Chairmarks time budget per case
 #   --rounds=30                    rounds per case with several callers
+#   --busy-seconds=0.03            untimed work of each caller before those rounds
 #   --input-seed=1 --order-seed=2  seeds of the inputs and of the case order
 #   --compare-id= --pass=1 --position=1   set by bench/compare.jl
 #   --out=doc/measurements         directory of the record
@@ -35,7 +36,7 @@ using StableRNGs
 
 const DEFAULTS = Dict{String,Any}(
     "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
-    "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
+    "busy-seconds" => 0.03, "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
     "case-shard" => "1/1", "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05, "no-workspace" => false)
 
 const ELTYPES = Dict("Float16" => Float16, "Float32" => Float32, "Float64" => Float64,
@@ -82,19 +83,21 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     worker_results = Any[]
     ops = backend_operands(b, c,
                            make_operands(c, input_rng(seed, index); callers=composed ? callers : 1))
+    busy_seconds = opts["busy-seconds"]
     if composed
         rounds = quick ? 3 : opts["rounds"]
-        timing = time_composed_rounds(b, c, ops; rounds)
+        timing = time_composed_rounds(b, c, ops; rounds, busy_seconds)
         merge!(row, Dict{String,Any}(
             "seconds_min" => timing.seconds_min, "seconds_median" => timing.seconds_median,
             "samples" => timing.samples, "policy" => "composed-rounds", "evals" => 1,
             "batch" => 1, "ring_copies" => 0, "cache" => "warm",
+            "busy_seconds" => busy_seconds,
             "allocated" => timing.allocated,
             "allocation_scope" => "one-caller workload, excluding worker orchestration"))
         merge!(row, clock_fields(timing.seconds_min, m.clock_tick))
         if callers > 1
             ops1 = backend_operands(b, c, make_operands(c, input_rng(seed, index); callers=1))
-            single = time_composed_rounds(b, c, ops1; rounds)
+            single = time_composed_rounds(b, c, ops1; rounds, busy_seconds)
             row["seconds_min_one_caller"] = single.seconds_min
             row["speedup"] = single.seconds_min / timing.seconds_min
         end
@@ -108,12 +111,13 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     else
         rounds = quick ? 3 : opts["rounds"]
         make = () -> backend_operands(b, c, make_operands(c, input_rng(seed, index)))
-        single = time_rounds(b, c, make, 1; rounds)
-        many = time_rounds(b, c, make, callers; rounds)
+        single = time_rounds(b, c, make, 1; rounds, busy_seconds)
+        many = time_rounds(b, c, make, callers; rounds, busy_seconds)
         merge!(row, Dict{String,Any}(
             "seconds_min" => many.seconds_min, "seconds_median" => many.seconds_median,
             "samples" => rounds * callers, "policy" => "rounds", "evals" => 1,
             "batch" => many.batch, "ring_copies" => 0, "cache" => "warm",
+            "busy_seconds" => busy_seconds,
             "seconds_median_one_caller" => single.seconds_median,
             "seconds_slowest_median" => many.slowest_median,
             "seconds_slowest_min" => many.slowest_min,

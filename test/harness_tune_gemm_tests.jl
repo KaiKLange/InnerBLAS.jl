@@ -22,9 +22,19 @@ end
     for values in (String[], ["1x2"], ["0x2x3"], ["1x2x3", "1x2x3"], ["1x2xNaN"])
         @test_throws ArgumentError H.sweep_shapes(values)
     end
+    @test opts["busy-seconds"] == 0.03
+    @test H.tune_gemm_options(["Float64", "--quick", "--busy-seconds=0"])["busy-seconds"] === 0.0
     for args in (["Int"], ["Float64", "--study-passes=0"],
-                 ["Float64", "--layout=unknown"], ["Float64", "--seconds=NaN"])
+                 ["Float64", "--layout=unknown"], ["Float64", "--seconds=NaN"],
+                 ["Float64", "--busy-seconds=NaN"], ["Float64", "--busy-seconds=-1"],
+                 ["Float64", "--busy-seconds=2e10"])
         @test_throws Exception H.tune_gemm_options(args)
+    end
+    # The callers driver rejects an invalid busy period before it makes a case.
+    for bad in (-1, NaN, 2e10)
+        @test_throws ArgumentError H.matrix_callers_main(
+            ["1", "dense", "Float64"]; make_cases=T -> error("not reached"),
+            make_variants=T -> error("not reached"), suite="busy", busy_seconds=bad)
     end
     base = variants[1].alg
     @test H.sweep_algorithm(base, 16, 8, 16, "packed").a_columns.work == 0

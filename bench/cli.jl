@@ -59,6 +59,12 @@ function case_shard(value::AbstractString)
     return i, n
 end
 
+# The longest busy period of the timed rounds, in seconds. The bound keeps the
+# deadline of a caller inside the range of `time_ns`.
+const MAX_BUSY_SECONDS = 3600
+
+valid_busy_seconds(seconds::Real) = 0 <= seconds <= MAX_BUSY_SECONDS
+
 # Reject invalid configurations before allocating operands or calibrating.
 function validate_options(opts)
     haskey(opts, "case-shard") && case_shard(opts["case-shard"])
@@ -66,6 +72,10 @@ function validate_options(opts)
         haskey(opts, key) || continue
         value = opts[key]
         isfinite(value) && value > 0 || error("--$key must be finite and positive")
+    end
+    if haskey(opts, "busy-seconds")
+        valid_busy_seconds(opts["busy-seconds"]) ||
+            error("--busy-seconds must be between 0 and $MAX_BUSY_SECONDS")
     end
     for key in ("rounds", "position")
         haskey(opts, key) && opts[key] < 1 && error("--$key must be at least 1")

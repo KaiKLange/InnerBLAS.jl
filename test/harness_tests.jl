@@ -22,6 +22,16 @@ function bl_dot(b::AllocatingBackend, conjugate::Bool, x, y)
     Threads.threadid() == b.thread && (b.saved = collect(x))
     return InnerBLAS.dotc(x, y)
 end
+# Counts the calls, and the calls whose output differs from the restored one.
+mutable struct CountingBackend <: Backend
+    @atomic calls::Int
+    @atomic changed::Int
+end
+function call!(b::CountingBackend, c::Case{AxpyKernel}, ops)
+    @atomic b.calls += 1
+    ops.y == ops.y0 || (@atomic b.changed += 1)
+    return bl_axpy!(InnerBLASBackend(), c.alpha, ops.x, ops.y)
+end
 struct FailingBackend <: Backend
     thread::Int
 end
@@ -401,6 +411,43 @@ end
     end
 end
 
+@testitem "harness: busy period before the timed rounds" tags = [:other] setup = [Harness] begin
+    using .Harness, StableRNGs
+    H = Harness
+    c = H.Case(H.AxpyKernel(), Float64, 0, 8)
+    make = () -> H.make_operands(c, StableRNG(29))
+    @test H.reads_output(c)
+    nb = H.protocol_batch(c, make())
+    for bad in (-0.01, NaN, Inf, 3600.5, 2e10, 1e300)
+        @test_throws ArgumentError H.time_rounds(H.InnerBLASBackend(), c, make, 1;
+                                                 rounds=2, busy_seconds=bad)
+    end
+    reference = H.time_rounds(H.InnerBLASBackend(), c, make, 1; rounds=2, busy_seconds=0)
+    for callers in unique((1, min(2, Threads.nthreads())))
+        # Without a busy period each caller makes the warm-up round, the
+        # timed rounds, two calls of the allocation check and the result call.
+        b = H.CountingBackend(0, 0)
+        direct = H.time_rounds(b, c, make, callers; rounds=2, busy_seconds=0)
+        @test (@atomic b.calls) == callers * (3 * nb + 3) && (@atomic b.changed) == 0
+        @test direct.batch == nb && !direct.allocated
+        # The busy period adds untimed rounds on restored operands and
+        # changes neither the batch nor the results.
+        b = H.CountingBackend(0, 0)
+        seconds = @elapsed busy = H.time_rounds(b, c, make, callers; rounds=2,
+                                                busy_seconds=0.02)
+        @test seconds >= 0.02
+        @test (@atomic b.calls) > callers * (3 * nb + 3) && (@atomic b.changed) == 0
+        @test ((@atomic b.calls) - callers * 3) % nb == 0
+        @test busy.batch == nb && !busy.allocated && length(busy.results) == callers
+        @test all(isequal(first(reference.results)), busy.results)
+        @test all(isequal(first(reference.results)), direct.results)
+    end
+    # The default has a busy period.
+    b = H.CountingBackend(0, 0)
+    H.time_rounds(b, c, make, 1; rounds=2)
+    @test (@atomic b.calls) > 3 * nb + 3 && (@atomic b.changed) == 0
+end
+
 @testitem "harness: backends and accuracy checks" tags = [:other] setup = [Harness] begin
     using .Harness, Random, StableRNGs, LinearAlgebra
     BLAS.set_num_threads(1)
@@ -686,6 +733,14 @@ end
     @test isempty(r.ratios) && r.excluded == Dict("protocol" => 1)
     @test Report.excluded_note(r.excluded) ==
           " Excluded pairs: 1 with different timing protocols."
+    # Rounds with and without a busy period are different protocols; a row
+    # without the field ran without one.
+    busy = rec(; backend="openblas", seconds=[1e-6])
+    busy["rows"][1]["busy_seconds"] = 0.03
+    r = Report.ratios([rec(; seconds=[2e-6]), busy])
+    @test isempty(r.ratios) && r.excluded == Dict("protocol" => 1)
+    busy["rows"][1]["busy_seconds"] = 0
+    @test Report.ratios([rec(; seconds=[2e-6]), busy]).ratios["latency"] == [2.0]
     # A run outside a comparison forms its own group.
     solo = [rec(; run_id="x"), rec(; run_id="y", backend="openblas")]
     @test first.(Report.group_records(solo)) == ["x", "y"]
@@ -966,8 +1021,11 @@ end
         @test_throws ErrorException Harness.parse_args([arg], String[], lists)
     end
     defaults = Dict("seconds" => 0.1, "rounds" => 3, "eltypes" => ["Float64"],
-                    "input-seed" => 1, "drift" => 0.05)
+                    "input-seed" => 1, "drift" => 0.05, "busy-seconds" => 0.03)
+    @test Harness.parse_args(["--busy-seconds=0"], String[], defaults)["busy-seconds"] === 0.0
     for args in (["--seconds=0"], ["--seconds=NaN"], ["--rounds=0"],
+                 ["--busy-seconds=-0.01"], ["--busy-seconds=NaN"], ["--busy-seconds=Inf"],
+                 ["--busy-seconds=3601"], ["--busy-seconds=2e10"],
                  ["--eltypes="], ["--eltypes=Float64,Float64"],
                  ["--input-seed=-1"], ["--drift=-0.1"],
                  ["--seconds=0.1", "--seconds=0.2"])
@@ -1287,6 +1345,16 @@ end
         @test isequal(ops.V, one.V) && isequal(ops.x, one.x)
         @test r.samples == 3 && 0 <= r.seconds_min <= r.seconds_median
         @test_throws ArgumentError H.time_composed_rounds(b, c, ops; rounds=0)
+        # Warm-up rounds of the busy period leave the same outputs.
+        for busy_seconds in (0, 0.005)
+            seconds = @elapsed r = H.time_composed_rounds(b, c, ops; rounds=2, busy_seconds)
+            @test seconds >= busy_seconds && r.samples == 2
+            @test isequal(r.result, expected) && isequal(ops.y, one.y)
+            @test isequal(ops.V, one.V) && isequal(ops.x, one.x)
+        end
+        for bad in (-1, NaN, Inf)
+            @test_throws ArgumentError H.time_composed_rounds(b, c, ops; busy_seconds=bad)
+        end
     end
     if Threads.nthreads() >= 2
         c = H.Case(H.ComposedKernel(8), Float64, 64, 3)
