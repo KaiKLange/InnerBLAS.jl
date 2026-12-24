@@ -86,3 +86,23 @@ layout alone compiled more slowly. All stepped calls allocated zero
 bytes when warm. The SYCONG caller used a preallocated workspace. Warm
 allocation fell from 3,008 to 2,368 bytes. It still constructs numerical
 intermediates. The rule boundary applies to the forward update only.
+
+## Short SYR2K and HER2K
+
+`pairs.jl` compares 143 seeded Fast calls with the two-product default,
+using exact workspace queries. The triangle, padding, scalars and inner
+dimension vary. Cases outside the selected interval include the existing
+one-column HER2K path. The full outputs matched, including the untouched
+triangle, with zero warmed allocation in both drivers.
+
+| Enabled cases | Count | Median before | Median after | After range |
+|:--|--:|--:|--:|--:|
+| Float64 | 21 | 1.000 | 0.643 | 0.281–0.964 |
+| ComplexF64 | 64 | 1.000 | 0.539 | 0.286–0.862 |
+| Both | 85 | 1.000 | 0.560 | 0.281–0.964 |
+
+On the M1 the fused driver won all 85 enabled cases. In the exploratory
+grid, four inner steps with a real output at order 256 took 1.16 times
+the ordinary time. For Float64 the maximum orders are 512, 256 and 128
+at two, three and four steps. For ComplexF64 all three use order 1,024
+as the maximum. The rule starts at order 32 and applies on AArch64.

@@ -361,6 +361,8 @@ syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
 syrk_workspace_size(::Type{T}, alg::Fast) where {T} =
     syrk_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
 
+include("level3/syr2k_short.jl")
+
 function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
                   A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                   ws::Union{Workspace,Nothing}, alg::Fast)
@@ -383,6 +385,12 @@ function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Numb
         end
         hermitian_diagonal!(C, n)
         return C
+    end
+    if Sys.ARCH === :aarch64 && alg isa Fast{Nothing} && T <: Union{Float64,ComplexF64} &&
+       eltype(A) === eltype(B) === eltype(C) === T && fa isa NoTrans &&
+       short_rank_2k(T, n, k) && !exact_zero(αT) && layout(A, B, C) isa UnitStride
+        inner = k == 2 ? Val(2) : k == 3 ? Val(3) : Val(4)
+        return fused_rank_2k!(inner, herm, uplo, αT, A, B, βT, C, n)
     end
     return rank_2k_run!(herm, uplo, fa, αT, A, B, βT, C, ws, d, T, n, k)
 end

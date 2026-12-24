@@ -274,6 +274,14 @@ in a single pass when A and B each have one stored column, `β = 1`,
 row stride. The first product is rounded before the second update, and
 the diagonal is made real.
 
+On AArch64, unprofiled Fast fuses the two triangle updates of SYR2K and
+HER2K for stored inputs with two to four columns. All three matrices
+must have unit row stride and the same element type. The order ranges
+from 32 to 1,024 for ComplexF64. For Float64 it starts at 32 and ends at
+512, 256 or 128 for two, three or four columns respectively. The kernel
+computes both sums separately and rounds the first update before the
+second. The ordinary workspace checks still apply.
+
 SYRK, HERK and GEMMT can use the corresponding inner products for a
 triangle with unit-stride operands and at least 256 inner steps. Float64
 triangles with more than four rows require at least 512 steps. The first
