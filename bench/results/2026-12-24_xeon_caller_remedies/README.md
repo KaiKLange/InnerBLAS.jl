@@ -9,6 +9,7 @@ one section per change, with the scripts of each section.
 |:--|:--|
 | [Busy period of the timed rounds](#busy-period-of-the-timed-rounds) | `time_rounds` keeps every caller busy for 30 ms before its first timed round; the timing modes of small cases after idle, of callers that are not pinned, and of 512-bit work at a lower clock frequency |
 | [Columns without lanes in padded tiles](#columns-without-lanes-in-padded-tiles) | On x86-64 the store of a padded tile executes nothing at the addresses of its columns without lanes; the time of `gemm!` and of packed rank-k products by the state of the pages after the output, with present pages, and with the outputs that the harness allocates |
+| [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`), and every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 
 ## Machine
 
@@ -898,3 +899,246 @@ with the filter `"Float64 4096x8x8 TN"`), `padmask_profile.txt` (the lines
 of `padmask_profile.jl`, run three times in the clones `before` and
 `after`), and the outputs of the summary commands, `padmask_summary.txt`,
 `padmask_twice_summary.txt` and `padmask_one_summary.txt`.
+
+## Block rules of BySize
+
+Since `fbdb1670` and `76db78b9` a `BySize` holds one block rule per family
+of products (`PackedBlocks`): `triangle_blocks` for `syrk!`, `herk!`,
+`gemmt!`, `syr2k!` and `her2k!`, `symmetric_blocks` for `symm!` and `hemm!`,
+and `left_blocks` for `trmm!` on the left. A rule states a block of rows in
+bytes, equal blocks of columns and the orders of the products that take
+them, and the packed driver of the `BySize` runs a product in these orders
+with the blocks of the rule in place of `mc` and `nc`
+([design](../../../doc/design.md#10-profiles-and-setup-time-tuning),
+`block_packed`). Every rule of the table `PACKED_BLOCKS` is
+`PackedBlocks()`, which applies to no product, so every call runs the
+blocks of its packed algorithm. The trees are `a6774983` (before) and the
+source of the two commits without four later corrections (after): the
+bound of a block of columns without overflow, the constructor with the
+tile parameters, the bound of the shapes of a left `trmm!` and the query of
+the blocked `hegst!`. None of them changes the route of a measured cell.
+The build `final` is the source of `76db78b9`, in two processes.
+
+Results:
+
+- The outputs and the workspace sizes of the 400 measured cells are equal
+  in the four builds.
+- The geometric mean over the 100 cells of a variant and caller count of
+  the ratio after/before is 0.999 to 1.002. Between the two builds of one
+  tree it is 1.002 to 1.017.
+- 45 of the 400 cells have a ratio after/before outside 0.98 to 1.02: 39
+  with one caller (0.916 to 1.099) and 6 with 8 callers (0.964 to 1.023).
+  Between the two builds of one tree 56 cells (before) and 60 cells (after)
+  are outside, at 0.906 to 1.170. Two builds per tree do not resolve a
+  change of 2% of one cell.
+- No repeated cell is slower after. Of the six cells that have the same
+  ratio in both pairs of builds, one keeps it in a third pair, and that
+  cell and two more with one caller, 1.06 to 1.11 in the trees of three
+  builds, are 0.995 to 1.000 with six processes per tree
+  ([repeats](#repeats)).
+- The build `final` has the outputs and workspace sizes of the other
+  builds. The geometric mean of its ratio to the build `before` in place
+  is 0.999 to 1.011 and to the build `after` in place 1.000 to 1.006; 78
+  and 57 of the 400 cells are outside 0.98 to 1.02, 61 and 49 of them with
+  one caller.
+- The package image has 676,318,824 bytes after and 676,888,656 before;
+  with the padding, 678,381,304 and 678,995,216. The load takes 0.934 s
+  after and 0.931 s before.
+- The first calls with `Fast()` take 3.8 to 5.9 ms in every build. With
+  `Fast` and the profile `:avx512`, whose code for these products is not in
+  the image, the first call of `syrk!` takes 2.45 s after and 2.40 s
+  before, of `symm!` 39.7 and 39.6 s, and of a left `trmm!` 12.9 and
+  12.8 s.
+
+### Method
+
+`block_rules_guard.jl` times `syrk!` and `herk!` (lower with `op(A) = A`,
+upper with the transposed form), `syr2k!`, `gemmt!`, `symm!` and `hemm!` on
+both sides, and `trmm!` on both sides with and without a transposition, at
+orders 64, 128, 256, 480 and 512 for Float64 and ComplexF64, with
+`alpha = 1` and, for the products with an output, `beta = 0.5`. The
+variants are `Fast()` and `Fast` with `gemm_profile(T, :avx512)`; every
+call has a workspace of the size of its query. It times through
+`time_rounds` of the harness with one caller and with 8 pinned callers
+(`JULIA_EXCLUSIVE=1`, `-t 8`), 25 rounds, or 200 below order 256, in two
+passes of opposite variant order, and records a digest of the output of
+every case. `block_rules_first_call.jl` records the bytes of the loaded
+package image and times the load and the first two calls of `syrk!`,
+`symm!` and a left `trmm!` of order 256 for Float64 with both variants.
+
+A tree is measured in two builds: the tree in place, in four processes, and
+a copy with 5 steps of padding (`bench/placement.jl pad`), which places the
+code of the image at other addresses, in two processes. The time of a cell
+in a build is the least over the passes and the processes, and in a tree
+the geometric mean over its builds
+([same-bits changes](../../README.md#same-bits-changes)).
+
+### Times
+
+Ratios of the times of the 100 cells of a variant and caller count: of the
+trees, of each pair of builds, and of the two builds of one tree.
+
+| Ratio | Variant | Callers | Geometric mean | Least | Largest | Cells outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|
+| after / before, trees | `Fast()` | 1 | 1.002 | 0.946 | 1.099 | 29 |
+| after / before, trees | `Fast()` | 8 | 1.000 | 0.979 | 1.021 | 2 |
+| after / before, trees | `:avx512` | 1 | 1.000 | 0.916 | 1.059 | 10 |
+| after / before, trees | `:avx512` | 8 | 0.999 | 0.964 | 1.023 | 4 |
+| `after` / `before` | `Fast()` | 1 | 1.005 | 0.929 | 1.108 | 20 |
+| `after` / `before` | `Fast()` | 8 | 1.002 | 0.964 | 1.037 | 6 |
+| `after` / `before` | `:avx512` | 1 | 0.998 | 0.908 | 1.099 | 19 |
+| `after` / `before` | `:avx512` | 8 | 0.999 | 0.964 | 1.026 | 8 |
+| `after_pad5` / `before_pad5` | `Fast()` | 1 | 0.999 | 0.903 | 1.100 | 31 |
+| `after_pad5` / `before_pad5` | `Fast()` | 8 | 0.999 | 0.935 | 1.032 | 2 |
+| `after_pad5` / `before_pad5` | `:avx512` | 1 | 1.002 | 0.887 | 1.115 | 21 |
+| `after_pad5` / `before_pad5` | `:avx512` | 8 | 1.000 | 0.963 | 1.022 | 7 |
+| `before_pad5` / `before`, one tree | `Fast()` | 1 | 1.017 | 0.923 | 1.170 | 26 |
+| `before_pad5` / `before`, one tree | `Fast()` | 8 | 1.004 | 0.962 | 1.083 | 4 |
+| `before_pad5` / `before`, one tree | `:avx512` | 1 | 1.003 | 0.911 | 1.100 | 17 |
+| `before_pad5` / `before`, one tree | `:avx512` | 8 | 1.004 | 0.979 | 1.045 | 9 |
+| `after_pad5` / `after`, one tree | `Fast()` | 1 | 1.011 | 0.906 | 1.097 | 30 |
+| `after_pad5` / `after`, one tree | `Fast()` | 8 | 1.002 | 0.967 | 1.030 | 4 |
+| `after_pad5` / `after`, one tree | `:avx512` | 1 | 1.007 | 0.906 | 1.083 | 21 |
+| `after_pad5` / `after`, one tree | `:avx512` | 8 | 1.005 | 0.973 | 1.029 | 5 |
+
+The cells with 8 callers whose ratio of the trees is outside 0.98 to 1.02,
+with the ratio of each pair of builds:
+
+| Cell | Trees | `after` / `before` | `after_pad5` / `before_pad5` | Time before (µs) |
+|:--|--:|--:|--:|--:|
+| `gemmt!` Float64, order 64, `Fast()` | 1.021 | 1.009 | 1.032 | 8.26 |
+| `hemm!` ComplexF64, left, order 64, `:avx512` | 0.979 | 0.982 | 0.976 | 26.3 |
+| `trmm!` ComplexF64, right lower, order 256, `:avx512` | 0.972 | 0.971 | 0.973 | 1344 |
+| `trmm!` ComplexF64, right upper transposed, order 256, `Fast()` | 0.979 | 1.025 | 0.935 | 1442 |
+| `trmm!` ComplexF64, right upper transposed, order 256, `:avx512` | 0.964 | 0.964 | 0.963 | 1451 |
+| `trmm!` ComplexF64, left lower transposed, order 512, `:avx512` | 1.023 | 1.024 | 1.022 | 15909 |
+
+Three of them have the same ratio in both pairs of builds. Two are products
+on the right, which read no rule, and the third is a complex transposed
+product on the left of order 512, which does not pack. Three cells with one
+caller and `Fast()` also have the same ratio in both pairs: `trmm!`
+ComplexF64, left lower, order 512 (1.099 and 1.100), `hemm!` ComplexF64,
+right, order 64 (1.085 and 1.085), and `hemm!` ComplexF64, left, order 480
+(1.030 and 1.032).
+
+### Repeats
+
+A third pair of builds has two processes each: `before_copy`, a copy of
+`a6774983` built at another path, and `after_again`, two more processes of
+the build `after`. Its geometric means are 1.003 and 1.000 for `Fast()` with
+1 and 8 callers and 1.003 and 0.999 for `:avx512`, with 25, 7, 29 and 6
+cells outside 0.98 to 1.02. The six cells above that have the same ratio in
+the first two pairs do not keep it:
+
+| Cell | `after` / `before` | `after_pad5` / `before_pad5` | `after_again` / `before_copy` |
+|:--|--:|--:|--:|
+| `trmm!` ComplexF64, right lower, order 256, `:avx512`, 8 callers | 0.971 | 0.973 | 1.014 |
+| `trmm!` ComplexF64, right upper transposed, order 256, `:avx512`, 8 callers | 0.964 | 0.963 | 0.982 |
+| `trmm!` ComplexF64, left lower transposed, order 512, `:avx512`, 8 callers | 1.024 | 1.022 | 0.989 |
+| `trmm!` ComplexF64, left lower, order 512, `Fast()`, 1 caller | 1.099 | 1.100 | 1.130 |
+| `hemm!` ComplexF64, right, order 64, `Fast()`, 1 caller | 1.085 | 1.085 | 1.000 |
+| `hemm!` ComplexF64, left, order 480, `Fast()`, 1 caller | 1.030 | 1.032 | 0.934 |
+
+With the three builds of each tree, the ratio of the trees is outside 0.98
+to 1.02 in 24 cells of `Fast()` with one caller (0.961 to 1.109), in 1 with
+8 callers (0.984 to 1.026), and in 9 and 3 cells of `:avx512` (0.958 to
+1.069 and 0.970 to 1.015).
+
+One of them is above 1.02 in all three pairs, the left lower `trmm!` of
+ComplexF64 at order 512 with `Fast()` and one caller. The processes of one
+build fall into modes there: the least times of the 8 processes of the
+three builds are 8202, 8362, 8398, 8724, 8981, 9075, 9286 and 9495 µs
+before and 9011 to 9521 µs after. This cell and two more of the cells with
+one caller whose tree ratio is largest were repeated in six processes per
+tree, before and after alternating, with the filter of
+`block_rules_guard.jl`:
+
+| Cell, `Fast()`, 1 caller | Trees, three builds | Processes before (µs) | Processes after (µs) | Least after / least before |
+|:--|--:|--:|--:|--:|
+| `trmm!` ComplexF64, left lower, order 512 | 1.109 | 8600 to 9008 | 8561 to 9044 | 0.995 |
+| `trmm!` Float64, right lower, order 256 | 1.068 | 183.8 to 207.0 | 183.9 to 195.7 | 1.000 |
+| `hemm!` ComplexF64, right, order 64 | 1.056 | 45.77 to 49.96 | 45.74 to 49.91 | 0.999 |
+
+The same repeats give 0.999 for the second cell with `:avx512`, whose ratio
+of the trees is 1.069. The modes occur in both trees, and two to four
+processes of a build do not sample them evenly. A cell is judged on at
+least six processes per tree.
+
+### Image, load and first calls
+
+`block_rules_first_call.jl`, least of the processes of a build:
+
+| Quantity | `before` | `before_pad5` | `after` | `after_pad5` | `final` |
+|:--|--:|--:|--:|--:|--:|
+| image (bytes) | 676888656 | 678995216 | 676318824 | 678381304 | 676398376 |
+| load (s) | 0.931 | 0.940 | 0.934 | 0.960 | 0.940 |
+| `syrk!` `Fast()` first call (ms) | 4.12 | 4.15 | 4.16 | 4.19 | 4.20 |
+| `symm!` `Fast()` first call (ms) | 3.81 | 3.86 | 3.83 | 3.86 | 3.87 |
+| `trmm!` `Fast()` first call (ms) | 5.86 | 5.86 | 5.85 | 5.86 | 5.92 |
+| `syrk!` `:avx512` first call (s) | 2.40 | 2.42 | 2.45 | 2.45 | 2.47 |
+| `symm!` `:avx512` first call (s) | 39.6 | 39.7 | 39.7 | 39.6 | 40.0 |
+| `trmm!` `:avx512` first call (s) | 12.8 | 13.3 | 12.9 | 13.3 | 13.4 |
+
+### Limits
+
+- One machine; AVX-512 code; Float64 and ComplexF64 at orders up to 512
+  with 1 and 8 callers.
+- Three builds per tree, two of them with two processes. Single cells
+  differ by more than 2% between the builds of one tree, most with one
+  caller, so that a cell outside 0.98 to 1.02 is not separated from the
+  builds. Single processes of one build fall into modes of the time of a
+  cell, 8.2 to 8.7 ms and 9.0 to 9.5 ms for the left lower `trmm!` of
+  ComplexF64 at order 512; their cause was not measured. Of the 10 cells
+  with one caller whose ratio of the trees of three builds is above 1.03,
+  four were repeated with six processes per tree; the other six (1.032 to
+  1.060) were not.
+- Every rule is `PackedBlocks()`. The times of products with other rules
+  are not part of this section.
+- The first calls were timed for three kernels of Float64 at order 256; the
+  time to build the image was not measured.
+
+### Reproduction
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/block_rules_run.sh OUT after "1 2"
+sh bench/results/2026-12-24_xeon_caller_remedies/block_rules_run.sh OUT after "3 4"
+python3 bench/results/2026-12-24_xeon_caller_remedies/block_rules_summarize.py OUT
+python3 bench/results/2026-12-24_xeon_caller_remedies/block_rules_summarize.py OUT before after
+```
+
+`block_rules_run.sh` runs in the root of a tree with the label of its
+build: `before` at `a6774983` and `after` at the source without the four
+corrections with the processes 1 to 4, `final` at `76db78b9` with the
+processes 1 and 2, and `before_pad5` and `after_pad5`, with the processes 1 and 2, in
+copies of the two trees after `julia bench/placement.jl pad COPY 5`, each
+with the scripts of this section copied into it and a depot of its own in
+front of the user depot (`JULIA_DEPOT_PATH`). The data files of this
+section are `block_rules_guard_<build>_p<process>.csv`,
+`block_rules_first_call_<build>.csv` and `block_rules_<build>.log` for the
+five builds, the outputs of the two summary commands,
+`block_rules_summary.txt` and `block_rules_first_builds_summary.txt`, and
+those of the summary command with the builds `before final` and
+`after final`, `block_rules_before_final_summary.txt` and
+`block_rules_after_final_summary.txt`.
+
+The repeats:
+
+```sh
+python3 bench/results/2026-12-24_xeon_caller_remedies/block_rules_summarize.py OUT before_copy after_again
+python3 bench/results/2026-12-24_xeon_caller_remedies/block_rules_summarize.py OUT \
+    before,before_pad5,before_copy after,after_pad5,after_again
+julia --project=bench -t 8 bench/results/2026-12-24_xeon_caller_remedies/block_rules_guard.jl \
+    OUT/block_rules_guard_cell_trmm512_before_p1.csv before 25 "trmm ComplexF64 512 LLNN"
+python3 bench/results/2026-12-24_xeon_caller_remedies/block_rules_summarize.py OUT \
+    cell_trmm512_before cell_trmm512_after
+```
+
+`before_copy` and `after_again` are the processes 1 and 2 of
+`block_rules_run.sh` in a copy of `a6774983` without padding and in the
+tree of `after`. A cell is repeated with the environment of
+`block_rules_run.sh` in the processes 1 to 6 of each tree, with the files
+`block_rules_guard_cell_<cell>_<tree>_p<process>.csv` for the cells
+`trmm512`, `trmm256` (`"trmm Float64 256 RLNN"`) and `hemm64`
+(`"hemm ComplexF64 64 RU"`). The outputs of the summary commands are
+`block_rules_third_pair_summary.txt`, `block_rules_three_builds_summary.txt`
+and `block_rules_cells_summary.txt`.

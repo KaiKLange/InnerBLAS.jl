@@ -1763,7 +1763,10 @@ file as defaults of the profiles. Every entry of the table is
 rule, and `gemm!`, `trsm!`, `trmm!` on the right, the widened products and
 the weighted products that pack the weighted elements read none. The positional constructors of
 `BySize` hold no rule, and a copy with other drivers or thresholds
-(`with_fields`, `with_trsm`, `with_drivers`) keeps the rules.
+(`with_fields`, `with_trsm`, `with_drivers`) keeps the rules. A
+[record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#block-rules-of-bysize)
+compares the times of the products, the package image and the first calls
+of the trees before and after the fields.
 
 `tuned_profile(T)` caches one measured profile per element type and process.
 A `Base.OncePerProcess` slot and lock serialize initialization; only success
