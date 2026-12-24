@@ -84,6 +84,30 @@ end
     return (Ptr{T}(a), Ptr{T}(b))
 end
 
+# The packed algorithm that a `BySize` runs for a product of the family of
+# the rule `r` (`PackedBlocks`): `p` itself unless the rule applies, which it
+# does when the least dimension that its orders bound, `lo`, and the largest,
+# `hi`, lie in them. `n` is the number of columns of the output. The result
+# has the type, the tile and the `kc` of `p` and no larger block, so that the
+# driver compiled for `p` runs it with the bits of `p` in the workspace of
+# `p`. A block of columns of the rule is a whole number of tiles, compared
+# with `nc` in tiles, so that no value of the rule or of `n` overflows.
+@inline function block_packed(p::Packed{W,R,NR,KU}, r::PackedBlocks, ::Type{T}, n::Int,
+                              lo::Int, hi::Int) where {W,R,NR,KU,T}
+    (isbitstype(T) && first(r.orders) <= lo && hi <= last(r.orders)) || return p
+    mc, nc = p.mc, p.nc
+    if r.a_bytes > 0
+        MR = R * W
+        mc = min(mc, MR * max(1, r.a_bytes ÷ sizeof(T) ÷ MR ÷ p.kc))
+    end
+    if r.columns > 0
+        blocks = max(r.least, cld(n, r.columns))
+        tiles = max(1, cld(cld(n, blocks), NR))
+        tiles < cld(nc, NR) && (nc = NR * tiles)
+    end
+    return reblocked(p, mc, p.kc, nc)
+end
+
 # The addresses of the packed blocks of op(A) and op(B) of `gemm!`, with the
 # block of op(B) first, and the elements of op(A) that the rest of the
 # workspace holds: at least the block of `packed_lengths`, which the call

@@ -32,6 +32,25 @@ function Base.show(io::IO, t::TrsmThreshold)
     show(io, t.near)
     print(io, ")")
 end
+# The thresholds as positional arguments and the block rules that are not
+# `PackedBlocks()` as keywords.
+function Base.show(io::IO, alg::BySize)
+    print(io, BySize, "(")
+    separator = ""
+    for name in fieldnames(BySize)
+        value = getfield(alg, name)
+        if value isa PackedBlocks
+            value === PackedBlocks() && continue
+            print(io, separator == ", " ? "; " : ", ", name, "=")
+            separator = ""
+        else
+            print(io, separator)
+            separator = ", "
+        end
+        show(io, value)
+    end
+    print(io, ")")
+end
 function Base.show(io::IO, alg::Sided)
     print(io, Sided, "(")
     show(io, alg.left)

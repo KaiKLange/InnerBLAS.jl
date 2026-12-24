@@ -916,7 +916,13 @@ The register-file names select tables independently of the host CPU.
 `gemm_profile(T, :default)` is the profile of the default algorithms. The
 entries of the tables for one element type are `gemm_tiles(T, file)`,
 `trsm_left_tile(T, file)`, `gemm_row_block_bytes(T, file)`,
-`gemm_thresholds(T, file)` and `trsm_thresholds(T, file)`.
+`gemm_thresholds(T, file)`, `trsm_thresholds(T, file)` and
+`packed_blocks(T, file)`. The last holds the block rules of the profile's
+`BySize` (`PackedBlocks`): other blocks of rows and columns for its packed
+driver in the products on a triangle and the symmetric products, which the
+keywords `triangle_blocks` and `symmetric_blocks` of `gemm_profile` replace.
+Every entry of the table is `PackedBlocks()`, which applies to no product;
+a rule changes the speed and neither the bits nor a workspace query.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

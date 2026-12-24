@@ -190,6 +190,13 @@ explicit algorithm or an explicit `Fast` choice.
   Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
+- Block rules of `BySize`: every entry of `PACKED_BLOCKS` is
+  `PackedBlocks()`. Fit `triangle` and `symmetric` entries of `:avx512` on
+  the Xeon W-2145 with 1, 8 and 16 callers at orders 192 to 2048 and at the
+  neighbours of the powers of two, for every form of the products, and enter
+  a rule only for the orders at which every measured case gains with 8
+  callers and none loses more than 2% with one. Measure rules for the
+  default tile, for `:avx2` and for `:neon` before entering any.
 - Left `trsm!` with a workspace, after the refit of the left thresholds
   of `TRSM_THRESHOLDS`
   ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):

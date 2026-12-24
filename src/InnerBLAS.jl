@@ -46,7 +46,7 @@ using SIMD: SIMD, Vec, shufflevector, vifelse, vload, vstore, vstorent
 
 public Algorithm, Reference, Fast, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
        Unblocked, Sided, Widened, Split, Checked, Saturating, CheckedInt, SaturatingInt
-public PackThreshold, TrsmThreshold, StrideThreshold, GEMM_NO_STRIDES
+public PackThreshold, TrsmThreshold, StrideThreshold, GEMM_NO_STRIDES, PackedBlocks
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
 public rounding_depth, underflow_weight, storage_roundings, check_environment
@@ -86,8 +86,8 @@ public geqrf!, geqrf_workspace_size, vectorized_geqrf, blocked_geqrf, DEFAULT_QR
        DEFAULT_QR_CROSSOVER
 public gemm_tiles, trsm_left_tile, gemm_row_block_bytes, gemm_thresholds, trsm_thresholds
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
-       PROFILE_KC, PACKED_A_BYTES, gemm_profile, measure_gemm_profile,
-       measure_structured_profile, Tuned, tuned_profile
+       PROFILE_KC, PACKED_A_BYTES, PACKED_BLOCKS, packed_blocks, gemm_profile,
+       measure_gemm_profile, measure_structured_profile, Tuned, tuned_profile
 public GEMM_ROW_BLOCK_SPAN, GEMM_COLUMN_BLOCK_SPAN
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 

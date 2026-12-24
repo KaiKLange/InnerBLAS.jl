@@ -39,7 +39,9 @@
         W, R, NR = typeof(alg.packed).parameters[1:3]
         packed = typeof(alg.packed)(W * R + 2, 5, NR + 1)
         t, s = zero_threshold, IB.TrsmThreshold(zero_threshold)
-        return IB.BySize(alg.unpacked, packed, t, t, t, s, s, t, t)
+        return IB.with_fields(alg; packed, a_columns=t, a_rows=t, both=t, trsm=s,
+                              trsm_transposed=s, rank_k=t, rank_k_transposed=t,
+                              rank_k_small=t, strides=IB.GEMM_NO_STRIDES)
     end
     forced(alg::IB.Sided) = IB.Sided(forced(alg.left), forced(alg.right))
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -138,7 +140,9 @@ end
     zero_threshold = IB.PackThreshold(0, 0, 0, 0)
     function forced(alg::IB.BySize)
         t, s = zero_threshold, IB.TrsmThreshold(zero_threshold)
-        return IB.BySize(alg.unpacked, alg.packed, t, t, t, s, s, t, t)
+        return IB.with_fields(alg; a_columns=t, a_rows=t, both=t, trsm=s, trsm_transposed=s,
+                              rank_k=t, rank_k_transposed=t, rank_k_small=t,
+                              strides=IB.GEMM_NO_STRIDES)
     end
     forced(alg::IB.Sided) = IB.Sided(forced(alg.left), forced(alg.right))
     function check_quick(call, initial, expected, bytes)

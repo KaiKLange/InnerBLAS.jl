@@ -46,9 +46,7 @@ function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold,
     p = typeof(base.packed)(mc, kc, nc)
     u = typeof(base.unpacked)(; row_span, column_span)
     if threshold == "profile"
-        return IB.BySize(u, p, base.a_columns, base.a_rows, base.both, base.trsm,
-                         base.trsm_transposed, base.rank_k, base.rank_k_transposed,
-                         base.rank_k_small, base.strides)
+        return IB.with_fields(base; unpacked=u, packed=p)
     end
     work = if threshold == "packed"
         0
@@ -63,7 +61,9 @@ function sweep_algorithm(base::IB.BySize, mc, kc, nc, threshold,
         throw(ArgumentError("threshold must be profile, packed, unpacked or work:N"))
     end
     t = IB.PackThreshold(0, 0, 0, work)
-    return IB.BySize(u, p, t, t, t, base.trsm, base.trsm_transposed, t, t)
+    return IB.with_fields(base; unpacked=u, packed=p, a_columns=t, a_rows=t, both=t,
+                          rank_k=t, rank_k_transposed=t, rank_k_small=t,
+                          strides=IB.GEMM_NO_STRIDES)
 end
 
 # The profile of `--profile`: a register file of `GEMM_TILES`, `default`, or

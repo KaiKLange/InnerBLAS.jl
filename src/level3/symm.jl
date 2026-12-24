@@ -549,7 +549,7 @@ function symm_arrays!(herm::Val, left::Bool, uplo::UpLo, αT, A::AbstractMatrix,
             return C
         end
     end
-    p = ws === nothing ? alg : symm_packed(alg, A, B, C)
+    p = ws === nothing ? alg : symm_blocks(alg, A, B, C, T, m, n)
     V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
     p isa Tuned && (p = tuned_algorithm(M, B, C))
@@ -630,6 +630,18 @@ symm_packed(alg::Widened{F,<:BySize}, arrays...) where {F} = Widened{F}(alg.inne
 symm_packed(::Tuned, ::Type{T}) where {T} = symm_packed(tuned_algorithm(T), T)
 symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
     symm_packed(tuned_algorithm(A, B, C), A, B, C)
+# The algorithm of `symm_packed` for a call with `C` of `m × n` in the compute
+# type `T`: for a `BySize`, also through `Tuned()`, its packed algorithm with
+# the blocks of `symmetric_blocks` when both dimensions lie in the orders of
+# the rule (`block_packed`). The workspace is that of `symm_packed`.
+symm_blocks(alg::Algorithm, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix, ::Type,
+            m::Int, n::Int) = symm_packed(alg, A, B, C)
+symm_blocks(alg::BySize, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix,
+            ::Type{T}, m::Int, n::Int) where {T} =
+    block_packed(alg.packed, alg.symmetric_blocks, T, n, min(m, n), max(m, n))
+symm_blocks(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix, ::Type{T},
+            m::Int, n::Int) where {T} =
+    symm_blocks(tuned_algorithm(A, B, C), A, B, C, T, m, n)
 
 # For a small structured operand, expand its stored triangle into a dense
 # workspace matrix before calling GEMM. This avoids scalar packing at every

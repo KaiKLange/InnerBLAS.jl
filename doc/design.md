@@ -1721,6 +1721,31 @@ and `column_span` keywords, which set `mc` and the spans of the unpacked
 traversal of a profile for a cache of another size; they change the speed
 only, and `kc` stays `PROFILE_KC`. `bench/tune_gemm.jl` sweeps them.
 
+A `BySize` also holds block rules, one `PackedBlocks` per family of
+products: `triangle_blocks` for the products on a triangle and
+`symmetric_blocks` for the symmetric products. A rule states a block of rows
+of `op(A)` in bytes, equal blocks of columns of at most a stated count with
+a stated least number of blocks, and the orders of the products that take
+them. Where `BySize` selects its packed driver for a product of the family
+whose dimensions lie in the orders, the driver runs with these blocks in
+place of `mc` and `nc` of `packed` (`block_packed`). A call on another
+route reads no rule: a `symm!` or `hemm!` that copies a small `A` to a dense
+matrix and runs `gemm!`, and a thin product that the unpacked driver takes.
+The rule changes
+neither `kc`, nor the tile, nor a threshold, and no block exceeds that of
+`packed`: the route and the bits of every call are those without the rule,
+and the workspace queries, which size the blocks of `packed`, stay
+sufficient and unchanged. The rules are stated inputs: fields of the
+algorithm that the caller passes, set by the keywords `triangle_blocks` and
+`symmetric_blocks` of `BySize`, `GemmProfile`, `gemm_profile` and
+`measure_gemm_profile`, with the entries of `PACKED_BLOCKS` for the register
+file as defaults of the profiles. Every entry of the table is
+`PackedBlocks()`, which applies to no product. An explicit `Packed` has no
+rule, and `gemm!`, `trsm!`, the widened products and the weighted products
+that pack the weighted elements read none. The positional constructors of
+`BySize` hold no rule, and a copy with other drivers or thresholds
+(`with_fields`, `with_trsm`, `with_drivers`) keeps the rules.
+
 `tuned_profile(T)` caches one measured profile per element type and process.
 A `Base.OncePerProcess` slot and lock serialize initialization; only success
 fills the slot, so failed or interrupted measurements can be retried. Loading

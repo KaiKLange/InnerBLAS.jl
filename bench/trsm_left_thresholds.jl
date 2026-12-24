@@ -51,8 +51,7 @@ const LEFT_COLUMNS = [8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 76
 # without the stride, alignment and large-order conditions.
 function with_trsm(alg::IB.BySize, t::IB.PackThreshold)
     s = IB.TrsmThreshold(t)
-    return IB.BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, s, s,
-                     alg.rank_k, alg.rank_k_transposed, alg.rank_k_small, alg.strides)
+    return IB.with_fields(alg; trsm=s, trsm_transposed=s)
 end
 
 # Copy the first `m` rows of the columns of the parent `P0` into those of `P`.

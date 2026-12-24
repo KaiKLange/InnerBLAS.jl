@@ -55,14 +55,12 @@ fit_profile(T, name) =
     name == "measured" ? IB.measure_gemm_profile(T) : (IB.gemm_profile(T, Symbol(name)), nothing)
 
 # `alg` with every shape threshold set to `t`, without the stride thresholds.
+# The other fields, the block rules among them, stay.
 function with_all(alg::IB.BySize, t::IB.PackThreshold)
-    return IB.BySize(alg.unpacked, alg.packed, t, t, t, alg.trsm, alg.trsm_transposed, t, t,
-                     t, IB.GEMM_NO_STRIDES)
+    return IB.with_fields(alg; a_columns=t, a_rows=t, both=t, rank_k=t, rank_k_transposed=t,
+                          rank_k_small=t, strides=IB.GEMM_NO_STRIDES)
 end
-without_strides(alg::IB.BySize) =
-    IB.BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, alg.trsm,
-              alg.trsm_transposed, alg.rank_k, alg.rank_k_transposed, alg.rank_k_small,
-              IB.GEMM_NO_STRIDES)
+without_strides(alg::IB.BySize) = IB.with_fields(alg; strides=IB.GEMM_NO_STRIDES)
 
 @noinline function run_gemm(reps, ta, tb, A, B, C, ws, alg)
     for _ in 1:reps

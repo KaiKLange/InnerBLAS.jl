@@ -1,5 +1,22 @@
 # Release notes
 
+## Unreleased
+
+- `BySize` holds block rules for its packed driver: the public type
+  `PackedBlocks` states a block of rows of `op(A)` in bytes, equal blocks of
+  columns and the orders of the products that take them. The keywords
+  `triangle_blocks` (`syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`) and
+  `symmetric_blocks` (`symm!`, `hemm!`) of `BySize`, `GemmProfile`,
+  `gemm_profile` and `measure_gemm_profile` set them. The table
+  `PACKED_BLOCKS`, with the accessor `packed_blocks(T, register_file)`, holds
+  the rules of the profiles; every entry is `PackedBlocks()`, which applies
+  to no product, so every profile runs the blocks of its packed algorithm. A
+  rule changes the speed and neither the bits nor a workspace query.
+- The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
+  with the type parameters written out takes the block rules as keywords as
+  well, and the printed form of a `BySize` is a call of `BySize(...)`
+  without them.
+
 ## 0.1.0
 
 The first release. It has no tag yet, and these notes follow the source

@@ -27,6 +27,7 @@ Sided
 TrsmThreshold
 StrideThreshold
 GEMM_NO_STRIDES
+PackedBlocks
 Blocked
 Unblocked
 Widened

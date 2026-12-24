@@ -210,8 +210,9 @@ end
 # type of the calls of the package image.
 function packing(alg::IB.BySize)
     t = IB.PackThreshold(0, 0, 0, 0)
-    return IB.BySize(alg.unpacked, small_blocks(alg), t, t, t, alg.trsm,
-                     alg.trsm_transposed, t, t)
+    return IB.with_fields(alg; packed=small_blocks(alg), a_columns=t, a_rows=t, both=t,
+                          rank_k=t, rank_k_transposed=t, rank_k_small=t,
+                          strides=IB.GEMM_NO_STRIDES)
 end
 
 # A, B and C at the guard pages for every pair of flags, with sizes that leave
@@ -287,6 +288,42 @@ end
                     IB.gemm!(ta, tb, α, A0, B0, β, C, ws, alg)
                     @test isequal(C, expected)
                 end
+            end
+        end
+    end
+end
+
+# A `BySize` that packs every product with a workspace and gives its packed
+# driver other blocks (`PackedBlocks`): the workspace of the query, which
+# sizes the blocks of `packed`, holds the blocks of the rule at both edges.
+@testset "guard pages: workspace boundaries with block rules" begin
+    z = IB.PackThreshold(0, 0, 0, 0)
+    rules = (IB.PackedBlocks(1, 5, 2, 1:typemax(Int)), IB.PackedBlocks(0, 10, 1, 4:30))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), r in rules
+        alg = IB.BySize(IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(24, 9, 20); a_columns=z,
+                        a_rows=z, both=z, triangle_blocks=r, symmetric_blocks=r)
+        n, k = 23, 19
+        A, B = guard_values(T, n, k), guard_values(T, n, k)
+        bytes = IB.syrk_workspace_size(T, n, k, alg)
+        for f in (IB.syrk!, IB.herk!)
+            check_workspace((out, ws) -> f('U', 'N', 0.5, A, -0.25, out, ws, alg),
+                            zeros(T, n, n), bytes)
+        end
+        for f in (IB.syr2k!, IB.her2k!)
+            check_workspace((out, ws) -> f('L', 'N', 0.5, A, B, -0.25, out, ws, alg),
+                            zeros(T, n, n), IB.gemmt_workspace_size(T, n, k, alg))
+        end
+        check_workspace((out, ws) -> IB.gemmt!('U', 'N', 'T', 0.5, A, B, -0.25, out, ws, alg),
+                        zeros(T, n, n), IB.gemmt_workspace_size(T, n, k, alg))
+        for side in ('L', 'R'), f in (IB.symm!, IB.hemm!)
+            m = 29
+            S = guard_values(T, (side == 'L' ? (m, m) : (n, n))...)
+            X = guard_values(T, m, n)
+            # The least workspace takes the packed driver at every order.
+            for size in (IB.symm_minimum_workspace(:symm!, T, side, m, n, alg),
+                         IB.symm_workspace_size(T, side, m, n, alg))
+                check_workspace((out, ws) -> f(side, 'L', 0.5, S, X, -0.25, out, ws, alg),
+                                zeros(T, m, n), size)
             end
         end
     end

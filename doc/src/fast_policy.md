@@ -53,7 +53,10 @@ inside factor solves, weighted and triple products, congruences, generalized
 reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
 algorithm when the packing rule selects it. A complex left TRMM with
 `op(A) = A` keeps the default tile under a profile of the `:avx512` register
-file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits. Profiles do not change Level 1 or
+file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits. `Fast(p)` reads the block rules of the profile's `bysize`
+([`PackedBlocks`](@ref)) where it runs the packed driver of that algorithm
+for a product on a triangle or a symmetric product; the rules of `Fast()`
+are those of the default algorithm, which has none. Profiles do not change Level 1 or
 Level 2 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or QR's vectorized solve role.
 When `Widened{F}(Fast(profile))` increases precision, the widened kernels

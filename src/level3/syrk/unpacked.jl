@@ -50,7 +50,9 @@ rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, fb
 # threshold of the flag of op(A), and for operands without unit-stride
 # columns when the workspace holds the packed blocks, as `gemm!` takes them
 # (`packs_strided`); the unpacked driver on the same blocks of kc steps
-# otherwise, with the same bits.
+# otherwise, with the same bits. The packed driver takes the blocks of
+# `triangle_blocks` (`rank_k_packed`); the conditions and the workspace are
+# those of `alg.packed`.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
@@ -58,13 +60,19 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
        (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
         packs_strided(alg, ws, A, B, C, n, n, k) ||
         packs_conflicting(alg, ws, fa, A, n, k))
-        rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
+        rank_k_kernel!(rank_k_packed(alg, eltype(C), n, k), lay, herm, uplo, fa, fb, α, A, B,
+                       β, C, n, k, ws)
     else
         rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, fb, α, A,
                        B, β, C, n, k)
     end
     return nothing
 end
+# The packed algorithm of a product on a triangle of order `n` with `k`
+# steps: `alg.packed`, with the blocks of `triangle_blocks` for an order in
+# the orders of the rule and at least their first order of steps.
+@inline rank_k_packed(alg::BySize, ::Type{T}, n::Int, k::Int) where {T} =
+    block_packed(alg.packed, alg.triangle_blocks, T, n, min(n, k), n)
 # Select packing by operand orientation and the rank-k thresholds.
 # Small transposed-A products with stored B use the threshold matched to
 # their one-vector column groups. With both operands transposed, the driver
