@@ -11,6 +11,7 @@ one section per change, with the scripts of each section.
 | [Columns without lanes in padded tiles](#columns-without-lanes-in-padded-tiles) | On x86-64 the store of a padded tile executes nothing at the addresses of its columns without lanes; the time of `gemm!` and of packed rank-k products by the state of the pages after the output, with present pages, and with the outputs that the harness allocates |
 | [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`), and every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Blocks of the rows of `A` under the `:avx512` profile](#blocks-of-the-rows-of-a-under-the-avx512-profile) | The times of the unpacked tiles of `:avx512` with blocks of 16, 32 and 64 bytes for transposed products and rank-k updates: no block passes for Float32 or Float64 and the table is unchanged; a measured ComplexF32 profile whose fastest tile is one of `:avx512` takes the block of the table |
+| [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; the range is empty and no product reaches the threshold in every profile; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 
 ## Machine
 
@@ -1637,3 +1638,348 @@ The data files of this section are
 `kb_candidates_{before,after}.csv` with their logs, and the outputs of the
 summary commands, `kb_fit_summary.txt`, `kb_selected_summary.txt`,
 `kb_candidates_summary.txt` and `kb_profile_summary.txt`.
+
+## Triangle orders and copy threshold of BySize
+
+Since `78900413` a `BySize` holds the keyword field `triangle_orders`, a
+unit range of orders: for `op(A) = A` and an order in the range, `syrk!`,
+`herk!`, `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver with the
+tile of the algorithm at every inner dimension, on the blocks of `kc`
+steps. Since `5e73ce77` it also holds the keyword field `a_copy`, a
+`PackThreshold` from which a `gemm!` with a transposed `A` and a stored `B`
+copies `op(A)` into the workspace, as the products of 128 columns and more
+with 4 columns per row do
+([design](../../../doc/design.md#10-profiles-and-setup-time-tuning)). The
+range is empty and no product reaches the threshold in every algorithm and
+profile of the package, so no call changes its route or its workspace.
+This section compares the tree `075dd1ef` (`before`) with the tree
+`88b99053` (`after`), which holds both fields and the tile test
+`first_avx512_tile`, which no kernel calls.
+
+Results:
+
+- The outputs and the workspace sizes of the 408 measured cells are equal
+  in both trees.
+- The geometric mean over the 102 cells of a variant and caller count of
+  the ratio after / before is 0.999 to 1.005, with six processes
+  per tree, before and after alternating with the same environment.
+- By the least of the six processes 28 of the 408 cells are above 1.02
+  and count as slower by the check of this section: 25 with one caller, 13
+  of them above 1.03 and the largest at 1.094, and 3 with 8 callers, the
+  largest at 1.031
+  ([cells](#cells-above-102-of-the-route-fields)). In all 28 the ratio of
+  the medians of the six processes is 0.983 to 1.020. Between two runs of
+  six processes of the image of the tree before with the same environment,
+  the check counts 8 cells, the largest at 1.093.
+- By the median of the six processes 12 other cells are above 1.02, all
+  but one with one caller; between the two runs of the tree before 17 are.
+- With one caller the time of a cell has levels 4 to 9% apart, and a
+  process of one image runs on one of them
+  ([levels](#levels-of-a-cell-by-process)). In each of the 28 cells one
+  or two processes of the tree before are on a lower level and no process
+  of the tree after is. With other sizes of the environment the tree
+  after reaches the lower level in eight of the ten cells of ComplexF32
+  that were measured again. The least of six processes holds the lower
+  level only when one of the six reaches it, so it does not resolve 2% of
+  one cell.
+- The package image has 676,404,968 bytes before and 677,137,200 after, both
+  built in place, 732,232 bytes or 0.11% more. The load takes
+  0.936 s before, from the image of the copy, and 0.936 s
+  after.
+- The first calls of the products on a triangle of one element type with
+  `Fast` and the profile `:avx512`, whose code is not in the image, take
+  36.2 s before and 36.3 s after in total over the
+  four BLAS types. With `Fast()` the seven calls whose code is in the
+  image take 3 to 7 ms in both trees, and the product on a view with a row
+  step, whose code is not, 8.02 s before and 8.23 s
+  after over the four types, at most 4.5% more for one type. The
+  first `gemm!` with a transposed `A` takes 4 to 7 ms in both trees with
+  both variants. The unpacked driver of the products on a triangle
+  (`rank_k_blocks!`) then has compiled code for 5 tiles in both
+  trees, the four tiles of the default algorithms, which the image holds,
+  and the tile of the profile, and for no tile with groups of 8 columns.
+
+### Method of the route fields
+
+`route_fields_guard.jl` times, with the functions of
+`block_rules_guard.jl`, `syrk!` and `herk!` (lower and upper with
+`op(A) = A`, upper with the transposed form), `syr2k!`, `her2k!` and
+`gemmt!` (lower, `A` times the transposed `B`), and `gemm!` with a
+transposed `A` and with both operands transposed, at orders 24, 64, 96,
+128, 256, 480 and 512 for Float64 and ComplexF32, and `gemm!` with a
+transposed `A` of 32 × 128 with 64 inner steps and of 32 × 512 with 256,
+which copy `op(A)` in both trees. The scalars are `alpha = 1` and
+`beta = 0.5`. The variants are `Fast()` and `Fast` with
+`gemm_profile(T, :avx512)`; every call has a workspace of the size of its
+query. The timing is that of the [block rules](#block-rules-of-bysize): one
+caller and 8 pinned callers, 25 rounds, or 200 below order 256, in two
+passes of opposite variant order, and a digest of the output of every case.
+A cell has the name of its case in the data: the kernel, the type, the
+order or the shape, and the flags of the call.
+
+`route_fields_run.sh` runs the grid in six processes per tree, the tree
+before and the tree after alternating. The tree after is in place, and the
+tree before is a copy of `075dd1ef` with a depot of its own for its image;
+both run with the same environment variables, so the processes differ in
+the working directory and the image. The time of a cell in a tree is the
+least over the passes and the processes. The checks are: the outputs and
+the workspace sizes are equal in every cell; the geometric mean of the
+ratio after / before is within 0.99 to 1.01 for every variant and caller
+count; and a cell counts as slower when the least of its six processes is
+above 1.02 of that of the tree before.
+
+`route_fields_first_call.jl` runs in a process of its own for each BLAS
+type, twice per tree. It records the bytes of the loaded package image and
+the load time, and times the first call of eight products on a triangle of
+order 128 (the rank-k product on the lower and the upper triangle, without
+a workspace, with the transposed form and on views, the rank-2k product,
+and `gemmt!` with a transposed and with a stored `B`) and of `gemm!` with a
+transposed `A`, first with `Fast()` and then with `Fast` and the profile.
+After the calls it counts the tiles for which the unpacked driver of the
+products on a triangle has compiled code.
+
+### Times of the route fields
+
+Ratios of the times of the 102 cells of a variant and caller count, by
+the least and by the median of the six processes of a tree: the tree after
+to the tree before, and the six processes of the tree before of this
+section to its six processes in the data of the
+[levels](#levels-of-a-cell-by-process), which ran the same image with the
+same environment (`route_fields_modes_summary_runs.txt`).
+
+| Ratio | Variant | Callers | Geometric mean | Least | Largest | Above 1.03 | Above 1.02 | Below 0.97 | Geometric mean of the medians | Above 1.02 by the median |
+|:--|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `after` / `before` | `Fast()` | 1 | 1.005 | 0.914 | 1.094 | 10 | 15 | 3 | 1.002 | 7 |
+| `after` / `before` | `Fast()` | 8 | 1.000 | 0.965 | 1.029 | 0 | 2 | 1 | 1.000 | 0 |
+| `after` / `before` | `:avx512` | 1 | 1.001 | 0.959 | 1.047 | 3 | 10 | 1 | 1.000 | 4 |
+| `after` / `before` | `:avx512` | 8 | 0.999 | 0.976 | 1.031 | 1 | 1 | 0 | 0.999 | 1 |
+| `before` of this section / `before` of the levels | `Fast()` | 1 | 1.001 | 0.923 | 1.093 | 5 | 6 | 6 | 1.000 | 6 |
+| `before` of this section / `before` of the levels | `Fast()` | 8 | 1.000 | 0.984 | 1.013 | 0 | 0 | 0 | 1.000 | 1 |
+| `before` of this section / `before` of the levels | `:avx512` | 1 | 0.999 | 0.955 | 1.048 | 1 | 1 | 4 | 1.001 | 8 |
+| `before` of this section / `before` of the levels | `:avx512` | 8 | 1.000 | 0.980 | 1.031 | 1 | 1 | 0 | 1.001 | 2 |
+
+### Cells above 1.02 of the route fields
+
+Every cell whose ratio by the least is above 1.02, with the least time of
+the six processes of each tree, the ratio of the medians and the time of
+each process, in µs.
+
+| Cell | Variant | Callers | Before | After | Ratio | Ratio of the medians | Processes before | Processes after |
+|:--|:--|--:|--:|--:|--:|--:|:--|:--|
+| `gemm Float64 128x128x128 TT` | `Fast()` | 1 | 49.251 | 50.257 | 1.020 | 1.008 | 49.251, 50.201, 50.134, 50.393, 50.095, 50.471 | 50.679, 50.550, 50.257, 50.468, 51.020, 50.578 |
+| `gemm Float64 24x24x24 TN` | `Fast()` | 1 | 0.642 | 0.658 | 1.025 | 1.020 | 0.642, 0.653, 0.660, 0.649, 0.702, 0.692 | 0.666, 0.673, 0.658, 0.700, 0.665, 0.704 |
+| `gemm Float64 256x256x256 TT` | `Fast()` | 1 | 402.119 | 411.572 | 1.024 | 0.993 | 402.119, 416.342, 417.166, 412.527, 418.606, 421.419 | 414.001, 412.458, 417.397, 411.572, 415.421, 413.788 |
+| `gemm Float64 32x512x256 TN` | `Fast()` | 8 | 97.045 | 98.987 | 1.020 | 0.996 | 97.045, 103.229, 99.871, 100.477, 104.486, 100.408 | 99.631, 102.186, 100.302, 101.471, 98.987, 99.805 |
+| `gemm Float64 32x512x256 TN` | `:avx512` | 8 | 96.824 | 99.801 | 1.031 | 0.983 | 101.811, 103.404, 102.465, 100.558, 96.824, 102.867 | 100.328, 99.801, 101.239, 100.100, 100.480, 101.039 |
+| `gemm Float64 64x64x64 TT` | `Fast()` | 1 | 5.777 | 5.939 | 1.028 | 1.008 | 5.914, 5.950, 5.950, 5.777, 5.958, 5.926 | 6.015, 5.940, 6.042, 5.971, 5.939, 6.003 |
+| `gemm Float64 64x64x64 TT` | `Fast()` | 8 | 6.182 | 6.360 | 1.029 | 1.013 | 6.289, 6.307, 6.303, 6.182, 6.303, 6.382 | 6.360, 6.362, 6.380, 6.384, 6.393, 6.430 |
+| `gemm Float64 64x64x64 TT` | `:avx512` | 1 | 5.807 | 5.957 | 1.026 | 1.016 | 5.904, 5.856, 5.943, 5.807, 5.922, 5.905 | 6.024, 6.009, 5.991, 5.957, 5.972, 6.015 |
+| `gemmt ComplexF32 64 LNC` | `Fast()` | 1 | 15.645 | 16.335 | 1.044 | 1.006 | 15.683, 16.339, 16.355, 15.645, 16.360, 16.374 | 16.445, 16.335, 16.505, 16.445, 16.429, 16.449 |
+| `gemmt ComplexF32 64 LNC` | `:avx512` | 1 | 11.477 | 12.001 | 1.046 | 1.008 | 11.484, 11.477, 11.945, 12.052, 11.927, 12.074 | 12.034, 12.001, 12.080, 12.025, 12.064, 12.008 |
+| `gemmt Float64 64 LNT` | `:avx512` | 1 | 5.495 | 5.614 | 1.022 | 1.010 | 5.495, 5.511, 5.661, 5.659, 5.746, 5.697 | 5.760, 5.672, 5.614, 5.711, 5.724, 5.746 |
+| `herk ComplexF32 128 UC` | `Fast()` | 1 | 109.362 | 115.202 | 1.053 | 0.998 | 109.362, 116.939, 117.466, 116.657, 116.948, 117.210 | 116.911, 115.202, 116.732, 116.760, 116.705, 116.690 |
+| `herk ComplexF32 128 UN` | `Fast()` | 1 | 105.615 | 112.959 | 1.070 | 0.998 | 113.482, 105.615, 113.896, 113.993, 113.088, 113.613 | 113.537, 113.601, 112.959, 113.258, 113.192, 113.371 |
+| `herk ComplexF32 24 UC` | `:avx512` | 1 | 1.599 | 1.645 | 1.029 | 1.000 | 1.599, 1.650, 1.651, 1.655, 1.647, 1.655 | 1.657, 1.645, 1.650, 1.647, 1.655, 1.651 |
+| `herk ComplexF32 24 UN` | `:avx512` | 1 | 1.214 | 1.240 | 1.021 | 1.013 | 1.214, 1.239, 1.233, 1.222, 1.250, 1.250 | 1.248, 1.252, 1.251, 1.240, 1.271, 1.258 |
+| `herk ComplexF32 64 LN` | `Fast()` | 1 | 15.578 | 16.456 | 1.056 | 1.009 | 15.667, 16.376, 16.345, 15.578, 16.382, 16.334 | 16.492, 16.521, 16.481, 16.476, 16.483, 16.456 |
+| `herk ComplexF32 64 LN` | `:avx512` | 1 | 11.131 | 11.432 | 1.027 | 1.008 | 11.131, 11.870, 11.809, 11.288, 11.850, 11.801 | 11.951, 11.972, 11.871, 11.852, 11.934, 11.432 |
+| `herk ComplexF32 64 UN` | `Fast()` | 1 | 16.277 | 17.076 | 1.049 | 1.003 | 16.277, 17.079, 17.050, 16.294, 17.075, 17.042 | 17.076, 17.100, 17.107, 17.089, 17.117, 17.117 |
+| `herk ComplexF32 64 UN` | `:avx512` | 1 | 11.096 | 11.553 | 1.041 | 1.004 | 11.183, 11.561, 11.601, 11.096, 11.617, 11.499 | 11.628, 11.576, 11.567, 11.553, 11.697, 11.572 |
+| `herk ComplexF32 96 LN` | `Fast()` | 1 | 45.264 | 48.003 | 1.061 | 1.004 | 45.264, 48.303, 48.297, 48.418, 48.381, 48.326 | 48.563, 48.003, 48.506, 48.462, 48.531, 48.646 |
+| `herk ComplexF32 96 UC` | `Fast()` | 1 | 46.874 | 47.867 | 1.021 | 0.998 | 50.911, 50.865, 46.874, 50.869, 50.837, 50.893 | 50.776, 50.969, 50.742, 50.762, 50.774, 47.867 |
+| `herk ComplexF32 96 UN` | `Fast()` | 1 | 45.299 | 47.939 | 1.058 | 1.001 | 45.299, 48.345, 48.576, 48.574, 48.399, 48.590 | 48.464, 47.939, 48.530, 48.500, 48.629, 48.575 |
+| `syr2k ComplexF32 128 LN` | `Fast()` | 1 | 201.032 | 213.649 | 1.063 | 1.001 | 215.669, 201.032, 216.476, 215.821, 217.012, 215.649 | 215.997, 214.862, 216.106, 213.649, 216.534, 215.969 |
+| `syr2k ComplexF32 64 LN` | `:avx512` | 1 | 22.959 | 24.031 | 1.047 | 1.008 | 22.959, 23.968, 24.050, 23.027, 24.105, 23.858 | 24.097, 24.036, 24.166, 24.129, 24.155, 24.031 |
+| `syr2k ComplexF32 96 LN` | `Fast()` | 1 | 88.628 | 96.950 | 1.094 | 1.004 | 96.774, 88.628, 97.086, 96.772, 96.449, 96.711 | 96.950, 96.972, 97.228, 97.164, 97.002, 97.198 |
+| `syr2k Float64 64 LN` | `:avx512` | 1 | 10.819 | 11.114 | 1.027 | 0.993 | 11.222, 11.194, 10.819, 11.310, 11.382, 11.447 | 11.255, 11.263, 11.114, 11.199, 11.173, 11.133 |
+| `syrk Float64 128 UN` | `:avx512` | 1 | 35.895 | 36.661 | 1.021 | 1.001 | 37.199, 36.804, 36.904, 36.020, 35.895, 37.027 | 36.661, 36.952, 37.268, 37.101, 36.795, 36.783 |
+| `syrk Float64 24 UT` | `Fast()` | 1 | 0.675 | 0.697 | 1.032 | 0.995 | 0.675, 0.706, 0.710, 0.686, 0.709, 0.710 | 0.704, 0.708, 0.704, 0.697, 0.712, 0.703 |
+
+In each of the 28 cells one or two processes of the tree before are within
+1.5% of its least time, the fourth of its six times is 1.7 to 9.2% above
+that least, and no process of the tree after is within 1.5% of it.
+
+Sixteen of the cells are products of ComplexF32 on a triangle with one
+caller. `herk ComplexF32 64 UN` with `Fast()` takes 16.28 and 16.29 µs in
+the processes 1 and 4 of the tree before, 17.04 to 17.08 µs in its other
+four and 17.08 to 17.12 µs in the six of the tree after. With another
+environment the tree after reaches the lower level in eight of the ten of
+these cells with `Fast()` at orders 64, 96 and 128
+([levels](#levels-of-a-cell-by-process)).
+
+The other twelve cells are of Float64. `gemm Float64 64x64x64 TT` is in
+the table with `Fast()` and one caller, with `Fast()` and 8 callers and
+with the profile and one caller; `gemm Float64 32x512x256 TN` with both
+variants and 8 callers, where one process of the tree before is 2.9% and
+3.9% below the next of its six. The ratios of the medians of the twelve
+are 0.983 to 1.020.
+
+The 12 cells that are above 1.02 by the median alone are
+`herk ComplexF32 480 UC` (1.106), `herk ComplexF32 480 UN` (1.097),
+`herk ComplexF32 512 UN` (1.052), `gemmt ComplexF32 256 LNC` (1.044),
+`herk ComplexF32 256 UN` (1.036), `gemmt ComplexF32 512 LNC` (1.025) and
+`syr2k ComplexF32 24 LN` (1.025) with `Fast()` and one caller;
+`gemm ComplexF32 24x24x24 CN` (1.056), `syr2k ComplexF32 24 LN` (1.026),
+`syr2k Float64 24 LN` (1.026) and `gemmt Float64 24 LNT` (1.025) with the
+profile and one caller; and `gemmt Float64 24 LNT` (1.023) with the profile
+and 8 callers. Their ratios by the least are 0.989 to 1.018
+(`route_fields_cells_summary.txt`).
+
+### Levels of a cell by process
+
+Three cells of `herk!` of ComplexF32 with `Fast()` and one caller show the
+levels. The first table holds their times in µs in the six processes of
+each tree of this section. The second holds six processes of the tree
+before and of two builds, in place (`tiles`) and in a copy (`tiles2`), of
+a source that held the two fields and compiled a second tile for the range
+of a `BySize` of the first `:avx512` tiles; the range was empty, so no
+measured call ran that tile. The three trees alternated.
+
+| Cell | Tree | Times of the six processes |
+|:--|:--|:--|
+| `herk ComplexF32 128 LN` | `before` | 107.862, 107.784, 106.347, 107.772, 107.901, 107.308 |
+| `herk ComplexF32 128 LN` | `after` | 107.961, 108.368, 100.761, 108.025, 107.913, 100.774 |
+| `herk ComplexF32 64 UN` | `before` | 16.277, 17.079, 17.050, 16.294, 17.075, 17.042 |
+| `herk ComplexF32 64 UN` | `after` | 17.076, 17.100, 17.107, 17.089, 17.117, 17.117 |
+| `herk ComplexF32 96 UC` | `before` | 50.911, 50.865, 46.874, 50.869, 50.837, 50.893 |
+| `herk ComplexF32 96 UC` | `after` | 50.776, 50.969, 50.742, 50.762, 50.774, 47.867 |
+
+| Cell | Tree | Times of the six processes |
+|:--|:--|:--|
+| `herk ComplexF32 128 LN` | `before` | 108.230, 107.858, 97.949, 107.771, 107.854, 108.202 |
+| `herk ComplexF32 128 LN` | `tiles` | 100.513, 100.278, 108.179, 107.744, 107.878, 108.373 |
+| `herk ComplexF32 128 LN` | `tiles2` | 101.655, 108.176, 108.095, 108.226, 108.303, 108.519 |
+| `herk ComplexF32 64 UN` | `before` | 17.041, 16.300, 17.082, 17.055, 17.070, 16.233 |
+| `herk ComplexF32 64 UN` | `tiles` | 17.089, 17.058, 17.155, 16.314, 17.125, 17.138 |
+| `herk ComplexF32 64 UN` | `tiles2` | 17.211, 16.213, 16.441, 16.405, 17.104, 17.185 |
+| `herk ComplexF32 96 UC` | `before` | 50.988, 50.839, 50.960, 50.770, 51.033, 51.100 |
+| `herk ComplexF32 96 UC` | `tiles` | 47.808, 50.803, 47.542, 50.619, 50.856, 50.780 |
+| `herk ComplexF32 96 UC` | `tiles2` | 50.773, 47.946, 50.802, 48.190, 50.842, 50.889 |
+
+In the first table the tree after is on the lower level of
+`herk ComplexF32 128 LN` in two processes and the tree before in none; in
+the second the tree before is on it in one process and the builds of the
+other source in two and in one. The tree before is on the lower level of
+`herk ComplexF32 64 UN` in two of six processes in both tables, and the
+tree after in none.
+
+The level follows the environment of the process. The third table holds
+the times of both trees of this section in six processes with an unused
+environment variable `PAD` of 0, 100, 1000, 2000, 3000 and 4000 bytes, for
+the ComplexF32 products on a triangle of orders 64, 96 and 128 that are
+above 1.02 in the grid. The tree after reaches the lower level in every
+cell of the table but `herk ComplexF32 64 UN` and
+`syr2k ComplexF32 128 LN`, where neither tree does, and its ratios by the
+least are 0.941 to 1.025
+(`route_fields_pad_summary.txt`).
+
+| Cell | Tree | Times of the six processes |
+|:--|:--|:--|
+| `gemmt ComplexF32 64 LNC` | `before` | 15.537, 16.332, 16.394, 16.364, 16.458, 16.371 |
+| `gemmt ComplexF32 64 LNC` | `after` | 15.603, 15.576, 16.454, 16.441, 16.533, 15.597 |
+| `herk ComplexF32 128 UC` | `before` | 117.161, 117.092, 116.992, 116.977, 117.225, 116.697 |
+| `herk ComplexF32 128 UC` | `after` | 109.825, 116.518, 116.340, 116.692, 116.514, 116.853 |
+| `herk ComplexF32 128 UN` | `before` | 113.231, 112.774, 113.318, 113.278, 113.139, 113.178 |
+| `herk ComplexF32 128 UN` | `after` | 106.358, 113.116, 113.651, 113.322, 113.511, 113.353 |
+| `herk ComplexF32 64 LN` | `before` | 16.335, 15.507, 15.498, 16.317, 15.531, 15.547 |
+| `herk ComplexF32 64 LN` | `after` | 15.895, 16.521, 16.610, 16.418, 15.613, 15.613 |
+| `herk ComplexF32 64 UN` | `before` | 17.087, 17.060, 17.098, 17.009, 17.041, 17.048 |
+| `herk ComplexF32 64 UN` | `after` | 17.120, 17.115, 17.091, 17.100, 17.173, 17.056 |
+| `herk ComplexF32 96 LN` | `before` | 48.303, 48.438, 48.285, 48.134, 48.175, 48.187 |
+| `herk ComplexF32 96 LN` | `after` | 45.828, 48.522, 48.643, 48.500, 48.473, 48.499 |
+| `herk ComplexF32 96 UC` | `before` | 50.855, 50.771, 51.059, 50.754, 46.797, 50.712 |
+| `herk ComplexF32 96 UC` | `after` | 47.988, 50.747, 50.985, 50.710, 50.809, 50.636 |
+| `herk ComplexF32 96 UN` | `before` | 48.618, 45.651, 48.368, 48.404, 48.519, 48.273 |
+| `herk ComplexF32 96 UN` | `after` | 45.859, 48.629, 48.467, 48.641, 48.239, 48.434 |
+| `syr2k ComplexF32 128 LN` | `before` | 215.974, 215.238, 215.494, 215.638, 216.476, 216.403 |
+| `syr2k ComplexF32 128 LN` | `after` | 216.577, 216.631, 216.970, 216.279, 216.822, 216.925 |
+| `syr2k ComplexF32 96 LN` | `before` | 96.759, 96.957, 96.806, 96.473, 96.733, 96.409 |
+| `syr2k ComplexF32 96 LN` | `after` | 92.064, 96.961, 97.376, 96.961, 97.157, 97.191 |
+
+The image of `tiles` gives `herk ComplexF32 128 LN` in 108.2, 100.5,
+100.3, 107.7, 108.2 and 107.5 µs with an unused environment variable of 0,
+100, 1000, 2000, 3000 and 4000 bytes, and in 108.3 and 108.2 µs without
+`JULIA_DEPOT_PATH`; the tree before gives 107.8 to 108.2 µs with the six
+variables (`route_fields_env_summary.txt`).
+
+### Image, load and first calls of the route fields
+
+The least of the two processes of a tree and type, in seconds; the image
+in bytes. The columns `Fast()` and Profile hold the total of the eight
+first calls of the products on a triangle with that variant, `gemm!` the
+first call of `gemm!` with a transposed `A` and the profile, and Tiles the
+number of tiles with compiled code of the unpacked driver after the calls;
+no tile has groups of 8 columns in either tree. The times of every form
+are in `route_fields_summary.txt`. The image of the tree before in the
+copy has 678,337,544 bytes; a build of `075dd1ef` in place has 676,404,968
+bytes (`route_fields_image_before.csv`), 732,232 fewer than the tree after
+in place, and an image at the path of the copy is about 2 MB larger than
+one of the same source in place.
+
+| Type | Image before | Image after | Load before | Load after | `Fast()` before | `Fast()` after | Profile before | Profile after | `gemm!` before | `gemm!` after | Tiles before | Tiles after |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Float64 | 678337544 | 677137200 | 0.936 | 0.940 | 1.59 | 1.59 | 5.16 | 5.26 | 0.0042 | 0.0042 | 5 | 5 |
+| Float32 | 678337544 | 677137200 | 0.943 | 0.937 | 1.68 | 1.75 | 5.75 | 5.80 | 0.0041 | 0.0041 | 5 | 5 |
+| ComplexF32 | 678337544 | 677137200 | 0.939 | 0.937 | 2.46 | 2.57 | 13.19 | 13.26 | 0.0067 | 0.0067 | 5 | 5 |
+| ComplexF64 | 678337544 | 677137200 | 0.940 | 0.936 | 2.40 | 2.42 | 12.08 | 12.03 | 0.0068 | 0.0068 | 5 | 5 |
+
+### Limits of the route fields
+
+- The trees hold no order in a range and no threshold of the copy. The
+  times of the routes that the fields select are not part of this section.
+- The least of six processes does not resolve 2% of one cell with one
+  caller: a cell has levels 4 to 9% apart, and the share of the processes
+  on the lower level differs between runs of one image. Whether that share
+  differs between the trees at one environment was not measured. No build
+  with padding (`bench/placement.jl`) and no second build of the tree
+  after was measured.
+- The two trees run from different working directories, and the tree
+  before has its image at another path than a build in place.
+- In the data of `tiles` and `tiles2` the environments differ: the tree
+  before ran with a depot of its own and the depot of the user in
+  `JULIA_DEPOT_PATH`, `tiles` with the depot of the user alone and `tiles2`
+  with another depot of its own, so the lengths of the variable differ
+  between the trees.
+- The first calls were timed at order 128; the time to build the image was
+  not measured.
+
+### Reproduction of the route fields
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/route_fields_run.sh OUT BEFORE DEPOT "1 2 3" ""
+sh bench/results/2026-12-24_xeon_caller_remedies/route_fields_run.sh OUT BEFORE DEPOT "4 5 6" ""
+sh bench/results/2026-12-24_xeon_caller_remedies/route_fields_run.sh OUT BEFORE DEPOT "" "1 2"
+python3 bench/results/2026-12-24_xeon_caller_remedies/route_fields_summarize.py OUT before after \
+    route_fields_guard "herk ComplexF32 (128 LN|64 UN|96 UC)"
+python3 bench/results/2026-12-24_xeon_caller_remedies/route_fields_summarize.py OUT before after
+```
+
+`route_fields_run.sh` runs in the root of the tree after, with a checkout
+BEFORE of `075dd1ef` that holds the scripts of this section and a depot
+DEPOT that holds its image. The data files of this section are
+`route_fields_guard_<tree>_p<process>.csv`,
+`route_fields_first_call_<tree>.csv` and `route_fields.log`, and the
+outputs of the two summary commands, `route_fields_cells_summary.txt` and
+`route_fields_summary.txt`. The files of the levels are
+`route_fields_modes_<tree>_p<process>.csv` for the trees `before`, `tiles`
+and `tiles2`, with the summaries `route_fields_modes_summary.txt`
+(`before tiles`), `route_fields_modes_summary2.txt` (`before tiles2`) and
+`route_fields_modes_summary_builds.txt` (`tiles tiles2`), each with the
+prefix `route_fields_modes` and the three cells as arguments, and
+`route_fields_env_<tree>_p<process>.csv` with `route_fields_env_summary.txt`
+(`before tiles`, prefix `route_fields_env`): the processes 1 to 6 have the
+unused variable of 0, 100, 1000, 2000, 3000 and 4000 bytes, and the
+processes 7 and 8 of `tiles` run without `JULIA_DEPOT_PATH`. The summary
+of the two runs of the tree before, `route_fields_modes_summary_runs.txt`
+(`before again`, prefix `route_fields_modes`), reads copies of the files
+of the tree before of this section with the label `again`. The files of
+the third table of the levels are `route_fields_pad_<tree>_p<process>.csv`
+and `route_fields_pad.log` with `route_fields_pad_summary.txt`
+(`before after`, prefix `route_fields_pad`, cells `.`): for the process
+`i`, `route_fields_run.sh` ran with a directory of its own as OUT, the
+process `i`, no replicate, the filter
+`herk ComplexF32 (64|96|128) |syr2k ComplexF32 (64|96|128) |gemmt ComplexF32 64 `
+and an exported variable `PAD` of the length `i` of the list, and the
+files have `pad` in place of `guard` in their names. The image of the tree
+before built in place is in `route_fields_image_before.csv`, the lines of
+the image and the load of eight processes of that build.

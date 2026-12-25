@@ -1926,7 +1926,10 @@ weighted copy. The widened products keep `rank_k`. The workspace queries
 do not see the range: they size the packed blocks by the thresholds, which
 holds every route. The route runs the drivers of the products outside the
 range, so the field adds no specialization to the package image or to a
-first call.
+first call. A
+[record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-orders-and-copy-threshold-of-bysize)
+compares the times of the products, the package image and the first calls
+of the trees before and after this field and the threshold `a_copy`.
 
 `syrk_workspace_size(T, n, k, alg)` sizes both SYRK and HERK. For Packed it
 uses the GEMM buffer size; for BySize it follows the rank-k thresholds, which
