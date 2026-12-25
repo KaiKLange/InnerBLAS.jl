@@ -682,6 +682,22 @@ thresholds of the forms of `gemm!` that the products take, and
 products, and `gemmt!` with both flags transposed, decide by `rank_k` and
 `rank_k_transposed` alone.
 
+The field `triangle_orders`, a unit range of orders that only the keywords
+of the constructors set, gives `syrk!`, `herk!`, `gemmt!`, `syr2k!` and
+`her2k!` with `op(A) = A` another route, also inside a composition that
+calls them with this algorithm, such as a factorization or a weighted
+product that runs `gemmt!` on a weighted copy. For an order `n` in the
+range, at every inner dimension, the call runs `unpacked` on the same
+blocks of `packed.kc` steps, in place of the selection by `rank_k`, with
+the same bits. In the range, a call whose workspace
+holds the packed blocks runs `packed` for an operand without unit-stride
+columns and, from 32 steps, for a stored `A` of a BLAS type whose columns
+are a multiple of 1024 bytes apart, as the products outside the range do.
+The workspace queries do not see the range, and the widened products do
+not read it. Without the keyword the range is `1:0`, which holds no order.
+It must be a unit range of `Int`s that starts at 1 or above; other values
+raise an `ArgumentError`.
+
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the
 [`TrsmThreshold`](@ref) `trsm` for `op(A) = A` or `trsm_transposed` for
@@ -738,21 +754,31 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     triangle_blocks::PackedBlocks
     symmetric_blocks::PackedBlocks
     left_blocks::PackedBlocks
-    # The positional form holds the thresholds; the block rules are keywords.
+    triangle_orders::UnitRange{Int}
+    # The positional form holds the thresholds; the block rules and the
+    # triangle orders are keywords.
     function BySize(unpacked::U, packed::P, a_columns::PackThreshold, a_rows::PackThreshold,
                     both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold,
                     rank_k::PackThreshold, rank_k_transposed::PackThreshold,
                     rank_k_small::PackThreshold, strides::GemmStrides;
                     triangle_blocks::PackedBlocks=PackedBlocks(),
                     symmetric_blocks::PackedBlocks=PackedBlocks(),
-                    left_blocks::PackedBlocks=PackedBlocks()) where {U<:Unpacked,P<:Packed}
+                    left_blocks::PackedBlocks=PackedBlocks(),
+                    triangle_orders::AbstractUnitRange{<:Integer}=1:0) where {U<:Unpacked,
+                                                                              P<:Packed}
+        lo, hi = first(triangle_orders), last(triangle_orders)
+        (1 <= lo <= typemax(Int) && 0 <= hi <= typemax(Int)) ||
+            throw_triangle_orders(triangle_orders)
         return new{U,P}(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed,
                         rank_k, rank_k_transposed, rank_k_small, strides, triangle_blocks,
-                        symmetric_blocks, left_blocks)
+                        symmetric_blocks, left_blocks, Int(lo):Int(hi))
     end
 end
+@noinline throw_triangle_orders(orders) =
+    throw(ArgumentError("BySize needs a unit range of Int triangle_orders from 1 or " *
+                        "above, got triangle_orders = $orders"))
 # The form with the type parameters written out: the positional form with
-# every threshold and the stride thresholds, and the block rules as keywords.
+# every threshold and the stride thresholds, and the other fields as keywords.
 BySize{U,P}(unpacked::U, packed::P, thresholds::Vararg{Any,9};
             rules...) where {U<:Unpacked,P<:Packed} =
     BySize(unpacked, packed, thresholds...; rules...)
@@ -781,14 +807,16 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
            rank_k = a_columns, rank_k_transposed = a_rows,
            rank_k_small = rank_k_transposed, strides = GEMM_NO_STRIDES,
            triangle_blocks = PackedBlocks(), symmetric_blocks = PackedBlocks(),
-           left_blocks = PackedBlocks())
+           left_blocks = PackedBlocks(), triangle_orders = 1:0)
 
 The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
 `a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
 the threshold of the positional form without them. `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` are the block rules
-([`PackedBlocks`](@ref)), which the positional form with every threshold and
-the stride thresholds takes as keywords as well.
+([`PackedBlocks`](@ref)) and `triangle_orders` the orders of the products on
+a triangle that run `unpacked` at every inner dimension, which the
+positional form with every threshold and the stride thresholds takes as
+keywords as well.
 """
 BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold, trsm::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
@@ -797,14 +825,15 @@ BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::Pac
        rank_k_small::PackThreshold=rank_k_transposed, strides::GemmStrides=GEMM_NO_STRIDES,
        triangle_blocks::PackedBlocks=PackedBlocks(),
        symmetric_blocks::PackedBlocks=PackedBlocks(),
-       left_blocks::PackedBlocks=PackedBlocks()) =
+       left_blocks::PackedBlocks=PackedBlocks(),
+       triangle_orders::AbstractUnitRange{<:Integer}=1:0) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
-           left_blocks)
+           left_blocks, triangle_orders)
 
 # `alg` with the given fields in place of its own. Every other field stays,
-# the block rules included, so a copy with other drivers or thresholds keeps
-# them.
+# the block rules and the triangle orders included, so a copy with other
+# drivers or thresholds keeps them.
 with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.packed,
             a_columns::PackThreshold=alg.a_columns, a_rows::PackThreshold=alg.a_rows,
             both::PackThreshold=alg.both, trsm::TrsmThreshold=alg.trsm,
@@ -814,10 +843,11 @@ with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.pac
             rank_k_small::PackThreshold=alg.rank_k_small, strides::GemmStrides=alg.strides,
             triangle_blocks::PackedBlocks=alg.triangle_blocks,
             symmetric_blocks::PackedBlocks=alg.symmetric_blocks,
-            left_blocks::PackedBlocks=alg.left_blocks) =
+            left_blocks::PackedBlocks=alg.left_blocks,
+            triangle_orders::AbstractUnitRange{<:Integer}=alg.triangle_orders) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
-           left_blocks)
+           left_blocks, triangle_orders)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

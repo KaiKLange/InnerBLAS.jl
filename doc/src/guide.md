@@ -931,6 +931,11 @@ with dimensions of the kernels that call a left `trmm!` with the profile's
 `potri_workspace_size(T, n, alg)` with a `BySize` panel, and the queries of
 the pullbacks under `Fast` with the profile. The queries without dimensions
 and the other workspace queries do not change.
+A `BySize` built by its constructors also takes the keyword
+`triangle_orders`, a range of orders for which the products on a triangle
+with `op(A) = A` run the unpacked driver of the algorithm at every inner
+dimension. It changes the speed and not the bits; the range is empty in
+every profile.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

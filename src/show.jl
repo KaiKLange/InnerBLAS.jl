@@ -32,15 +32,19 @@ function Base.show(io::IO, t::TrsmThreshold)
     show(io, t.near)
     print(io, ")")
 end
-# The thresholds as positional arguments and the block rules that are not
-# `PackedBlocks()` as keywords.
+# The fields of `BySize` that its constructors take as keywords, with the
+# values of a call without them.
+const BYSIZE_KEYWORDS = (triangle_blocks=PackedBlocks(), symmetric_blocks=PackedBlocks(),
+                         left_blocks=PackedBlocks(), triangle_orders=1:0)
+# The thresholds as positional arguments and the keyword fields that differ
+# from `BYSIZE_KEYWORDS` as keywords.
 function Base.show(io::IO, alg::BySize)
     print(io, BySize, "(")
     separator = ""
     for name in fieldnames(BySize)
         value = getfield(alg, name)
-        if value isa PackedBlocks
-            value === PackedBlocks() && continue
+        if haskey(BYSIZE_KEYWORDS, name)
+            value === BYSIZE_KEYWORDS[name] && continue
             print(io, separator == ", " ? "; " : ", ", name, "=")
             separator = ""
         else

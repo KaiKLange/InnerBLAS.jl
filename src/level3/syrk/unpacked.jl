@@ -50,16 +50,21 @@ rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, fb
 # threshold of the flag of op(A), and for operands without unit-stride
 # columns when the workspace holds the packed blocks, as `gemm!` takes them
 # (`packs_strided`); the unpacked driver on the same blocks of kc steps
-# otherwise, with the same bits. The packed driver takes the blocks of
-# `triangle_blocks` (`rank_k_packed`); the conditions and the workspace are
-# those of `alg.packed`.
+# otherwise, with the same bits. For op(A) = A and an order in
+# `triangle_orders` (`runs_triangle`), the thresholds do not select: the
+# unpacked driver runs at every inner dimension, and the packed driver
+# serves only the operands of `triangle_packs`. The packed driver takes the
+# blocks of `triangle_blocks` (`rank_k_packed`); the conditions and the
+# workspace are those of `alg.packed`. Every route runs the tile of
+# `alg.unpacked`.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
     if ws !== nothing &&
-       (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
-        packs_strided(alg, ws, A, B, C, n, n, k) ||
-        packs_conflicting(alg, ws, fa, A, n, k))
+       (runs_triangle(alg, fa, n) ? triangle_packs(alg, ws, fa, A, B, C, n, k) :
+        (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
+         packs_strided(alg, ws, A, B, C, n, n, k) ||
+         packs_conflicting(alg, ws, fa, A, n, k)))
         rank_k_kernel!(rank_k_packed(alg, eltype(C), n, k), lay, herm, uplo, fa, fb, α, A, B,
                        β, C, n, k, ws)
     else
@@ -68,6 +73,18 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
     end
     return nothing
 end
+# Whether a product on a triangle of order `n` takes the route of
+# `triangle_orders`: for op(A) = A and an order in the range. The flag is a
+# type, so the drivers of a transposed op(A) hold no code of the route.
+@inline runs_triangle(alg::BySize, fa::OpFlag, n::Int) =
+    fa isa NoTrans && n in alg.triangle_orders
+# Whether a product on that route packs: operands without unit-stride
+# columns, and columns of `A` a multiple of `RANK_K_TRIANGLE_CONFLICT_BYTES`
+# apart, each when the workspace holds the packed blocks.
+@inline triangle_packs(alg::BySize, ws::Workspace, fa::OpFlag, A::AbstractMatrix,
+                       B::AbstractMatrix, C::AbstractMatrix, n::Int, k::Int) =
+    packs_strided(alg, ws, A, B, C, n, n, k) ||
+    packs_conflicting(alg, ws, fa, A, n, k, RANK_K_TRIANGLE_CONFLICT_BYTES)
 # The packed algorithm of a product on a triangle of order `n` with `k`
 # steps: `alg.packed`, with the blocks of `triangle_blocks` for an order in
 # the orders of the rule and at least their first order of steps.
@@ -90,17 +107,21 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
     (n < rank_k_small_rows(T) && packs(alg.rank_k_small, n, n, k))
 
-# Pack stored-A products whose column stride is a multiple of
-# `RANK_K_CONFLICT_BYTES` bytes, from 32 steps and `rank_k_conflict_rows`
-# rows, when the workspace holds the packed blocks. Unpacked tiles revisit
+# Pack stored-A products whose column stride is a multiple of `bytes` bytes,
+# `RANK_K_CONFLICT_BYTES` outside the orders of `triangle_orders`, from 32
+# steps and `rank_k_conflict_rows` rows, when the workspace holds the packed
+# blocks. Unpacked tiles revisit
 # many columns, which can map to the same cache sets at such strides;
 # contiguous packed blocks avoid that spacing. Both drivers use the same reduction blocks and give the same bits.
 const RANK_K_CONFLICT_BYTES = 1024
+# The stride of the rule for the orders of `triangle_orders`: the stride of
+# the rule outside them.
+const RANK_K_TRIANGLE_CONFLICT_BYTES = RANK_K_CONFLICT_BYTES
 @inline function packs_conflicting(alg::BySize, ws::Workspace, fa::OpFlag,
-                                   A::AbstractMatrix{T}, n::Int, k::Int) where {T}
+                                   A::AbstractMatrix{T}, n::Int, k::Int,
+                                   bytes::Int=RANK_K_CONFLICT_BYTES) where {T}
     return fa isa NoTrans && T <: BlasFloat && k >= 32 && n >= rank_k_conflict_rows(T) &&
-           layout(A) isa UnitStride &&
-           (stride(A, 2) * sizeof(T)) % RANK_K_CONFLICT_BYTES == 0 &&
+           layout(A) isa UnitStride && (stride(A, 2) * sizeof(T)) % bytes == 0 &&
            length(ws) >= gemm_workspace_size(T, n, n, k, alg.packed)
 end
 @inline rank_k_conflict_rows(::Type{Float64}) = 24

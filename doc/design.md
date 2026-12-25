@@ -1884,6 +1884,27 @@ stride-based cache-conflict heuristic. The thresholds are package constants,
 the same for every profile; they do not inspect the host cache. Both drivers apply identical
 inner blocks and output stores, including storage rounding under Widened.
 
+A `BySize` also holds a range of orders, `triangle_orders`, a keyword of its
+constructors that is `1:0` in every algorithm of the package. For
+`op(A) = A` and an order in the range, at every inner dimension, `syrk!`,
+`herk!`, `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver with the
+tile of `unpacked` in place of the selection by `rank_k`
+(`runs_triangle`), on the blocks of `packed.kc` steps, so the bits are those
+of every other route. In the range a call
+whose workspace holds the packed blocks still packs an operand without
+unit-stride columns, and stored columns a multiple of
+`RANK_K_TRIANGLE_CONFLICT_BYTES` apart from the rows and steps of the
+conflict rule (`triangle_packs`); that stride is an argument of
+`packs_conflicting` and equals `RANK_K_CONFLICT_BYTES`. The packed calls
+take the blocks of `triangle_blocks`. The route is that of every caller of
+the driver with a `BySize`: `Fast` with a profile, the trailing updates of
+the blocked factorizations and the weighted products that run `gemmt!` on a
+weighted copy. The widened products keep `rank_k`. The workspace queries
+do not see the range: they size the packed blocks by the thresholds, which
+holds every route. The route runs the drivers of the products outside the
+range, so the field adds no specialization to the package image or to a
+first call.
+
 `syrk_workspace_size(T, n, k, alg)` sizes both SYRK and HERK. For Packed it
 uses the GEMM buffer size; for BySize it follows the rank-k thresholds, which
 can differ from GEMM's. Tests compare the promised GEMM entries bitwise,

@@ -203,6 +203,37 @@ explicit algorithm or an explicit `Fast` choice.
   products read no rule, so a `symmetric` entry is fitted on the calls that
   reach the packed driver. Measure rules for the default tile, for
   `:avx2` and for `:neon` before entering any.
+- Triangle orders of `BySize`: the field `triangle_orders` is `1:0` in every
+  algorithm and profile, and its route runs the tile of `unpacked`. On the
+  Xeon W-2145, fit the orders of each BLAS type for the `:avx512` profiles
+  together with narrower tiles of the route for the first `:avx512` tile of
+  the type, 3 vectors by 8 columns with 1 step for the real tile of 4
+  vectors by 6 columns with 2 steps and 1 vector by 8 columns for the
+  complex tile of 2 by 6: `syrk!` and
+  `herk!` on both triangles with a stored `A` at orders 16 to 384 and the
+  neighbours of the powers of two, with an inner dimension of the order, of
+  512 and of 8 to 64, with 1, 8 and 16 callers and several operand
+  placements, against the packed driver with its block rule and against the
+  tile of the profile; `syr2k!`, `her2k!` and `gemmt!` with both flags of
+  `op(B)`; the trailing updates of `potrf!`; and operands that are blocks
+  of a parent with columns 1024, 2048, 4096 and 8192 bytes apart, which fix
+  `RANK_K_TRIANGLE_CONFLICT_BYTES`, now the 1024 bytes of the rule outside
+  the range. End a range at the last measured order that gains with 1 and 8
+  callers. Decide where the profiles hold the orders (a table by register
+  file and type, with keywords of `gemm_profile` and
+  `measure_gemm_profile`), and repeat the structured-profile record of the
+  Apple M1, whose candidates include the `:avx512` profile. Select the
+  narrower tiles by a test of the first `:avx512` tile of the element type,
+  so that the `:avx2` tile of 2 vectors of 32 bytes by 6 columns and a real
+  tile used with a complex type keep their tile, and only for the element
+  types whose fit shows a gain. A second tile costs compilation and image
+  also where the range is empty: with a mapping by the tile type alone, the
+  first calls of a process with `Fast` and the `:avx512` profile take 2.9 to
+  3.5 s more per element type over the rank-k, rank-2k and `gemmt!` forms on
+  the Xeon W-2145 (53.3 s against 40.8 s over the four BLAS types), and the
+  package image is 0.15 MB larger. The tiles enter only together with a
+  fitted non-empty range, with these costs in its record and a test that
+  the route compiles the derived tile.
 - Left `trsm!` with a workspace, after the refit of the left thresholds
   of `TRSM_THRESHOLDS`
   ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):

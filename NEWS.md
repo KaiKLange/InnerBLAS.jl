@@ -20,10 +20,18 @@
   (`trtri_workspace_size(T, n, alg)`, `potri_workspace_size(T, n, alg)`) and
   of the pullbacks under `Fast` with a profile size the same blocks; the
   queries without dimensions do not change.
+- `BySize` holds a range of orders, `triangle_orders`, a keyword of its
+  constructors. For `op(A) = A` and an order in the range, `syrk!`, `herk!`,
+  `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver of the algorithm
+  at every inner dimension, in place of the selection by the threshold
+  `rank_k`. The range changes the speed and not the bits, and the workspace
+  queries do not change with it. Without the keyword the range is `1:0`,
+  and no algorithm or profile of the package holds an order, so every route
+  is unchanged.
 - The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
-  with the type parameters written out takes the block rules as keywords as
-  well, and the printed form of a `BySize` is a call of `BySize(...)`
-  without them.
+  with the type parameters written out takes the keywords of the block
+  rules and `triangle_orders` as well, and the printed form of a `BySize` is
+  a call of `BySize(...)` without the keywords that have their defaults.
 - `measure_gemm_profile`, `tuned_profile` and `Tuned()` give a ComplexF32
   profile whose fastest tile is one of `:avx512` the row block of
   `GEMM_ROW_BLOCK_BYTES` for that register file, 8 steps, in place of the

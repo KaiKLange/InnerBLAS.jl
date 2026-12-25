@@ -58,7 +58,11 @@ file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both
 for a product on a triangle, a symmetric product or a left `trmm!`, also
 for the real transposed left `trmm!` that Fast packs, whose workspace query
 sizes the blocks of the rule; the rules of `Fast()` are those of the default
-algorithm, which has none. Profiles do not change Level 1 or
+algorithm, which has none. `Fast(p)` also reads the range `triangle_orders`
+of the profile's `bysize`: for an order in it, the products on a triangle
+with `op(A) = A` run the unpacked driver of that algorithm at every inner
+dimension, with the bits of every other route. The range is empty in the
+default algorithm and in every profile of the tables. Profiles do not change Level 1 or
 Level 2 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or QR's vectorized solve role.
 When `Widened{F}(Fast(profile))` increases precision, the widened kernels
