@@ -335,6 +335,37 @@ explicit algorithm or an explicit `Fast` choice.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row blocks at large orders.
   Extend thin-product packing choices, both-transposed tiles, widened real
   rank-k cutoffs, and complex small-triangle cuts to other CPUs.
+- Blocks of the rows of `A` in the unpacked tiles
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-of-the-rows-of-a-under-the-avx512-profile)).
+  A tile loads elements when the inner dimension is below its block and for
+  the steps after the last whole block. With the 64-byte blocks of the
+  `:avx512` profile and 8 callers on the Xeon W-2145, `transpose(A)*B` of
+  4096 × 8 with 8 inner steps takes 27 µs for `Float32` against 13 µs with
+  blocks of 4 steps and 13 µs for MKL, and with 4 inner steps 18 µs for
+  `Float64` against 12 µs. No entry of the table removes this: blocks of 4
+  steps take up to 1.2 (`Float64`) and 1.8 (`Float32`) times as long as
+  64-byte ones where the rows of `A` are a multiple of 4 KiB apart
+  (`Float64`) or of 1 KiB (`Float32`), and 1.2
+  times as long for `Float32` outputs of 8 rows. Measure, with the size of
+  the image and on AArch64, whose default has the same blocks: shorter
+  blocks for the steps that do not fill a block; and a choice between two
+  blocks by the spacing of the rows of `A`, the row count and the inner
+  dimension, since blocks of 4 steps also take 0.79 to 0.90 of the time of
+  64-byte ones for products of order 64 to 500 at other spacings. For
+  `Float64` blocks of 4 steps fail only the shapes with rows a multiple of
+  4 KiB apart; decide whether the table takes them. The unpacked route of
+  thin `Float32` products with short inner dimensions depends on this.
+  `tuned_profile(Float32)` takes blocks of 4 steps on that machine, with
+  which the transposed rank-k thresholds of `:avx512` pack orders 64 and 80
+  with 8 to 24 inner steps that run unpacked in 0.73 to 0.96 of the packed
+  time. With the blocks of the table and 8 callers, the thresholds leave
+  `Float32` orders 48 and 56 with 8 inner steps unpacked at 1.18 and 1.15
+  of the packed time, and pack `ComplexF32` order 40 with 24 inner steps at
+  1.05 of the unpacked time. The thin `ComplexF32` products with
+  `transpose(A)` on the routes of `gemm!` (4096 × 8 with 8 inner steps)
+  take 55, 63 or 72 µs by the build of the image, also between builds of
+  one source, with `adjoint(A)` 57 µs in each: find the loop that the placement moves, and judge the measured
+  `ComplexF32` block with `bench/placement.jl`.
 - x86-64 GEMM rules after the
   [Xeon W-2145 record](../bench/results/2026-12-20_x86_fast_gemm/README.md#choices-not-taken).
   Check the complex packing rule on AVX2 and Zen and fit the ranges

@@ -1389,6 +1389,26 @@ default's KB, clamped to W, because full and edge tiles both use scalar loads.
 ComplexF32 keeps the requested KB: an edge tile can use block loads even when
 the full tile falls back to scalar loads.
 
+The entries of `:avx512` are 64 bytes, whole vectors of the real types. With
+the first tiles of that register file on the Xeon W-2145, no block of 16, 32
+or 64 bytes is the fastest for every shape of a real type
+([measurements](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-of-the-rows-of-a-under-the-avx512-profile)).
+A block longer than the inner dimension loads elements, as do the steps
+after the last whole block: `transpose(A)*B` of 4,096 × 8 takes 2.1 to 2.3
+times as long with blocks of 16 steps as with blocks of 4 for Float32 and 8
+or 12 inner steps, and 1.6 to 1.7 times as long with blocks of 8 steps as
+with blocks of 4 for Float64 and 4 inner steps. A block of 4 steps reads each
+cache line of a row in two loads (Float64) or four (Float32). Where the rows of `A` are a multiple
+of 4 KiB apart for Float64, or of 1 KiB for Float32, a product of 64 or more rows with a long inner dimension
+takes up to 1.2 times as long with blocks of 4 steps as with 64-byte blocks
+for Float64 and 1.2 to 1.8 times as long for Float32; a Float32 output of 8
+rows with 250 or more inner steps takes 1.2 times as long at every spacing
+of the rows. For products of order 64 to 500 with rows at other spacings,
+blocks of 4 steps take 0.79 to 0.90 of the time. The table keeps the 64-byte
+blocks, whose cost is confined to the element loads of short inner
+dimensions and of the last steps. ComplexF32 edge tiles are fastest with
+blocks of 8 steps, 64 bytes.
+
 Column-panel row edges use a tile with a masked final vector. The complex
 tile of 32-byte part vectors loads the 64 bytes of interleaved parts of that
 vector by two masked 32-byte loads: as one masked 64-byte load, AVX-512 code

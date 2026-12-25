@@ -10,6 +10,7 @@ one section per change, with the scripts of each section.
 | [Busy period of the timed rounds](#busy-period-of-the-timed-rounds) | `time_rounds` keeps every caller busy for 30 ms before its first timed round; the timing modes of small cases after idle, of callers that are not pinned, and of 512-bit work at a lower clock frequency |
 | [Columns without lanes in padded tiles](#columns-without-lanes-in-padded-tiles) | On x86-64 the store of a padded tile executes nothing at the addresses of its columns without lanes; the time of `gemm!` and of packed rank-k products by the state of the pages after the output, with present pages, and with the outputs that the harness allocates |
 | [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`), and every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
+| [Blocks of the rows of `A` under the `:avx512` profile](#blocks-of-the-rows-of-a-under-the-avx512-profile) | The times of the unpacked tiles of `:avx512` with blocks of 16, 32 and 64 bytes for transposed products and rank-k updates: no block passes for Float32 or Float64 and the table is unchanged; a measured ComplexF32 profile whose fastest tile is one of `:avx512` takes the block of the table |
 
 ## Machine
 
@@ -1142,3 +1143,497 @@ tree of `after`. A cell is repeated with the environment of
 (`"hemm ComplexF64 64 RU"`). The outputs of the summary commands are
 `block_rules_third_pair_summary.txt`, `block_rules_three_builds_summary.txt`
 and `block_rules_cells_summary.txt`.
+
+## Blocks of the rows of `A` under the `:avx512` profile
+
+For `transpose(A)*B` and `adjoint(A)*B` with a stored `B`, and for the
+transposed rank-k updates, the tiles of `Unpacked{W,R,NR,KU,KB}` load `KB`
+steps of each row of `A` and transpose them in registers. The steps that do
+not fill a block load elements: every step of an inner dimension below `KB`,
+and the steps after the last whole block. `GEMM_ROW_BLOCK_BYTES` holds the
+block of each register file in bytes; for `:avx512` it is 64 bytes for
+every type, 16 steps of Float32 and 8 of Float64 and of ComplexF32. The
+[record of December 22](../2026-12-22_xeon_callers/README.md) has thin
+products with a short inner dimension, such as 4096 × 8 with 8 inner steps,
+that load elements for the whole product.
+
+This section times the first tile of `:avx512` with every block of 16, 32
+and 64 bytes at `a6774983` and applies the rule of the choice below. No
+block passes it for Float32 or Float64, and 64 bytes pass it for ComplexF32:
+**the table is unchanged.** The times that follow are those of the three
+blocks, for the work that the plan lists
+([open work](../../../doc/implementation_plan.md)).
+
+The measurement of a profile (`measure_gemm_profile`, `tuned_profile`,
+`Tuned()`) chooses the block on a panel of rows, which a ComplexF32 tile of
+`:avx512` reads by elements with every block. The change of this section
+gives such a tile the block of the table, and holds the blocks that the
+measurement times in a list of their own
+([measured profiles](#measured-profiles)).
+
+### Method
+
+`kb_fit.jl` calls `gemm!`, `syrk!` and `herk!` with the explicit algorithm
+`Unpacked{W,R,NR,KU,KB}()` of the first tile of `:avx512` (64-byte vectors;
+4 vectors of rows, 6 columns and 2 steps for a real type, 2 vectors of rows,
+6 columns and 1 step for a complex type) and each `KB` of 16, 32 and 64
+bytes: 4, 8 and 16 steps of Float32 and 2, 4 and 8 steps of Float64 and of
+ComplexF32. ComplexF64 is a control with three shapes: its tiles load
+elements for every block. The cases have `alpha = 1`, `beta = 0.5` and a
+stored `B`, with `transpose(A)` and for the complex types also `adjoint(A)`:
+
+- *chosen shapes*: thin outputs of 4096 rows and 8, 12 or 16 columns with 4
+  to 64 inner steps, and of 1000 or 1024 rows and 16 columns; square
+  outputs of order 8, 16, 24 and 31 with 8 to 256 inner steps; and outputs
+  of few rows with a long inner dimension (8 × 8 with 250, 256, 4000 and
+  4096 steps, 24 × 8 with 1000 and 1024);
+- *guards*: 64 × 64 with 1000 and 1024 inner steps, orders 120, 128, 250,
+  256, 500 and 512, 250 × 8 with 2000 steps and 256 × 8 with 2048, 4096 ×
+  4096 with 8, and the transposed rank-k updates of order 16, 24, 40 and 47
+  with 8, 24, 64 and 256 inner steps;
+- the transposed rank-k updates of order 32 to 128 around the packing
+  thresholds of the profile, with the packed algorithm of the profile as a
+  second variant.
+
+The shapes with a power of two and those beside it differ in the spacing of
+the rows of `A`: with 1024 inner steps of Float32 the rows of the
+transposed operand are 4 KiB apart and share a set of the level 1 cache;
+with 1000 they do not.
+
+Each case runs with 1 and with 8 pinned callers (`time_rounds`, 20 rounds
+after the busy period, MKL as a further variant) in two passes of opposite
+variant order, with two sets of operands at other addresses per pass for
+one caller, in two processes per type. The time of a process is the median
+over its passes and repeats of the least time over the rounds of the
+slowest caller; a table gives the median of the two processes unless it
+names them. Before the timing, the output of every block is compared with
+that of `Reference()` by `isequal`: all 1,164 outputs of a process are
+equal (315 for each real type, 522 for ComplexF32 and 12 for ComplexF64).
+
+The rule of the choice: per type the block with the least geometric mean,
+over the chosen shapes, of the time relative to the fastest block of the
+shape, provided that with 8 callers no chosen shape is more than 5% above
+its fastest block and no guard takes more than 1.03 of the time of the
+present block. A type without such a block keeps its present block.
+
+### Results
+
+| Type | Block (steps) | Geometric mean over the chosen shapes of time / least time, 1 and 8 callers | Largest time / least time, 8 callers | Chosen shapes above 1.05, 8 callers | Largest time / present time of a guard, 1 and 8 callers | Guards above 1.03, 1 and 8 callers |
+|:--|--:|:--|:--|--:|:--|:--|
+| Float32 | 4 | 1.044, 1.045 | 1.22 (24 × 8, 1024 steps) | 16 | 1.74, 1.77 (64 × 64, 1024 steps) | 13, 13 |
+| Float32 | 8 | 1.150, 1.146 | 1.83 (4096 × 8, 4 steps) | 36 | 1.28, 1.29 | 14, 14 |
+| Float32 | 16, present | 1.223, 1.209 | 2.22 (4096 × 8, 12 steps) | 27 | | |
+| Float64 | 2 | 1.140, 1.129 | 1.37 (16 × 16, 256 steps) | 45 | 1.71, 1.69 (64 × 64, 1024 steps) | 12, 10 |
+| Float64 | 4 | 1.002, 1.002 | 1.04 (24 × 8, 1024 steps) | 0 | 1.22 (64 × 64, 1024 steps), 1.22 (`syrk!` 16, 8 steps) | 4, 4 |
+| Float64 | 8, present | 1.109, 1.109 | 1.57 (4096 × 8, 4 steps) | 38 | | |
+| ComplexF32 | 2 | 1.112, 1.110 | 1.65 (8 × 8, 4096 steps) | 43 | 1.06, 1.13 | 3, 3 |
+| ComplexF32 | 4 | 1.035, 1.036 | 1.19 (8 × 8, 4096 steps) | 22 | 1.05, 1.13 | 2, 5 |
+| ComplexF32 | 8, present | 1.005, 1.009 | 1.19 (16 × 16, 16 steps) | 4 | | |
+
+- **Float32 keeps 16 steps.** Blocks of 4 steps have the least mean and
+  take 0.47 of the time of the present block for 4096 × 8 with 8 inner
+  steps, but 16 chosen shapes are more than 5% above their fastest block
+  and 13 guards are above 1.03.
+- **Float64 keeps 8 steps.** Blocks of 4 steps are within 4% of the fastest
+  block for every chosen shape with 8 callers; four guards fail, each with
+  rows of `A` a multiple of 4 KiB apart or, for `syrk!` of order 16 with 8
+  steps and 8 callers, in one of the two processes (0.360 and 0.243 µs
+  against 0.245 and 0.248).
+- **ComplexF32 keeps 8 steps**, the only block without a guard above 1.03.
+  Its four chosen shapes above 1.05 with 8 callers are within 1.01 with one
+  caller.
+- ComplexF64, the control: blocks of 4 and 8 steps are within 3.1% for the
+  three shapes.
+
+Times in µs, `transpose(A)*B`; the columns name the block and the caller
+count:
+
+#### Float32
+
+| Case | KB 4, 1 | KB 8, 1 | KB 16, 1 | KB 4, 8 | KB 8, 8 | KB 16, 8 | MKL, 8 |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| 4096x8x4 TN | 7.4 | 14.1 | 14.2 | 8.09 | 14.8 | 14.8 | 10.5 |
+| 4096x8x8 TN | 11.8 | 14.3 | 26 | 12.8 | 15.2 | 26.9 | 12.6 |
+| 4096x8x12 TN | 16.1 | 24.3 | 37.8 | 17.6 | 25.4 | 39 | 14.6 |
+| 4096x8x24 TN | 29.8 | 36.7 | 44.3 | 31.3 | 38.5 | 46.7 | 23.5 |
+| 8x8x8 TN | 0.0824 | 0.077 | 0.0774 | 0.0847 | 0.0784 | 0.0782 | 0.318 |
+| 8x8x256 TN | 1.25 | 1.04 | 1.05 | 1.26 | 1.08 | 1.07 | 0.407 |
+| 8x8x4096 TN | 20.3 | 17.1 | 17.1 | 20.4 | 17.2 | 17.2 | 4.93 |
+| 24x24x24 TN | 0.544 | 0.554 | 0.607 | 0.575 | 0.58 | 0.633 | 1.24 |
+| 24x8x1000 TN | 8.86 | 8.43 | 8.01 | 9.23 | 8.79 | 8.36 | 3.89 |
+| 24x8x1024 TN | 10.4 | 9.37 | 8.41 | 10.8 | 9.85 | 8.8 | 3.34 |
+| 64x64x1000 TN | 118 | 127 | 134 | 123 | 132 | 138 | 106 |
+| 64x64x1024 TN | 259 | 186 | 149 | 272 | 194 | 154 | 120 |
+| 120x120x250 TN | 107 | 124 | 122 | 112 | 129 | 126 | 67.2 |
+| 128x128x256 TN | 171 | 158 | 143 | 178 | 163 | 148 | 71.6 |
+| 250x8x2000 TN | 183 | 205 | 195 | 255 | 289 | 279 | 434 |
+| 256x8x2048 TN | 396 | 308 | 240 | 477 | 394 | 337 | 467 |
+| 250x250x250 TN | 486 | 557 | 563 | 503 | 576 | 581 | 202 |
+| 256x256x256 TN | 683 | 625 | 572 | 715 | 647 | 588 | 196 |
+| 500x500x500 TN | 3371 | 4044 | 4244 | 3826 | 4516 | 4619 | 1735 |
+| 512x512x512 TN | 5681 | 5094 | 4549 | 6132 | 5507 | 4946 | 1850 |
+| 4096x4096x8 TN | 7879 | 8797 | 10947 | 18760 | 18787 | 18796 | 39826 |
+
+#### Float64
+
+| Case | KB 2, 1 | KB 4, 1 | KB 8, 1 | KB 2, 8 | KB 4, 8 | KB 8, 8 | MKL, 8 |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| 4096x8x4 TN | 11.9 | 10.3 | 17.2 | 12.6 | 11.5 | 18 | 17.9 |
+| 4096x8x8 TN | 19.9 | 17 | 18.7 | 20.6 | 18 | 22.4 | 23.7 |
+| 4096x8x12 TN | 27.8 | 24 | 33.4 | 30.2 | 25.9 | 35 | 29.9 |
+| 4096x8x24 TN | 60.2 | 53.7 | 57.4 | 67.7 | 65.7 | 66.1 | 61.8 |
+| 8x8x8 TN | 0.0703 | 0.0659 | 0.0677 | 0.0783 | 0.0704 | 0.073 | 0.229 |
+| 8x8x256 TN | 0.945 | 0.795 | 0.875 | 1 | 0.837 | 0.907 | 3.02 |
+| 8x8x4096 TN | 18.1 | 15.5 | 14.7 | 20.2 | 16.6 | 16.1 | 44.9 |
+| 24x24x24 TN | 0.707 | 0.605 | 0.662 | 0.738 | 0.718 | 0.774 | 1.07 |
+| 24x8x1000 TN | 10.6 | 8.47 | 8.71 | 10.9 | 8.8 | 9.04 | 27.6 |
+| 24x8x1024 TN | 12.6 | 10.1 | 9.64 | 13.7 | 10.4 | 10 | 32 |
+| 64x64x1000 TN | 192 | 156 | 173 | 199 | 166 | 184 | 145 |
+| 64x64x1024 TN | 367 | 261 | 215 | 383 | 275 | 227 | 159 |
+| 120x120x250 TN | 158 | 148 | 175 | 163 | 152 | 181 | 97.5 |
+| 128x128x256 TN | 255 | 196 | 190 | 280 | 205 | 202 | 115 |
+| 250x8x2000 TN | 281 | 250 | 254 | 630 | 634 | 656 | 684 |
+| 256x8x2048 TN | 534 | 375 | 338 | 773 | 636 | 804 | 895 |
+| 250x250x250 TN | 722 | 676 | 790 | 760 | 715 | 830 | 461 |
+| 256x256x256 TN | 1046 | 812 | 790 | 1105 | 860 | 854 | 474 |
+| 500x500x500 TN | 5598 | 4597 | 5852 | 6639 | 5666 | 6809 | 3830 |
+| 512x512x512 TN | 11299 | 8332 | 6895 | 12413 | 9326 | 7755 | 4313 |
+| 4096x4096x8 TN | 14550 | 13898 | 14643 | 37442 | 37287 | 37464 | 78288 |
+
+#### ComplexF32
+
+| Case | KB 2, 1 | KB 4, 1 | KB 8, 1 | KB 2, 8 | KB 4, 8 | KB 8, 8 | MKL, 8 |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| 4096x8x4 TN | 19.9 | 19.9 | 19.8 | 20.6 | 20.7 | 23.8 | 22.2 |
+| 4096x8x8 TN | 33.7 | 33.5 | 33.8 | 35.2 | 35.3 | 35.5 | 29.6 |
+| 4096x8x12 TN | 47.3 | 47.9 | 48.8 | 50.5 | 49.7 | 50.3 | 45.8 |
+| 4096x8x24 TN | 96.2 | 96 | 95.4 | 103 | 104 | 104 | 75.4 |
+| 8x8x8 TN | 0.168 | 0.146 | 0.135 | 0.177 | 0.152 | 0.142 | 0.327 |
+| 8x8x256 TN | 3.82 | 2.72 | 2.35 | 3.98 | 2.96 | 2.51 | 2.06 |
+| 8x8x4096 TN | 65.5 | 48.2 | 39.4 | 70 | 50.5 | 42.4 | 28.1 |
+| 24x24x24 TN | 1.64 | 1.47 | 1.44 | 1.69 | 1.53 | 1.49 | 1.09 |
+| 24x8x1000 TN | 29 | 24.8 | 23.4 | 29.9 | 25.6 | 24.2 | 13.9 |
+| 24x8x1024 TN | 32.9 | 28.4 | 26.6 | 34.2 | 29.7 | 27.9 | 14.5 |
+| 64x64x1000 TN | 330 | 329 | 333 | 353 | 354 | 354 | 212 |
+| 64x64x1024 TN | 618 | 642 | 627 | 735 | 733 | 688 | 217 |
+| 120x120x250 TN | 302 | 292 | 296 | 311 | 304 | 308 | 150 |
+| 128x128x256 TN | 420 | 421 | 402 | 458 | 439 | 450 | 180 |
+| 250x8x2000 TN | 495 | 485 | 484 | 722 | 763 | 718 | 563 |
+| 256x8x2048 TN | 967 | 969 | 972 | 1147 | 1134 | 1144 | 607 |
+| 250x250x250 TN | 1266 | 1270 | 1332 | 1380 | 1366 | 1382 | 767 |
+| 256x256x256 TN | 1627 | 1585 | 1617 | 1796 | 1798 | 1783 | 780 |
+| 500x500x500 TN | 10076 | 10126 | 10052 | 10966 | 10960 | 11074 | 6060 |
+| 512x512x512 TN | 19659 | 19861 | 20338 | 21461 | 21450 | 21659 | 6463 |
+| 4096x4096x8 TN | 19061 | 19097 | 18961 | 37494 | 37206 | 37492 | 77488 |
+
+Three effects explain the tables of the real types.
+
+- *Element loads.* A thin product whose inner dimension is below the block,
+  or is not a multiple of it, loads elements: 4096 × 8 of Float32 with 8
+  inner steps takes 26 µs with blocks of 16 steps and 11.8 µs with blocks
+  of 4, 12 inner steps 37.8 and 16.1 µs, and 4 inner steps of Float64 17.2
+  µs with blocks of 8 steps and 10.3 µs with blocks of 4.
+- *Rows a power of two of bytes apart.* With blocks of 4 steps a tile of 64
+  rows holds 64 streams of rows for several iterations per cache line.
+  Where the rows are a multiple of 4 KiB apart and share a set of the level
+  1 cache, 64 × 64 with 1024 inner steps takes 1.74 to 1.77 times the time
+  of the 64-byte block for Float32 and 1.21 for Float64, order 512 of
+  Float64 takes 1.21, and 256 × 8 with 2048 steps 1.65 and 1.11 with one
+  caller. Float32 is slower with rows 1 and 2 KiB apart as well: 128 × 128
+  with 256 inner steps takes 1.20, order 256 takes 1.19 and order 512 takes
+  1.25. Float64 with rows 2 KiB apart (128 × 128 with 256 steps, order 256)
+  takes 1.03.
+- *Rows at other spacings.* For products of order 64 to 500 beside those
+  shapes (64 × 64 with 1000 steps, orders 120, 250 and 500) blocks of 4
+  steps take 0.79 to 0.90 of the time of the 64-byte block for both real
+  types. Float32 outputs of 8 rows with 250 or more inner steps take 1.2
+  times as long with blocks of 4 steps at every spacing; Float64 ones take
+  0.91 to 1.07 of the time.
+
+For ComplexF32 the full tile loads elements with every block and only the
+edge tiles of one vector of 8 elements read blocks: the thin shapes and the
+orders from 64 are equal within the spread of the processes, and outputs of
+8 to 31 rows take up to 1.65 times as long with blocks of 2 steps as with
+blocks of 8.
+
+### Rows of the record
+
+The rows 4096 × 8 with 8 inner steps of Float32 and ComplexF32, `'T'` and
+`'C'` with a stored `B`, on the unpacked route with the algorithm of the
+profile, before and after this section (the table is unchanged, so both
+are the present block), and with the other blocks:
+
+| Type, form | Callers | Present block | 4 steps (Float32), 2 steps (ComplexF32) | MKL |
+|:--|--:|--:|--:|--:|
+| Float32, `'T'` | 1 | 26 / 26 | 11.8 / 11.8 | 11.1 / 11.1 |
+| Float32, `'T'` | 8 | 26.7 / 27 | 12.5 / 13.1 | 12.3 / 12.9 |
+| ComplexF32, `'T'` | 1 | 33.7 / 33.9 | 33.8 / 33.6 | 28.5 / 28.6 |
+| ComplexF32, `'T'` | 8 | 35.4 / 35.6 | 35.1 / 35.2 | 29.7 / 29.6 |
+| ComplexF32, `'C'` | 1 | 32.8 / 33.9 | 33.7 / 33.7 | 27.8 / 28.5 |
+| ComplexF32, `'C'` | 8 | 35.2 / 35.4 | 34.7 / 35 | 29.8 / 29.8 |
+
+The Float32 rows need a block below 16 steps for the steps that do not
+fill a block; the ComplexF32 rows do not depend on the block.
+
+### Transposed rank-k updates and the packing thresholds
+
+The transposed rank-k updates read the same blocks, and the thresholds of
+the profile (`rank_k_transposed`) choose between the unpacked and the
+packed driver. Time of the unpacked driver relative to the packed one with
+8 callers at the orders around the thresholds, by the bytes of the block:
+
+| Type | Order | Inner steps | Driver of the table | 16 bytes | 32 bytes | 64 bytes |
+|:--|--:|--:|:--|--:|--:|--:|
+| Float32 | 48 | 8 | unpacked | 0.82 | 0.85 | 1.18 |
+| Float32 | 48 | 24 | unpacked | 0.85 | 0.91 | 1.01 |
+| Float32 | 48 | 64 | unpacked | 0.86 | 0.94 | 0.80 |
+| Float32 | 48 | 256 | unpacked | 0.68 | 0.74 | 0.61 |
+| Float32 | 56 | 8 | unpacked | 0.79 | 0.80 | 1.15 |
+| Float32 | 56 | 24 | unpacked | 0.82 | 0.87 | 0.98 |
+| Float32 | 56 | 64 | unpacked | 0.83 | 0.98 | 0.78 |
+| Float32 | 56 | 256 | unpacked | 0.70 | 0.75 | 0.63 |
+| Float32 | 64 | 8 | packed | 0.73 | 0.74 | 1.05 |
+| Float32 | 64 | 24 | packed | 0.96 | 1.02 | 1.14 |
+| Float32 | 64 | 64 | packed | 1.12 | 1.22 | 1.05 |
+| Float32 | 64 | 256 | packed | 1.16 | 1.24 | 1.05 |
+| Float32 | 80 | 8 | packed | 0.95 | 0.99 | 1.44 |
+| Float32 | 80 | 24 | packed | 1.05 | 1.11 | 1.26 |
+| Float32 | 80 | 64 | packed | 1.12 | 1.23 | 1.04 |
+| Float32 | 80 | 256 | packed | 1.21 | 1.29 | 1.09 |
+| Float32 | 96 | 8 | packed | 1.10 | 1.12 | 1.64 |
+| Float32 | 96 | 24 | packed | 1.10 | 1.16 | 1.52 |
+| Float32 | 96 | 64 | packed | 1.31 | 1.44 | 1.22 |
+| Float32 | 96 | 256 | packed | 1.36 | 1.45 | 1.21 |
+| Float64 | 40 | 8 | unpacked | 0.86 | 0.82 | 0.84 |
+| Float64 | 40 | 24 | unpacked | 0.92 | 0.86 | 0.94 |
+| Float64 | 40 | 64 | unpacked | 0.97 | 0.87 | 0.97 |
+| Float64 | 40 | 256 | unpacked | 1.13 | 1.09 | 0.99 |
+| Float64 | 48 | 8 | unpacked | 0.84 | 0.80 | 0.83 |
+| Float64 | 48 | 24 | packed | 0.95 | 0.88 | 0.97 |
+| Float64 | 48 | 64 | packed | 1.02 | 0.89 | 1.00 |
+| Float64 | 48 | 256 | packed | 1.23 | 1.15 | 1.14 |
+| Float64 | 56 | 8 | unpacked | 0.98 | 0.89 | 0.94 |
+| Float64 | 56 | 24 | packed | 1.07 | 0.99 | 1.10 |
+| Float64 | 56 | 64 | packed | 1.15 | 1.01 | 1.15 |
+| Float64 | 56 | 256 | packed | 1.38 | 1.13 | 1.13 |
+| Float64 | 64 | 8 | packed | 1.03 | 0.97 | 1.02 |
+| Float64 | 64 | 24 | packed | 1.18 | 1.08 | 1.21 |
+| Float64 | 64 | 64 | packed | 1.29 | 1.13 | 1.29 |
+| Float64 | 64 | 256 | packed | 1.63 | 1.33 | 1.34 |
+| ComplexF32 | 24 | 8 | unpacked | 0.69 | 0.69 | 0.72 |
+| ComplexF32 | 24 | 24 | unpacked | 0.74 | 0.74 | 0.75 |
+| ComplexF32 | 24 | 64 | unpacked | 0.76 | 0.76 | 0.76 |
+| ComplexF32 | 24 | 256 | unpacked | 0.49 | 0.49 | 0.49 |
+| ComplexF32 | 32 | 8 | unpacked | 0.77 | 0.77 | 0.79 |
+| ComplexF32 | 32 | 24 | unpacked | 0.94 | 0.93 | 0.94 |
+| ComplexF32 | 32 | 64 | packed | 1.13 | 1.13 | 1.14 |
+| ComplexF32 | 32 | 256 | packed | 1.24 | 1.24 | 1.25 |
+| ComplexF32 | 40 | 8 | unpacked | 0.79 | 0.81 | 0.80 |
+| ComplexF32 | 40 | 24 | packed | 0.94 | 0.94 | 0.95 |
+| ComplexF32 | 40 | 64 | packed | 1.10 | 1.10 | 1.10 |
+| ComplexF32 | 40 | 256 | packed | 1.06 | 1.20 | 1.06 |
+| ComplexF32 | 48 | 8 | unpacked | 0.91 | 0.92 | 0.93 |
+| ComplexF32 | 48 | 24 | packed | 1.06 | 1.06 | 1.07 |
+| ComplexF32 | 48 | 64 | packed | 1.19 | 1.19 | 1.20 |
+| ComplexF32 | 48 | 256 | packed | 1.06 | 1.06 | 1.07 |
+
+With the blocks of the table the thresholds choose the faster driver
+within 3%, with three exceptions: Float32 of order 48 and 56 with 8 inner
+steps, where the unpacked driver that they choose takes 1.18 and 1.15 of
+the packed time, and ComplexF32 of order 40 with 24 inner steps, where the
+packed driver that they choose takes 1.05 of the unpacked time. With blocks
+of 4 steps, which a measured profile of Float32 takes on this machine, the
+unpacked driver takes 0.73 to 0.96 of the packed time at order 64 with 8
+and 24 inner steps and at order 80 with 8, where the thresholds pack.
+
+The right triangular solves of the profile do not read the block: the
+drivers of `trsm!` take the tile without it.
+
+### Measured profiles
+
+`measure_gemm_profile` times the fastest tile with several blocks on a
+panel of rows of `PROFILE_KC` steps and takes the first within 3% of the
+fastest. At `a6774983` the blocks are those of `GEMM_ROW_BLOCK_BYTES` for
+the requested register files in their order and for the default: for the
+default register files (`:avx2`, `:avx512`, `:neon`) 2, 8, 1 and 4 steps
+of Float64, 4 and 16 of Float32, and 2 and 8 of ComplexF32. The change:
+
+- The blocks that the measurement times are a list by register file and
+  default, `ROW_BLOCK_CANDIDATE_BYTES`, with the present values. An entry
+  of `GEMM_ROW_BLOCK_BYTES` fitted for one register file changes the
+  candidates and their order on no machine.
+- A ComplexF32 tile of several vectors, or of 64-byte vectors, loads
+  elements from the panel with every block, so its blocks tie and the
+  first of the list won: 2 steps, the block of `:avx2`, for the tiles of
+  `:avx512`. Such a tile now takes the block of `GEMM_ROW_BLOCK_BYTES` for
+  the first requested register file that lists it, 8 steps for `:avx512`.
+  The measurement with `row_shapes`, which times whole products, is
+  unchanged.
+
+The tiles concerned are the complex tiles of `:avx512` alone: every complex
+tile of `:avx2` and `:neon` has one vector of 32 bytes per row group and
+reads the panel in blocks. A machine whose fastest ComplexF32 tile is one
+of `:avx2` or `:neon`, and every measurement of a real type or of
+ComplexF64, has the candidates, the order and the choice of before.
+
+`kb_candidates.jl` in 12 processes per tree, one thread: the unpacked
+algorithm of the measured profile, and the time of the panel for the first
+tile of `:avx512` by block.
+
+| Tree | Type | Unpacked algorithm of the measured profile: processes | Block: least, median and largest time of the panel (ps per multiply-add) |
+|:--|:--|:--|:--|
+| before | Float32 | `Unpacked{16,4,6,2,4}`: 12 | 4: 26.3, 27.1, 27.4; 16: 32.0, 32.2, 32.5 |
+| before | Float64 | `Unpacked{8,4,6,2,4}`: 6, `Unpacked{8,4,6,2,8}`: 6 | 1: 72.4, 75.5, 76.0; 2: 45.2, 46.8, 47.3; 4: 38.8, 40.0, 40.4; 8: 40.3, 40.8, 41.4 |
+| before | ComplexF32 | `Unpacked{16,2,6,1,2}`: 12 | 2: 92.8, 93.3, 93.8; 8: 92.5, 93.1, 94.0 |
+| after | Float32 | `Unpacked{16,4,6,2,4}`: 12 | 4: 26.9, 27.1, 27.8; 16: 32.0, 32.3, 32.6 |
+| after | Float64 | `Unpacked{8,4,6,2,4}`: 1, `Unpacked{8,4,6,2,8}`: 11 | 1: 72.4, 75.3, 75.8; 2: 45.2, 46.9, 50.0; 4: 38.7, 40.2, 40.5; 8: 40.3, 40.6, 41.8 |
+| after | ComplexF32 | `Unpacked{16,2,6,1,8}`: 12 | 2: 87.8, 93.2, 94.2; 8: 88.0, 93.3, 94.9 |
+
+Float32 takes blocks of 4 steps in every process (the panel favours them by
+14% to 23%) and Float64 blocks of 8 or 4 steps by the process, since the
+two are within 3% and the list has 8 first; both as before.
+
+`gemm!` of ComplexF32 with the measured profile of the process (the backend
+`tuned` of the harness) in the trees before and after, in µs: the least
+over the rounds of the slowest caller, two processes per tree, MKL in the
+processes of the tree after.
+
+| Case | Callers | Before, processes | After, processes | After / before | After / MKL |
+|:--|--:|--:|--:|--:|--:|
+| 8x8x8 TN | 1 | 0.209 / 0.207 | 0.182 / 0.172 | 0.85 | 0.56 |
+| 8x8x8 TN | 8 | 0.216 / 0.214 | 0.185 / 0.181 | 0.85 | 0.55 |
+| 8x8x256 TN | 1 | 1.33 / 1.33 | 1.33 / 1.33 | 1.00 | 0.71 |
+| 8x8x256 TN | 8 | 1.37 / 1.37 | 1.38 / 1.38 | 1.01 | 0.67 |
+| 8x8x4096 TN | 1 | 18.4 / 18.4 | 18.3 / 18.4 | 1.00 | 0.68 |
+| 8x8x4096 TN | 8 | 19.6 / 19.9 | 19.6 / 19.8 | 1.00 | 0.70 |
+| 16x16x16 TN | 1 | 0.503 / 0.502 | 0.509 / 0.503 | 1.01 | 0.96 |
+| 16x16x16 TN | 8 | 0.521 / 0.517 | 0.524 / 0.524 | 1.01 | 0.86 |
+| 24x24x24 TN | 1 | 1.66 / 1.69 | 1.48 / 1.49 | 0.89 | 1.49 |
+| 24x24x24 TN | 8 | 1.74 / 1.74 | 1.54 / 1.54 | 0.88 | 1.42 |
+| 24x24x24 CN | 1 | 1.66 / 1.69 | 1.48 / 1.48 | 0.88 | 1.45 |
+| 24x24x24 CN | 8 | 1.74 / 1.75 | 1.55 / 1.54 | 0.88 | 1.34 |
+| 24x8x1024 TN | 1 | 12.9 / 13 | 13 / 13.1 | 1.01 | 0.94 |
+| 24x8x1024 TN | 8 | 16.1 / 13.6 | 13.9 / 13.8 | 0.93 | 0.96 |
+| 31x31x24 TN | 1 | 4.22 / 4.23 | 3.95 / 3.94 | 0.93 | 1.49 |
+| 31x31x24 TN | 8 | 4.37 / 4.37 | 4.08 / 4.08 | 0.93 | 1.41 |
+| 4096x8x8 TN | 1 | 55.2 / 55.5 | 71.5 / 71.7 | 1.29 | 2.51 |
+| 4096x8x8 TN | 8 | 57.2 / 57.8 | 73.9 / 74.4 | 1.29 | 2.51 |
+| 4096x8x8 CN | 1 | 57 / 57.2 | 57.4 / 57.2 | 1.00 | 2.02 |
+| 4096x8x8 CN | 8 | 59 / 59.2 | 59.3 / 59 | 1.00 | 1.67 |
+| 64x64x1000 TN | 1 | 215 / 216 | 217 / 213 | 1.00 | 1.15 |
+| 64x64x1000 TN | 8 | 235 / 234 | 235 / 236 | 1.00 | 1.12 |
+| 256x256x256 TN | 1 | 733 / 725 | 734 / 735 | 1.01 | 1.12 |
+| 256x256x256 TN | 8 | 871 / 875 | 877 / 875 | 1.00 | 1.12 |
+| 4096x4096x8 TN | 1 | 13802 / 13756 | 13977 / 13790 | 1.01 | 0.52 |
+| 4096x4096x8 TN | 8 | 37289 / 37253 | 37676 / 37117 | 1.00 | 0.49 |
+
+Outputs of 8 to 31 rows read the block in their edge tiles: 8 × 8 with 8 to
+64 inner steps takes 0.66 to 0.86 of the time of before, order 24 takes
+0.86 to 0.93 and order 31 takes 0.93 to 0.97, with 1 and with 8 callers.
+
+The thin products do not read the block on the routes of `gemm!`, and
+their time with `transpose(A)` differs by the build of the image. `gemm!`
+of ComplexF32 with the `bysize` algorithm of the table profile, whose
+source the change does not touch, one caller, µs; `Fast()` without a
+profile and the measured profile take the same times within 2% in each
+build:
+
+| Build | Source | 4096 × 8, 8 steps, `'T'` | 4096 × 8, 8 steps, `'C'` | 4096 × 8, 12 steps, `'T'` | 4096 × 12, 12 steps, `'T'` | 4096 × 8, 8 steps, `'T'`, unpacked |
+|:--|:--|--:|--:|--:|--:|--:|
+| `before` | `a6774983` | 55.0 | 57.0 | 76.2 | 76.5 | 33.7 |
+| `pad5before` | `a6774983`, padded | 55.1 | 56.9 | 77.0 | 76.9 | 34.0 |
+| `after` | with the change, without its condition for elements of 16 bytes | 71.4 | 56.9 | 101.2 | 100.9 | 33.7 |
+| `pad5after` | with the change, padded | 63.3 | 57.0 | 89.1 | 89.0 | 32.7 |
+| `head` | with the change | 54.3 | 56.9 | 76.8 | 76.4 | 31.3 |
+| `pad3before` | `a6774983`, padded by 3 steps | 54.4 | 56.8 | 76.1 | 76.6 | 31.1 |
+| `pad3head` | with the change, padded by 3 steps | 63.1 | 56.9 | 88.9 | 88.2 | 31.3 |
+
+The builds `pad5before` and `pad5after` have 5 steps of padding code at the
+head of the module (`bench/placement.jl pad`), which moves the kernels to
+other addresses, and `pad3before` and `pad3head` have 3; the last three
+rows are the least of two processes of a second driver with the same
+operands. The rows with `transpose(A)` take 54 to 55 µs in the three builds
+of `a6774983` and in the build of the change without padding, and 63 to 71
+µs in the three other builds with the change. The same source gives both
+times, so the placement of the code decides them, and seven builds do not
+separate the change from it: the grid of the rule for changes that keep
+the bits ([same-bits changes](../../README.md#same-bits-changes)) was not
+run, so these rows are not judged. The rows with `adjoint(A)` and the
+unpacked algorithm called directly are the same in the seven builds. In
+the table of the measured profile above, the 11 thin shapes with
+`transpose(A)` and 4 to 12 inner steps are 1.16 to 1.32 of before for this
+reason, with the three algorithms alike.
+
+Three more groups of rows of that comparison are above 1.03 of before in
+both processes, on the routes of `gemm!` and of the rank-k updates and not
+with the unpacked algorithm called directly: 31 × 31 with 64 inner steps
+and `adjoint(A)` (1.09 to 1.15), 4096 × 8, 12 and 16 with 24 inner steps
+and `transpose(A)` (1.03 to 1.09, and 1.12 to 1.16 where one process has a
+second timing mode), and `herk!` of order 47, 48 and 56 with 64 inner steps under the
+profiles (1.02 to 1.04). In the builds of the second driver the first
+takes 6.3 to 6.4 µs in `head` and `pad3head` and 6.8 to 7.2 µs in
+`pad3before` with one caller, and the second, for 8 columns, 117 to 120 µs
+in `head`, 118 to 122 µs in `pad3before` and 122 to 125 µs in `pad3head`:
+they move with the build and not with the change. The rank-k rows were not repeated.
+
+### Size of the image
+
+The package image of the bench environment (one image thread, native
+target) has 678,339,880 bytes at `a6774983`, 678,611,064 bytes in the
+build `after` and 678,344,120 bytes in the build `head`; the builds padded
+by 5 steps have 678,572,312 and 678,589,152 bytes, and those padded by 3
+steps 678,865,712 and 678,863,056 bytes.
+
+### Limits
+
+- The times of the thin ComplexF32 products with `transpose(A)` on the
+  routes of `gemm!` depend on the build of the image by more than the
+  bounds of this section; three builds of the tree before and four with
+  the change do not separate the change from the placement of the code for
+  them.
+- One machine, one CPU model, and the first tile of `:avx512` alone. The
+  other tiles of the register file and the tiles of `:avx2` and `:neon`
+  were not timed with other blocks.
+- The guards with rows a power of two of bytes apart depend on the leading
+  dimension of `A`, which is the inner dimension here; a caller's operand
+  inside a larger array has another spacing.
+- The choice of a measured profile is a property of its panel, 256 steps
+  with rows `PROFILE_KC + 8` elements apart; it does not see the element
+  loads of a short inner dimension.
+- With 8 callers some cases have a second timing mode in one process
+  (`syrk!` of order 16 above; `gemm!` 24 × 24 × 24 of Float64 at 0.63 and
+  0.80 µs); the tables give both processes where a statement rests on one
+  case.
+
+### Reproduction
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/kb_run.sh OUT fit before 1 Float32
+sh bench/results/2026-12-24_xeon_caller_remedies/kb_run.sh OUT profile after 1 ComplexF32
+JULIA_EXCLUSIVE=1 julia -t 1 --project=bench \
+    bench/results/2026-12-24_xeon_caller_remedies/kb_candidates.jl after 1 >> OUT/kb_candidates_after.csv
+python3 bench/results/2026-12-24_xeon_caller_remedies/kb_summarize.py fit OUT
+python3 bench/results/2026-12-24_xeon_caller_remedies/kb_summarize.py selected OUT
+python3 bench/results/2026-12-24_xeon_caller_remedies/kb_summarize.py candidates OUT
+python3 bench/results/2026-12-24_xeon_caller_remedies/kb_summarize.py profile OUT
+```
+
+`kb_run.sh` runs in the root of a tree with the label of its build:
+`before` at `a6774983` with the scripts of this section copied into it,
+`after` with the change, `pad5before` and `pad5after` the same after
+`julia bench/placement.jl pad TREE 5`, each with a depot of its own in
+front of the user depot (`JULIA_DEPOT_PATH`). The build `after` precedes
+the condition for elements of 16 bytes in `panel_ranks_row_blocks`, which
+only a ComplexF64 tile reads and no measurement reaches; `pad5after` has
+it. The padded builds ran the filter `"^ComplexF32 gemm 4096x(8|12)x(8|12) [TC]N"`
+with the tag `thin`. The fit ran for each of the four types in the
+processes 1 and 2 of the tree before; the shapes beside the powers of two
+ran for process 1 in a job of their own (filter
+`"^<type> gemm .*x(250|500|1000|2000|4000) [TC]N"`, tag `<type>_more`).
+The data files of this section are
+`kb_fit_before_<type>_p{1,2}.csv`, `kb_fit_before_<type>_more_p1.csv`,
+`kb_profile_{before,after}_ComplexF32_p{1,2}.csv`,
+`kb_profile_pad5{before,after}_thin_p{1,2}.csv`, each with its log,
+`kb_candidates_{before,after}.csv` with their logs, and the outputs of the
+summary commands, `kb_fit_summary.txt`, `kb_selected_summary.txt`,
+`kb_candidates_summary.txt` and `kb_profile_summary.txt`.
