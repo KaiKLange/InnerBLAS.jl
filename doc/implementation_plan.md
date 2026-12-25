@@ -223,7 +223,8 @@ explicit algorithm or an explicit `Fast` choice.
   file and type, with keywords of `gemm_profile` and
   `measure_gemm_profile`), and repeat the structured-profile record of the
   Apple M1, whose candidates include the `:avx512` profile. Select the
-  narrower tiles by a test of the first `:avx512` tile of the element type,
+  narrower tiles by the test of the first `:avx512` tile of the element type
+  (`first_avx512_tile`),
   so that the `:avx2` tile of 2 vectors of 32 bytes by 6 columns and a real
   tile used with a complex type keep their tile, and only for the element
   types whose fit shows a gain. A second tile costs compilation and image

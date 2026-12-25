@@ -88,6 +88,53 @@
     @test th.avx2 === th.neon === th.default
 end
 
+@testitem "gemm profiles: the test of the first :avx512 tile" tags = [:products] begin
+    const IB = InnerBLAS
+    types = (Float32, Float64, ComplexF32, ComplexF64)
+    for T in types
+        p = IB.gemm_profile(T, :avx512)
+        tiles = T <: Complex ? IB.GEMM_TILES.avx512.complex : IB.GEMM_TILES.avx512.real
+        W, R, NR, KU, KB = typeof(p.unpacked).parameters
+        @test (W * sizeof(real(T)), R, NR, KU) === first(tiles)
+        # The unpacked and the packed algorithm of the profile and of its
+        # `BySize`, and no algorithm without a tile.
+        for alg in (p.unpacked, p.packed, p.bysize.unpacked, p.bysize.packed)
+            @test IB.first_avx512_tile(alg, T)
+        end
+        @test !IB.first_avx512_tile(p.bysize, T)
+        @test !IB.first_avx512_tile(IB.Reference(), T)
+        @test !IB.first_avx512_tile(IB.Fast(p), T)
+        # The row block, the spans and the block sizes do not enter, so a
+        # measured profile that keeps the tile passes.
+        @test IB.first_avx512_tile(IB.Unpacked{W,R,NR,KU,KB == 1 ? 4 : 1}(; row_span=77), T)
+        @test IB.first_avx512_tile(IB.Packed{W,R,NR,KU}(2 * W * R, 9, 2 * NR), T)
+        # The other tiles of `:avx512`, the tiles of the other register
+        # files and of the default algorithm, and the tile with another
+        # element type.
+        for (bytes, r, nr, ku) in Base.tail(tiles)
+            w = bytes ÷ sizeof(real(T))
+            @test !IB.first_avx512_tile(IB.Unpacked{w,r,nr,ku}(), T)
+            @test !IB.first_avx512_tile(IB.Packed{w,r,nr,ku}(2 * w * r, 9, 2 * nr), T)
+        end
+        for q in (IB.gemm_profile(T, :default), IB.gemm_profile(T, :avx2),
+                  IB.gemm_profile(T, :neon)), alg in (q.unpacked, q.packed)
+            @test !IB.first_avx512_tile(alg, T)
+        end
+        d = IB.default_gemm(T)
+        @test !IB.first_avx512_tile(d.unpacked, T) && !IB.first_avx512_tile(d.packed, T)
+        for S in types
+            S === T || @test !IB.first_avx512_tile(p.unpacked, S)
+            S === T || @test !IB.first_avx512_tile(p.packed, S)
+        end
+        # The test reads types only: its code is a constant.
+        for alg in (p.unpacked, p.packed, d.unpacked, IB.Reference())
+            code, type = only(Base.code_typed(IB.first_avx512_tile, (typeof(alg), Type{T})))
+            @test type === Bool
+            @test last(code.code) == Core.ReturnNode(IB.first_avx512_tile(alg, T))
+        end
+    end
+end
+
 @testitem "gemm profiles: equivalent row-block candidates" tags = [:products] begin
     const IB = InnerBLAS
     files = keys(IB.GEMM_TILES)
