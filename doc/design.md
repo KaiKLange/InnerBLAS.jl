@@ -1689,13 +1689,22 @@ entries of these tables for one element type and register file.
 `measure_gemm_profile(T; register_files, rounds)` times candidate tiles on
 packed panels, selects the first in table order whose time per multiply-add is
 within `PROFILE_MARGIN = 0.03` of the fastest, so that noise does not replace
-an earlier tile, then times distinct row-block settings from the requested
-register files and the portable default with the same margin, on rows of `A`
-`PROFILE_KC + 8` elements apart rather than a power of two. It does not sweep
+an earlier tile, then times distinct row-block settings with the same margin,
+on rows of `A` `PROFILE_KC + 8` elements apart rather than a power of two. The
+settings are a list by requested register file and for the portable default
+(`ROW_BLOCK_CANDIDATE_BYTES`) that is kept apart from `GEMM_ROW_BLOCK_BYTES`,
+so that an entry fitted for one register file changes no candidate of a
+measurement. It does not sweep
 every possible KB, tune cache blocks, or measure packing thresholds.
 Equivalent ComplexF64 settings collapse to one candidate, which needs no
-row-panel timing. Full-tile timing does not distinguish the cost of ComplexF32
-edge loads when the full tile uses scalar loads. The optional `row_shapes`
+row-panel timing. A ComplexF32 tile of several vectors or of 64-byte vectors
+loads elements from the panel for every setting, while its edge tiles read
+blocks, so the panel does not rank its settings: the profile takes the entry
+of `GEMM_ROW_BLOCK_BYTES` for the first requested register file that lists
+the tile. These are the complex tiles of `:avx512`; first in the list of the
+default register files, the 16-byte block of `:avx2` ran `transpose(A)*B`
+with 8 output rows in 1.2 to 1.7 times the time of the 64-byte block of the
+table on the Xeon W-2145. The optional `row_shapes`
 argument supplies `(m, n, k, weight)` tuples: positive dimensions and relative
 call frequencies for complete unpacked `transpose(A) * B` products. Row-block
 selection minimizes their weighted least seconds per call. Weights are finite

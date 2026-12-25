@@ -24,6 +24,15 @@
   with the type parameters written out takes the block rules as keywords as
   well, and the printed form of a `BySize` is a call of `BySize(...)`
   without them.
+- `measure_gemm_profile`, `tuned_profile` and `Tuned()` give a ComplexF32
+  profile whose fastest tile is one of `:avx512` the row block of
+  `GEMM_ROW_BLOCK_BYTES` for that register file, 8 steps, in place of the
+  first of the timed candidates, 2 steps with the default register files:
+  such a tile loads elements from the timed panel with every block, so the
+  timing does not rank them. The unpacked algorithm of the measured profile
+  changes on such a machine; its bits do not. The measurement with
+  `row_shapes`, the other element types and the profiles of the table are
+  unchanged.
 
 ## 0.1.0
 

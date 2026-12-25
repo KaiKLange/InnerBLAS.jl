@@ -701,11 +701,37 @@ effective_row_block_steps(::Type{T}, W::Int, KB::Int) where {T} =
     T <: Complex && sizeof(T) >= 16 ?
     row_block_steps(T, W, row_block_bytes(T, :default)) : KB
 
+# The blocks of the rows of `A`, in bytes, that `measure_gemm_profile` times
+# for a register file and for the default. The list is apart from
+# `GEMM_ROW_BLOCK_BYTES`: an entry fitted there for one register file neither
+# removes nor adds a candidate of a measurement on another machine.
+const ROW_BLOCK_CANDIDATE_BYTES =
+    (default=(Float64=32, Float32=64, ComplexF64=64, ComplexF32=64),
+     avx2=(Float64=16, Float32=16, ComplexF64=16, ComplexF32=16),
+     avx512=(Float64=64, Float32=64, ComplexF64=64, ComplexF32=64),
+     neon=(Float64=0, Float32=16, ComplexF64=64, ComplexF32=64))
+
 function profile_row_steps(::Type{T}, (bytes, R, NR, KU), register_files) where {T}
     W = bytes ÷ sizeof(real(T))
     return unique([effective_row_block_steps(T, W,
-                       row_block_steps(T, W, row_block_bytes(T, k)))
+                       row_block_steps(T, W, type_entry(ROW_BLOCK_CANDIDATE_BYTES[k], T)))
                    for k in (register_files..., :default)])
+end
+
+# Whether the tile reads a panel of rows in blocks, so that the panel of
+# `measure_gemm_profile` ranks them. A complex tile of several vectors, of
+# vectors whose elements take more than 64 bytes, or of elements of 16 bytes
+# or more loads elements for every block (`gemm_tile_accumulate`).
+function panel_ranks_row_blocks(::Type{T}, (bytes, R, NR, KU)) where {T}
+    W = bytes ÷ sizeof(real(T))
+    return !(T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16))
+end
+
+# The block of `GEMM_ROW_BLOCK_BYTES` for a register file, in steps of a tile.
+function table_row_steps(::Type{T}, (bytes, R, NR, KU), register_file::Symbol) where {T}
+    W = bytes ÷ sizeof(real(T))
+    return effective_row_block_steps(T, W,
+               row_block_steps(T, W, row_block_bytes(T, register_file)))
 end
 
 # The entry of `GEMM_ROW_BLOCK_BYTES` of a register file for type T.
@@ -728,14 +754,22 @@ the [`Unpacked`](@ref) algorithm of the tile. A tile is timed alone, on packed p
 `PROFILE_KC` steps that stay in the cache, as the packed algorithm runs it;
 each time is the least of `rounds` rounds, in which the tiles take turns, so
 that a change of clock speed during the measurement affects them alike.
-The unpacked algorithm of the profile reads the rows of `A` in the blocks of
-[`GEMM_ROW_BLOCK_BYTES`](@ref) of the given register files and of the
-default that the fastest tile runs fastest on a panel of rows of
-`PROFILE_KC` steps, timed the same way.
+The unpacked algorithm of the profile reads the rows of `A` in the block that
+the fastest tile runs fastest on a panel of rows of `PROFILE_KC` steps, timed
+the same way. The candidates are, for each given register file in turn and
+then for the default, a block of 16 bytes (`:avx2`), of 64 bytes (`:avx512`),
+of one element for Float64, 16 bytes for Float32 and 64 bytes for the complex
+types (`:neon`), and of 32 bytes for Float64 and 64 bytes for the other types
+(the default). They do not follow [`GEMM_ROW_BLOCK_BYTES`](@ref): an entry
+fitted there for one register file changes the candidates of no measurement.
 Settings ignored by both full and edge tiles share the default's block setting.
 A single remaining block candidate needs no row-panel timing. ComplexF32 keeps
 distinct settings because its edge tiles can use block loads even when its full
-tile cannot; full-tile timing alone does not rank those edge costs.
+tile cannot. A ComplexF32 tile of several vectors, or of vectors of more than
+8 elements, loads elements from the panel for every block, so the panel does
+not rank its candidates: without `row_shapes` the profile takes the block of
+[`GEMM_ROW_BLOCK_BYTES`](@ref) for the first given register file that lists
+the tile.
 
 With `row_shapes = [(m, n, k, weight), ...]`, row-block selection instead times
 complete unpacked `transpose(A) * B` products of the supplied positive dimensions,
@@ -792,9 +826,14 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                         if tile in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real))
     file = measured_threshold_file(threshold_file, winner_file)
     # The blocks of the rows of `A` of the register files and of the default,
-    # with the tile on a panel of rows.
+    # with the tile on a panel of rows. A tile that loads elements from the
+    # panel for every block takes the block of the table for its register
+    # file: its narrower edge tiles read blocks, which the panel does not
+    # time.
     steps = profile_row_steps(T, tile, register_files)
-    kb = length(steps) == 1 ? only(steps) :
+    kb = shapes === nothing && !panel_ranks_row_blocks(T, tile) ?
+         table_row_steps(T, tile, winner_file) :
+         length(steps) == 1 ? only(steps) :
          steps[within_margin(row_block_scores(T, tile, steps, shapes, rounds))]
     unpacked, packed = profile_algorithms(T, tile, kb * sizeof(T); block_sizes(blocks)...)
     profile = GemmProfile(:measured, unpacked, packed, trsm_left_unpacked(T, file),

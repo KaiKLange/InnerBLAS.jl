@@ -76,6 +76,12 @@
     @test typeof(IB.gemm_profile(Float64, :neon).unpacked) === IB.Unpacked{8,1,6,1,1}
     @test typeof(IB.gemm_profile(Float32, :neon).unpacked) === IB.Unpacked{16,1,6,1,4}
     @test typeof(IB.gemm_profile(Float32, :avx2).unpacked) === IB.Unpacked{16,1,6,1,4}
+    # The profile of `:avx512` reads blocks of 64 bytes: whole vectors of
+    # the real types, and 8 steps in the edge tiles of ComplexF32.
+    @test IB.gemm_profile(Float64, :avx512).unpacked === IB.Unpacked{8,4,6,2,8}()
+    @test IB.gemm_profile(Float32, :avx512).unpacked === IB.Unpacked{16,4,6,2,16}()
+    @test IB.gemm_profile(ComplexF32, :avx512).unpacked === IB.Unpacked{16,2,6,1,8}()
+    @test IB.gemm_profile(ComplexF64, :avx512).unpacked === IB.Unpacked{8,2,6,1,4}()
     # The thresholds of the default except where the tiles were measured.
     @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
     th = IB.TRSM_THRESHOLDS
@@ -111,6 +117,42 @@ end
     # Full-tile scalar fallback does not imply that edge tiles ignore KB.
     @test IB.profile_row_steps(ComplexF32, (64, 2, 6, 1), files) == [2, 8]
     @test IB.profile_row_steps(ComplexF32, (32, 2, 4, 1), files) == [2, 8]
+    # The candidates are a list of their own: an entry of
+    # `GEMM_ROW_BLOCK_BYTES` fitted for one register file removes none.
+    @test IB.ROW_BLOCK_CANDIDATE_BYTES ===
+          (default=(Float64=32, Float32=64, ComplexF64=64, ComplexF32=64),
+           avx2=(Float64=16, Float32=16, ComplexF64=16, ComplexF32=16),
+           avx512=(Float64=64, Float32=64, ComplexF64=64, ComplexF32=64),
+           neon=(Float64=0, Float32=16, ComplexF64=64, ComplexF32=64))
+    @test IB.profile_row_steps(Float64, (64, 4, 6, 2), files) == [2, 8, 1, 4]
+    @test IB.profile_row_steps(Float32, (64, 4, 6, 2), files) == [4, 16]
+    # The panel of rows ranks the blocks of a tile that reads it in blocks:
+    # every real tile, and the complex tiles of one vector of 32 bytes. The
+    # other ComplexF32 tiles take the block of the table for their register
+    # file, which are the tiles of `:avx512` alone: a measurement whose
+    # fastest tile is one of `:avx2` or `:neon` times its candidates.
+    for file in files, tile in IB.GEMM_TILES[file].real, T in (Float32, Float64)
+        @test IB.panel_ranks_row_blocks(T, tile)
+    end
+    for file in files, tile in IB.GEMM_TILES[file].complex
+        @test IB.panel_ranks_row_blocks(ComplexF32, tile) == (file !== :avx512)
+        bytes, R, NR, KU = tile
+        @test IB.panel_ranks_row_blocks(ComplexF32, tile) == (R == 1 && bytes <= 32)
+    end
+    for file in files, tile in IB.GEMM_TILES[file].complex
+        @test !IB.panel_ranks_row_blocks(ComplexF64, tile)
+    end
+    @test !any(t -> t in IB.GEMM_TILES.avx512.complex,
+               (IB.GEMM_TILES.avx2.complex..., IB.GEMM_TILES.neon.complex...))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), file in files,
+        tile in (T <: Complex ? IB.GEMM_TILES[file].complex : IB.GEMM_TILES[file].real)
+
+        W = first(tile) ÷ sizeof(real(T))
+        @test IB.Unpacked{W,tile[2],tile[3],tile[4],IB.table_row_steps(T, tile, file)}() ===
+              first(IB.profile_algorithms(T, tile, IB.row_block_bytes(T, file)))
+    end
+    @test IB.table_row_steps(ComplexF32, (64, 2, 6, 1), :avx512) == 8
+    @test IB.table_row_steps(ComplexF32, (64, 2, 6, 1), :avx2) == 2
 end
 
 @testitem "gemm profiles: every profile gives the same bits" tags = [:products] setup = [TestUtils] begin
@@ -143,6 +185,50 @@ end
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), p.bysize), blocked)
         end
     end
+    # With op(A) transposed and a stored B the tiles read the rows of A in
+    # the blocks of the profile, KB steps: inner dimensions from none to three
+    # blocks and a step, rows and columns around those of a tile, A with a
+    # leading dimension above its rows, and beta = 0 with an output of NaN.
+    differing = []
+    for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
+        p = IB.gemm_profile(T, file)
+        W, R, NR, KU, KB = typeof(p.unpacked).parameters
+        for ta in (T <: Complex ? ('T', 'C') : ('T',)), m in (1, W - 1, W, R * W + 1),
+            n in (1, NR - 1, NR, NR + 1, 2NR + 1), k in 0:(3KB + 1)
+
+            parent = test_randn(rng, T, k + 3, m)
+            A = view(parent, 2:(k + 1), :)
+            B = test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, m, n)
+            α = T(0.7)
+            for β in (real(T)(-0.4), zero(real(T)))
+                start = iszero(β) ? fill(T(NaN), m, n) : C0
+                reference = IB.gemm!(ta, 'N', α, A, B, β, copy(start), IB.Reference())
+                unpacked = IB.gemm!(ta, 'N', α, A, B, β, copy(start), p.unpacked)
+                bysize = IB.gemm!(ta, 'N', α, A, B, β, copy(start), p.bysize)
+                bits_equal(unpacked, reference) && bits_equal(bysize, reference) ||
+                    push!(differing, (T, file, ta, m, n, k, β))
+            end
+        end
+    end
+    # The transposed rank-k updates read the rows of A in the same blocks.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
+        p = IB.gemm_profile(T, file)
+        W, R, NR, KU, KB = typeof(p.unpacked).parameters
+        for herm in (T <: Complex ? (false, true) : (false,)), uplo in ('U', 'L'),
+            n in (1, NR, W + 1, R * W + 1), k in (0, 1, KB - 1, KB, 2KB + 1)
+
+            update! = herm ? IB.herk! : IB.syrk!
+            trans = herm ? 'C' : 'T'
+            A = test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
+            reference = update!(uplo, trans, 0.7, A, -0.4, copy(C0), IB.Reference())
+            bits_equal(update!(uplo, trans, 0.7, A, -0.4, copy(C0), p.unpacked), reference) &&
+                bits_equal(update!(uplo, trans, 0.7, A, -0.4, copy(C0), p.bysize), reference) ||
+                push!(differing, (T, file, herm, uplo, n, k))
+        end
+    end
+    @test isempty(differing)
 end
 
 @testitem "gemm profiles: measured" tags = [:products] begin
@@ -166,6 +252,7 @@ end
         steps = [clamp(IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[f], T) ÷ sizeof(T), 1, W)
                  for f in (files..., :default)]
         @test any(kb -> p.unpacked === IB.Unpacked{W,R,NR,KU,kb}(), steps)
+        @test unique(steps) == IB.profile_row_steps(T, (bytes, R, NR, KU), files)
         @test first(seconds[chosen]) === IB.Unpacked{W,R,NR,KU}()
         @test all(s -> s > last(seconds[chosen]) / (1 + IB.PROFILE_MARGIN),
                   last.(seconds[1:(chosen - 1)]))
@@ -197,6 +284,21 @@ end
     p, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
                                    threshold_file=:neon)
     @test p.trsm.right.unpacked === p.unpacked
+    # Every ComplexF32 tile of `:avx512` loads elements from the panel of
+    # rows, so the measured profile reads the block of the table, whichever
+    # of them is the fastest. `:avx2` is first, so that the first of the
+    # candidates is not the block of the table.
+    @test first(IB.profile_row_steps(ComplexF32, (64, 2, 6, 1), (:avx2, :avx512))) == 2
+    p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:avx2, :avx512), rounds=1)
+    tiles = (IB.GEMM_TILES.avx2.complex..., IB.GEMM_TILES.avx512.complex...)
+    tile = tiles[IB.within_margin(last.(seconds))]
+    if tile in IB.GEMM_TILES.avx512.complex
+        @test p.unpacked === first(IB.profile_algorithms(ComplexF32, tile,
+                                                         IB.row_block_bytes(ComplexF32, :avx512)))
+        @test typeof(p.unpacked).parameters[5] == 8
+    else
+        @test typeof(p.unpacked).parameters[5] in (2, 8)
+    end
     # A single candidate is the choice.
     p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:neon,), rounds=1)
     @test p.unpacked === IB.gemm_profile(ComplexF32, :neon).unpacked
