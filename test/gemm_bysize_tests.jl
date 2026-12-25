@@ -64,8 +64,8 @@ end
             ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
             fa = ta == 'T' ? IB.Trans() : IB.ConjTrans()
             copied = IB.copies_a(alg, IB.layout(A, B, C), fa, IB.NoTrans(), A, m, n, k, ws)
-            @test copied == (n >= 128 && n >= 4m && m >= V &&
-                             !IB.packs(alg.a_columns, m, n, k))
+            @test copied == (((n >= 128 && n >= 4m) || IB.packs(alg.a_copy, m, n, k)) &&
+                             m >= V && !IB.packs(alg.a_columns, m, n, k))
             got = IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), ws, alg)
             pws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg.packed))
             @test bits_equal(got, IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), pws,
@@ -78,6 +78,277 @@ end
             @test bits_equal(got, IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), least, alg))
             length(least) > 0 && @test_throws ArgumentError IB.gemm!(
                 ta, 'N', T(0.7), A, B, zero(T), copy(C), zeros(UInt8, length(least) - 1), alg)
+        end
+    end
+end
+
+@testsetup module CopyThresholdCases
+using InnerBLAS, Test
+const IB = InnerBLAS
+export check_a_copy
+# The checks of `gemm!` with `op(A)` transposed for the algorithm `plain` of
+# element type `T` with a threshold `a_copy` around which the shapes lie:
+# the bits of `plain`, of the reference kernel on the blocks of `kc` steps
+# and, with `explicit`, of both drivers of the algorithm alone; the query,
+# the least workspace, the route with a shorter workspace, views and
+# allocation. With `default_tiles` the shapes also reach the blocks of
+# steps and the limit of the copy, and `op(B)` takes every flag. `tools`
+# holds `test_randn`, `nan_filled` and `blocked_reference` of the test
+# utilities and `measured_bytes` and `written_bytes` of the block rules.
+# The arguments are not specialized, so that an item compiles the kernels
+# and not one copy of the checks per type.
+function check_a_copy(rng, @nospecialize(T), @nospecialize(plain), default_tiles::Bool,
+                      explicit::Bool, tools)
+    (; test_randn, nan_filled, blocked_reference, measured_bytes, written_bytes) = tools
+    R = real(T)
+    V = 64 ÷ sizeof(R)
+    r = V + 4
+    alg = IB.with_fields(plain; a_copy=IB.PackThreshold(r, r + 1, 3, 0))
+    kc = plain.packed.kc
+    limit = IB.GEMM_COPY_A_BYTES ÷ sizeof(T)
+    # A dimension of any integer type gives a size or an ArgumentError,
+    # also one that reaches the rows of the threshold of no product.
+    for held in (alg, plain), pos in 1:3, h in (big(2)^200, Int128(2)^100, typemax(UInt64))
+        size = try
+            IB.gemm_workspace_size(T, ntuple(i -> i == pos ? h : 2r, 3)..., held)
+        catch e
+            e
+        end
+        @test size isa Union{Int,ArgumentError}
+        # Rows or steps beyond the limit of the copy take no copy.
+        pos == 2 || @test IB.copy_a_bytes(held, T, ntuple(i -> i == pos ? h : 2r, 3)...) == 0
+    end
+    shapes = vec([(m, n, k) for m in (V - 1, r - 1, r, r + 1), n in (r, r + 1, r + 2),
+                  k in (2, 3, 4)])
+    default_tiles &&
+        append!(shapes, [(r, r + 1, k) for k in (kc - 1, kc, kc + 1, 2kc + 3)],
+                [(64, 70, limit ÷ 64), (64, 70, limit ÷ 64 + 1), (2r, 140, 9), (r, 4r + 4, 9)])
+    # The flags of `op(B)` that do not copy run with the default tiles.
+    for (m, n, k) in shapes, ta in ('T', 'C'), tb in ('N', 'T', 'C')
+        ((T <: Real && tb == 'C') || (!default_tiles && tb != 'N')) && continue
+        A = test_randn(rng, T, k, m)
+        B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+        α, β = T(0.7), isodd(k) ? zero(T) : T(-0.3)
+        C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+        bytes = IB.gemm_workspace_size(T, m, n, k, alg)
+        base = IB.gemm_workspace_size(T, m, n, k, plain)
+        least = IB.gemm_minimum_workspace(T, m, n, k, alg)
+        @test least == IB.gemm_minimum_workspace(T, m, n, k, plain) <= base
+        fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
+        lay = IB.layout(A, B, C0)
+        wide = n >= 128 && n >= 4m
+        reaches = m >= r && n >= r + 1 && k >= 3
+        fits = m * k * sizeof(T) <= IB.GEMM_COPY_A_BYTES
+        shape = m >= V && (wide || reaches) && fits && !IB.packs(plain.a_columns, m, n, k)
+        # The query covers the copy, whatever the flags; the least
+        # workspace does not change.
+        @test IB.copy_a_bytes(alg, T, m, n, k) == (shape ? m * k * sizeof(T) + 63 : 0)
+        @test bytes == max(base, IB.copy_a_bytes(alg, T, m, n, k))
+        @test bytes <= IB.gemm_workspace_size(T, alg)
+        ws = fill(0xa5, bytes)
+        copied = IB.copies_a(alg, lay, fa, fb, A, m, n, k, ws)
+        @test copied == (shape && tb == 'N')
+        @test IB.copies_a(plain, lay, fa, fb, A, m, n, k, ws) ==
+              (copied && wide)
+        call = (ws, a) -> IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, a)
+        got = call(ws, alg)
+        copied && @test written_bytes(call, bytes, alg) > 0
+        @test isequal(got, call(fill(0x5a, base), plain))
+        @test isequal(got, IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg))
+        # With `explicit`, the drivers of the algorithm alone; an unpacked
+        # algorithm runs one block of all the steps.
+        explicit && k <= kc &&
+            @test isequal(got, IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg.unpacked))
+        explicit &&
+            @test isequal(got, call(zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg.packed)),
+                                    alg.packed))
+        @test isequal(got, blocked_reference(ta, tb, α, A, B, β, copy(C0), kc))
+        # A workspace below the copy keeps the route of the algorithm
+        # without the threshold, down to the least workspace.
+        if copied
+            short = fill(0xa5, IB.copy_a_bytes(alg, T, m, n, k) - 1)
+            @test !IB.copies_a(alg, lay, fa, fb, A, m, n, k, short)
+            length(short) >= least && @test isequal(got, call(short, alg))
+        end
+        @test isequal(got, call(fill(0xa5, least), alg))
+        least > 0 && @test_throws ArgumentError call(zeros(UInt8, least - 1), alg)
+    end
+
+    # Views with unit-stride columns copy; an `A` with a row step takes
+    # the route without the copy. The elements around the output stay.
+    m, n, k = r + 2, r + 5, 7
+    bytes = IB.gemm_workspace_size(T, m, n, k, alg)
+    inside = view(test_randn(rng, T, k + 3, m + 2), 2:(k + 1), 2:(m + 1))
+    stepped = view(test_randn(rng, T, 2k, m), 1:2:(2k), :)
+    B = test_randn(rng, T, k, n)
+    for (A, copies) in ((inside, true), (stepped, false)), ta in ('T', 'C')
+        O = test_randn(rng, T, m + 2, n + 3)
+        C = view(O, 2:(m + 1), 3:(n + 2))
+        @test IB.copies_a(alg, IB.layout(A, B, C), IB.op_flag(ta, T), IB.NoTrans(), A, m, n,
+                          k, zeros(UInt8, bytes)) == copies
+        expected = IB.gemm!(ta, 'N', T(0.7), A, B, T(0.5), copy(C), plain)
+        kept = copy(O)
+        IB.gemm!(ta, 'N', T(0.7), A, B, T(0.5), C, fill(0xa5, bytes), alg)
+        kept[2:(m + 1), 3:(n + 2)] .= expected
+        @test isequal(O, kept)
+    end
+
+    # No allocation with a workspace that holds the copy.
+    A, C = test_randn(rng, T, k, m), test_randn(rng, T, m, n)
+    ws = zeros(UInt8, bytes)
+    @test IB.copies_a(alg, IB.layout(A, B, C), IB.Trans(), IB.NoTrans(), A, m, n, k, ws)
+    @test measured_bytes(IB.gemm!, 'T', 'N', T(0.7), A, B, T(0.5), C, ws, alg) == 0
+    @test measured_bytes(IB.gemm!, 'C', 'N', T(0.7), A, B, T(0.5), C, ws, alg) == 0
+    return nothing
+end
+end
+
+@testitem "gemm!: BySize copies a transposed A from the threshold a_copy" tags = [
+    :products, :allocation,
+] setup = [TestUtils, BlockRuleCases, CopyThresholdCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2514)
+    never = IB.PackThreshold(typemax(Int), 0, 0, 0)
+    @test IB.GEMM_NO_COPY === never
+
+    # The positional forms and the keyword form without the keyword hold a
+    # threshold that no product reaches; the keyword sets it, and the copies
+    # with other fields keep it.
+    U, P = IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(24, 9, 20)
+    z = IB.PackThreshold(0, 0, 0, 0)
+    s = IB.TrsmThreshold(z)
+    forms = (IB.BySize(U, P, z, z, z), IB.BySize(U, P, z, z, z, s, s),
+             IB.BySize(U, P, z, z, z, s, s, z, z), IB.BySize(U, P, z, z, z, s, s, z, z, z),
+             IB.BySize(U, P, z, z, z, s, s, z, z, z, IB.GEMM_NO_STRIDES),
+             IB.BySize(U, P; a_columns=z, a_rows=z, both=z))
+    @test all(alg -> alg.a_copy === never, forms)
+    @test !IB.packs(never, typemax(Int) - 1, typemax(Int), typemax(Int))
+    full = forms[5]
+    fields = ntuple(i -> getfield(full, i), 11)
+    t = IB.PackThreshold(9, 10, 3, 0)
+    c = IB.BySize(U, P; a_columns=z, a_rows=z, both=z, trsm=s, trsm_transposed=s, a_copy=t)
+    @test c.a_copy === t && typeof(c) === typeof(full)
+    @test IB.BySize(fields...; a_copy=t) === typeof(full)(fields...; a_copy=t) === c
+    @test_throws TypeError IB.BySize(fields...; a_copy=3)
+    @test Core.eval(@__MODULE__, Meta.parse(repr(c))) === c
+    @test !occursin("a_copy", repr(full))
+    @test occursin("a_copy = InnerBLAS.PackThreshold(9, 10, 3, 0)",
+                   sprint(show, MIME"text/plain"(), c))
+    @test IB.with_fields(c) === c && IB.with_fields(c; a_copy=never) === full
+    @test IB.with_trsm(c, (IB.TrsmThreshold(t), s)).a_copy === t
+    @test IB.with_drivers(c, IB.Unpacked{4,1,3,1}(), IB.Packed{4,1,3,1}(8, 9, 6)).a_copy === t
+    both_fields = IB.with_fields(c; triangle_orders=3:9)
+    @test (both_fields.a_copy, both_fields.triangle_orders) === (t, 3:9)
+    @test Core.eval(@__MODULE__, Meta.parse(repr(both_fields))) === both_fields
+    # No algorithm of the package holds such a threshold.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        @test IB.default_gemm(T).a_copy === never
+        trsm = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
+        @test trsm.left.a_copy === never && trsm.right.a_copy === never
+        for file in (:avx2, :avx512, :neon), p in (IB.gemm_profile(T, file),)
+            @test p.bysize.a_copy === never
+            @test p.trsm.left.a_copy === never && p.trsm.right.a_copy === never
+        end
+    end
+
+    # A product with op(A) transposed and a stored B that reaches the
+    # threshold copies op(A) into a workspace that holds it, as the wide
+    # products do: the bits are those of the algorithm without the
+    # threshold and of the reference kernel on the blocks of kc steps, and
+    # for one real and one complex type of both drivers alone. The rule
+    # reads no tile; the default tiles have their drivers in the package
+    # image.
+    tools = (; test_randn, nan_filled, blocked_reference, measured_bytes, written_bytes)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        check_a_copy(rng, T, IB.default_gemm(T), true, T in (Float64, ComplexF32), tools)
+    end
+
+    # Fast with a profile whose `BySize` holds the threshold: with a
+    # workspace the call copies, and without one it does from the work at
+    # which Fast takes the workspace of the task, which the query sizes;
+    # below that work a call without a workspace has no copy. The bits are
+    # those of the profile without the threshold.
+    for T in (Float64, ComplexF32)
+        base = IB.gemm_profile(T, :default)
+        bysize = IB.with_fields(base.bysize; a_copy=IB.PackThreshold(20, 20, 20, 0))
+        p = IB.GemmProfile(:measured, base.unpacked, base.packed, bysize, base.trsm)
+        fast, plain = IB.Fast(p), IB.Fast(base)
+        # Below the rows of `a_columns` of both types and not wide, so that
+        # only the threshold selects the copy.
+        for (m, n, k) in ((20, 22, 26), (23, 120, 100))
+            A, B = test_randn(rng, T, k, m), test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, m, n)
+            bytes = IB.gemm_workspace_size(T, m, n, k, fast)
+            @test IB.copy_a_bytes(bysize, T, m, n, k) == m * k * sizeof(T) + 63
+            @test bytes == IB.gemm_workspace_size(T, m, n, k, bysize) >=
+                  m * k * sizeof(T) + 63
+            for ta in ('T', 'C')
+                call = (ws, a) -> IB.gemm!(ta, 'N', T(0.7), A, B, T(0.5), copy(C0), ws, a)
+                got = call(zeros(UInt8, bytes), fast)
+                @test written_bytes(call, bytes, fast) > 0
+                @test isequal(got, call(zeros(UInt8, bytes), plain))
+                @test isequal(got, IB.gemm!(ta, 'N', T(0.7), A, B, T(0.5), copy(C0), plain))
+                @test isequal(got, IB.gemm!(ta, 'N', T(0.7), A, B, T(0.5), copy(C0), fast))
+            end
+            C = copy(C0)
+            ws = zeros(UInt8, bytes)
+            @test measured_bytes(IB.gemm!, 'T', 'N', T(0.7), A, B, T(0.5), C, ws, fast) == 0
+            @test measured_bytes(IB.gemm!, 'T', 'N', T(0.7), A, B, T(0.5), C, fast) == 0
+            # The workspace of the task holds the copy after a call without
+            # a workspace from the work of `TASK_WORKSPACE_WORK`.
+            task = IB.task_workspace(0)
+            fill!(task, 0xa5)
+            IB.gemm!('T', 'N', T(0.7), A, B, T(0.5), C, fast)
+            borrows = m * n * k >= IB.TASK_WORKSPACE_WORK
+            @test any(!=(0xa5), task) == borrows
+            borrows && @test length(task) >= bytes
+        end
+    end
+end
+
+@testitem "gemm!: BySize copies a transposed A from the threshold a_copy, :avx512 tiles" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, BlockRuleCases, CopyThresholdCases] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2517)
+    tools = (; test_randn, nan_filled, blocked_reference, measured_bytes, written_bytes)
+    # The tiles of `:avx512` for one real and one complex type, with a
+    # stored `B` and shapes around the threshold.
+    for T in (Float64, ComplexF32)
+        check_a_copy(rng, T, IB.gemm_profile(T, :avx512).bysize, false, true, tools)
+    end
+end
+
+@testitem "gemm3!: the threshold a_copy of BySize enters the workspace that the call requires" tags = [
+    :products,
+] setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2516)
+    # `gemm3!` sizes its products by `gemm_workspace_size` with their
+    # dimensions and requires the bytes of its own query. With a threshold
+    # that every product reaches, the query grows by the copy, a workspace
+    # of the query gives the bits of the algorithm without the threshold,
+    # and a workspace of the query of that algorithm is rejected.
+    for T in (Float64, ComplexF32)
+        plain = IB.default_gemm(T)
+        alg = IB.with_fields(plain; a_copy=IB.PackThreshold(0, 0, 0, 0))
+        m, p, q, n = 24, 20, 22, 26
+        V, A, U = test_randn(rng, T, p, m), test_randn(rng, T, p, q), test_randn(rng, T, q, n)
+        C0 = test_randn(rng, T, m, n)
+        tv = T <: Complex ? 'C' : 'T'
+        for order in ('L', 'R')
+            bytes = IB.gemm3_workspace_size(T, order, m, p, q, n, alg)
+            base = IB.gemm3_workspace_size(T, order, m, p, q, n, plain)
+            @test bytes > base
+            call = (ws, a) -> IB.gemm3!(order, tv, 'N', T(0.7), V, A, U, T(0.5), copy(C0), ws, a)
+            @test isequal(call(zeros(UInt8, bytes), alg), call(zeros(UInt8, base), plain))
+            @test_throws ArgumentError call(zeros(UInt8, base), alg)
+            @test_throws ArgumentError call(zeros(UInt8, bytes - 1), alg)
         end
     end
 end

@@ -35,7 +35,8 @@ end
 # The fields of `BySize` that its constructors take as keywords, with the
 # values of a call without them.
 const BYSIZE_KEYWORDS = (triangle_blocks=PackedBlocks(), symmetric_blocks=PackedBlocks(),
-                         left_blocks=PackedBlocks(), triangle_orders=1:0)
+                         left_blocks=PackedBlocks(), triangle_orders=1:0,
+                         a_copy=GEMM_NO_COPY)
 # The thresholds as positional arguments and the keyword fields that differ
 # from `BYSIZE_KEYWORDS` as keywords.
 function Base.show(io::IO, alg::BySize)

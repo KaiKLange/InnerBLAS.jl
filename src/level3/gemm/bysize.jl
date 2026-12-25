@@ -114,7 +114,9 @@ end
 # and use the stored-A unpacked driver. This reuses the copy across columns
 # instead of repeatedly transposing row-load blocks or packing B for only a
 # few output rows. The shape and byte limits bound the copy overhead; copying
-# preserves values and the driver's blocked arithmetic.
+# preserves values and the driver's blocked arithmetic. A product that
+# reaches the threshold `a_copy` of the algorithm takes the copy as the wide
+# outputs do, within the same limits.
 const GEMM_COPY_A_BYTES = 128 * 1024
 @inline function copies_a(alg::BySize, lay::Layout, fa::OpFlag, fb::OpFlag,
                           A::AbstractMatrix{T}, m::Int, n::Int, k::Int,
@@ -123,12 +125,16 @@ const GEMM_COPY_A_BYTES = 128 * 1024
            copy_a_bytes(alg, T, m, n, k) > 0 && length(ws) >= copy_a_bytes(alg, T, m, n, k)
 end
 # The bytes of the copy of `op(A)` for the shapes that take it, 0 otherwise.
+# The limit of the copy bounds the rows and the steps before their product,
+# so that a dimension of any integer type gives a size.
 @inline function copy_a_bytes(alg::BySize, ::Type{T}, m::Integer, n::Integer,
                               k::Integer) where {T}
-    (is_blas_type(T) && n >= 128 && n >= 4m && m >= DEFAULT_VECTOR_BYTES ÷ sizeof(real(T)) &&
-     !packs(alg.a_columns, m, n, k)) || return 0
-    bytes = Int128(m) * k * sizeof(T)
-    return 0 < bytes <= GEMM_COPY_A_BYTES ? Int(bytes) + 63 : 0
+    (is_blas_type(T) && ((n >= 128 && n >= 4m) || packs(alg.a_copy, m, n, k)) &&
+     m >= DEFAULT_VECTOR_BYTES ÷ sizeof(real(T)) && !packs(alg.a_columns, m, n, k)) ||
+        return 0
+    (m <= GEMM_COPY_A_BYTES && k <= GEMM_COPY_A_BYTES) || return 0
+    bytes = Int(m) * Int(k) * sizeof(T)
+    return 0 < bytes <= GEMM_COPY_A_BYTES ? bytes + 63 : 0
 end
 @noinline function gemm_copied_a!(alg::BySize, fa::OpFlag, α::DriverScalar,
                                   A::AbstractMatrix{T}, B::AbstractMatrix,

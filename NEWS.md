@@ -28,10 +28,27 @@
   queries do not change with it. Without the keyword the range is `1:0`,
   and no algorithm or profile of the package holds an order, so every route
   is unchanged.
+- `BySize` holds a threshold `a_copy` (`PackThreshold`), a keyword of its
+  constructors: a `gemm!` with `op(A)` transposed and `op(B) = B` whose
+  rows and columns of `C` and inner dimension reach it copies `op(A)` into
+  the workspace and runs the unpacked driver of `op(A) = A`, as the wide
+  products of 128 columns and more already do, within the same limits (one
+  vector of rows, an `op(A)` of at most 128 KiB, no packing by `a_columns`).
+  `gemm_workspace_size` with dimensions includes the copy for such a
+  product; the least workspace of `gemm!` and the query without dimensions
+  do not change, and a `gemm!` with a workspace below the copy runs as
+  without the threshold. The kernels that size an inner `gemm!` by that
+  query and require their own query with dimensions (`gemm3!`, `sycong!`,
+  `hecong!`, and `getrf!` and `geqrf!` with `Blocked`) include the copy, so
+  their least workspace grows with a threshold. The bits do not change.
+  Without the keyword no product
+  reaches the threshold, and no algorithm or profile of the package holds
+  one, so every route and every query is unchanged.
 - The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
   with the type parameters written out takes the keywords of the block
-  rules and `triangle_orders` as well, and the printed form of a `BySize` is
-  a call of `BySize(...)` without the keywords that have their defaults.
+  rules, `triangle_orders` and `a_copy` as well, and the printed form of a
+  `BySize` is a call of `BySize(...)` without the keywords that have their
+  defaults.
 - `measure_gemm_profile`, `tuned_profile` and `Tuned()` give a ComplexF32
   profile whose fastest tile is one of `:avx512` the row block of
   `GEMM_ROW_BLOCK_BYTES` for that register file, 8 steps, in place of the

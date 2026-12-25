@@ -934,8 +934,12 @@ and the other workspace queries do not change.
 A `BySize` built by its constructors also takes the keyword
 `triangle_orders`, a range of orders for which the products on a triangle
 with `op(A) = A` run the unpacked driver of the algorithm at every inner
-dimension. It changes the speed and not the bits; the range is empty in
-every profile.
+dimension, and the keyword `a_copy`,
+a `PackThreshold` from which a `gemm!` with `op(A)` transposed and
+`op(B) = B` copies `op(A)` into a workspace that holds it;
+`gemm_workspace_size` with dimensions includes the copy. Both change the
+speed and not the bits; the range is empty and no product reaches the
+threshold in every profile.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

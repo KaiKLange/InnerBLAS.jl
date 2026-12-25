@@ -62,7 +62,12 @@ algorithm, which has none. `Fast(p)` also reads the range `triangle_orders`
 of the profile's `bysize`: for an order in it, the products on a triangle
 with `op(A) = A` run the unpacked driver of that algorithm at every inner
 dimension, with the bits of every other route. The range is empty in the
-default algorithm and in every profile of the tables. Profiles do not change Level 1 or
+default algorithm and in every profile of the tables. A `gemm!` under
+`Fast(p)` takes the copy of a transposed `op(A)` by the threshold `a_copy`
+of the profile's `bysize` when the call has a workspace that holds the
+copy, and without a workspace when its work reaches `TASK_WORKSPACE_WORK`
+and it runs on the workspace of the task; no profile of the tables holds
+such a threshold. Profiles do not change Level 1 or
 Level 2 selection, batch selection, prepacking, direct pullbacks, Enzyme derivative
 kernels, or QR's vectorized solve role.
 When `Widened{F}(Fast(profile))` increases precision, the widened kernels

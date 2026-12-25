@@ -507,6 +507,9 @@ TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING,
 # A threshold of the stride conditions that no product reaches: no array has
 # typemax(Int) rows, and the first comparison fails.
 const STRIDE_NEVER = PackThreshold(typemax(Int), 0, 0, 0)
+# The threshold `a_copy` of a `BySize` constructed without it, which no
+# product reaches either.
+const GEMM_NO_COPY = PackThreshold(typemax(Int), 0, 0, 0)
 
 """
     StrideThreshold(span, aliased[, unaligned])
@@ -652,10 +655,22 @@ operands by the loops of `Reference`. The rank-k products do the same, and
 `trsm!` on the left for an `A` without unit-stride columns and a `B` with
 them, with `trsm_workspace_size(T, 'L', m, n, packed)` bytes. A product of a
 BLAS type with unit-stride columns, `op(A)` transposed and `op(B) = B`,
-with at least 128 columns of `C` and 4 per row, at least one vector of 64
+with at least 128 columns of `C` and 4 per row, or of a size that reaches
+the [`PackThreshold`](@ref) `a_copy`, with at least one vector of 64
 bytes of the real type of rows, an `op(A)` of at most 128 KiB and no
 packing by `a_columns`, copies `op(A)` into a workspace that holds it and
-runs `unpacked` on the copy as for `op(A) = A`.
+runs `unpacked` on the copy as for `op(A) = A`. Only the keywords of the
+constructors set `a_copy`, which takes the rows and columns of `C` and the
+inner dimension; without the keyword it is
+`PackThreshold(typemax(Int), 0, 0, 0)`, which no product reaches. The copy
+is the route of every such call of `gemm!` with this algorithm, also
+inside a composition. A call of `gemm!` with a workspace below the copy
+takes the route that it has without the copy, so the least workspace of
+`gemm!` does not depend on `a_copy`. A kernel that sizes an inner `gemm!`
+by `gemm_workspace_size` with its dimensions, such as [`gemm3!`](@ref), the
+congruences and the blocked LU and QR factorizations, includes the copy in
+its own query with dimensions and requires the bytes of that query, so its
+least workspace grows with `a_copy`.
 
 Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
 the inner dimension, the first with `β` and the later ones with `β = 1`, as
@@ -755,8 +770,9 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     symmetric_blocks::PackedBlocks
     left_blocks::PackedBlocks
     triangle_orders::UnitRange{Int}
-    # The positional form holds the thresholds; the block rules and the
-    # triangle orders are keywords.
+    a_copy::PackThreshold
+    # The positional form holds the thresholds; the block rules, the
+    # triangle orders and the threshold of the copy of `op(A)` are keywords.
     function BySize(unpacked::U, packed::P, a_columns::PackThreshold, a_rows::PackThreshold,
                     both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold,
                     rank_k::PackThreshold, rank_k_transposed::PackThreshold,
@@ -764,14 +780,14 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
                     triangle_blocks::PackedBlocks=PackedBlocks(),
                     symmetric_blocks::PackedBlocks=PackedBlocks(),
                     left_blocks::PackedBlocks=PackedBlocks(),
-                    triangle_orders::AbstractUnitRange{<:Integer}=1:0) where {U<:Unpacked,
-                                                                              P<:Packed}
+                    triangle_orders::AbstractUnitRange{<:Integer}=1:0,
+                    a_copy::PackThreshold=GEMM_NO_COPY) where {U<:Unpacked,P<:Packed}
         lo, hi = first(triangle_orders), last(triangle_orders)
         (1 <= lo <= typemax(Int) && 0 <= hi <= typemax(Int)) ||
             throw_triangle_orders(triangle_orders)
         return new{U,P}(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed,
                         rank_k, rank_k_transposed, rank_k_small, strides, triangle_blocks,
-                        symmetric_blocks, left_blocks, Int(lo):Int(hi))
+                        symmetric_blocks, left_blocks, Int(lo):Int(hi), a_copy)
     end
 end
 @noinline throw_triangle_orders(orders) =
@@ -807,14 +823,17 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
            rank_k = a_columns, rank_k_transposed = a_rows,
            rank_k_small = rank_k_transposed, strides = GEMM_NO_STRIDES,
            triangle_blocks = PackedBlocks(), symmetric_blocks = PackedBlocks(),
-           left_blocks = PackedBlocks(), triangle_orders = 1:0)
+           left_blocks = PackedBlocks(), triangle_orders = 1:0,
+           a_copy = PackThreshold(typemax(Int), 0, 0, 0))
 
 The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
 `a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
 the threshold of the positional form without them. `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` are the block rules
-([`PackedBlocks`](@ref)) and `triangle_orders` the orders of the products on
-a triangle that run `unpacked` at every inner dimension, which the
+([`PackedBlocks`](@ref)), `triangle_orders` the orders of the products on a
+triangle that run `unpacked` at every inner dimension and `a_copy` the size
+from which a product with `op(A)` transposed and `op(B) = B` copies
+`op(A)`, which the
 positional form with every threshold and the stride thresholds takes as
 keywords as well.
 """
@@ -826,14 +845,15 @@ BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::Pac
        triangle_blocks::PackedBlocks=PackedBlocks(),
        symmetric_blocks::PackedBlocks=PackedBlocks(),
        left_blocks::PackedBlocks=PackedBlocks(),
-       triangle_orders::AbstractUnitRange{<:Integer}=1:0) =
+       triangle_orders::AbstractUnitRange{<:Integer}=1:0,
+       a_copy::PackThreshold=GEMM_NO_COPY) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
-           left_blocks, triangle_orders)
+           left_blocks, triangle_orders, a_copy)
 
 # `alg` with the given fields in place of its own. Every other field stays,
-# the block rules and the triangle orders included, so a copy with other
-# drivers or thresholds keeps them.
+# the block rules, the triangle orders and the threshold of the copy
+# included, so a copy with other drivers or thresholds keeps them.
 with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.packed,
             a_columns::PackThreshold=alg.a_columns, a_rows::PackThreshold=alg.a_rows,
             both::PackThreshold=alg.both, trsm::TrsmThreshold=alg.trsm,
@@ -844,10 +864,11 @@ with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.pac
             triangle_blocks::PackedBlocks=alg.triangle_blocks,
             symmetric_blocks::PackedBlocks=alg.symmetric_blocks,
             left_blocks::PackedBlocks=alg.left_blocks,
-            triangle_orders::AbstractUnitRange{<:Integer}=alg.triangle_orders) =
+            triangle_orders::AbstractUnitRange{<:Integer}=alg.triangle_orders,
+            a_copy::PackThreshold=alg.a_copy) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
-           left_blocks, triangle_orders)
+           left_blocks, triangle_orders, a_copy)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

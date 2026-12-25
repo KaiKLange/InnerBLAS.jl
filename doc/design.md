@@ -1648,6 +1648,29 @@ transposes, while the copy costs the `m k` elements of `op(A)` and the
 unpacked driver of `op(A) = A` streams the columns of `B`. The query covers
 the copy, and the
 least workspace that a call accepts is still that of the packed driver.
+A `BySize` also holds a threshold `a_copy`, a keyword of its constructors
+that no product reaches in any algorithm of the package
+(`PackThreshold(typemax(Int), 0, 0, 0)`): a product with `op(A)` transposed
+and a stored `B` whose rows and columns of `C` and inner dimension reach it
+takes the copy as the wide products do, with the same limits of one vector
+of rows, 128 KiB and no packing by `a_columns` (`copy_a_bytes`). For
+`gemm!` the rule
+is of the optional kind of the wide copy: the query with dimensions is the
+larger of the packed blocks and the copy, the query without dimensions
+already holds 128 KiB, the least workspace is unchanged, and a call whose
+workspace does not hold the copy takes the packed or the unpacked driver by
+the thresholds. It acts in every `gemm!` with the algorithm and a
+workspace, so also in the products of a composition that passes its
+workspace on. A composition that sizes an inner `gemm!` by
+`gemm_workspace_size` with the dimensions of the product and checks its
+workspace against its own query (`gemm3!`, the congruences, the blocked LU
+and QR factorizations) requires the bytes of the copy: its query with
+dimensions and its least workspace grow with `a_copy`, also where the flags
+of the inner product take no copy, because the query does not see the
+flags. `Fast` with a profile whose `BySize` holds the threshold
+copies with a workspace, and without one from the work at which it takes
+the workspace of the task (`TASK_WORKSPACE_WORK`), sized by the query;
+below that work a call without a workspace does not copy.
 With unit-stride columns, `BySize` also packs a product that reaches the
 `StrideThreshold` of its flags (`strides`, `nn`, `nt` or `tt`; `op(A)`
 transposed with a stored `B` packs by `a_rows`, from small sizes except for

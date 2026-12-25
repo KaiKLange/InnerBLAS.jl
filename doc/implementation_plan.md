@@ -234,6 +234,24 @@ explicit algorithm or an explicit `Fast` choice.
   package image is 0.15 MB larger. The tiles enter only together with a
   fitted non-empty range, with these costs in its record and a test that
   the route compiles the derived tile.
+- Copy threshold of `BySize`: no algorithm or profile holds an `a_copy`.
+  On the Xeon W-2145, fit entries of `:avx512` for `gemm!` with a transposed
+  `A` and a stored `B`, with the copy, the packed and the unpacked driver
+  forced in turn and 1, 8 and 16 callers: Float64 and Float32 squares of
+  orders 64 to 128 (to 176 for Float32) and rectangles of 32 to 512 whose
+  `op(A)` takes at most 128 KiB, ComplexF32 and ComplexF64 squares of orders
+  8 to 95 and the thin products of 1024 × 16 and 4096 × 8. Enter the
+  smallest threshold for which the copy is at most 3% behind the route that
+  it replaces with 1 and 8 callers, and measure the products of the
+  compositions that it reaches (the updates of the blocked `trsm!`, LU and
+  QR). An entry raises the mandatory workspace of the kernels that size an
+  inner `gemm!` by `gemm_workspace_size` with dimensions and require their
+  own query (`gemm3!`, the congruences, the blocked LU and QR): state the
+  growth in NEWS and include these kernels in the acceptance. Decide where
+  the profiles hold the threshold (a key of the entries
+  of `GEMM_THRESHOLDS`), and whether `Fast` with such a profile takes the
+  workspace of the task for the copy below `TASK_WORKSPACE_WORK`, which is
+  a new condition of `task_workspace`: such a call does not copy now.
 - Left `trsm!` with a workspace, after the refit of the left thresholds
   of `TRSM_THRESHOLDS`
   ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):
