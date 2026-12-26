@@ -2326,7 +2326,7 @@ has no static type. `Fast()` with the default tiles compiles and calls
 nothing more. The
 ranges hold the orders at which every measured solve gained at least 2%
 with 8 callers in two processes on the Xeon W-2145
-([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md)).
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-and-diagonal-blocks-of-trsm-with-fast)).
 
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
 layout that could need packing. Negative dimensions, an invalid side or a

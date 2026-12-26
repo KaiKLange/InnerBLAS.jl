@@ -412,7 +412,7 @@ explicit algorithm or an explicit `Fast` choice.
   `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held
   in L1 (1.2 times OpenBLAS).
 - Diagonal blocks and blocks of `trsm!` with `Fast` on x86-64
-  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md)).
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-and-diagonal-blocks-of-trsm-with-fast)).
   The packed right solves outside the ranges of `TRSM_FAST_DIAGONAL` keep
   the `kc` of the profile: with blocks of 128 unknowns and 8 callers the
   squares of orders 960 and 1000 took 0.97 to 1.07 of their time, the

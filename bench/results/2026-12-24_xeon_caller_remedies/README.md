@@ -14,6 +14,7 @@ one section per change, with the scripts of each section.
 | [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; the range is empty and no product reaches the threshold in every profile; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile) | Under the `:avx512` profile a left `trmm!` of Float64 of orders 768 to 1000 takes its columns in two blocks, complex left products pack from smaller sizes by the first tile of the register file, and `Fast` with a measured profile that holds that tile keeps the default tile for complex products with `op(A) = A`; the fits, the times before and after with 1, 8 and 16 callers, the cells of the same route in six processes per tree, the right products of Float32, the package image, the load and the first calls |
 | [Triangle route](#triangle-route) | Under the `:avx512` profile the products on a triangle with `op(A) = A` run the unpacked driver with a tile of 8 columns at the orders of the table `TRIANGLE_ORDERS`, and the conflict rule packs there only from columns 3072 bytes apart; the fit of the tile, of the orders and of the stride with 1, 8 and 16 callers, the times of the tree after, their check in other processes, the target rows against MKL, the guard rows, the package image, the load and the first calls |
+| [Blocks and diagonal blocks of `trsm!` with `Fast`](#blocks-and-diagonal-blocks-of-trsm-with-fast) | On x86-64, `trsm!` with `Fast` selects the diagonal blocks of its packed solves by the shape and takes the blocks of 64 rows for Float32 left solves of orders 449 to 896 and for transposed Float64 left solves of 24 to 31 columns; the candidates, the fitted ranges, the times before and after, the cells outside the rules, the image and the first calls |
 
 ## Machine
 
@@ -3837,3 +3838,631 @@ prints the times of every variant (`fit`), the tables of this section
 (`table`, `strides`), the cases of a range outside the bounds (`bounds`)
 and the comparison of the guard grid of two trees (`guard`).
 
+## Blocks and diagonal blocks of `trsm!` with `Fast`
+
+On x86-64, `trsm!` with `Fast` and a workspace selects the unknowns per
+diagonal block of its packed solves by the shape (`TRSM_FAST_DIAGONAL`,
+`dda9558c` and `4e22ee85`) and takes the blocks of 64 rows for Float32 left
+solves of orders 449 to 896 (`TRSM_FAST_SINGLE`, `a1bfe10a`) and for
+transposed Float64 left solves of 24 to 31 columns at orders 448 to 1024
+(`TRSM_FAST_THIN`, `a0db3866`); `potrs!` and `getrs!` with `Fast` give
+their packed solves the diagonal blocks of a thin complex `B` (`0f546ddb`,
+`c2cfbac7`). This section holds the times of the candidates in the tree
+before, `0a7a71dc`, from which the ranges are fitted, the times, the
+image, the load and the first calls of `0a7a71dc` and of a first tree with
+the rules, and the measurements that led from that tree to `c2cfbac7`
+([second builds and the corrected tree](#second-builds-and-the-corrected-tree-of-trsm)).
+The first tree with the rules differs from `c2cfbac7` in three points: its
+right rule for `op(A) = A` had no upper bound on the rows of `B`, its entry
+called the out-of-line solve (`trsm_fast_side!`) for every algorithm, and
+it required the workspace of the blocks of `TRSM_FAST_THIN` of a solve
+with `op(A) = A` too.
+
+Every timed tree is `0a7a71dc` or `0a7a71dc` with changes of these commits.
+The commits of left `trmm!` and of the triangle route that the history
+holds between `0a7a71dc` and `dda9558c` were in no timed tree; where this
+section names the source of a commit, it means the changes of the commits
+of the section on `0a7a71dc`.
+
+Results:
+
+- With the `:avx512` profile and 8 callers, the packed right solves with
+  diagonal blocks of 128 unknowns take 0.73 to 0.97 of their time for the
+  complex types with `op(A)` transposed or conjugated at orders 448 to
+  896, 0.87 to 0.97 for the complex types with `op(A) = A` at orders 448
+  to 640, and 0.83 to 0.93 for the real types with `op(A) = A` at orders
+  512 to 640.
+- The packed left solves of a complex `B` of fewer than 32 columns with
+  diagonal blocks of 64 unknowns take 0.74 to 0.90 of their time at orders
+  960 to 1536 and 0.48 to 0.64 for ComplexF64 with 12 to 31 columns at
+  orders 448 to 512. The solves with 8 columns at orders 448 to 512, which
+  the profile runs unpacked, run the same code in both trees (0.95 to
+  1.06). The solves of `potrs!` take 0.79 to 0.90 and those of `getrs!`
+  0.78 to 0.87 at orders 960 to 1536.
+- The Float32 left solves of orders 449 to 896 with 32 columns up to the
+  order take 0.56 to 0.92 of their time with `Fast()` and 0.59 to 0.95
+  with the profile; the transposed Float64 left solves of 24 and 31
+  columns 0.54 to 0.92 and 0.71 to 0.88. Their bits and their workspace
+  queries change.
+- The cells that no rule reaches have a geometric mean of 0.975 to 1.011
+  of their time before in the first tree with the rules, except the
+  Float32 cells with `Fast()` (1.039 with one caller, 1.031 with 8). These
+  ratios are those of one pair of builds: the explicit default algorithm,
+  which does not pass the entry of `Fast`, shows them too
+  ([cells outside the rules](#cells-outside-the-rules-of-trsm)), two builds
+  of `0a7a71dc` differ by 0.88 to 1.15 in the same cells, and the loops of
+  these cells have the same bytes in every image and other addresses
+  ([second builds](#second-builds-and-the-corrected-tree-of-trsm)).
+- A right solve with `op(A) = A` takes the diagonal blocks of 128 unknowns
+  for a `B` of at most as many rows as the order: a Float64 `B` of 2048 by
+  512 or 1500 by 640 takes 0.99 to 1.06 of its time with them
+  ([a `B` of more rows than the order](#a-b-of-more-rows-than-the-order)).
+- The image of `c2cfbac7` is 304,232 bytes larger than that of `0a7a71dc`.
+  Its first calls with `Fast()` take the time of the tree before, on views
+  and on matrices; in the first tree with the rules the first left solve
+  on views took 0.2 to 0.3 s longer
+  ([first calls](#image-load-and-first-calls-of-the-blocks-of-trsm)).
+
+### Method of the blocks of `trsm!`
+
+`trsm_blocks_times.jl` times the cases of its groups with `Fast()`, with
+`Fast(gemm_profile(T, :avx512))` and with MKL in one process, with one
+caller and with 8 pinned callers (`time_rounds` of the harness: the least
+over the rounds of the time of the slowest caller), and records a digest
+of the output and the workspace query of each cell. Two processes per tree,
+label and type time the variants of a cell in opposite orders. A ratio is
+that of the least times over the two processes; "largest of a process" is
+the largest ratio between the processes of the same number. The groups
+`right`, `thin`, `square`, `guard`, `potrs` and `getrs` have the labels
+`before` and `after`, the group `between` (orders 576, 640, 704 and 896)
+`between` and `after-between`, and the group `far` (orders 1536 and 2048)
+`far` and `after-far`.
+
+In the tree before, the groups ran with `+candidates`: variants that state
+a rule as an explicit algorithm, the `trsm` of the profile with `kc = 128`
+in the right packed solve or `kc = 64` in the left one, the packed
+algorithm with `kc = 64`, and the blocks of `TRSM_FAST_BLOCK` over the
+default algorithm and over the algorithms of the profile. A rule holds a
+range where every measured case inside takes at most 0.98 of the time of
+its base variant with 8 callers in both processes, and at most 1.02 with
+one caller (1.05 where the case takes at most 0.90 with 8 callers); a
+range ends at a measured order. `trsm_blocks_fit_summary.txt` holds every
+candidate cell with its ratios and the outcome.
+
+### Fit of the ranges
+
+- Right solves with `kc = 128`: a `B` of 64 rows fails for three types, so
+  the rule starts at 448 rows. With `op(A) = A` it ends at as many rows as
+  the order: the candidates of the tree before were squares and a `B` of
+  480 by 512 and of 512 by 480, and a `B` of 2048 by 512 and of 1500 by 640
+  does not meet the bounds for Float64 and the complex types
+  ([a `B` of more rows than the order](#a-b-of-more-rows-than-the-order)).
+  With `op(A)` transposed the complex squares
+  pass at orders 448 to 896; orders 960 and 1000 fail, and order 1024,
+  where the columns of `A` are a multiple of 4 KiB apart, takes 0.79 to
+  0.93 and is outside the fitted range. With `op(A) = A` the complex
+  squares pass at orders 448 to 640 (ComplexF64 fails at 704) and the real
+  ones at 512 to 640 (orders 448 and 500 fail with one caller, Float64
+  fails at 704). The real solves with `op(A)` transposed take the blocks
+  of `TRSM_FAST_BLOCK` and have no candidate.
+- Left solves of a thin complex `B` with `kc = 64`: pass at orders 448 to
+  1536 with fewer than 32 columns; at order 2048 a ComplexF32 `B` of 16
+  columns takes 0.97 to 0.98. The explicit packed algorithm with `kc = 64`
+  takes 0.98 to 1.29 of the time of the algorithm of the profile with
+  `kc = 64` where both pack, so the rule keeps the packing thresholds.
+- Float32 left squares with the blocks: orders 449 to 896 pass with
+  `Fast()` and with the profile; orders 960 to 1024 fail (an upper
+  transposed solve of order 960 takes 0.99 to 1.01 with the profile).
+- Float64 thin left solves with the blocks: the transposed solves of 24
+  and 31 columns pass at orders 448 to 1024 for both algorithms; order
+  1536 fails with `Fast()` (1.00 to 1.04), 16 columns fail, and with
+  `op(A) = A` the blocks take 1.04 to 1.05 of the time with `Fast()` at
+  order 512.
+- `potrs!` and `getrs!` with `kc = 64` in the packed left solves: pass
+  where the solves pack, at orders 480 to 1536 for ComplexF64 and 512 to
+  1536 for ComplexF32; `potrs!` of a ComplexF32 `B` of 16 columns at order
+  2048 fails.
+
+### Times of the rules
+
+The cells that a rule of the first tree with the rules reaches, by rule,
+type and range: the time after over the time before with 8 callers and
+with one, and the time over that of MKL with 8 callers before and after.
+The right solves with `op(A) = A` of the table have at most as many rows
+as the order, except those of 512 by 480, which `c2cfbac7` leaves to the
+`kc` of the profile. The ranges of the left
+diagonal blocks at orders 448 to 512 include the solves that the profile
+runs unpacked (8 columns, ComplexF32 below order 512, `op(A)` transposed),
+whose code is the same in both trees.
+
+| Rule | Type | Cells | Variant | Count | After / before, 8 callers | Largest of a process | After / before, one caller | Largest of a process | To MKL before, 8 callers | To MKL after |
+|:--|:--|:--|:--|--:|:--|--:|:--|--:|:--|:--|
+| right diagonal blocks, op(A) = A | ComplexF32 | orders 448 to 640 | profile | 14 | 0.87 to 0.94 | 0.94 | 0.91 to 0.99 | 1.01 | 1.13 to 1.23 | 1.04 to 1.14 |
+| right diagonal blocks, op(A) transposed | ComplexF32 | orders 448 to 896 | profile | 20 | 0.77 to 0.97 | 0.97 | 0.81 to 0.99 | 1.00 | 1.09 to 1.36 | 1.04 to 1.14 |
+| left diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 8 | 0.98 to 1.02 | 1.02 | 0.95 to 1.12 | 1.24 | 1.35 to 1.65 | 1.38 to 1.64 |
+| left diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 32 | 0.52 to 1.06 | 1.06 | 0.58 to 1.21 | 1.22 | 1.69 to 2.71 | 1.29 to 2.58 |
+| left diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 8 | 0.74 to 0.87 | 0.88 | 0.65 to 0.78 | 0.80 | 1.22 to 1.62 | 1.06 to 1.20 |
+| left diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 28 | 0.75 to 0.90 | 0.90 | 0.69 to 0.90 | 0.90 | 1.19 to 1.57 | 1.03 to 1.21 |
+| potrs! diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 2 | 0.99 to 1.01 | 1.01 | 0.87 to 0.94 | 1.04 | 1.21 to 1.27 | 1.23 to 1.27 |
+| potrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 5 | 0.68 to 0.99 | 1.01 | 0.78 to 1.05 | 1.14 | 1.66 to 2.34 | 1.41 to 2.01 |
+| potrs! diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 2 | 0.79 to 0.80 | 0.82 | 0.83 to 0.84 | 0.85 | 1.42 to 1.44 | 1.14 to 1.14 |
+| potrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.83 to 0.90 | 0.95 | 0.89 to 0.93 | 0.95 | 1.52 to 2.17 | 1.35 to 1.90 |
+| getrs! diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 2 | 0.96 to 0.98 | 1.01 | 1.01 to 1.07 | 1.08 | 1.79 to 1.90 | 1.75 to 1.91 |
+| getrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 4 | 0.58 to 1.00 | 1.00 | 0.69 to 1.05 | 1.05 | 1.93 to 2.57 | 1.31 to 2.53 |
+| getrs! diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 2 | 0.81 to 0.84 | 0.84 | 0.68 to 0.70 | 0.71 | 1.35 to 1.41 | 1.09 to 1.17 |
+| getrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.83 to 0.87 | 0.88 | 0.76 to 0.97 | 0.97 | 1.18 to 1.39 | 1.04 to 1.17 |
+| right diagonal blocks, op(A) = A | ComplexF64 | orders 448 to 640 | profile | 14 | 0.89 to 0.97 | 0.98 | 0.95 to 0.99 | 1.01 | 1.08 to 1.22 | 1.03 to 1.09 |
+| right diagonal blocks, op(A) transposed | ComplexF64 | orders 448 to 896 | profile | 20 | 0.73 to 0.97 | 0.97 | 0.79 to 1.01 | 1.03 | 1.10 to 1.41 | 1.01 to 1.08 |
+| left diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 8 | 0.95 to 1.06 | 1.06 | 1.00 to 1.14 | 1.16 | 1.58 to 2.14 | 1.66 to 2.13 |
+| left diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 32 | 0.48 to 0.64 | 0.65 | 0.63 to 0.82 | 0.82 | 1.79 to 2.56 | 1.17 to 1.29 |
+| left diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 8 | 0.78 to 0.86 | 0.86 | 0.69 to 0.94 | 0.96 | 1.14 to 1.34 | 0.98 to 1.06 |
+| left diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 28 | 0.78 to 0.85 | 0.85 | 0.71 to 0.94 | 0.96 | 1.15 to 1.38 | 0.99 to 1.09 |
+| potrs! diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 2 | 1.01 to 1.02 | 1.05 | 1.05 to 1.08 | 1.08 | 1.39 to 1.48 | 1.40 to 1.52 |
+| potrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 5 | 0.58 to 0.70 | 0.71 | 0.78 to 0.88 | 0.88 | 2.31 to 2.63 | 1.36 to 1.83 |
+| potrs! diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 2 | 0.81 to 0.83 | 0.83 | 0.80 to 0.85 | 0.88 | 1.24 to 1.27 | 1.03 to 1.04 |
+| potrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.82 to 0.88 | 0.89 | 0.84 to 0.93 | 0.95 | 1.42 to 2.01 | 1.26 to 1.73 |
+| getrs! diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 2 | 1.00 to 1.04 | 1.04 | 0.92 to 0.93 | 1.02 | 2.23 to 2.59 | 2.33 to 2.62 |
+| getrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 4 | 0.62 to 0.66 | 0.66 | 0.73 to 0.79 | 0.79 | 1.74 to 1.89 | 1.13 to 1.16 |
+| getrs! diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 2 | 0.78 to 0.78 | 0.79 | 0.87 to 0.92 | 0.93 | 1.32 to 1.34 | 1.02 to 1.06 |
+| getrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.79 to 0.82 | 0.82 | 0.85 to 0.92 | 0.92 | 1.21 to 1.35 | 0.99 to 1.07 |
+| right diagonal blocks, op(A) = A | Float32 | orders 512 to 640 | profile | 7 | 0.84 to 0.92 | 0.93 | 0.91 to 1.00 | 1.01 | 1.22 to 1.41 | 1.09 to 1.24 |
+| Float32 blocks | Float32 | orders 449 to 511 | Fast() | 41 | 0.56 to 0.86 | 0.86 | 0.56 to 0.90 | 0.92 | 1.67 to 2.67 | 1.28 to 1.60 |
+| Float32 blocks | Float32 | orders 449 to 511 | profile | 41 | 0.59 to 0.88 | 0.88 | 0.56 to 0.90 | 0.98 | 1.39 to 2.06 | 1.07 to 1.41 |
+| Float32 blocks | Float32 | orders 512 to 896 | Fast() | 36 | 0.72 to 0.92 | 0.92 | 0.73 to 0.91 | 0.91 | 1.42 to 1.99 | 1.22 to 1.42 |
+| Float32 blocks | Float32 | orders 512 to 896 | profile | 36 | 0.64 to 0.95 | 0.95 | 0.67 to 0.93 | 0.93 | 1.27 to 1.73 | 1.03 to 1.23 |
+| right diagonal blocks, op(A) = A | Float64 | orders 512 to 640 | profile | 7 | 0.83 to 0.93 | 0.93 | 0.94 to 1.02 | 1.02 | 1.13 to 1.37 | 1.02 to 1.15 |
+| Float64 blocks | Float64 | 24 and 31 columns | Fast() | 32 | 0.54 to 0.92 | 0.92 | 0.64 to 0.83 | 0.84 | 1.58 to 2.70 | 1.33 to 1.51 |
+| Float64 blocks | Float64 | 24 and 31 columns | profile | 32 | 0.71 to 0.88 | 0.90 | 0.71 to 0.92 | 0.93 | 1.32 to 1.69 | 1.10 to 1.35 |
+
+### Cells outside the rules of `trsm!`
+
+The cells of the same files that no rule reaches, by type, variant and
+caller count: the geometric mean and the largest ratio of the time after to
+the time before, the cells above 1.03, and the cells whose digest or
+workspace query differs. The workspace query of 14 Float64 cells with
+`Fast()` and 4 with the profile grows: those with `op(A) = A` and 24 to 31
+columns, because the query does not take the flag. No digest differs.
+`trsm_blocks_rules_summary.txt` lists the cells above 1.03.
+
+| Type | Variant | Callers | Cells | Geometric mean | Largest | Above 1.03 | Digests | Workspaces |
+|:--|:--|--:|--:|--:|--:|--:|:--|:--|
+| ComplexF32 | Fast() | 1 | 223 | 0.989 | 1.138 | 37 | 0 differ | 0 differ |
+| ComplexF32 | Fast() | 8 | 223 | 0.995 | 1.052 | 4 | 0 differ | 0 differ |
+| ComplexF32 | profile | 1 | 86 | 0.991 | 1.088 | 9 | 0 differ | 0 differ |
+| ComplexF32 | profile | 8 | 86 | 0.997 | 1.023 | 0 | 0 differ | 0 differ |
+| ComplexF64 | Fast() | 1 | 223 | 0.992 | 1.120 | 36 | 0 differ | 0 differ |
+| ComplexF64 | Fast() | 8 | 223 | 0.998 | 1.090 | 5 | 0 differ | 0 differ |
+| ComplexF64 | profile | 1 | 86 | 1.007 | 1.182 | 19 | 0 differ | 0 differ |
+| ComplexF64 | profile | 8 | 86 | 0.999 | 1.079 | 1 | 0 differ | 0 differ |
+| Float32 | Fast() | 1 | 83 | 1.039 | 1.173 | 38 | 0 differ | 0 differ |
+| Float32 | profile | 1 | 76 | 1.007 | 1.173 | 17 | 0 differ | 0 differ |
+| Float32 | Fast() | 8 | 83 | 1.031 | 1.111 | 36 | 0 differ | 0 differ |
+| Float32 | profile | 8 | 76 | 1.011 | 1.147 | 8 | 0 differ | 0 differ |
+| Float64 | Fast() | 1 | 261 | 0.975 | 1.108 | 16 | 0 differ | 14 differ |
+| Float64 | profile | 1 | 254 | 0.983 | 1.118 | 28 | 0 differ | 4 differ |
+| Float64 | Fast() | 8 | 261 | 0.996 | 1.131 | 14 | 0 differ | 14 differ |
+| Float64 | profile | 8 | 254 | 1.000 | 1.063 | 10 | 0 differ | 4 differ |
+
+Of the 36 Float32 cells with `Fast()` above 1.03 with 8 callers, 28 are
+right solves with `op(A) = A` at orders 240 to 1024 (up to 1.11) and 8 are
+solves of orders 240 to 512 with other flags (up to 1.11); the right
+squares of Float64 with `op(A) = A` take 0.91 to 0.98. `trsm_blocks_entry.jl` times five of these shapes with one
+caller in both images through the entry of `Fast()` and with the explicit
+default algorithm, which reaches the same kernels without that entry (the
+least of two processes, microseconds per solve with the copy of `B`):
+
+| Type | Flags | Shape | `Fast()` before | `Fast()` after | Ratio | Default before | Default after | Ratio |
+|:--|:--|:--|--:|--:|--:|--:|--:|--:|
+| Float32 | RLN | 704x704 | 3356.4 | 3705.7 | 1.104 | 3369.6 | 3709.8 | 1.101 |
+| Float32 | RLN | 240x240 | 107.2 | 120.3 | 1.123 | 107.0 | 119.9 | 1.121 |
+| Float32 | LLT | 256x256 | 143.7 | 162.7 | 1.132 | 143.3 | 160.1 | 1.118 |
+| Float32 | LLN | 512x16 | 57.6 | 60.3 | 1.046 | 57.5 | 60.2 | 1.047 |
+| Float32 | LLN | 256x256 | 161.0 | 164.6 | 1.022 | 161.1 | 166.1 | 1.031 |
+| Float64 | RLN | 704x704 | 7695.5 | 6833.1 | 0.888 | 7694.8 | 6825.1 | 0.887 |
+| Float64 | RLN | 240x240 | 286.7 | 254.3 | 0.887 | 286.5 | 255.6 | 0.892 |
+| Float64 | LLT | 256x256 | 442.6 | 443.6 | 1.002 | 442.9 | 443.7 | 1.002 |
+| Float64 | LLN | 512x16 | 117.5 | 118.8 | 1.011 | 117.6 | 118.5 | 1.008 |
+| Float64 | LLN | 256x256 | 405.3 | 395.6 | 0.976 | 405.5 | 395.2 | 0.975 |
+
+The ratios of the two columns agree within 1.4%, so the entry does not
+cause the difference: the kernels of these solves, whose source is the
+same in both trees, take another time in the image of the tree after.
+
+### Image, load and first calls of the blocks of `trsm!`
+
+The least of the two processes of a tree, type and kind of operands, in
+seconds. The first left solve is `trsm!` of a 520 by 40 `B` with
+`op(A) = A`, `Fast()` and a workspace, the first call of its process; the
+columns `Fast()` and Profile hold the total of the 14 first calls of
+`trsm_blocks_first_call.jl` with that variant. The operands of `trsm!` are
+views of larger arrays or, with the argument `matrices`, copies of them.
+The trees are `0a7a71dc` (before), the first tree with the rules, which
+was timed on views only, and the source of `c2cfbac7` (corrected). The
+first call with the profile compiles its tiles in every tree.
+
+| Type | Operands | Load before | Load corrected | First left solve, `Fast()`, before | first tree | corrected | `Fast()` before | first tree | corrected | Profile before | first tree | corrected |
+|:--|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Float64 | views | 0.948 | 0.940 | 0.190 | 0.389 | 0.195 | 0.32 | 0.57 | 0.32 | 42.6 | 43.2 | 43.2 |
+| Float64 | matrices | 1.010 | 0.945 | 0.006 | — | 0.007 | 0.13 | — | 0.13 | 42.7 | — | 42.7 |
+| Float32 | views | 0.947 | 0.941 | 0.246 | 0.447 | 0.250 | 0.42 | 0.89 | 0.40 | 113.7 | 114.0 | 114.6 |
+| Float32 | matrices | 1.007 | 0.954 | 0.058 | — | 0.064 | 0.16 | — | 0.17 | 112.5 | — | 114.5 |
+| ComplexF32 | views | 0.937 | 0.943 | 0.371 | 0.666 | 0.371 | 0.61 | 1.17 | 0.57 | 113.3 | 115.6 | 113.6 |
+| ComplexF32 | matrices | 1.005 | 0.949 | 0.080 | — | 0.084 | 0.24 | — | 0.25 | 113.5 | — | 114.1 |
+| ComplexF64 | views | 0.942 | 0.940 | 0.286 | 0.581 | 0.284 | 0.60 | 0.99 | 0.50 | 41.3 | 42.0 | 42.1 |
+| ComplexF64 | matrices | 1.012 | 0.951 | 0.008 | — | 0.009 | 0.21 | — | 0.23 | 41.1 | — | 42.1 |
+
+- On views the first left solve of the first tree with the rules took 0.2
+  to 0.3 s longer than before: its entry called the out-of-line solve
+  (`trsm_fast_side!`) for every algorithm, and that call compiled for the
+  views. The corrected tree makes the call only for an algorithm whose
+  packed solve of either side has the first tile of the `:avx512` profile,
+  and for `Fast(Tuned())`, on x86-64. Its first left solve with `Fast()`
+  takes 0.20 to 0.37 s on views (0.19 to 0.37 s before) and 0.007 to
+  0.084 s on matrices (0.006 to 0.080 s before); the 14 first calls take
+  0.32 to 0.57 s on views (0.32 to 0.61 s before) and 0.13 to 0.25 s on
+  matrices (0.13 to 0.24 s before).
+- With the profile the 14 first calls take 41 to 116 s in every tree. The
+  corrected tree takes 0.3 to 0.9 s longer than the tree before on views
+  and 0.0 to 2.0 s longer on matrices.
+- The image of `0a7a71dc` has 678,864,304 bytes and that of the first tree
+  with the rules 679,505,912 at paths of one length (641,608 more). At
+  paths of another length the second builds of these trees have
+  679,118,952 and 679,756,960 bytes (638,008 more) and the corrected tree
+  679,423,184: 304,232 bytes more than `0a7a71dc`.
+
+### Second builds and the corrected tree of `trsm!`
+
+The sections above compare one build of `0a7a71dc` with one build of the
+first tree with the rules. A separate verification of this section built
+both trees a second time, in other directories, and the tree of the first
+commit of the section in the form of the first tree with the rules (the
+source of `dda9558c` without the row bound and with the out-of-line call
+for every algorithm). Its processes wrote
+`trsm_blocks_builds.csv` and the files with the labels `vb`, `gb` and
+`ga`. The files with the labels `fixed` and `fixed-more`,
+`trsm_blocks_thin.csv`, `trsm_blocks_builds_fixed.csv` and the first calls
+with the labels `fixed`, `fixed-matrices` and `before-matrices` are of one
+build of the source of `c2cfbac7`, the corrected tree, and of the builds of
+`0a7a71dc`. Every table of this subsection states its number of processes.
+
+#### Builds of one source
+
+`trsm_blocks_builds.jl` times cells outside the rules with `Fast()` and
+with the explicit default algorithm in the image it is started in, with
+one caller and with 8. The table holds the least of four processes per
+image with `Fast()` and one caller, in microseconds per solve with the
+copy of `B`, for two builds of `0a7a71dc` (labels `tb` and `b2`), two
+builds of the first tree with the rules (`ta` and `a2`) and the build of
+the first commit (`s1`); `tb` and `ta` are the images of the sections
+above. `trsm_blocks_builds_summary.txt` holds every cell, variant and
+process.
+
+| Type | Cell | Before, build 1 | Before, build 2 | Rules, build 1 | Rules, build 2 | First commit | Before 2 / 1 | Rules 2 / 1 | Rules 1 / before 1 | Rules 2 / before 2 |
+|:--|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Float32 | 256x256 LLT | 144.3 | 158.0 | 155.8 | 137.2 | 177.3 | 1.095 | 0.881 | 1.080 | 0.868 |
+| Float32 | 1024x1024 RLN | 9601.2 | 8934.5 | 10829.7 | 9987.8 | 9783.4 | 0.931 | 0.922 | 1.128 | 1.118 |
+| Float32 | 240x240 RLN | 100.5 | 115.1 | 114.9 | 100.4 | 130.3 | 1.145 | 0.874 | 1.143 | 0.872 |
+| Float32 | 480x480 RLN | 1035.8 | 999.7 | 1133.9 | 1031.5 | 1048.8 | 0.965 | 0.910 | 1.095 | 1.032 |
+| Float32 | 512x512 RLN | 1266.5 | 1224.8 | 1379.2 | 1265.2 | 1285.3 | 0.967 | 0.917 | 1.089 | 1.033 |
+| Float32 | 704x704 RLN | 3149.8 | 2944.8 | 3507.1 | 3137.6 | 3063.6 | 0.935 | 0.895 | 1.113 | 1.065 |
+| Float64 | 256x256 LLT | 415.5 | 414.8 | 415.6 | 422.3 | 414.4 | 0.998 | 1.016 | 1.000 | 1.018 |
+| Float64 | 1024x1024 RLN | 22758.4 | 20301.7 | 20318.8 | 19419.6 | 19537.6 | 0.892 | 0.956 | 0.893 | 0.957 |
+| Float64 | 240x240 RLN | 263.9 | 231.5 | 231.0 | 207.3 | 207.4 | 0.877 | 0.897 | 0.875 | 0.895 |
+| Float64 | 480x480 RLN | 2387.6 | 2114.3 | 2123.8 | 1956.1 | 1956.2 | 0.886 | 0.921 | 0.890 | 0.925 |
+| Float64 | 512x512 RLN | 2972.2 | 2661.0 | 2668.1 | 2521.0 | 2532.6 | 0.895 | 0.945 | 0.898 | 0.947 |
+| Float64 | 704x704 RLN | 7268.8 | 6414.7 | 6373.7 | 5871.4 | 5869.2 | 0.882 | 0.921 | 0.877 | 0.915 |
+
+- Two builds of one source differ as much as the two trees do: by 0.87 to
+  1.15 for the Float32 cells and by 0.88 to 1.02 for the Float64 cells.
+  For the Float32 cells of orders 240 and 256 the ratio of the trees is
+  1.08 to 1.14 in the first builds and 0.87 in the second. With 8 callers
+  the Float32 solve of 240 by 240 takes 107.8, 120.8, 120.4, 107.2 and
+  135.8 microseconds in the order of the columns.
+- The hot loops of the cells of orders 240 and 256 have the same bytes in
+  the five images and other addresses. The images in which the fused
+  compare and branch of the loop lies inside one 32-byte block are the
+  fastest of each cell (`tb` and `a2` for Float32, `a2` and `s1` for
+  Float64); in the other images it crosses a 32-byte boundary, the case
+  of the Skylake erratum on jumps that `bench/placement.jl` describes.
+  The verification named the fast and the slow images from the addresses
+  before it timed them.
+- The ratios of the cells outside the rules above are therefore those of
+  one pair of builds. The Float64 cells of order 448 that take more than
+  1.03 with 8 callers in that pair take, in the second builds (labels
+  `gb` and `ga`, the least of four processes,
+  `trsm_blocks_compare_gb_ga_summary.txt`): 448 by 12 upper transposed
+  with a unit diagonal 0.991 (1.090 in the first pair), 448 by 16 upper
+  transposed with a unit diagonal 1.004 (1.096), and 448 by 16 lower
+  transposed 0.975 (1.053).
+- The Float32 right solve of order 1024 with `op(A) = A` and one caller is
+  slower in both builds of the first tree with the rules than in both
+  builds of `0a7a71dc` (1.128 and 1.118 by the least times), while the
+  builds of one source differ by 0.92 to 0.93 and the build of the first
+  commit lies between; with 8 callers the second builds give 1.024.
+  [The limits](#limits-of-the-blocks-of-trsm) hold the times of this cell
+  in the corrected tree.
+
+#### A `B` of more rows than the order
+
+The candidates of the right rule in the tree before were squares and a `B`
+of 480 by 512 and of 512 by 480. The verification timed the candidate
+`kc = 128` against the algorithm of the profile for other shapes in the
+second build of `0a7a71dc` (label `vb`, group `extra` of
+`trsm_blocks_times.jl` with `+candidates`; `trsm_blocks_fit_vb_summary.txt`):
+the time with `kc = 128` over the time with the `kc` of the profile, per
+process.
+
+| Type | Shape and flags | `kc = 128` over the profile, 8 callers, per process | One caller, per process |
+|:--|:--|:--|:--|
+| ComplexF32 | 2048x512 RLTN | 0.893 0.908 0.901 0.915 | 0.836 0.896 0.874 0.850 |
+| ComplexF32 | 1500x640 RLTN | 0.967 0.962 0.974 0.989 | 0.963 0.978 0.946 0.936 |
+| ComplexF32 | 448x896 RLTN | 0.928 0.946 | 1.014 1.009 |
+| ComplexF32 | 1500x640 RLNN | 0.974 0.975 0.990 0.987 | 0.936 0.961 0.985 1.015 |
+| ComplexF32 | 2048x512 RUNN | 0.984 0.988 0.995 1.002 | 0.936 0.991 0.971 0.992 |
+| ComplexF32 | 2048x512 RUCU | 0.930 0.883 | 0.861 0.927 |
+| ComplexF32 | 1500x640 RUCU | 0.954 0.943 | 0.998 0.948 |
+| ComplexF64 | 2048x512 RLTN | 0.863 0.815 0.823 0.809 | 0.840 0.775 0.818 0.846 |
+| ComplexF64 | 1500x640 RLTN | 0.945 0.942 0.970 0.981 | 0.891 0.914 0.951 0.910 |
+| ComplexF64 | 448x896 RLTN | 0.948 0.936 | 0.954 0.935 |
+| ComplexF64 | 1500x640 RLNN | 0.968 0.959 0.965 0.979 | 0.960 0.937 0.976 0.948 |
+| ComplexF64 | 2048x512 RUNN | 1.000 0.966 0.961 0.962 | 0.949 0.924 0.947 0.982 |
+| ComplexF64 | 2048x512 RUCU | 0.792 0.828 | 0.749 0.790 |
+| ComplexF64 | 1500x640 RUCU | 0.908 0.938 | 0.942 0.877 |
+| Float32 | 2048x512 RLNN | 0.963 0.953 | 0.966 0.985 |
+| Float32 | 1500x640 RLNN | 0.946 0.946 | 0.980 0.976 |
+| Float32 | 448x576 RLNN | 0.891 0.900 | 0.961 0.959 |
+| Float64 | 2048x512 RLNN | 1.010 1.033 1.022 1.063 | 1.041 0.927 0.995 0.937 |
+| Float64 | 1500x640 RLNN | 0.996 1.002 1.008 0.994 | 1.050 0.995 0.999 0.980 |
+| Float64 | 448x576 RLNN | 0.873 0.886 0.904 0.895 | 1.034 0.939 0.954 0.987 |
+| Float64 | 2048x512 RUNN | 1.039 1.055 | 0.965 0.944 |
+| Float64 | 1500x640 RUNN | 1.037 1.009 | 1.066 1.037 |
+| Float64 | 448x576 RUNN | 0.876 0.877 | 1.033 0.974 |
+
+- With `op(A) = A` a Float64 `B` of 2048 by 512 and of 1500 by 640 takes
+  0.99 to 1.06 of its time with 8 callers, and the complex types 0.96 to
+  1.00: these shapes do not meet the bound of 0.98 in both processes. The
+  Float32 shapes take 0.95 to 0.96 and would pass.
+- With `op(A)` transposed or conjugated the complex shapes take 0.79 to
+  0.99. A `B` of 1500 by 640 with a lower transposed `A` takes 0.94 to
+  0.99 and does not meet the bound in every process; the other shapes do.
+  The transposed rule keeps its form, without a bound on the rows.
+- A `B` of fewer rows than the order passes: 448 by 576 for the real
+  types and 448 by 896 with a transposed `A` for the complex types.
+
+The right rule for `op(A) = A` therefore applies to a `B` of at most as
+many rows as the order. `trsm_blocks_times.jl` with the group `rows` times,
+in the corrected tree, `Fast` with the profile, the explicit algorithm of
+the profile (`favx-kc256`) and the one with `kc = 128` (`favx-kc128`) for
+shapes on both sides of that bound; the table holds the ratios to
+`favx-kc256` in the processes 1 and 2 and the least time of `Fast` with the
+profile over that of MKL (labels `fixed`; `trsm_blocks_rows_summary.txt`
+also holds the processes 3 and 4 of four real cells, label `fixed-more`).
+In the column Rule, yes marks a shape that takes `kc = 128` in the
+corrected tree.
+
+| Type | Shape and flags | Rule | `Fast` with the profile, 8 callers | One caller | `kc = 128`, 8 callers | One caller | `Fast` with the profile to MKL, 8 callers |
+|:--|:--|:--|:--|:--|:--|:--|--:|
+| ComplexF32 | 448x448 RLNN | yes | 0.943 0.937 | 0.995 1.012 | 0.937 0.946 | 1.015 1.017 | 1.13 |
+| ComplexF32 | 448x448 RUNN | yes | 0.885 0.903 | 0.960 0.995 | 0.899 0.879 | 0.955 0.997 | 1.05 |
+| ComplexF32 | 512x512 RLNN | yes | 0.891 0.888 | 0.922 0.968 | 0.889 0.897 | 0.920 0.959 | 1.09 |
+| ComplexF32 | 512x512 RUNN | yes | 0.888 0.867 | 0.914 0.979 | 0.889 0.856 | 0.929 0.978 | 1.07 |
+| ComplexF32 | 640x640 RLNN | yes | 0.933 0.923 | 0.948 0.994 | 0.934 0.926 | 0.968 0.999 | 1.07 |
+| ComplexF32 | 640x640 RUNN | yes | 0.927 0.940 | 0.955 1.005 | 0.933 0.937 | 0.974 1.006 | 1.05 |
+| ComplexF32 | 480x512 RLNN | yes | 0.911 0.904 | 0.942 0.930 | 0.902 0.905 | 0.942 0.937 | 1.11 |
+| ComplexF32 | 480x512 RUNN | yes | 0.873 0.881 | 0.973 0.985 | 0.891 0.882 | 0.953 0.985 | 1.06 |
+| ComplexF32 | 512x480 RLNN | no | 1.025 1.000 | 1.040 1.043 | 0.929 0.913 | 0.989 0.989 | 1.18 |
+| ComplexF32 | 512x480 RUNN | no | 0.999 0.995 | 1.003 0.998 | 0.887 0.901 | 0.944 0.951 | 1.17 |
+| ComplexF32 | 1500x640 RLNN | no | 1.001 1.001 | 0.963 0.992 | 0.974 0.980 | 0.958 0.957 | 1.07 |
+| ComplexF32 | 1500x640 RUNN | no | 0.981 1.013 | 0.997 1.001 | 0.973 0.986 | 0.965 0.965 | 1.06 |
+| ComplexF32 | 1500x640 RLCN | yes | 0.956 0.958 | 0.951 0.978 | 0.964 0.960 | 0.952 0.967 | 1.06 |
+| ComplexF64 | 448x448 RLNN | yes | 0.944 0.943 | 0.954 0.940 | 0.944 0.934 | 0.952 0.960 | 1.07 |
+| ComplexF64 | 448x448 RUNN | yes | 0.923 0.925 | 0.943 0.967 | 0.917 0.914 | 0.954 0.959 | 1.04 |
+| ComplexF64 | 512x512 RLNN | yes | 0.908 0.920 | 0.951 0.922 | 0.903 0.926 | 0.948 0.926 | 1.07 |
+| ComplexF64 | 512x512 RUNN | yes | 0.909 0.908 | 0.948 0.902 | 0.915 0.922 | 0.951 0.911 | 1.04 |
+| ComplexF64 | 640x640 RLNN | yes | 0.942 0.943 | 0.983 0.977 | 0.952 0.939 | 0.961 0.972 | 1.05 |
+| ComplexF64 | 640x640 RUNN | yes | 0.946 0.960 | 0.968 0.978 | 0.950 0.962 | 0.973 0.976 | 1.04 |
+| ComplexF64 | 480x512 RLNN | yes | 0.902 0.894 | 0.874 0.920 | 0.910 0.901 | 0.898 0.937 | 1.08 |
+| ComplexF64 | 480x512 RUNN | yes | 0.902 0.916 | 0.889 0.975 | 0.898 0.914 | 0.887 0.949 | 1.07 |
+| ComplexF64 | 512x480 RLNN | no | 1.020 1.009 | 0.942 1.006 | 0.947 0.946 | 0.910 0.922 | 1.15 |
+| ComplexF64 | 512x480 RUNN | no | 1.002 1.011 | 0.999 1.036 | 0.929 0.944 | 0.936 1.002 | 1.11 |
+| ComplexF64 | 1500x640 RLNN | no | 0.995 1.006 | 1.004 1.001 | 0.955 0.955 | 0.940 0.939 | 1.08 |
+| ComplexF64 | 1500x640 RUNN | no | 1.005 1.011 | 1.029 0.949 | 0.969 0.976 | 0.969 0.938 | 1.06 |
+| ComplexF64 | 1500x640 RLCN | yes | 0.937 0.951 | 0.936 0.860 | 0.932 0.952 | 0.943 0.908 | 1.03 |
+| Float32 | 512x512 RLNN | yes | 0.883 0.891 | 0.937 0.955 | 0.880 0.887 | 0.899 0.912 | 1.21 |
+| Float32 | 512x512 RUNN | yes | 0.851 0.862 | 0.931 0.946 | 0.849 0.853 | 0.931 0.933 | 1.18 |
+| Float32 | 640x640 RLNN | yes | 0.916 0.917 | 0.961 0.966 | 0.919 0.922 | 0.960 0.970 | 1.12 |
+| Float32 | 640x640 RUNN | yes | 0.892 0.880 | 0.932 0.967 | 0.890 0.901 | 0.967 0.973 | 1.06 |
+| Float32 | 576x640 RLNN | yes | 0.924 0.915 | 1.015 1.021 | 0.919 0.917 | 1.016 1.016 | 1.13 |
+| Float32 | 576x640 RUNN | yes | 0.874 0.868 | 0.942 1.020 | 0.860 0.867 | 0.976 0.984 | 1.11 |
+| Float32 | 640x576 RLNN | no | 1.019 0.993 | 1.002 1.059 | 0.919 0.921 | 0.964 1.010 | 1.24 |
+| Float32 | 640x576 RUNN | no | 1.005 0.994 | 0.999 1.004 | 0.860 0.848 | 0.949 0.969 | 1.27 |
+| Float32 | 1500x640 RLNN | no | 0.982 0.995 | 1.049 1.002 | 0.940 0.950 | 0.985 0.973 | 1.12 |
+| Float32 | 1500x640 RUNN | no | 0.999 0.986 | 0.936 0.937 | 0.970 0.969 | 0.940 0.988 | 1.10 |
+| Float64 | 512x512 RLNN | yes | 0.842 0.843 | 0.904 0.889 | 0.837 0.832 | 0.935 0.931 | 1.09 |
+| Float64 | 512x512 RUNN | yes | 0.830 0.820 | 0.985 0.972 | 0.829 0.841 | 0.931 1.004 | 1.01 |
+| Float64 | 640x640 RLNN | yes | 0.925 0.928 | 0.979 0.993 | 0.920 0.922 | 0.944 1.037 | 1.10 |
+| Float64 | 640x640 RUNN | yes | 0.937 0.940 | 1.050 0.975 | 0.935 0.938 | 1.043 0.998 | 1.05 |
+| Float64 | 576x640 RLNN | yes | 0.904 0.934 | 0.930 1.041 | 0.905 0.916 | 0.973 1.032 | 1.10 |
+| Float64 | 576x640 RUNN | yes | 0.901 0.923 | 1.004 1.010 | 0.915 0.923 | 1.002 1.037 | 1.06 |
+| Float64 | 640x576 RLNN | no | 0.993 1.016 | 1.003 0.973 | 0.900 0.926 | 0.977 0.979 | 1.26 |
+| Float64 | 640x576 RUNN | no | 1.013 0.994 | 0.929 0.997 | 0.903 0.901 | 0.941 0.993 | 1.16 |
+| Float64 | 1500x640 RLNN | no | 0.993 0.998 | 1.002 1.035 | 0.999 0.992 | 0.974 0.970 | 1.03 |
+| Float64 | 1500x640 RUNN | no | 0.997 1.011 | 1.002 0.991 | 1.027 1.027 | 0.981 0.979 | 1.00 |
+
+- Inside the rule, `Fast` with the profile takes 0.82 to 0.96 of the time
+  of the explicit profile with 8 callers for the four types in both
+  processes, and 1.01 to 1.21 of the time of MKL. With one caller the
+  complex shapes take 0.86 to 1.01 per process. The real shapes of 640
+  columns take 0.93 to 1.05 per process with one caller and, by the least
+  times of four processes, 0.98 to 1.02: a Float64 `B` of 640 by 640 with
+  an upper `A` takes 1.024 (1.050, 0.975, 1.012 and 1.026 per process) and
+  a Float32 `B` of 576 by 640 with a lower `A` 1.016 (1.013 to 1.021).
+  These two cells are at the bound of 1.02 of the fit with one caller.
+- Outside the rule `Fast` with the profile runs the algorithm of the
+  profile (0.98 to 1.03 with 8 callers).
+- `kc = 128` would gain where the rule does not apply: 0.85 to 0.95 with 8
+  callers for a `B` of 512 by 480 or 640 by 576, 1.07 to 1.11 times as
+  many rows as the order, for every type, and 0.94 to 0.99 for a `B` of
+  1500 by 640 of every type but Float64 (0.99 to 1.03). The rows between
+  1.11 and 2.3 times the order were not measured, and the bound stays at
+  the order.
+
+#### Workspace of a thin Float64 solve with `op(A) = A`
+
+The workspace query of `trsm!` takes no flag, so the query of the shapes of
+`TRSM_FAST_THIN` holds the blocks of the transposed solve. The first tree
+with the rules required that size of a solve with `op(A) = A` too, which
+takes no blocks; the corrected tree requires of it the workspace of the
+solve without blocks. `trsm_blocks_thin.jl` times `Fast()`, the explicit
+default algorithm and `Fast` with the profile with a workspace of the
+query and, for `op(A) = A` with fewer than 32 columns, with the workspace
+of the solve without blocks (`fast-own`, `favx-own`), in the second build
+of `0a7a71dc` (label `before2`) and in the corrected tree (`fixed`), four
+processes per image. The table holds the query of `Fast()` in bytes, the
+least time of four processes with `Fast()` and 8 callers in microseconds,
+the range of the four processes, and the ratios of the least times of the
+corrected tree to the tree before: `Fast()` with the workspace without
+blocks against `Fast()` before, the explicit default algorithm and `Fast`
+with the profile (`trsm_blocks_thin_summary.txt`).
+
+| Flags and shape | Query of `Fast()` before | Corrected | `Fast()` before | Corrected | Ratio | Per process before | Per process corrected | Own workspace | Default | Profile |
+|:--|--:|--:|--:|--:|--:|:--|:--|--:|--:|--:|
+| LUNN 448x24 | 0 | 110718 | 160.2 | 165.0 | 1.030 | 160.2 to 177.0 | 165.0 to 177.5 | 1.021 | 0.992 | 0.975 |
+| LLNN 448x24 | 0 | 110718 | 159.3 | 162.8 | 1.022 | 159.3 to 165.0 | 162.8 to 172.5 | 1.037 | 0.987 | 1.007 |
+| LUNN 448x31 | 0 | 116862 | 219.1 | 225.4 | 1.029 | 219.1 to 233.1 | 225.4 to 230.5 | 1.037 | 1.011 | 1.007 |
+| LUNN 512x24 | 0 | 110718 | 188.7 | 184.5 | 0.978 | 188.7 to 193.4 | 184.5 to 190.3 | 1.011 | 1.011 | 1.007 |
+| LLNN 512x31 | 1007805 | 1007805 | 236.8 | 237.6 | 1.004 | 236.8 to 245.6 | 237.6 to 244.3 | 0.999 | 1.009 | 1.007 |
+| LUNN 1000x24 | 983229 | 983229 | 1217.1 | 1210.9 | 0.995 | 1217.1 to 1226.3 | 1210.9 to 1224.1 | 0.996 | 1.003 | 1.017 |
+| LLNN 1024x31 | 1007805 | 1007805 | 1478.4 | 1487.9 | 1.006 | 1478.4 to 1499.0 | 1487.9 to 1498.2 | 1.003 | 0.994 | 1.016 |
+| LUNN 448x16 | 0 | 0 | 106.4 | 99.1 | 0.932 | 106.4 to 117.1 | 99.1 to 115.1 | 1.077 | 0.996 | 0.953 |
+| LUNN 448x32 | 116862 | 116862 | 178.1 | 177.6 | 0.997 | 178.1 to 180.2 | 177.6 to 179.0 | — | 1.010 | 1.014 |
+| LLTN 448x24 | 0 | 110718 | 167.4 | 128.5 | 0.768 | 167.4 to 170.6 | 128.5 to 130.3 | — | 1.012 | 0.800 |
+| LUTU 448x31 | 0 | 116862 | 218.8 | 165.8 | 0.758 | 218.8 to 234.3 | 165.8 to 168.2 | — | 1.015 | 0.841 |
+| LLTN 512x24 | 0 | 110718 | 304.4 | 187.5 | 0.616 | 304.4 to 322.8 | 187.5 to 190.2 | — | 1.002 | 0.730 |
+| LUTU 1000x31 | 1007805 | 1007805 | 1230.2 | 1142.5 | 0.929 | 1230.2 to 1248.7 | 1142.5 to 1153.1 | — | 1.028 | 0.898 |
+| LLTN 1024x24 | 983229 | 983229 | 1672.3 | 1123.0 | 0.672 | 1672.3 to 1749.8 | 1123.0 to 1134.7 | — | 1.006 | 0.808 |
+
+- A solve with `op(A) = A` and fewer than 32 columns passes in the
+  corrected tree with the workspace of the solve without blocks, 0 bytes
+  with `Fast()` at orders 448 and 512, and gives the digest of the solve
+  with the workspace of the query in both trees.
+- These solves write the same count of bytes of their workspace in both
+  trees and with both lengths: none at orders 448 and 512 with `Fast()`,
+  where they run unpacked. Their route does not depend on the length of
+  the workspace.
+- With `Fast()` and 8 callers they take 0.98 to 1.03 of their time before
+  at orders 448 and 512 with 24 and 31 columns and 0.99 to 1.01 at orders
+  1000 and 1024; the explicit default algorithm, which does not pass the
+  entry of `Fast`, takes 0.99 to 1.01. The processes of one image differ
+  by up to 11% in the cells of order 448 (160.2 to 177.0 microseconds for
+  the upper solve of 448 by 24 before); the solve of 448 by 16, whose
+  query is 0 in both trees, takes 0.93 with `Fast()` and 1.00 with the
+  default algorithm. The 1.13 of that cell in the first pair of builds
+  is not found.
+- The transposed solves of 24 and 31 columns take the blocks: 0.62 to 0.93
+  of their time before with `Fast()` and 0.73 to 0.90 with the profile.
+
+### Limits of the blocks of `trsm!`
+
+- The times of the rules and of the cells outside them compare one build
+  of each tree. Builds of one source differ by up to 15% in these cells,
+  with one caller and with 8, through the addresses of loops of equal
+  bytes ([second builds](#second-builds-and-the-corrected-tree-of-trsm)):
+  a ratio of two trees inside that range does not separate the change from
+  the placement of the code. No build with padding (`bench/placement.jl`)
+  was measured.
+- The times of the rules are those of the first tree with the rules. The
+  corrected tree was timed for the right solves on both sides of the row
+  bound, for the thin Float64 solves and for the Float32 squares below,
+  not for every cell.
+- The row bound of the right rule with `op(A) = A` is the order. The
+  candidate was not measured for rows between 1.11 and 2.3 times the
+  order, where it gains for some types. With `op(A)` transposed a complex
+  `B` of 1500 by 640 is at the bound of the fit (0.94 to 0.99 with 8
+  callers).
+- The ranges are fitted to the Xeon W-2145 with 8 callers and one; 16
+  callers and other x86-64 machines were not measured. The rules do not
+  apply on other architectures.
+- The times after of the rules of the profile compare `Fast` with the
+  profile in two trees; the candidates compare an explicit algorithm with
+  `Fast` in one tree.
+- The first calls were timed in two processes per tree, type and kind of
+  operands; the time to build the image was not measured.
+
+The Float32 right solves of orders 704 and 1024 with `op(A) = A`, lower,
+which no rule reaches, in the first build and the second build of
+`0a7a71dc` (labels `before` and `before2` of
+`trsm_blocks_builds_fixed.csv`) and in the corrected tree (`fixed`): the
+least of four processes per image in microseconds, with `Fast()` and with
+the explicit default algorithm (`trsm_blocks_builds_fixed_summary.txt`
+holds the other Float32 cells of `trsm_blocks_builds.jl`).
+
+| Order | Variant | Callers | `0a7a71dc`, build 1 | `0a7a71dc`, build 2 | Corrected tree | Corrected / build 1 | Corrected / build 2 |
+|--:|:--|--:|--:|--:|--:|--:|--:|
+| 1024 | `Fast()` | 1 | 9742.1 | 9102.8 | 8908.3 | 0.914 | 0.979 |
+| 1024 | default | 1 | 10055.4 | 9617.4 | 9585.6 | 0.953 | 0.997 |
+| 1024 | `Fast()` | 8 | 12880.7 | 12509.5 | 12563.8 | 0.975 | 1.004 |
+| 1024 | default | 8 | 12879.3 | 12754.5 | 12603.0 | 0.979 | 0.988 |
+| 704 | `Fast()` | 1 | 3154.8 | 2949.9 | 2900.4 | 0.919 | 0.983 |
+| 704 | default | 1 | 3138.8 | 3154.0 | 2895.0 | 0.922 | 0.918 |
+| 704 | `Fast()` | 8 | 4191.0 | 4123.2 | 4067.4 | 0.971 | 0.986 |
+| 704 | default | 8 | 4203.4 | 4091.4 | 4043.4 | 0.962 | 0.988 |
+
+The corrected tree takes 0.91 to 0.98 of the time of the two builds of
+`0a7a71dc` with `Fast()` and one caller at order 1024 and 0.98 to 1.00
+with 8 callers. The 1.12 to 1.13 of the two builds of the first tree with
+the rules at that order are not found in the build of the corrected tree;
+the placement of the loops of that solve was not examined.
+
+### Reproduction of the blocks of `trsm!`
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_run.sh OUT TREE LABEL PROCESS TYPE GROUPS
+julia -t 1 --project=bench bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_first_call.jl LABEL TYPE >> OUT/trsm_blocks_first_call_LABEL.csv
+julia -t 1 --project=bench bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_entry.jl LABEL >> OUT/trsm_blocks_entry.csv
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT fit before,between,far
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT rules before,between,far after,after-between,after-far
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT compare before after
+JULIA_EXCLUSIVE=1 julia -t 8 --project=TREE/bench bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_builds.jl TREE LABEL PROCESS OUT/trsm_blocks_builds.csv
+JULIA_EXCLUSIVE=1 julia -t 8 --project=TREE/bench bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_thin.jl TREE LABEL PROCESS OUT/trsm_blocks_thin.csv
+julia -t 1 --project=bench bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_first_call.jl LABEL TYPE matrices >> OUT/trsm_blocks_first_call_LABEL.csv
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT fit vb
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT compare gb ga
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT rows fixed,fixed-more
+python3 bench/results/2026-12-24_xeon_caller_remedies/trsm_blocks_summarize.py OUT/trsm_blocks_builds.csv images
+```
+
+TREE is a checkout of `0a7a71dc` that holds the scripts of this section,
+or of a tree with the rules, with the bench environment instantiated and
+its image built; the processes 1 and 2 ran for each label and type. The groups were
+`right,thin,guard,potrs,getrs` for the complex types, `right,thin,guard`
+for Float64 and `right,thin,square,guard` for Float32, `between` for every
+type and `far` for every type but Float32, each with `+candidates` in the
+tree before. The data files of this section are
+`trsm_blocks_<label>_<type>_p<process>.csv`, `trsm_blocks.log`,
+`trsm_blocks_first_call_<tree>.csv`, `trsm_blocks_entry.csv` and the
+outputs of the summary commands: `trsm_blocks_fit_summary.txt`,
+`trsm_blocks_rules_summary.txt`, `trsm_blocks_compare_summary.txt` and,
+for the label pairs `between after-between` and `far after-far`,
+`trsm_blocks_compare_between_summary.txt` and
+`trsm_blocks_compare_far_summary.txt`.
+
+The files of the second builds and of the corrected tree: the label `vb`
+ran the group `extra+candidates` in the second build of `0a7a71dc`, four
+processes for Float64 and the complex types and two for Float32
+(`trsm_blocks_vb.log`, `trsm_blocks_fit_vb_summary.txt`); the labels `gb`
+and `ga` ran Float64 cells of order 448 in the second builds of both
+trees, four processes (`trsm_blocks_compare_gb_ga_summary.txt`); the label
+`fixed` ran the group `rows+candidates` in the corrected tree, processes 1
+and 2 of every type, and `fixed-more` the processes 3 and 4 of the real
+types for the shapes of 640 columns inside the rule
+(`trsm_blocks_rows_summary.txt`). `trsm_blocks_builds.csv` holds four
+processes in each of five images, `trsm_blocks_builds_fixed.csv` four
+processes of the Float32 cells in three images and `trsm_blocks_thin.csv`
+four processes in two images, each with its summary of the mode `images`
+(`trsm_blocks_builds_summary.txt`, `trsm_blocks_builds_fixed_summary.txt`,
+`trsm_blocks_thin_summary.txt`). The first calls have the labels `before`,
+`after` (the first tree with the rules) and `fixed` on views and
+`before-matrices` and `fixed-matrices` on matrices. The processes of the
+images of one table ran alternately with equal environments, 8 pinned
+callers and one exclusive use of the machine per table.
