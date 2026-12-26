@@ -98,6 +98,16 @@
   algorithms, `Fast()`,
   the other profiles and every algorithm on another architecture are
   unchanged.
+- On x86-64 `Fast` with a profile whose `bysize` has the first unpacked
+  tile of the register file `:avx512` under another label, as a profile of
+  `measure_gemm_profile` or `tuned_profile` that keeps the tile, runs a
+  complex left `trmm!` with `op(A) = A` on the default tile from order 32
+  for ComplexF64 and 96 for ComplexF32, as `Fast(gemm_profile(T, :avx512))`
+  does on every architecture. On the Xeon W-2145 such a profile took 1.03
+  to 1.25 times the time of the profile of the table for these products of
+  ComplexF64 and 1.01 to 1.17 times for ComplexF32.
+  `Fast(Tuned())` takes the rule where the call has a workspace or takes
+  that of the task. The bits and the workspace queries do not change.
 
 ## 0.1.0
 

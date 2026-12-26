@@ -1767,7 +1767,13 @@ specified. Otherwise they use `:neon` on AArch64 and the first requested
 register file containing the winning tile on other architectures. This setup
 policy is independent of tile selection: duplicate tiles in different tables
 do not select x86 thresholds on AArch64. All requested tile candidates remain
-in the timing sweep. The returned profile is labeled `:measured`.
+in the timing sweep. The returned profile is labeled `:measured`. A rule
+that was measured with one tile reads the tile of the algorithm and not the
+label (`first_avx512_tile`), so a measured profile that keeps the first
+tile of `:avx512` takes it: the default tile of a complex left `trmm!`
+with `op(A) = A` under `Fast` (`keeps_default_tile`, on x86-64; the label
+`:avx512` selects it on every architecture) and the packing of complex left
+products (`TRMM_LEFT_TILE_PACK`).
 
 All profiles use `PROFILE_KC = 256`. Their unpacked algorithm matches Reference;
 their packed and BySize algorithms match reference accumulation in those inner

@@ -149,11 +149,15 @@ explicit algorithm or an explicit `Fast` choice.
   the ComplexF64 row-panel gathers in pairs, `SYMM_THIN`, and the ComplexF64
   `a_rows` and `rank_k_small` thresholds.
 - Validate on a second AVX-512 CPU the orders from which a complex left TRMM
-  with `op(A) = A` keeps the default tile under an `:avx512` profile
-  (`TRMM_WIDE_PROFILE_ORDERS`,
+  with `op(A) = A` keeps the default tile under a profile with the first
+  unpacked tile of `:avx512` (`TRMM_WIDE_PROFILE_ORDERS`,
   [Xeon grid](../bench/results/2026-12-03_xeon_small_rules/README.md)), and
-  measure the `:avx2` and `:neon` profiles and an explicit `BySize`, which
-  keep the profile's tile, in the same way. At order 8 the `:avx512` tile
+  measure the other tiles of `:avx512`, the `:avx2` and `:neon` profiles, an
+  explicit `BySize` and `Tuned()`, which keep the profile's tile, in the same
+  way. `Fast(Tuned())` without a workspace below the work of the task
+  workspace also keeps the tile of the tuned profile: measure whether the
+  dispatch on the stored profile costs less than the tile gains at orders 32
+  to 63. At order 8 the `:avx512` tile
   took 1.2 to 1.4 times the time of the default tile for Float64 and
   ComplexF32, with one order and one seed measured: measure orders 2 to 16
   for every type.

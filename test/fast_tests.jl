@@ -199,7 +199,7 @@ end
 # of the `:avx512` register file from the orders of `TRMM_WIDE_PROFILE_ORDERS`
 # up to the packing order: the selection, the bits, which are those of the
 # default with either tile, and a query that covers the call.
-@testitem "Fast: complex left TRMM under an AVX-512 profile" tags = [:other] setup = [TestUtils] begin
+@testitem "Fast: complex left TRMM under an AVX-512 profile" tags = [:other, :allocation] setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(20261203)
@@ -213,6 +213,38 @@ end
         @test !IB.keeps_default_tile(IB.Fast(IB.gemm_profile(T, :avx2)), T, least)
         @test !IB.keeps_default_tile(IB.Fast(), T, least)
         @test !IB.keeps_default_tile(IB.Fast(IB.gemm_profile(real(T), :avx512)), real(T), least)
+        # A profile of another label with the first unpacked tile of
+        # `:avx512`, as a measured profile holds it, keeps the default tile
+        # on x86-64; the profile of the table keeps it on every architecture.
+        p = IB.gemm_profile(T, :avx512)
+        measured = IB.Fast(IB.GemmProfile(:measured, p.unpacked, p.packed, p.bysize, p.trsm))
+        @test IB.measured_left_tile(p.bysize, T)
+        for arch in (:x86_64, :aarch64)
+            @test IB.keeps_default_tile(wide, T, least, arch)
+            @test IB.keeps_default_tile(measured, T, least, arch) == (arch === :x86_64)
+            @test !IB.keeps_default_tile(measured, T, least - 1, arch)
+            @test !IB.keeps_default_tile(measured, T, IB.TRMM_LEFT_PACK_ORDER, arch)
+        end
+        # The row block of the tile does not enter.
+        for row_bytes in (16, 32, 64)
+            u = IB.profile_algorithms(T, first(IB.gemm_tiles(T, :avx512)), row_bytes)[1]
+            rows = IB.with_fields(p.bysize; unpacked=u)
+            @test IB.keeps_default_tile(
+                IB.Fast(IB.GemmProfile(:measured, u, p.packed, rows, p.trsm)), T, least, :x86_64)
+        end
+        # No other tile was measured against the default left tile.
+        others = Any[IB.gemm_profile(T, file).bysize for file in (:avx2, :neon, :default)]
+        for tile in IB.gemm_tiles(T, :avx512)[2:end]
+            push!(others, IB.with_fields(p.bysize; unpacked=IB.profile_algorithms(T, tile)[1]))
+        end
+        for other in others
+            @test !IB.measured_left_tile(other, T)
+            @test !IB.keeps_default_tile(
+                IB.Fast(IB.GemmProfile(:measured, other.unpacked, p.packed, other, p.trsm)), T,
+                least, :x86_64)
+        end
+        @test !IB.measured_left_tile(IB.Reference(), T)
+        @test !IB.keeps_default_tile(IB.Fast(IB.Tuned()), T, least, :x86_64)
         for m in (least - 1, least, least + 5), n in (3, 17), uplo in ('U', 'L'), diag in ('N', 'U')
             A, B = test_randn(rng, T, m, m), test_randn(rng, T, m, n)
             d = IB.default_algorithm(IB.trmm!, A, B)
@@ -222,7 +254,18 @@ end
             @test bits_equal(IB.trmm!('L', uplo, 'N', diag, T(0.7), A, copy(B), wide), expected)
             @test bits_equal(IB.trmm!('L', uplo, 'N', diag, T(0.7), A, copy(B), ws, wide),
                              expected)
+            for arch in (:x86_64, :aarch64)
+                bytes = IB.trmm_workspace_bytes(T, 'L', m, n, measured, arch)
+                @test bytes >= IB.trmm_workspace_size(T, 'L', m, n, d)
+                run(w) = IB.trmm_checked!(true, uplo == 'U', IB.NoTrans(), diag == 'U', T(0.7),
+                                          A, copy(B), w, measured, Val(arch))
+                @test bits_equal(run(nothing), expected)
+                @test bits_equal(run(zeros(UInt8, bytes)), expected)
+            end
         end
+        M = Matrix{T}
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, Vector{UInt8},
+                                  typeof(measured)))
     end
 end
 

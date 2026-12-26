@@ -127,20 +127,30 @@ fast_triangular(alg::Fast, d::Algorithm, ::Type{T}) where {T} =
     d isa Vectorized ? profile_bysize(alg.profile, T) : d
 
 # The orders from which a complex left `trmm!` with `op(A) = A` keeps the
-# default tile under a profile of the `:avx512` register file, up to the
-# order from which a call with a workspace packs (`TRMM_LEFT_PACK_ORDER`). On
-# the Xeon W-2145, at orders up to 512, the profile's tile took 1.03 to 1.36
-# times the time of the default tile from these orders for ComplexF64 and
-# 1.01 to 1.17 times for ComplexF32, with or without a workspace; Float64
-# took 0.53 to 0.79 of it with the profile's tile at every order from 32
+# default tile under a profile whose unpacked tile was measured against it,
+# up to the order from which a call with a workspace packs
+# (`TRMM_LEFT_PACK_ORDER`). On the Xeon W-2145, at orders up to 512, the
+# first complex tile of the `:avx512` register file took 1.03 to 1.36 times
+# the time of the default tile from these orders for ComplexF64 and 1.01 to
+# 1.17 times for ComplexF32, with or without a workspace; Float64 took 0.53
+# to 0.79 of it with the profile's tile at every order from 32
 # (bench/results/2026-12-03_xeon_small_rules). Both tiles give the bits of
 # the default `Vectorized`.
+#
+# The rule holds for a profile of the register file `:avx512`, on every
+# architecture, and on x86-64 also for a profile of another label whose
+# `BySize` has that unpacked tile (`first_avx512_tile`), as a measured
+# profile that keeps the tile has; its row block does not enter. `arch` lets
+# a test take either branch on any host.
 const TRMM_WIDE_PROFILE_ORDERS = (ComplexF32=96, ComplexF64=32)
-keeps_default_tile(::Fast, ::Type, m::Integer) = false
-keeps_default_tile(alg::Fast{<:GemmProfile}, ::Type{T},
-                   m::Integer) where {T<:Union{ComplexF32,ComplexF64}} =
-    alg.profile.register_file === :avx512 &&
+keeps_default_tile(::Fast, ::Type, m::Integer, arch::Symbol=Sys.ARCH) = false
+keeps_default_tile(alg::Fast{<:GemmProfile}, ::Type{T}, m::Integer,
+                   arch::Symbol=Sys.ARCH) where {T<:Union{ComplexF32,ComplexF64}} =
+    (alg.profile.register_file === :avx512 ||
+     (arch === :x86_64 && measured_left_tile(alg.profile.bysize, T))) &&
     type_entry(TRMM_WIDE_PROFILE_ORDERS, T) <= m < TRMM_LEFT_PACK_ORDER
+measured_left_tile(alg::BySize, ::Type{T}) where {T} = first_avx512_tile(alg.unpacked, T)
+measured_left_tile(::Algorithm, ::Type) = false
 # Whether such a product with a workspace and contiguous operands packs
 # under the profile in place of the default tile (`trmm_tile_packs`), on the
 # architecture `arch`.
@@ -323,7 +333,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         trmm_workspace_bytes(T, left ? 'L' : 'R', m, n, alg, Arch))
     d = default_algorithm(trmm!, A, B)
     # Same bits with either tile; see `TRMM_WIDE_PROFILE_ORDERS`.
-    if left && fa isa NoTrans && d isa Vectorized && keeps_default_tile(alg, T, m) &&
+    if left && fa isa NoTrans && d isa Vectorized && keeps_default_tile(alg, T, m, Arch) &&
        !(ws !== nothing && layout(A, B) isa UnitStride &&
          fast_tile_packs(alg, T, m, n, Arch))
         return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, d, Val(Arch))
@@ -376,7 +386,7 @@ function trmm_workspace_bytes(::Type{T}, side::AbstractChar, m::Integer, n::Inte
                               alg::Fast, arch::Symbol) where {T}
     bytes = trmm_workspace_bytes(T, side, m, n,
                                  fast_triangular(alg, default_triangular(T), T), arch)
-    if side_flag(side) && is_blas_type(T) && keeps_default_tile(alg, T, m)
+    if side_flag(side) && is_blas_type(T) && keeps_default_tile(alg, T, m, arch)
         bytes = max(bytes, trmm_workspace_bytes(T, side, m, n, default_triangular(T), arch))
     end
     if side_flag(side) && is_blas_type(T) && T <: Real &&

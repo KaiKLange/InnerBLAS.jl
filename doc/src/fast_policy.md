@@ -52,8 +52,15 @@ Profiles apply to matrix products and triangular solves, including their roles
 inside factor solves, weighted and triple products, congruences, generalized
 reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
 algorithm when the packing rule selects it. A complex left TRMM with
-`op(A) = A` keeps the default tile under a profile of the `:avx512` register
-file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits.
+`op(A) = A` keeps the default tile from order 32 for ComplexF64 and 96 for
+ComplexF32 through order 2047 under a profile of the `:avx512` register
+file. On x86-64 it also keeps it under a profile of another label whose
+`bysize` has the first unpacked tile of `:avx512`, as a measured profile
+that keeps the tile has; the row block of the tile does not enter. Both
+tiles give the same bits. `Fast(Tuned())` takes the rule where the call has
+a workspace or takes the workspace of the task; a smaller call without a
+workspace runs the tile of the tuned profile. A direct `BySize` and
+`Tuned()` run the tile of their algorithm.
 On x86-64, under a profile whose packed tile is the first of `:avx512`, a
 complex left TRMM with a workspace packs from smaller orders
 (`TRMM_LEFT_TILE_PACK`): with `op(A)` transposed or conjugated from order
