@@ -2307,7 +2307,12 @@ the `kc` of the profile, 256 in the profiles of the table
 448 to 896 for a complex type with `op(A)` transposed or conjugated, and,
 for a `B` of at most as many rows as the order, of
 order 448 to 640 for a complex type with `op(A) = A`, and of order 512 to
-640 for a real type with `op(A) = A`. The solve of a diagonal block reads
+640 for a real type with `op(A) = A`. With `op(A) = A` a Float64 or complex
+`B` of 2.3 and 4 times as many rows as the order took 0.96 to 1.06 of its
+time with the smaller block and 8 callers. A packed left solve of a complex `B`
+of fewer than 32 columns with an `A` of order 448 to 1536 runs diagonal
+blocks of at most 64 unknowns; the solves that the profile runs unpacked, as those
+with `op(A)` transposed, are unchanged. The solve of a diagonal block reads
 `A` in place, and a block of 256 unknowns takes longer where the columns of
 `A` are a multiple of 4 KiB apart and with several callers. The packed
 solve gives the bits of the reference with every `kc`, and the smaller

@@ -467,15 +467,20 @@ end
 
 """
     TRSM_FAST_DIAGONAL = (right=128, rows=448, transposed=448:896, plain=448:640,
-                          real=512:640)
+                          real=512:640, thin=64, columns=32, orders=448:1536)
 
-The diagonal blocks of the packed right solves of `trsm!` with `Fast` and a
+The diagonal blocks of the packed solves of `trsm!` with `Fast` and a
 workspace on x86-64, for a profile whose packed tile is the first `:avx512`
-tile of the element type (`first_avx512_tile`). For a `B` of at least `rows`
-rows and an `A` whose order is above the `kc` of the packed algorithm, the
-algorithm runs with `kc = right` where the order lies in `transposed` for a
-complex type with `op(A)` transposed or conjugated, in `plain` for a complex
-type with `op(A) = A`, and in `real` for a real type with `op(A) = A`. The
+tile of the element type (`first_avx512_tile`) and an `A` whose order is
+above the `kc` of the packed algorithm. From the right, for a `B` of at
+least `rows` rows, the algorithm runs with the smaller of its `kc` and
+`right` where the order lies in `transposed` for a complex type with
+`op(A)` transposed or conjugated, and, for a `B` of at most as many rows as
+the order, in `plain` for a complex type with `op(A) = A` and in `real` for
+a real type with `op(A) = A`. From the left, for a complex `B` of fewer
+than `columns` columns and an order in `orders`, it runs with the smaller
+of its `kc` and `thin`; the solves that the algorithm runs unpacked, as
+those with `op(A)` transposed, do not change. The
 packed solve gives the bits of the reference for every `kc`, so the bits do
 not change, and it needs no more workspace with the smaller `kc`, so the
 workspace query does not change either. The solve of a diagonal block reads
@@ -490,7 +495,7 @@ An explicit `Packed`, `BySize` or `Sided` algorithm runs the `kc` that it
 states.
 """
 const TRSM_FAST_DIAGONAL = (right=128, rows=448, transposed=448:896, plain=448:640,
-                            real=512:640)
+                            real=512:640, thin=64, columns=32, orders=448:1536)
 
 # The unknowns per diagonal block of the packed solve by `packed` under
 # `Fast`: `packed.kc` where no rule applies.
@@ -499,7 +504,10 @@ const TRSM_FAST_DIAGONAL = (right=128, rows=448, transposed=448:896, plain=448:6
     k = left ? m : n
     (arch === :x86_64 && first_avx512_tile(packed, T) && k > packed.kc) || return packed.kc
     D = TRSM_FAST_DIAGONAL
-    left && return packed.kc
+    if left
+        return T <: Complex && n < D.columns && k in D.orders ? min(packed.kc, D.thin) :
+               packed.kc
+    end
     m >= D.rows || return packed.kc
     # With `op(A) = A`, a `B` of at most as many rows as the order.
     fa isa NoTrans && m > k && return packed.kc

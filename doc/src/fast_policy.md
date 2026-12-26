@@ -369,8 +369,10 @@ of the matrix is above the `kc` of the profile, 256 in the profiles of the
 table (`TRSM_FAST_DIAGONAL`). The orders are 448–896 for complex types
 with a transposed or conjugate-transposed matrix, and, for a `B` of at most
 as many rows as the order, 448–640 for complex types
-with `op(A) = A`, and 512–640 for real types with `op(A) = A`. The bits and
-the workspace query do not change.
+with `op(A) = A`, and 512–640 for real types with `op(A) = A`. A packed
+left solve of a complex `B` of fewer than 32 columns at orders 448–1536
+uses diagonal blocks of at most 64 unknowns. The bits and the workspace query do
+not change.
 
 ## Factorizations and congruences
 

@@ -15,7 +15,7 @@ function documented_kc(::Type{T}, left, trans, m, n, kc) where {T}
     D = IB.TRSM_FAST_DIAGONAL
     k = left ? m : n
     k > kc || return kc
-    left && return kc
+    left && return T <: Complex && n < D.columns && k in D.orders ? D.thin : kc
     m >= D.rows || return kc
     trans == 'N' && m > k && return kc
     orders = trans == 'N' ? (T <: Complex ? D.plain : D.real) :
@@ -104,6 +104,64 @@ function check_fast_trsm_diagonal(::Type{T}, sides) where {T}
             end
         end
     end
+    if 'L' in sides
+        # A thin `B`; with `op(A)` transposed the profile solves it unpacked.
+        lo, hi = extrema(D.orders)
+        for uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+            ruled += check_solve('L', uplo, trans, diag, 513, 16)
+            ruled += check_solve('L', uplo, trans, diag, 640, D.columns - 1)
+        end
+        # The ends of the orders and of the columns.
+        for (m, n) in ((lo - 1, 16), (lo, 16), (480, D.columns), (hi, 8), (hi + 1, 8))
+            ruled += check_solve('L', 'L', 'N', 'N', m, n)
+            ruled += check_solve('L', 'U', 'N', 'U', m, n)
+        end
+    end
+    if 'R' in sides
+        # The profile with another label keeps the rule, which is decided by
+        # the tile. An algorithm of `Fast{Tuned}` takes the out-of-line
+        # solve on x86-64 whatever it resolves to, and the solve selects the
+        # blocks of an algorithm without a static type as of a typed one.
+        lo = first(T <: Complex ? D.plain : D.real)
+        A, _ = triangular_operands(rng, T, 'L', 'N', lo)
+        B = test_randn(rng, T, lo, lo)
+        p = alg.profile
+        bytes = IB.trsm_workspace_size(T, 'R', lo, lo, alg)
+        fa = IB.op_flag('N', T)
+        function side_written(solve)
+            ws = fill(0xa5, bytes)
+            return solve(copy(B), ws), count(!=(0xa5), ws)
+        end
+        X, x = side_written((C, ws) -> IB.trsm_checked!(false, false, fa, false, 0.5, A, C, ws,
+                                                        alg, Val(:x86_64)))
+        Y, y = side_written((C, ws) -> IB.trsm_checked!(false, false, fa, false, 0.5, A, C, ws,
+                                                        alg, Val(:aarch64)))
+        @test 0 < x < y <= bytes
+        measured = IB.Fast(IB.GemmProfile(:measured, p.unpacked, p.packed, p.bysize, p.trsm))
+        Z, z = side_written((C, ws) -> IB.trsm_checked!(false, false, fa, false, 0.5, A, C, ws,
+                                                        measured, Val(:x86_64)))
+        @test z == x
+        @test bits_equal(Z, X)
+        boxed = Base.inferencebarrier(p.trsm)
+        @test IB.fast_side_call(IB.Fast(IB.Tuned()), boxed, T, Val(:x86_64))
+        @test !IB.fast_side_call(IB.Fast(IB.Tuned()), boxed, T, Val(:aarch64))
+        for (arch, bytes_written) in ((:x86_64, x), (:aarch64, y))
+            V, v = side_written((C, ws) -> IB.trsm_fast_side!(false, false, fa, false, 0.5, A, C,
+                                                              ws, boxed, Val(arch)))
+            @test v == bytes_written
+            @test bits_equal(V, X)
+        end
+        # `Fast(Tuned())` with the `:avx512` profile stored for `Tuned`,
+        # which holds in a process whose first stored profile is this one.
+        pin_tuned_profiles!(:avx512)
+        if IB.tuned_profile(T) === p
+            W, w = side_written((C, ws) -> IB.trsm_checked!(false, false, fa, false, 0.5, A, C,
+                                                            ws, IB.Fast(IB.Tuned()),
+                                                            Val(:x86_64)))
+            @test w == x
+            @test bits_equal(W, X)
+        end
+    end
     # The solves with a rule allocate nothing.
     solve!(side, trans, α, A, B, ws) = IB.trsm!(side, 'L', trans, 'N', α, A, B, ws, alg)
     A, _ = triangular_operands(rng, T, 'L', 'N', 512)
@@ -112,6 +170,12 @@ function check_fast_trsm_diagonal(::Type{T}, sides) where {T}
         ws = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 512, 512, alg))
         solve!('R', 'N', 0.5, A, B, ws)
         @test (@allocated solve!('R', 'N', 0.5, A, B, ws)) == 0
+    end
+    if 'L' in sides
+        B = test_randn(rng, T, 512, 16)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 512, 16, alg))
+        solve!('L', 'N', 0.5, A, B, ws)
+        @test (@allocated solve!('L', 'N', 0.5, A, B, ws)) == 0
     end
     return ruled
 end

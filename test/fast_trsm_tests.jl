@@ -188,11 +188,13 @@ end
 @testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, ComplexF64" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
     include("support/check_fast_trsm_diagonal.jl")
     @test check_fast_trsm_diagonal(ComplexF64, ('R',)) > 0
+    @test check_fast_trsm_diagonal(ComplexF64, ('L',)) > 0
 end
 
 @testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, ComplexF32" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
     include("support/check_fast_trsm_diagonal.jl")
     @test check_fast_trsm_diagonal(ComplexF32, ('R',)) > 0
+    @test check_fast_trsm_diagonal(ComplexF32, ('L',)) > 0
 end
 
 @testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, Float64" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin

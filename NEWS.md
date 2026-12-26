@@ -144,6 +144,11 @@
   most as many rows as the order, at orders 448 to 640 for a complex type
   with `op(A) = A` and 512 to 640 for a real type with `op(A) = A`. The bits
   and the workspace queries do not change.
+- On x86-64, `trsm!` with `Fast`, a workspace and such a profile runs the
+  packed left solves of a complex `B` of fewer than 32 columns at orders 448
+  to 1536 with diagonal blocks of at most 64 unknowns, where the order is
+  above the `kc` of the profile
+  (`TRSM_FAST_DIAGONAL`). The bits and the workspace queries do not change.
 
 ## 0.1.0
 

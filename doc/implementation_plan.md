@@ -429,7 +429,20 @@ explicit algorithm or an explicit `Fast` choice.
   transposed, where the columns of `A` are a multiple of 4 KiB apart:
   measure a rule by the stride of `A`. Real right solves with `op(A)`
   transposed below the shapes of the blocks of `TRSM_FAST_BLOCK` were not
-  measured.
+  measured. The thin complex left solves that the `:avx512` profile runs
+  unpacked gain nothing from the diagonal blocks of 64 unknowns: with 8
+  columns below order 960, for ComplexF32 below order 512, and with `op(A)`
+  transposed. The explicit packed algorithm with `kc = 64` took 0.60 to
+  0.89 of their time for ComplexF64 with 8 columns at orders 448 to 512,
+  0.59 to 0.84 for ComplexF32 with 24 and 31 columns at orders 448 to 500
+  and 0.70 to 0.73 for ComplexF64 with 31 columns and `op(A)` conjugated
+  (1.01 to 1.16 with 16 columns): refit the left packing thresholds of the profile
+  for thin complex `B` with this block. A ComplexF32 `B` of 16 columns at
+  order 2048 took 0.97 to 0.98 with the block of 64 unknowns, and a
+  ComplexF64 `B` of 8 to 31 columns 0.92 to 0.96: measure the orders above
+  1536 by type. With 32 and 64 columns and the same block, the packed complex
+  left solves of orders 448 to 1024 took 0.59 to 0.96, with and without
+  the blocks of `TRSM_FAST_BLOCK`.
 - Level 3 with 8 and 16 callers on the Xeon W-2145
   ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
