@@ -807,8 +807,11 @@ gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
                        q::Integer, n::Integer, alg::Fast) where {T} =
     gemm3_workspace_size(T, order, m, p, q, n, fast_tiles(alg, default_gemm(T), T))
 
+# The last argument is the architecture of the rules that are fitted to one
+# (`TRSM_FAST_DIAGONAL`).
 function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
-                        ws::Union{Workspace,Nothing}, alg::Fast)
+                        ws::Union{Workspace,Nothing}, alg::Fast,
+                        ::Val{Arch}=Val(Sys.ARCH)) where {Arch}
     check_arrays(:potrs!, A, B)
     n = check_square(:potrs!, A)
     size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
@@ -817,8 +820,33 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     # which the call below checks: one check per call.
     ws === nothing || T <: BlasFloat ||
         check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
-    return potrs_checked!(uplo, A, B, ws, fast_tiles(alg, default_algorithm(potrs!, A, B), T))
+    resolved = fast_tiles(alg, default_algorithm(potrs!, A, B), T)
+    ws !== nothing && T <: BlasFloat && fast_side_call(alg, resolved, T, Val(Arch)) &&
+        return potrs_fast_solve!(uplo, A, B, ws, resolved, Val(Arch))
+    return potrs_checked!(uplo, A, B, ws, resolved)
 end
+
+# The algorithm of the factor solves of `Fast` with a workspace: `resolved`
+# with the diagonal blocks that `trsm!` with `Fast` gives a left solve of
+# `r` right-hand sides with op(A) = A (`TRSM_FAST_DIAGONAL`), where the
+# left algorithm of `resolved` is a `BySize`. The result has the type of
+# `resolved` and gives its bits; the blocks of `TRSM_FAST_BLOCK` do not
+# enter, so both solves keep the reproducible drivers.
+@inline fast_factor_solve(resolved::Algorithm, ::Type, n::Int, r::Int, arch::Symbol) = resolved
+@inline function fast_factor_solve(resolved::Sided{<:BySize}, ::Type{T}, n::Int, r::Int,
+                                   arch::Symbol) where {T}
+    d = fast_diagonal(resolved.left, T, true, NoTrans(), n, r, arch)
+    return d === resolved.left ? resolved : Sided(d, resolved.right)
+end
+
+# Out of line, as `trsm_fast_side!`, where a rule can apply
+# (`fast_side_call`): one dynamic call for an algorithm read from the cache
+# of `Tuned`. The workspace is checked against the query of `resolved`,
+# which is the query of `Fast`.
+@noinline potrs_fast_solve!(uplo::UpLo, A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                            ws::Workspace, resolved::Algorithm, ::Val{Arch}) where {T,Arch} =
+    potrs_checked!(uplo, A, B, ws,
+                   fast_factor_solve(resolved, T, size(B, 1), size(B, 2), Arch), resolved)
 
 function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
                         B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast)

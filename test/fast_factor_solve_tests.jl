@@ -59,3 +59,82 @@
         end
     end
 end
+
+@testitem "Fast factor solves: diagonal blocks of a thin complex B on x86-64" tags = [:other, :allocation] setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(20261226)
+    D = IB.TRSM_FAST_DIAGONAL
+    # The selection: the left algorithm of the profile with the blocks of a
+    # thin left solve, for a complex type on x86-64, and the algorithm
+    # itself otherwise.
+    lo, hi = extrema(D.orders)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (lo - 1, lo, 1024, hi, hi + 1),
+        r in (1, D.columns - 1, D.columns)
+
+        s = IB.gemm_profile(T, :avx512).trsm
+        d = IB.fast_factor_solve(s, T, n, r, :x86_64)
+        @test typeof(d) === typeof(s)
+        @test d.right === s.right
+        ruled = T <: Complex && n in D.orders && r < D.columns
+        @test (d !== s) == ruled
+        @test d.left.packed.kc == (ruled ? D.thin : s.left.packed.kc)
+        @test IB.fast_factor_solve(s, T, n, r, :aarch64) === s
+        @test IB.fast_factor_solve(IB.default_trsm(T), T, n, r, :x86_64) === IB.default_trsm(T)
+        @test IB.fast_factor_solve(IB.Reference(), T, n, r, :x86_64) === IB.Reference()
+        for query in (IB.potrs_workspace_size, IB.getrs_workspace_size)
+            @test query(T, n, r, d) <= query(T, n, r, s)
+        end
+    end
+    function written(call, B, bytes, arch)
+        ws = fill(0xa5, bytes)
+        X = call(copy(B), ws, Val(arch))
+        return X, count(!=(0xa5), ws)
+    end
+    # A solve through the entry for one architecture: the bits of the solve
+    # by the algorithm of the profile, which are those of the reference, the
+    # written part of the workspace, a short workspace and the call without one.
+    function check_solve(call, plain, query, ::Type{T}, n, r, packs) where {T}
+        profile = IB.gemm_profile(T, :avx512)
+        alg = IB.Fast(profile)
+        B = randn(rng, T, n, r)
+        bytes = query(T, n, r, alg)
+        @test bytes == query(T, n, r, profile.trsm)
+        expected = plain(copy(B), IB.Reference())
+        @test bits_equal(plain(copy(B), zeros(UInt8, bytes), profile.trsm), expected)
+        X, x = written((B, ws, arch) -> call(B, ws, alg, arch), B, bytes, :x86_64)
+        Y, y = written((B, ws, arch) -> call(B, ws, alg, arch), B, bytes, :aarch64)
+        @test bits_equal(X, expected)
+        @test bits_equal(Y, expected)
+        if T <: Complex && n in D.orders && r < D.columns && packs
+            @test 0 < x < y <= bytes
+        else
+            @test x == y
+        end
+        for short in (bytes > 0 ? unique((bytes - 1, 0)) : ())
+            C = copy(B)
+            @test_throws ArgumentError call(C, zeros(UInt8, short), alg, Val(:x86_64))
+            @test bits_equal(C, B)
+        end
+        @test bits_equal(plain(copy(B), zeros(UInt8, bytes), alg), expected)
+        @test bits_equal(plain(copy(B), alg), expected)
+        return nothing
+    end
+    T = ComplexF64
+    for (n, r) in ((lo, 16), (lo - 1, 16), (480, D.columns - 1), (480, D.columns))
+        F = randn(rng, T, n, n) ./ T(n) + T(2) * I
+        for uplo in ('U', 'L')
+            check_solve((B, ws, alg, arch) -> IB.potrs_checked!(IB.uplo_flag(uplo), F, B, ws, alg, arch),
+                        (B, rest...) -> IB.potrs!(uplo, F, B, rest...), IB.potrs_workspace_size,
+                        T, n, r, true)
+        end
+    end
+    let alg = IB.Fast(IB.gemm_profile(T, :avx512))
+        F = randn(rng, T, 480, 480) ./ T(480) + T(2) * I
+        B = randn(rng, T, 480, 16)
+        ws = zeros(UInt8, IB.potrs_workspace_size(T, 480, 16, alg))
+        solve!(F, B, ws, alg) = IB.potrs!('L', F, B, ws, alg)
+        solve!(F, B, ws, alg)
+        @test (@allocated solve!(F, B, ws, alg)) == 0
+    end
+end

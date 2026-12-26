@@ -166,6 +166,12 @@
   for either flag; a call with `op(A) = A`, which does not take the blocks,
   requires only the workspace that it required before, the query of the
   algorithm that `Fast` resolves to.
+- On x86-64, `potrs!` with `Fast`, a workspace and a profile whose packed
+  tile is the first `:avx512` tile of the element type runs the packed solve
+  of a complex `B` of fewer than 32 columns at orders 448 to 1536 with the
+  diagonal blocks of 64 unknowns of `trsm!` (`TRSM_FAST_DIAGONAL`). The
+  bits and the workspace queries do not change, and both solves keep the
+  reproducible drivers.
 
 ## 0.1.0
 

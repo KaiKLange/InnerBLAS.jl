@@ -16,7 +16,11 @@ two calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`: for
 `trsm!('L', 'L', 'N', 'N', 1, A, B)` and then
 `trsm!('L', 'L', 'C', 'N', 1, A, B)`, with `'T'` in place of `'C'` for a
 real type. The factor solve uses reproducible TRSM drivers for both substitutions,
-including when `Fast` resolves it to a tiled algorithm. A zero on the
+including when `Fast` resolves it to a tiled algorithm. On x86-64, `Fast`
+with a workspace runs the packed solve of a complex `B` of fewer than 32
+columns with the diagonal blocks that `trsm!` takes for it
+(`TRSM_FAST_DIAGONAL`), which changes neither the bits nor the workspace
+query. A zero on the
 diagonal of the factor gives infinite or NaN elements, as in `trsm!`; it is
 not checked.
 
@@ -54,8 +58,12 @@ function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix, ws::Wo
     return potrs_checked!(uplo_flag(uplo), A, B, ws, alg)
 end
 
+# With `queried`, the workspace is checked against the query of that
+# algorithm, of which `alg` is a form that needs no more
+# (`fast_factor_solve`).
 function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
-                        ws::Union{Workspace,Nothing}, alg::Algorithm)
+                        ws::Union{Workspace,Nothing}, alg::Algorithm,
+                        queried::Union{Algorithm,Nothing}=nothing)
     check_arrays(:potrs!, A, B)
     check_written(:potrs!, B)
     n = check_square(:potrs!, A)
@@ -67,7 +75,9 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     check_solve_algorithm(alg, A)
     ws === nothing && needs_workspace(alg, Val(true)) &&
         throw_factorization_workspace(:potrs!, alg)
-    ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
+    ws === nothing ||
+        check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2),
+                                                          queried === nothing ? alg : queried))
     isempty(B) && return B
     o = one(real(T))
     t = T <: Complex ? 'C' : 'T'
