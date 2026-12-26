@@ -19,7 +19,9 @@ calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`:
 `trsm!('L', 'U', trans, 'N', 1, A, B)`, then
 `trsm!('L', 'L', trans, 'U', 1, A, B)`, and then the interchanges in the
 reverse order, `j = n, ..., 1`. The interchanges are exact. Both substitutions use reproducible TRSM
-drivers, including when `Fast` resolves the factor solve to a tiled algorithm. A zero on the diagonal of `U` gives
+drivers, including when `Fast` resolves the factor solve to a tiled algorithm. On x86-64, `Fast` with a workspace runs the packed solves of a complex `B` of fewer than 32
+columns with the diagonal blocks that `trsm!` takes for them (`TRSM_FAST_DIAGONAL`), which changes neither the bits
+nor the workspace query. A zero on the diagonal of `U` gives
 infinite or NaN elements, as in `trsm!`; it is not checked.
 
 The bound of the residual is that of the theory, chapter "Factorizations,
@@ -58,8 +60,11 @@ function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B:
     return getrs_checked!(trans, A, ipiv, B, ws, alg)
 end
 
+# With `queried`, the workspace is checked against the query of that
+# algorithm, as in `potrs_checked!`.
 function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
-                        B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
+                        B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm,
+                        queried::Union{Algorithm,Nothing}=nothing)
     check_arrays(:getrs!, A, ipiv, B)
     check_written(:getrs!, B)
     n = check_square(:getrs!, A)
@@ -75,7 +80,9 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     check_pivots(ipiv, n)
     ws === nothing && needs_workspace(alg, Val(true)) &&
         throw_factorization_workspace(:getrs!, alg)
-    ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
+    ws === nothing ||
+        check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2),
+                                                          queried === nothing ? alg : queried))
     isempty(B) && return B
     o = one(real(T))
     if fa isa NoTrans

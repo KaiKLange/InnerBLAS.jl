@@ -849,7 +849,8 @@ end
                    fast_factor_solve(resolved, T, size(B, 1), size(B, 2), Arch), resolved)
 
 function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
-                        B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast)
+                        B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast,
+                        ::Val{Arch}=Val(Sys.ARCH)) where {Arch}
     check_arrays(:getrs!, A, ipiv, B)
     n = check_square(:getrs!, A)
     size(B, 1) == n || throw_solve_dims(:getrs!, size(A), size(B))
@@ -857,9 +858,18 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     # As for `potrs!`.
     ws === nothing || T <: BlasFloat ||
         check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
-    return getrs_checked!(trans, A, ipiv, B, ws,
-                          fast_tiles(alg, default_algorithm(getrs!, A, ipiv, B), T))
+    resolved = fast_tiles(alg, default_algorithm(getrs!, A, ipiv, B), T)
+    ws !== nothing && T <: BlasFloat && fast_side_call(alg, resolved, T, Val(Arch)) &&
+        return getrs_fast_solve!(trans, A, ipiv, B, ws, resolved, Val(Arch))
+    return getrs_checked!(trans, A, ipiv, B, ws, resolved)
 end
+
+# As `potrs_fast_solve!`.
+@noinline getrs_fast_solve!(trans::AbstractChar, A::AbstractMatrix{T}, ipiv::AbstractVector,
+                            B::AbstractMatrix{T}, ws::Workspace, resolved::Algorithm,
+                            ::Val{Arch}) where {T,Arch} =
+    getrs_checked!(trans, A, ipiv, B, ws,
+                   fast_factor_solve(resolved, T, size(B, 1), size(B, 2), Arch), resolved)
 
 potrs_workspace_size(::Type{T}, n::Integer, m::Integer, alg::Fast) where {T} =
     potrs_workspace_size(T, n, m, fast_tiles(alg, default_trsm(T), T))

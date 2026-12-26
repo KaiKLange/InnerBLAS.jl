@@ -382,8 +382,9 @@ as many rows as the order, 448–640 for complex types
 with `op(A) = A`, and 512–640 for real types with `op(A) = A`. A packed
 left solve of a complex `B` of fewer than 32 columns at orders 448–1536
 uses diagonal blocks of at most 64 unknowns. The bits and the workspace query do
-not change. `potrs!` with a workspace gives the packed solve of such a `B`
-the same blocks and keeps the reproducible drivers of its solves.
+not change. `potrs!` and `getrs!` with a workspace give the packed solves
+of such a `B` the same blocks and keep the reproducible drivers of their
+solves.
 
 ## Factorizations and congruences
 

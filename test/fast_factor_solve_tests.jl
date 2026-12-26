@@ -129,6 +129,17 @@ end
                         T, n, r, true)
         end
     end
+    # `getrs!` packs both solves of a thin `B` for `'N'` and neither for
+    # `'T'` and `'C'`.
+    for (n, r) in ((lo, 16), (lo - 1, 16), (480, D.columns - 1), (480, D.columns))
+        F = randn(rng, T, n, n) ./ T(n) + T(2) * I
+        p = collect(n:-1:1)
+        for trans in ('N', 'T', 'C')
+            check_solve((B, ws, alg, arch) -> IB.getrs_checked!(trans, F, p, B, ws, alg, arch),
+                        (B, rest...) -> IB.getrs!(trans, F, p, B, rest...),
+                        IB.getrs_workspace_size, T, n, r, trans == 'N')
+        end
+    end
     let alg = IB.Fast(IB.gemm_profile(T, :avx512))
         F = randn(rng, T, 480, 480) ./ T(480) + T(2) * I
         B = randn(rng, T, 480, 16)
@@ -136,5 +147,9 @@ end
         solve!(F, B, ws, alg) = IB.potrs!('L', F, B, ws, alg)
         solve!(F, B, ws, alg)
         @test (@allocated solve!(F, B, ws, alg)) == 0
+        p = collect(480:-1:1)
+        lu!(F, p, B, ws, alg) = IB.getrs!('N', F, p, B, ws, alg)
+        lu!(F, p, B, ws, alg)
+        @test (@allocated lu!(F, p, B, ws, alg)) == 0
     end
 end
