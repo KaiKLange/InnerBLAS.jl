@@ -362,6 +362,10 @@ both endpoints. All other cases keep the ordinary substitution driver.
 | 384–511 | Float64 only, `32 ≤ r ≤ k` | Real types only, `k ÷ 2 ≤ r ≤ k` |
 | 512 and above | All four types, `32 ≤ r ≤ k ÷ 4` | Real types, `32 ≤ r ≤ k`. Complex types, `32 ≤ r ≤ k ÷ 4`. |
 
+On x86-64, a Float32 left solve with `32 ≤ r ≤ k` also takes the blocks at
+orders 449–896 (`TRSM_FAST_SINGLE`). The workspace query with `Fast` covers
+the blocks of the architecture on which it runs.
+
 On x86-64, with a workspace and a profile whose packed tile is the first
 `:avx512` tile of the element type, a packed right solve of a `B` of at
 least 448 rows uses diagonal blocks of at most 128 unknowns where the order

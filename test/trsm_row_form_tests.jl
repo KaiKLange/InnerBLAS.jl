@@ -62,7 +62,11 @@ end
         A = randn(rng, T, m, m) ./ T(2m) + I
         B = randn(rng, T, m, n)
         ref = IB.trsm!('L', u, t, d, T(0.5), A, copy(B), IB.Reference())
-        @test bits_equal(IB.trsm!('L', u, t, d, T(0.5), A, B), ref)
+        # Above the orders of the row form, `Fast` takes the blocks of
+        # `TRSM_FAST_SINGLE` on x86-64, and the reproducible default gives
+        # the bits of the reference.
+        alg = IB.trsm_blocks(T, true, m, n) ? IB.default_algorithm(IB.trsm!, A, B) : IB.Fast()
+        @test bits_equal(IB.trsm!('L', u, t, d, T(0.5), A, B, alg), ref)
     end
     # Views with a larger leading dimension take the form in place; the
     # elements of the parents outside the views are unchanged.

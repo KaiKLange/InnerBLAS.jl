@@ -432,7 +432,7 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
 end
 
 # The last argument is the architecture of the rules that are fitted to one
-# (`TRSM_FAST_DIAGONAL`).
+# (`TRSM_FAST_DIAGONAL`, `trsm_blocks`).
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast,
@@ -443,8 +443,8 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     # is that of `resolved`, which the call below checks: one check per call.
     ws === nothing ||
         (eltype(A) === T && eltype(B) === T &&
-         !trsm_blocks(T, left, left ? m : n, left ? n : m)) ||
-        check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+         !trsm_blocks(T, left, left ? m : n, left ? n : m, Arch)) ||
+        check_workspace(:trsm!, ws, trsm_fast_workspace(T, left ? 'L' : 'R', m, n, alg, Arch))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
     if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&
        layout(A, B) isa UnitStride
@@ -452,10 +452,10 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         # products of a profile those of the default, so that a profile
         # gives the bits of `Fast()`.
         g = fast_tiles(alg, default_gemm(T), T)
-        if left && trsm_blocks(T, true, m, n)
+        if left && trsm_blocks(T, true, m, n, Arch)
             trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
             return B
-        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, false, n, m)
+        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, false, n, m, Arch)
             trsm_right_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, n)
             return B
         end
@@ -607,9 +607,29 @@ const TRSM_FAST_ORDER = 512
 const TRSM_FAST_REAL_ORDER = 384
 @inline trsm_block_order(::Type{T}) where {T} =
     T <: Real ? TRSM_FAST_REAL_ORDER : TRSM_FAST_ORDER
-# For the side, the order `k` of A and the `r` right-hand sides.
-@inline function trsm_blocks(::Type{T}, left::Bool, k::Integer, r::Integer) where {T}
+"""
+    TRSM_FAST_SINGLE = (least=449, most=896)
+
+The orders of `A` at which a left solve of a Float32 `B` of 32 columns up
+to the order takes the blocks of `TRSM_FAST_BLOCK` rows with `Fast` and a
+workspace on x86-64: from `least`, the first order above the row form of
+`TRSM_LEFT_ROWS`, to `most`. The solves of the blocks of 64 rows run in the
+row form. On the Xeon W-2145 the solves of these orders took less time with
+the blocks with one and with 8 callers, with `Fast()` and with the
+`:avx512` profile, and those of orders 960 to 1024 did not
+(`bench/results/2026-12-24_xeon_caller_remedies`).
+"""
+const TRSM_FAST_SINGLE = (least=449, most=896)
+
+# For the side, the order `k` of A, the `r` right-hand sides and the
+# architecture of the rules that are fitted to one.
+@inline function trsm_blocks(::Type{T}, left::Bool, k::Integer, r::Integer,
+                             arch::Symbol=Sys.ARCH) where {T}
     is_blas_type(T) || return false
+    if arch === :x86_64 && left
+        T === Float32 && TRSM_FAST_SINGLE.least <= k <= TRSM_FAST_SINGLE.most &&
+            32 <= r <= k && return true
+    end
     if k >= TRSM_FAST_ORDER
         return 32 <= r <= (T <: Real && !left ? k : k ÷ 4)
     elseif k >= TRSM_FAST_REAL_ORDER && T <: Real
@@ -684,12 +704,16 @@ end
     return nothing
 end
 
-function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Fast) where {T}
+trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                    alg::Fast) where {T} = trsm_fast_workspace(T, side, m, n, alg, Sys.ARCH)
+# The query of `trsm!` with `Fast` for the rules of one architecture, which
+# the entry passes as it passes it to `trsm_blocks`.
+function trsm_fast_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Fast, arch::Symbol) where {T}
     ts = fast_tiles(alg, default_trsm(T), T)
     bytes = trsm_workspace_size(T, side, m, n, ts)
     left = uppercase(side) == 'L'
-    trsm_blocks(T, left, left ? m : n, left ? n : m) || return bytes
+    trsm_blocks(T, left, left ? m : n, left ? n : m, arch) || return bytes
     nb = TRSM_FAST_BLOCK
     g = fast_tiles(alg, default_gemm(T), T)
     left && return max(bytes, trsm_workspace_size(T, side, nb, n, ts),

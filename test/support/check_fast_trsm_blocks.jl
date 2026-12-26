@@ -3,10 +3,19 @@
 # the documented composition, the bits with a profile and with the workspace
 # of the task, the solve without blocks outside the shapes, the residual, and
 # for two of the types the
-# queries, the depth and allocation. One item per element type bounds the
-# compilation of an item.
+# queries, the depth and allocation, and the left shapes that take the
+# blocks on x86-64 only, through the entry for one architecture. One item
+# per element type bounds the compilation of an item.
 using LinearAlgebra, StableRNGs
 const IB = InnerBLAS
+# The left shapes that take the blocks on x86-64 only, as rows and columns
+# of `B` and the flags of `op(A)`.
+function x86_shapes(::Type{T}) where {T}
+    S = IB.TRSM_FAST_SINGLE
+    T === Float32 && return ((S.least, 32, ('N', 'T')), (S.least + 15, S.least + 15, ('N', 'T')),
+                             (S.most, S.most ÷ 2, ('N', 'T')))
+    return ()
+end
 function check_fast_trsm_blocks(::Type{T}) where {T}
     assert_fp_environment()
     rng = StableRNG(2351)
@@ -105,6 +114,55 @@ function check_fast_trsm_blocks(::Type{T}) where {T}
         D = IB.rounding_depth(IB.trsm!, IB.Fast(), T, n)
         μ = IB.underflow_weight(IB.trsm!, IB.Fast(), T, α, n) + maximum(i -> abs(M[i, i]), 1:n)
         @test residual_ratio(Br - Xr * M, product_bound(S, D, K, μ, T)) <= 1
+    end
+    # The left shapes that take the blocks on x86-64 only: the documented
+    # composition with the rules of that architecture, the bits of the
+    # reference with those of another, the workspace of the query of each,
+    # and the residual within the Fast depth.
+    entry(uplo, trans, α, A, B, ws, alg, arch) =
+        IB.trsm_checked!(true, uplo == 'U', IB.op_flag(trans, T), false, α, A, B, ws, alg,
+                         Val(arch))
+    for (m, n, transes) in x86_shapes(T), uplo in ('U', 'L'), trans in transes
+        @test IB.trsm_blocks(T, true, m, n, :x86_64)
+        @test !IB.trsm_blocks(T, true, m, n, :aarch64)
+        A, _ = triangular_operands(rng, T, uplo, 'N', m)
+        B = test_randn(rng, T, m, n)
+        α = T(-0.5)
+        expected = IB.trsm!('L', uplo, trans, 'N', α, A, copy(B), IB.Reference())
+        large = zeros(UInt8, IB.trsm_workspace_size(T, IB.Fast()))
+        composed = blocked(uplo, trans, 'N', α, A, copy(B), large)
+        @test !bits_equal(composed, expected)
+        for alg in (IB.Fast(), IB.Fast(IB.gemm_profile(T, :avx512)))
+            bytes = IB.trsm_fast_workspace(T, 'L', m, n, alg, :x86_64)
+            other = IB.trsm_fast_workspace(T, 'L', m, n, alg, :aarch64)
+            @test bytes >= other
+            @test IB.trsm_workspace_size(T, 'L', m, n, alg) ==
+                  IB.trsm_fast_workspace(T, 'L', m, n, alg, Sys.ARCH)
+            X = entry(uplo, trans, α, A, copy(B), zeros(UInt8, bytes), alg, :x86_64)
+            @test bits_equal(X, composed)
+            @test bits_equal(entry(uplo, trans, α, A, copy(B), zeros(UInt8, other), alg, :aarch64),
+                             expected)
+            for short in (bytes > 0 ? unique((bytes - 1, 0)) : ())
+                C = copy(B)
+                @test_throws ArgumentError entry(uplo, trans, α, A, C, zeros(UInt8, short), alg,
+                                                 :x86_64)
+                @test bits_equal(C, B)
+            end
+        end
+        R = real(reference_type(T))
+        M = op_dense(to_reference, A, uplo, trans, 'N')
+        Xr, Br = to_reference(composed), to_reference(α) .* to_reference(B)
+        S = abs.(M) * abs.(Xr) + abs.(Br)
+        D = IB.rounding_depth(IB.trsm!, IB.Fast(), T, m)
+        @test D > IB.rounding_depth(IB.trsm!, IB.Reference(), T, m)
+        μ = IB.underflow_weight(IB.trsm!, IB.Fast(), T, α, m) + maximum(i -> abs(M[i, i]), 1:m)
+        @test residual_ratio(Br - M * Xr, product_bound(S, D, one(R), μ, T)) <= 1
+        # The public entry takes the rules of the host.
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast()))
+        @test bits_equal(IB.trsm!('L', uplo, trans, 'N', α, A, copy(B), ws, IB.Fast()),
+                         entry(uplo, trans, α, A, copy(B), ws, IB.Fast(), Sys.ARCH))
+        @test bits_equal(IB.trsm!('L', uplo, trans, 'N', α, A, copy(B), IB.Fast()),
+                         entry(uplo, trans, α, A, copy(B), ws, IB.Fast(), Sys.ARCH))
     end
     if T in (Float64, ComplexF32)
         @test IB.trsm_workspace_size(T, 'R', 64, k0, IB.Fast()) <= IB.trsm_workspace_size(T, IB.Fast())

@@ -117,6 +117,18 @@ end
 @testitem "Fast TRSM: real blocks below order 512" tags = [:structured] begin
     using LinearAlgebra: I
     const IB = InnerBLAS
+    # The shapes of one architecture: the ends of their orders and columns.
+    let S = IB.TRSM_FAST_SINGLE
+        for (k, r, blocks) in ((S.least, 32, true), (S.least, S.least, true), (S.most, S.most, true),
+                               (S.least - 1, S.least - 1, false), (S.least, 31, false),
+                               (S.most + 1, S.most + 1, false), (S.most, S.most + 1, false))
+            @test IB.trsm_blocks(Float32, true, k, r, :x86_64) == blocks
+            @test !IB.trsm_blocks(Float32, true, k, r, :aarch64)
+            @test !IB.trsm_blocks(ComplexF32, true, k, r, :x86_64)
+            @test IB.trsm_blocks(Float32, false, k, r, :x86_64) ==
+                  IB.trsm_blocks(Float32, false, k, r, :aarch64)
+        end
+    end
     for (T, side, k, r) in ((Float64, 'L', 384, 32), (Float32, 'R', 511, 255))
         @test IB.trsm_blocks(T, side == 'L', k, r)
         @test !IB.trsm_blocks(T, side == 'L', k, r - 1)

@@ -149,6 +149,13 @@
   to 1536 with diagonal blocks of at most 64 unknowns, where the order is
   above the `kc` of the profile
   (`TRSM_FAST_DIAGONAL`). The bits and the workspace queries do not change.
+- On x86-64, `trsm!` from the left with `Fast` and a workspace takes the
+  blocks of 64 rows for a Float32 `B` of 32 columns up to the order at
+  orders 449 to 896 (`TRSM_FAST_SINGLE`). The bits of these solves change,
+  with `Fast()` and with `Fast` and a profile, within the rounding depth of
+  `Fast`, which does not change. `trsm_workspace_size` with `Fast` covers
+  the blocks on x86-64 and returns at least the bytes that it returned
+  before.
 
 ## 0.1.0
 

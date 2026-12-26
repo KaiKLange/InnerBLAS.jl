@@ -442,7 +442,11 @@ explicit algorithm or an explicit `Fast` choice.
   ComplexF64 `B` of 8 to 31 columns 0.92 to 0.96: measure the orders above
   1536 by type. With 32 and 64 columns and the same block, the packed complex
   left solves of orders 448 to 1024 took 0.59 to 0.96, with and without
-  the blocks of `TRSM_FAST_BLOCK`.
+  the blocks of `TRSM_FAST_BLOCK`. The Float32 left squares of orders 960
+  to 1024 keep the solve without blocks, which took 0.92 to 1.16 of the
+  time of the blocks with 8 callers; the blocks are the route of `Fast` for
+  them on a machine whose left solves run on the rows of `B` up to a higher
+  order.
 - Level 3 with 8 and 16 callers on the Xeon W-2145
   ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
