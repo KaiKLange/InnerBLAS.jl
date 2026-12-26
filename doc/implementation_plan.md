@@ -175,7 +175,15 @@ explicit algorithm or an explicit `Fast` choice.
   768 × 768 the packed driver took 0.91 and 0.97 of the time of the default
   tile with 8 callers for ComplexF64 and 0.87 for ComplexF32). For
   ComplexF32 measure orders below 192 and products with fewer columns than
-  a quarter of the rows. Measure the default packed tile for the transposed
+  a quarter of the rows. In a second measurement with 8 callers the packed
+  driver took, of the time of the route that the rule selects, 0.70 for the
+  transposed lower product of ComplexF64 of 448 × 448, 0.68 at 480 × 479,
+  where the time steps at `n = m` (12.8 ms against 8.7 ms at 480 × 480),
+  0.84 at 512 × 127, and with `op(A) = A` 0.88 at 896 × 896 and 0.80 at
+  960 × 239; for ComplexF32 0.72 at 160 × 160, 0.79 at 192 × 47 and 0.84
+  to 0.86 with `op(A) = A` at 896 × 896; the conjugated upper product of
+  ComplexF64 of 320 × 320 took 1.05 to 1.06. Measure the default packed
+  tile for the transposed
   products with 8 callers, where one measurement at order 1024 took 120 ms
   packed against 158 ms.
 - Obtain a calibrated [short Float64 IAMAX repeat](../bench/results/2026-11-28_m1_kernels/iamax-repeats/README.md). Check the Float32 length and layout dependence before choosing a short-vector implementation.
@@ -219,12 +227,18 @@ explicit algorithm or an explicit `Fast` choice.
   callers and none loses more than 2% with one. The `left` entries, a
   cap of the columns of the left packed `trmm!`, were fitted the same way
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)),
-  and only Float64 passed, at orders 768 to 1000. For Float64 blocks of at
+  and only Float64 passed, at orders 768 to 1000. At order 704 two blocks
+  took 0.89 to 0.92 of the time with 8 callers and 0.96 to 0.98 with one
+  caller for four flags in two processes, and no other order between 512
+  and 768 was timed: measure orders 512 to 767 with every flag before the
+  range starts lower. For Float64 blocks of at
   most 512 columns also take 0.79 to 0.91 of the time with 8 callers at
   orders 1024 to 2048 and for 512 × 1024 and 1000 × 2000, and every
   measured product but one meets the bounds there: the transposed upper
   product of order 1024 that `Fast` packs takes 1.02 times the time with
-  one caller, by the least of six processes, for 0.89 to 0.90 with 8.
+  one caller, by the least of six processes, for 0.89 to 0.90 with 8; a
+  second measurement of two processes gave 1.03 for it and for the lower
+  product with `op(A) = A`.
   Measure a rule with a second range, or one that keeps one block for the
   transposed products that `Fast` packs at orders whose columns are a
   multiple of 4 KiB apart. For Float32 blocks of 512 columns gain 6 to 21%
@@ -383,7 +397,8 @@ explicit algorithm or an explicit `Fast` choice.
   0.89 to 1.31. Validate the setup-time structured profile choice for these
   kernels with 8 and 16 callers on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
   times the time of MKL, the rank-2k products 1.09 to 1.31, complex `trmm!`
-  1.16 to 1.31, and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
+  1.16 to 1.31 (its left products pack by the tile of the profile since;
+  repeat them), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
   1.6 to 2.8 for the single-precision types. Repeat the tuned records of
   `Float64` and `ComplexF64` with 8 callers, which were outside the drift
   threshold. Repeat the cases held in L1 with the busy period of the rounds
@@ -638,6 +653,22 @@ explicit algorithm or an explicit `Fast` choice.
   machine before the first release: `TRMM_TRANSPOSED_TILES`,
   the remaining operand flags, type/kernel pairs and caller counts at [task workspace thresholds](../bench/results/2026-11-29_m1_task_workspace/other-types/README.md), including scratch reuse across calls, `QR_WIDE_BLOCK`, and the Fast thresholds of TRSM, GETRF, TRTRI,
   TRMM and the GEMM inner products.
+- Right `trmm!` of Float32 with `op(A) = A` under the `:avx512` profile
+  below order 1024, the order of `TRMM_RIGHT_PACK`
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#right-products-of-float32)).
+  With 8 callers the unpacked route takes 1.21 to 1.43 times the time of
+  MKL at orders 500 and 512 and 1.14 to 1.63 times at orders 896 to 1000,
+  and the packed driver of the profile 0.84 to 1.11 and 0.96 to 1.07. The
+  packed driver gains at each of four placements at 500 × 500 (0.69 to
+  0.83 of the unpacked time with 8 callers) and at the squares from order
+  704 (0.29 to 0.96), takes 0.69 to 1.33 at 512 × 512, gains less than 2%
+  at one placement at orders 544 to 640, and takes up to 1.53 times the
+  unpacked time with 256 rows at orders 448 to 640. Fit a rule of the
+  first `:avx512` tile by the order, the rows and the bytes of `B` with
+  six placements and 20 rounds: rows between 384 and the order, more rows
+  than the order, the upper products with fewer rows than the order, and
+  the default packed tile. Find why 500 × 500 gains at every placement
+  and 480 × 480 and 512 × 512 do not.
 - Right `trsm!` with a workspace: validate on the M1 and an AVX2 CPU the
   refitted right thresholds, the orders and rows from which a right solve
   above order `kc` packs (`trsm_right_order`), and the condition on columns

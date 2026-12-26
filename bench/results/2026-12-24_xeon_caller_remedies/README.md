@@ -12,6 +12,7 @@ one section per change, with the scripts of each section.
 | [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`), and every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Blocks of the rows of `A` under the `:avx512` profile](#blocks-of-the-rows-of-a-under-the-avx512-profile) | The times of the unpacked tiles of `:avx512` with blocks of 16, 32 and 64 bytes for transposed products and rank-k updates: no block passes for Float32 or Float64 and the table is unchanged; a measured ComplexF32 profile whose fastest tile is one of `:avx512` takes the block of the table |
 | [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; the range is empty and no product reaches the threshold in every profile; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
+| [Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile) | Under the `:avx512` profile a left `trmm!` of Float64 of orders 768 to 1000 takes its columns in two blocks, complex left products pack from smaller sizes by the first tile of the register file, and `Fast` with a measured profile that holds that tile keeps the default tile for complex products with `op(A) = A`; the fits, the times before and after with 1, 8 and 16 callers, the cells of the same route in six processes per tree, the right products of Float32, the package image, the load and the first calls |
 
 ## Machine
 
@@ -1983,3 +1984,805 @@ and an exported variable `PAD` of the length `i` of the list, and the
 files have `pad` in place of `guard` in their names. The image of the tree
 before built in place is in `route_fields_image_before.csv`, the lines of
 the image and the load of eight processes of that build.
+
+## Left `trmm!` under the `:avx512` profile
+
+Three changes of the left `trmm!` with the tiles of `:avx512` on x86-64.
+None changes a bit of a result.
+
+- `d10e7d41`: the entry `left` of Float64 in the block rules of `:avx512`
+  is `PackedBlocks(0, 512, 1, 768:1000)`. A left product of Float64 whose
+  rows and columns both lie in 768 to 1000 takes its columns in two equal
+  blocks in the packed driver.
+- `464ca051`: a complex left product with a workspace packs from smaller
+  sizes when the packed tile of its `BySize` is the first of `:avx512`
+  (`TRMM_LEFT_TILE_PACK`). With `m` rows and `n` columns of `B`, a product
+  with `op(A)` transposed or conjugated packs from order 192 for ComplexF32
+  and 512 for ComplexF64 when `4n >= m`, and for ComplexF64 from order 480
+  when `n >= m`; a product with `op(A) = A` packs from order 960 when
+  `4n >= m`, also under `Fast` with the profile, which ran the default tile
+  there. `trtri!`, `potri!` and the split congruence, whose left products
+  all have `op(A) = A`, size them by that flag.
+- `f384f56f`: `Fast` with a profile that holds the first unpacked tile of
+  `:avx512` under another label, as a measured profile does, runs a complex
+  left product with `op(A) = A` on the default tile from order 32 for
+  ComplexF64 and 96 for ComplexF32, as `Fast(gemm_profile(T, :avx512))`
+  does.
+
+This section holds the measurements that fitted the rules on the tree
+`0a7a71dc` (`before`) and the comparison of that tree with the tree of the
+three changes (`after`). The trees after were timed before the callers
+with one flag of `op(A)` sized their products by it; the times and queries
+of that change are in
+[Callers with one flag](#callers-with-one-flag-of-left-trmm). The policy is in
+[Fast](../../../doc/src/fast_policy.md) and in
+[the design](../../../doc/design.md#10-profiles-and-setup-time-tuning).
+
+Results:
+
+- Column blocks of Float64. With blocks of at most 512 columns the
+  products of orders 768, 960 and 1000 take 0.87 to 0.91 of the time with
+  one block with 8 callers, in every process, and 0.90 to 0.93 with 16
+  callers at orders 960 and 1000. With one caller they take 0.96 to 1.03
+  in single processes and 0.97 to 1.01 by the least of the processes
+  ([table](#column-blocks-of-left-trmm)).
+- At order 1024 the same blocks take 0.87 to 0.91 with 8 callers, and the
+  transposed upper product, which `Fast` packs, 1.02 with one caller by the
+  least of six processes for 0.89 to 0.90 with 8. A case may lose more
+  than 2% with one caller only where it gains 10% with 8 in every process,
+  so the range ends at 1000, the last measured order below. At orders 1536
+  and 2048 and for 512 × 1024 and 1000 × 2000 the blocks take 0.79 to 0.91
+  with 8 callers and at most 1.02 with one in a single process. A rule
+  holds one range of orders, and a range that reaches these shapes holds
+  order 1024.
+- Column blocks of the other types. For Float32 the blocks of 512 columns
+  take 0.90 to 0.95 with 8 callers at orders 960 and 1000, 0.94 to 0.99 at
+  768, where a process gains less than 2%, and the transposed upper product
+  takes 1.08 with one caller from order 1024. Two measured orders pass, and
+  an entry needs three. For ComplexF64 the conjugated upper product takes
+  1.03 with one caller at orders 768 and 1000, and the products with
+  `op(A) = A` were not measured with blocks of 512; for ComplexF32 no
+  order has every flag measured. These types have no rule.
+- Packing of complex products. On the shapes that the rule packs, the
+  packed driver of the profile took, in the fit, 0.43 to 0.91 of the
+  unpacked time with 8 callers for ComplexF64 with `op(A)` transposed or
+  conjugated (0.48 to 0.82 with one caller, 0.50 to 0.65 with 16) and 0.59
+  to 0.90 for ComplexF32 (0.54 to 0.88, and 0.73 to 0.93). With
+  `op(A) = A` from order 960 it took 0.35 to 0.86 of the time of the
+  default tile for ComplexF64 (0.49 to 0.78, and 0.72 to 0.90) and 0.66 to
+  0.82 for ComplexF32 (0.68 to 0.81, and 0.79 to 0.89).
+- The trees agree with the fit. `Fast` with the profile takes, after over
+  before with 8 callers, 0.47 to 0.91 for ComplexF64 and 0.60 to 0.94 for
+  ComplexF32 on the packed shapes with `op(A)` transposed or conjugated,
+  and 0.76 to 0.87 and 0.77 to 0.82 on those with `op(A) = A`, at orders
+  960, 1000 and 1024 with as many columns as rows and with a quarter as
+  many, and at 1000 × 4000, in both processes
+  ([table](#complex-products-that-pack-by-the-tile)). The time over that
+  of MKL with 8 callers falls from 1.30 to 3.01 to 1.05 to 1.50 for
+  ComplexF64 and from 1.34 to 2.25 to 1.05 to 1.68 for ComplexF32.
+- The shapes that the rule leaves unpacked for ComplexF64 took, packed over
+  unpacked with 8 callers, 0.61 to 1.06 in the fit: the conjugated upper
+  product 1.02 and 1.06 at 320 × 320, 1.06 at 320 × 80, 1.01 to 1.02 at
+  192 × 48 and 1.00 at 480 × 120, and the product with `op(A) = A` 0.91
+  and 0.97 of the default tile at 768 × 768. The orders of the rule are
+  measured orders.
+- The tile of `Fast` with a measured profile. Before, `Fast` with the
+  profile of the table under the label `:measured` took 1.03 to 1.25 times
+  the time of `Fast` with the profile of the table for ComplexF64 at
+  orders 32 to 960 and 1.01 to 1.17 times for ComplexF32 at orders 96 to
+  960. After, the ratio is 0.98 to 1.04 with 8 callers and 0.95 to 1.06
+  with one, without a workspace argument and with one
+  ([table](#tile-of-fast-with-a-measured-profile)).
+- The outputs are equal in both trees in every cell of the modes `routes`,
+  `packs` and `tile`. The workspace bytes are equal in every cell whose
+  shape packs with no flag of `op(A)`. The query has no flag of `op(A)`,
+  so a product with `op(A) = A` at a shape that packs with the transposed
+  form takes the packed bytes and runs the route of the tree before: the
+  complex left products of orders 256 to 512 of the grid, 512 for
+  ComplexF64.
+- Over the cells whose route is the same in both trees, 106 per variant
+  with the profile and caller count and 120 of `Fast()`, the geometric
+  mean of after over before is 1.000 to 1.002 by the least of four
+  processes ([table](#routes-of-both-sides)). 28 of these cells are above
+  1.03, 21 with one caller, and 6 of the 132 unpacked cells of the mode
+  `packs` by the least of two.
+- These cells were timed again in six processes per tree, before and after
+  alternating, 126 cells of the mode `routes` and 24 of `packs`. By the
+  least of six, 20 are above 1.02 and 13 above 1.03
+  ([cells](#cells-above-102-of-left-trmm)). In 10 of the 20 the ratio of
+  the medians is 0.95 to 1.02: the tree before has a process on a lower
+  level that no process of the tree after reached.
+- The right product of ComplexF64 with `op(A) = A` of order 64 takes 14.4
+  to 14.8 µs after and 14.0 to 14.5 µs before with one caller, 1.02 to
+  1.03 by the least and by the median, with every variant and with 8
+  callers as well; in the images built in place it takes 1.03 to 1.04 by
+  the least of four processes, and at order 128 1.01 with 8 callers. The
+  transposed right product of the same orders, which passes the same
+  entry, takes 0.98 to 1.02. The changes hold no line of the right
+  kernels. The cause was not measured.
+- The left product of ComplexF32 with `op(A) = A` of 512 × 512 under
+  `BySize` takes 1.04 with one caller by the least and by the median, and
+  1.00 with 8 callers. It runs the unpacked tile in both trees, after with
+  the workspace of the query.
+- Right products of Float32 with `op(A) = A`, which no change of this
+  section touches, were timed on the tree after with the unpacked route
+  and with the packed driver of the profile at four placements of the
+  operands ([table](#right-products-of-float32)). At 500 × 500 the packed
+  driver takes 0.69 to 0.83 of the unpacked time with 8 callers and 0.69
+  to 0.79 with one, at every placement and in both processes. At
+  512 × 512 it takes 0.69 to 1.33 with 8 callers by the placement and the
+  process, and at orders 544 to 640 a placement gains less than 2% with 8
+  callers. From order 704 the squares take 0.29 to 0.96 with 8 callers
+  and 0.33 to 0.95 with one. With 256 rows the packed driver takes up to
+  1.53 times the unpacked time at orders 448 to 640. No rule entered:
+  these products pack from order 1024 as before (`TRMM_RIGHT_PACK`).
+- The package image has 677,137,200 bytes before and 677,660,744 after,
+  both built in place, 523,544 bytes or 0.08% more. The load takes 0.934
+  to 0.949 s before and 0.937 to 0.967 s after. The first calls of `trmm!`
+  of one element type with `Fast()` take 1.23 and 1.28 s in total over the
+  four types before and 1.29 and 1.23 s after, and those with `Fast` and
+  the profile, whose tiles are not in the image, 59.2 s in both trees
+  ([table](#image-load-and-first-calls-of-left-trmm)).
+
+### Method of left TRMM
+
+`trmm_fit.jl` times `trmm!` with `alpha = 0.7` for one element type in one
+process: one caller and 8 pinned callers, or 16 callers in a process with
+16 threads, 12 rounds, in two passes of opposite variant order with new
+operands. The time of a cell in a process is the least over the passes of
+the time of the slowest caller; a digest of one output and the workspace
+bytes are recorded with it. MKL runs in the same process. A flag string
+names the side, the triangle, `op(A)` and the diagonal of a call.
+
+- Mode `blocks` (real types): the packed driver of the profile with its
+  one column block and with equal blocks of at most 192, 256, 384 and 512
+  columns, as a rule `PackedBlocks(0, columns, 1, orders)` gives them, at
+  the squares of orders 480 to 2048 and at 512 × 1024 and 1000 × 2000.
+- Mode `left` (complex types): the unpacked route of the profile's
+  `BySize`, the packed driver with the same column blocks, and for
+  `op(A) = A` also the default tile; `op(A)` transposed or conjugated at
+  orders 192 to 1024 with as many columns as rows, a quarter and four
+  times as many, and `op(A) = A` at orders 768 to 2048.
+- Mode `tile` (complex types): `Fast()`, `Fast` with the profile of the
+  table and `Fast` with the same profile under the label `:measured`,
+  without a workspace argument, and the last also with one, for
+  `op(A) = A` at orders 32 to 960.
+- Mode `packs` (complex types): `Fast` with the profile and the profile's
+  `BySize`, each with a workspace of the size of its query, at orders and
+  shapes on both sides of the rule.
+- Mode `routes`: `Fast()`, `Fast` with the profile and the profile's
+  `BySize`, each with a workspace, for five flag strings of both sides at
+  orders 64, 128, 256, 384, 512 and 1024.
+
+- Mode `right` (Float32): the unpacked route of the profile's `BySize`
+  and the packed driver of the profile for right products with
+  `op(A) = A`, lower and upper, at orders 384 to 1000 with as many rows as
+  the order, and lower with 256 and 384 rows, at the four placements of
+  the operands that the head of `trmm_fit.jl` lists; the default algorithm
+  and MKL at the first placement.
+
+The fit ran the modes `blocks` and `left` on the tree before in two
+processes per type with 8 threads and one with 16, and four more of
+Float64, two at orders 1000 and 1024 and two at order 1024. A rule entered
+the tables for a range of orders when, in every process, every measured
+case gained at least 2% with 8 callers and the cases the rule was made for
+at least 5%; when no case was more than 2% slower with one caller by the
+least of the processes, or up to 5% where the same case gains 10% with 8
+callers; and when both ends of the range are measured orders.
+
+The comparison of the trees ran the mode `routes` in four processes per
+tree and the modes `packs` and `tile` in two, every process with the same
+environment variables. The tree after is in place and the tree before ran
+from the same directory before the changes, so the images of both were
+built in place. `trmm_first_call.jl` runs in a process of its own for each
+type, twice per tree. It records the bytes of the loaded package image and
+the load time, and times the first call of `trmm!` for both sides, both
+triangles and every flag of `op(A)` at orders 128 and 320, with a
+workspace, without one and on views, with `Fast()` and then with `Fast`
+and the profile.
+
+### Column blocks of left TRMM
+
+Float64: the time with equal column blocks of at most 512 columns over the
+time with one block, per process, and for one caller also by the least
+over the processes. The rule holds the shapes of orders 768 to 1000.
+
+| Shape | Flags | 8 callers | One caller | One caller, by the least | 16 callers |
+|:--|:--|:--|:--|--:|:--|
+| 512 × 1024 | `LLNN` | 0.831, 0.843 | 1.002, 0.997 | 1.002 | – |
+| 512 × 1024 | `LUTU` | 0.849, 0.846 | 0.990, 1.019 | 0.992 | – |
+| 768 × 768 | `LLNN` | 0.870, 0.894 | 0.965, 1.013 | 0.969 | – |
+| 768 × 768 | `LUTU` | 0.907, 0.911 | 1.013, 1.010 | 1.010 | – |
+| 960 × 960 | `LLNN` | 0.902, 0.893 | 0.989, 0.987 | 0.988 | 0.928 |
+| 960 × 960 | `LLTN` | 0.897, 0.889 | 0.971, 0.994 | 0.971 | 0.903 |
+| 960 × 960 | `LUNN` | 0.892, 0.898 | 0.987, 0.969 | 0.987 | 0.912 |
+| 960 × 960 | `LUTU` | 0.907, 0.898 | 0.973, 0.974 | 0.974 | 0.906 |
+| 1000 × 1000 | `LLNN` | 0.891, 0.900, 0.893, 0.899 | 0.957, 0.990, 1.000, 0.995 | 1.000 | 0.910 |
+| 1000 × 1000 | `LLTN` | 0.893, 0.890, 0.881, 0.896 | 0.985, 1.020, 0.989, 0.987 | 1.003 | 0.915 |
+| 1000 × 1000 | `LUNN` | 0.901, 0.884, 0.893, 0.882 | 0.987, 0.960, 0.988, 0.965 | 0.988 | 0.905 |
+| 1000 × 1000 | `LUTU` | 0.905, 0.902, 0.901, 0.908 | 0.991, 1.022, 1.029, 1.000 | 1.004 | 0.910 |
+| 1000 × 2000 | `LLNN` | 0.800, 0.794 | 0.954, 0.939 | 0.954 | – |
+| 1000 × 2000 | `LUTU` | 0.800, 0.813 | 0.978, 0.957 | 0.957 | – |
+| 1024 × 1024 | `LLNN` | 0.883, 0.901, 0.891, 0.895, 0.909, 0.896 | 0.977, 0.983, 1.019, 1.020, 0.999, 1.011 | 0.996 | 0.981 |
+| 1024 × 1024 | `LLTN` | 0.898, 0.870, 0.870, 0.877, 0.874, 0.875 | 0.991, 1.021, 1.035, 1.026, 1.005, 1.016 | 1.014 | 0.973 |
+| 1024 × 1024 | `LUNN` | 0.888, 0.881, 0.883, 0.877, 0.894, 0.884 | 1.028, 1.037, 1.026, 1.018, 0.977, 0.997 | 0.996 | 0.967 |
+| 1024 × 1024 | `LUTU` | 0.902, 0.894, 0.901, 0.891, 0.904, 0.897 | 1.025, 1.011, 1.058, 1.021, 1.001, 1.045 | 1.021 | 0.982 |
+| 1536 × 1536 | `LLNN` | 0.878, 0.876 | 0.990, 0.978 | 0.990 | – |
+| 1536 × 1536 | `LUTU` | 0.884, 0.880 | 1.013, 0.981 | 1.004 | – |
+| 2048 × 2048 | `LLNN` | 0.895, 0.891 | 0.947, 0.953 | 0.947 | – |
+| 2048 × 2048 | `LUTU` | 0.913, 0.907 | 1.012, 0.950 | 0.972 | – |
+
+A second measurement of the range with `trmm_check.jl` on the tree after,
+at flags, orders and rectangles that the fit did not hold: the time of
+`Fast` with the profile of the table over that of `Fast` with the same
+profile without the block rule. The processes 1 and 2 are of the mode
+`blocks` (12 rounds in each of two passes) and the processes 3 and 4 of the
+mode `blocks768` (20 rounds). Each process also timed a rule of the same
+blocks over orders 640 to 1024, which runs the same route inside the range
+of the table: the last column takes the least of both samples of that
+route over the least of the one sample without the rule.
+
+| Shape | Flags | Processes | 8 callers | One caller | One caller, by the least | One caller, by the least of both samples |
+|:--|:--|:--|:--|:--|--:|--:|
+| 768 × 768 | `LLNN` | 1, 2 | 0.885, 0.907 | 0.969, 0.998 | 0.998 | 0.971 |
+| 768 × 768 | `LLTN` | 1, 2, 3, 4 | 0.894, 0.898, 0.908, 0.902 | 0.966, 0.994, 0.977, 0.983 | 0.989 | 0.974 |
+| 768 × 768 | `LUNN` | 1, 2 | 0.895, 0.884 | 0.958, 0.982 | 0.960 | 0.939 |
+| 768 × 768 | `LUTU` | 1, 2, 3, 4 | 0.913, 0.904, 0.922, 0.912 | 1.028, 1.003, 1.001, 1.011 | 1.021 | 0.996 |
+| 768 × 1000 | `LLNN` | 1, 2 | 0.862, 0.871 | 0.947, 0.999 | 0.999 | 0.999 |
+| 768 × 1000 | `LUTU` | 1, 2 | 0.857, 0.865 | 1.007, 1.028 | 1.028 | 1.012 |
+| 800 × 800 | `LUTU` | 3, 4 | 0.864, 0.861 | 1.007, 1.016 | 1.012 | 0.996 |
+| 832 × 832 | `LUTU` | 3, 4 | 0.873, 0.878 | 0.967, 0.995 | 0.968 | 0.968 |
+| 896 × 896 | `LLNN` | 1, 2 | 0.889, 0.877 | 0.946, 0.985 | 0.958 | 0.958 |
+| 896 × 896 | `LLTN` | 1, 2 | 0.880, 0.888 | 0.987, 1.006 | 1.006 | 1.006 |
+| 896 × 896 | `LUNN` | 1, 2 | 0.889, 0.894 | 0.967, 0.992 | 0.992 | 0.992 |
+| 896 × 896 | `LUTU` | 1, 2 | 0.895, 0.882 | 1.003, 0.997 | 0.997 | 0.997 |
+| 1000 × 768 | `LLNN` | 1, 2 | 0.901, 0.906 | 0.995, 0.957 | 0.966 | 0.956 |
+| 1000 × 768 | `LUTU` | 1, 2 | 0.924, 0.921 | 1.017, 1.008 | 1.008 | 1.006 |
+| 1000 × 1000 | `LLNN` | 1, 2 | 0.897, 0.890 | 0.986, 1.015 | 0.990 | 0.990 |
+| 1000 × 1000 | `LLTN` | 1, 2 | 0.892, 0.892 | 1.032, 1.019 | 1.025 | 0.998 |
+| 1000 × 1000 | `LUNN` | 1, 2, 3, 4 | 0.889, 0.890, 0.885, 0.892 | 1.031, 1.029, 1.027, 0.992 | 1.029 | 0.999 |
+| 1000 × 1000 | `LUTU` | 1, 2, 3, 4 | 0.901, 0.894, 0.903, 0.911 | 1.035, 1.020, 1.018, 0.974 | 0.999 | 0.999 |
+
+Every cell takes 0.86 to 0.92 of the time with 8 callers in every process.
+With one caller four cells are above 1.02 by the least of the sample of
+the table (768 × 768 `LUTU` 1.021, 768 × 1000 `LUTU` 1.028, 1000 × 1000
+`LLTN` 1.025 and `LUNN` 1.029) and none by the least of both samples
+(0.94 to 1.012); the four processes of the fit give 0.988 to 1.004 for the
+squares of 1000. In the same processes order 704, below the range, took
+0.89 to 0.92 of the time with 8 callers under the rule over orders 640 to
+1024 and 0.96 to 0.98 with one caller by the least, for four flags, and
+order 1024 took 0.87 to 0.91 with 8 callers and 1.034 (`LLNN`), 1.010
+(`LLTN`), 0.965 (`LUNN`) and 1.029 (`LUTU`) with one caller.
+
+### Complex products that pack by the tile
+
+`Fast` with the profile `:avx512`, with a workspace: the time before per
+process, the time after over the time before per process, and the time
+over that of MKL in the same process with 8 callers. The column Packs
+states whether the rule packs the shape in the tree after. The rows of
+the profile's `BySize`, which ran the unpacked tile of the profile for
+`op(A) = A` before, and the fit of the mode `left` are in the data
+(`trmm_packs_summary_<type>.txt`, `trmm_left_summary_<type>.txt`).
+
+#### ComplexF64 products
+
+| Shape | Flags | Variant | Packs | Before, 8 callers (ms) | After / before, 8 callers | After / before, one caller | × MKL before, 8 callers | × MKL after, 8 callers |
+|:--|:--|:--|:--|:--|:--|:--|:--|:--|
+| 128 × 128 | `LLTN` | `Fast` with the profile | no | 0.168, 0.168 | 1.005, 1.002 | 1.004, 1.007 | 1.60, 1.58 | 1.60, 1.60 |
+| 128 × 128 | `LUCU` | `Fast` with the profile | no | 0.175, 0.174 | 1.001, 1.013 | 1.006, 1.049 | 1.61, 1.58 | 1.64, 1.60 |
+| 192 × 48 | `LLTN` | `Fast` with the profile | no | 0.130, 0.130 | 1.001, 1.001 | 1.061, 0.997 | 1.50, 1.49 | 1.50, 1.48 |
+| 192 × 48 | `LUCU` | `Fast` with the profile | no | 0.133, 0.133 | 1.002, 1.001 | 0.951, 0.949 | 1.49, 1.49 | 1.49, 1.50 |
+| 192 × 192 | `LLTN` | `Fast` with the profile | no | 0.521, 0.523 | 1.008, 1.000 | 0.951, 0.997 | 1.39, 1.39 | 1.41, 1.39 |
+| 192 × 192 | `LUCU` | `Fast` with the profile | no | 0.538, 0.541 | 1.012, 1.001 | 0.986, 1.054 | 1.40, 1.40 | 1.41, 1.40 |
+| 240 × 240 | `LLTN` | `Fast` with the profile | no | 1.028, 1.026 | 1.000, 0.992 | 0.991, 1.004 | 1.36, 1.31 | 1.34, 1.33 |
+| 240 × 240 | `LUCU` | `Fast` with the profile | no | 1.068, 1.078 | 1.005, 0.988 | 1.017, 0.989 | 1.38, 1.36 | 1.35, 1.35 |
+| 320 × 320 | `LLTN` | `Fast` with the profile | no | 2.773, 2.737 | 0.985, 1.006 | 0.998, 0.998 | 1.28, 1.26 | 1.29, 1.28 |
+| 320 × 320 | `LUCU` | `Fast` with the profile | no | 2.900, 2.874 | 0.993, 1.004 | 0.984, 1.005 | 1.34, 1.33 | 1.34, 1.34 |
+| 480 × 120 | `LLTN` | `Fast` with the profile | no | 1.973, 1.987 | 1.006, 0.993 | 0.949, 1.045 | 1.20, 1.19 | 1.19, 1.18 |
+| 480 × 120 | `LUCU` | `Fast` with the profile | no | 2.047, 2.069 | 1.017, 1.000 | 1.079, 1.000 | 1.20, 1.21 | 1.22, 1.22 |
+| 480 × 480 | `LLTN` | `Fast` with the profile | yes | 12.864, 12.843 | 0.676, 0.684 | 0.769, 0.815 | 1.97, 1.97 | 1.33, 1.34 |
+| 480 × 480 | `LUCU` | `Fast` with the profile | yes | 15.010, 15.050 | 0.619, 0.633 | 0.750, 0.763 | 2.27, 2.31 | 1.42, 1.47 |
+| 500 × 500 | `LLTN` | `Fast` with the profile | yes | 15.014, 14.945 | 0.663, 0.667 | 0.742, 0.787 | 2.03, 1.99 | 1.33, 1.35 |
+| 500 × 500 | `LUCU` | `Fast` with the profile | yes | 17.384, 17.247 | 0.618, 0.630 | 0.755, 0.784 | 2.32, 2.33 | 1.45, 1.45 |
+| 512 × 128 | `LLTN` | `Fast` with the profile | yes | 2.733, 2.718 | 0.817, 0.831 | 0.787, 0.791 | 1.31, 1.31 | 1.07, 1.10 |
+| 512 × 128 | `LUCU` | `Fast` with the profile | yes | 2.799, 2.774 | 0.895, 0.911 | 0.887, 0.853 | 1.32, 1.30 | 1.19, 1.20 |
+| 512 × 512 | `LLTN` | `Fast` with the profile | yes | 16.551, 16.540 | 0.652, 0.656 | 0.698, 0.729 | 2.03, 2.02 | 1.32, 1.33 |
+| 512 × 512 | `LUCU` | `Fast` with the profile | yes | 18.667, 18.816 | 0.611, 0.608 | 0.714, 0.734 | 2.29, 2.30 | 1.40, 1.41 |
+| 768 × 768 | `LLTN` | `Fast` with the profile | yes | 64.898, 61.837 | 0.530, 0.557 | 0.668, 0.704 | 2.52, 2.37 | 1.33, 1.31 |
+| 768 × 768 | `LUCU` | `Fast` with the profile | yes | 69.338, 68.535 | 0.518, 0.516 | 0.669, 0.713 | 2.70, 2.64 | 1.40, 1.37 |
+| 1000 × 250 | `LLTN` | `Fast` with the profile | yes | 26.584, 26.632 | 0.579, 0.582 | 0.699, 0.730 | 1.88, 1.87 | 1.08, 1.09 |
+| 1000 × 250 | `LUCU` | `Fast` with the profile | yes | 29.937, 29.958 | 0.556, 0.560 | 0.728, 0.748 | 2.10, 2.07 | 1.15, 1.14 |
+| 1000 × 1000 | `LLTN` | `Fast` with the profile | yes | 142.503, 142.431 | 0.501, 0.497 | 0.671, 0.682 | 2.69, 2.69 | 1.35, 1.33 |
+| 1000 × 1000 | `LUCU` | `Fast` with the profile | yes | 157.475, 158.814 | 0.472, 0.466 | 0.600, 0.578 | 2.98, 3.01 | 1.40, 1.39 |
+| 1000 × 4000 | `LLTN` | `Fast` with the profile | yes | 611.345, 610.826 | 0.488, 0.489 | 0.585, 0.578 | 2.99, 2.98 | 1.45, 1.44 |
+| 512 × 512 | `LLNN` | `Fast` with the profile | no | 11.598, 11.739 | 1.008, 0.969 | 0.933, 0.997 | 1.40, 1.41 | 1.41, 1.36 |
+| 768 × 192 | `LLNN` | `Fast` with the profile | no | 9.139, 9.157 | 0.990, 0.988 | 1.099, 0.979 | 1.22, 1.21 | 1.20, 1.20 |
+| 768 × 768 | `LLNN` | `Fast` with the profile | no | 37.541, 37.152 | 0.999, 0.998 | 1.020, 0.995 | 1.43, 1.41 | 1.44, 1.41 |
+| 768 × 768 | `LUNN` | `Fast` with the profile | no | 36.088, 36.160 | 1.038, 1.004 | 0.995, 0.992 | 1.36, 1.37 | 1.43, 1.38 |
+| 960 × 240 | `LLNN` | `Fast` with the profile | yes | 18.142, 18.035 | 0.796, 0.800 | 0.721, 0.757 | 1.32, 1.31 | 1.05, 1.06 |
+| 960 × 960 | `LLNN` | `Fast` with the profile | yes | 76.978, 77.132 | 0.854, 0.851 | 0.782, 0.775 | 1.61, 1.63 | 1.37, 1.38 |
+| 960 × 960 | `LUNN` | `Fast` with the profile | yes | 78.275, 76.927 | 0.817, 0.826 | 0.760, 0.773 | 1.62, 1.62 | 1.34, 1.33 |
+| 1000 × 250 | `LLNN` | `Fast` with the profile | yes | 20.057, 20.285 | 0.802, 0.789 | 0.736, 0.738 | 1.35, 1.37 | 1.08, 1.07 |
+| 1000 × 1000 | `LLNN` | `Fast` with the profile | yes | 85.659, 85.578 | 0.855, 0.859 | 0.773, 0.757 | 1.62, 1.61 | 1.37, 1.36 |
+| 1000 × 1000 | `LUNN` | `Fast` with the profile | yes | 86.058, 85.238 | 0.838, 0.839 | 0.772, 0.753 | 1.61, 1.61 | 1.36, 1.33 |
+| 1000 × 4000 | `LLNN` | `Fast` with the profile | yes | 351.710, 352.401 | 0.873, 0.871 | 0.748, 0.751 | 1.71, 1.72 | 1.50, 1.48 |
+| 1024 × 256 | `LLNN` | `Fast` with the profile | yes | 22.611, 23.045 | 0.776, 0.758 | 0.698, 0.764 | 1.37, 1.39 | 1.06, 1.05 |
+| 1024 × 1024 | `LLNN` | `Fast` with the profile | yes | 95.330, 95.741 | 0.811, 0.805 | 0.767, 0.742 | 1.63, 1.64 | 1.30, 1.31 |
+| 1024 × 1024 | `LUNN` | `Fast` with the profile | yes | 93.549, 96.034 | 0.810, 0.783 | 0.717, 0.736 | 1.61, 1.64 | 1.29, 1.28 |
+
+#### ComplexF32 products
+
+| Shape | Flags | Variant | Packs | Before, 8 callers (ms) | After / before, 8 callers | After / before, one caller | × MKL before, 8 callers | × MKL after, 8 callers |
+|:--|:--|:--|:--|:--|:--|:--|:--|:--|
+| 128 × 128 | `LLTN` | `Fast` with the profile | no | 0.123, 0.123 | 1.001, 0.998 | 1.001, 1.008 | 1.95, 1.96 | 1.96, 1.96 |
+| 128 × 128 | `LUCU` | `Fast` with the profile | no | 0.133, 0.132 | 0.999, 1.000 | 0.977, 1.023 | 1.92, 1.92 | 1.92, 1.92 |
+| 192 × 48 | `LLTN` | `Fast` with the profile | yes | 0.092, 0.092 | 0.800, 0.799 | 0.787, 0.799 | 1.78, 1.78 | 1.42, 1.42 |
+| 192 × 48 | `LUCU` | `Fast` with the profile | yes | 0.097, 0.097 | 0.939, 0.878 | 0.946, 0.904 | 1.79, 1.79 | 1.68, 1.58 |
+| 192 × 192 | `LLTN` | `Fast` with the profile | yes | 0.364, 0.363 | 0.699, 0.701 | 0.693, 0.698 | 1.87, 1.87 | 1.31, 1.31 |
+| 192 × 192 | `LUCU` | `Fast` with the profile | yes | 0.385, 0.385 | 0.748, 0.734 | 0.731, 0.738 | 1.85, 1.84 | 1.38, 1.35 |
+| 240 × 240 | `LLTN` | `Fast` with the profile | yes | 0.682, 0.682 | 0.677, 0.676 | 0.689, 0.667 | 1.81, 1.81 | 1.23, 1.22 |
+| 240 × 240 | `LUCU` | `Fast` with the profile | yes | 0.714, 0.715 | 0.730, 0.719 | 0.720, 0.714 | 1.79, 1.80 | 1.31, 1.29 |
+| 320 × 320 | `LLTN` | `Fast` with the profile | yes | 1.573, 1.575 | 0.674, 0.673 | 0.632, 0.665 | 1.78, 1.78 | 1.21, 1.20 |
+| 320 × 320 | `LUCU` | `Fast` with the profile | yes | 1.640, 1.635 | 0.794, 0.799 | 0.743, 0.726 | 1.76, 1.75 | 1.39, 1.41 |
+| 480 × 120 | `LLTN` | `Fast` with the profile | yes | 1.247, 1.247 | 0.722, 0.715 | 0.638, 0.681 | 1.79, 1.80 | 1.30, 1.29 |
+| 480 × 120 | `LUCU` | `Fast` with the profile | yes | 1.292, 1.290 | 0.866, 0.862 | 0.797, 0.796 | 1.75, 1.75 | 1.52, 1.52 |
+| 480 × 480 | `LLTN` | `Fast` with the profile | yes | 5.087, 5.258 | 0.760, 0.732 | 0.639, 0.664 | 1.71, 1.76 | 1.29, 1.28 |
+| 480 × 480 | `LUCU` | `Fast` with the profile | yes | 5.350, 5.443 | 0.800, 0.783 | 0.702, 0.706 | 1.72, 1.76 | 1.37, 1.37 |
+| 500 × 500 | `LLTN` | `Fast` with the profile | yes | 6.079, 6.104 | 0.730, 0.724 | 0.627, 0.616 | 1.76, 1.77 | 1.29, 1.27 |
+| 500 × 500 | `LUCU` | `Fast` with the profile | yes | 6.479, 6.494 | 0.774, 0.772 | 0.679, 0.664 | 1.82, 1.82 | 1.39, 1.40 |
+| 512 × 128 | `LLTN` | `Fast` with the profile | yes | 1.596, 1.576 | 0.686, 0.689 | 0.629, 0.652 | 1.85, 1.84 | 1.27, 1.26 |
+| 512 × 128 | `LUCU` | `Fast` with the profile | yes | 1.622, 1.637 | 0.835, 0.825 | 0.767, 0.766 | 1.82, 1.83 | 1.52, 1.51 |
+| 512 × 512 | `LLTN` | `Fast` with the profile | yes | 6.515, 6.552 | 0.745, 0.739 | 0.625, 0.643 | 1.73, 1.77 | 1.31, 1.31 |
+| 512 × 512 | `LUCU` | `Fast` with the profile | yes | 7.146, 7.120 | 0.747, 0.750 | 0.682, 0.659 | 1.87, 1.87 | 1.38, 1.37 |
+| 768 × 768 | `LLTN` | `Fast` with the profile | yes | 22.763, 22.722 | 0.681, 0.683 | 0.636, 0.639 | 1.84, 1.84 | 1.26, 1.26 |
+| 768 × 768 | `LUCU` | `Fast` with the profile | yes | 24.518, 24.637 | 0.684, 0.678 | 0.650, 0.647 | 1.94, 1.97 | 1.33, 1.32 |
+| 1000 × 250 | `LLTN` | `Fast` with the profile | yes | 10.808, 10.836 | 0.702, 0.696 | 0.615, 0.607 | 1.64, 1.63 | 1.15, 1.14 |
+| 1000 × 250 | `LUCU` | `Fast` with the profile | yes | 11.434, 11.397 | 0.767, 0.771 | 0.701, 0.673 | 1.68, 1.68 | 1.30, 1.29 |
+| 1000 × 1000 | `LLTN` | `Fast` with the profile | yes | 47.495, 47.615 | 0.693, 0.690 | 0.627, 0.649 | 1.84, 1.84 | 1.28, 1.28 |
+| 1000 × 1000 | `LUCU` | `Fast` with the profile | yes | 58.387, 58.432 | 0.601, 0.601 | 0.665, 0.645 | 2.25, 2.24 | 1.34, 1.35 |
+| 1000 × 4000 | `LLTN` | `Fast` with the profile | yes | 200.573, 200.840 | 0.690, 0.683 | 0.627, 0.597 | 2.01, 2.02 | 1.39, 1.37 |
+| 512 × 512 | `LLNN` | `Fast` with the profile | no | 5.258, 5.420 | 1.005, 0.981 | 1.060, 0.988 | 1.36, 1.37 | 1.33, 1.36 |
+| 768 × 192 | `LLNN` | `Fast` with the profile | no | 4.286, 4.279 | 1.003, 0.986 | 1.058, 1.008 | 1.28, 1.27 | 1.28, 1.24 |
+| 768 × 768 | `LLNN` | `Fast` with the profile | no | 18.727, 19.105 | 1.012, 1.006 | 1.047, 0.994 | 1.49, 1.51 | 1.48, 1.51 |
+| 768 × 768 | `LUNN` | `Fast` with the profile | no | 18.664, 19.048 | 0.996, 0.988 | 0.929, 1.013 | 1.50, 1.53 | 1.48, 1.50 |
+| 960 × 240 | `LLNN` | `Fast` with the profile | yes | 8.485, 8.538 | 0.786, 0.783 | 0.760, 0.731 | 1.34, 1.35 | 1.05, 1.06 |
+| 960 × 960 | `LLNN` | `Fast` with the profile | yes | 36.314, 37.280 | 0.824, 0.811 | 0.785, 0.766 | 1.55, 1.58 | 1.29, 1.29 |
+| 960 × 960 | `LUNN` | `Fast` with the profile | yes | 36.350, 36.957 | 0.802, 0.789 | 0.752, 0.787 | 1.57, 1.60 | 1.27, 1.27 |
+| 1000 × 250 | `LLNN` | `Fast` with the profile | yes | 9.783, 9.747 | 0.786, 0.784 | 0.786, 0.726 | 1.39, 1.38 | 1.09, 1.09 |
+| 1000 × 1000 | `LLNN` | `Fast` with the profile | yes | 41.961, 41.457 | 0.808, 0.819 | 0.728, 0.755 | 1.60, 1.57 | 1.29, 1.30 |
+| 1000 × 1000 | `LUNN` | `Fast` with the profile | yes | 41.538, 41.985 | 0.784, 0.768 | 0.785, 0.780 | 1.62, 1.62 | 1.25, 1.24 |
+| 1000 × 4000 | `LLNN` | `Fast` with the profile | yes | 172.790, 174.060 | 0.820, 0.809 | 0.778, 0.726 | 1.71, 1.72 | 1.40, 1.40 |
+| 1024 × 256 | `LLNN` | `Fast` with the profile | yes | 10.435, 10.564 | 0.786, 0.777 | 0.784, 0.776 | 1.36, 1.38 | 1.07, 1.07 |
+| 1024 × 1024 | `LLNN` | `Fast` with the profile | yes | 44.900, 45.366 | 0.815, 0.806 | 0.755, 0.767 | 1.56, 1.59 | 1.28, 1.29 |
+| 1024 × 1024 | `LUNN` | `Fast` with the profile | yes | 44.542, 44.381 | 0.793, 0.798 | 0.758, 0.739 | 1.58, 1.58 | 1.27, 1.26 |
+
+### Tile of `Fast` with a measured profile
+
+The time of `Fast` with the profile of the table under the label
+`:measured` over that of `Fast` with the profile of the table, per
+process, for left products with `op(A) = A`.
+
+| Type | Flags | Order | Before, one caller | Before, 8 callers | After, one caller | After, 8 callers | After, with a workspace, 8 callers |
+|:--|:--|--:|:--|:--|:--|:--|:--|
+| ComplexF32 | `LLNN` | 32 | 1.005, 1.004 | 0.998, 0.999 | 1.004, 1.002 | 0.993, 0.993 | 0.997, 1.000 |
+| ComplexF32 | `LLNN` | 64 | 1.010, 1.002 | 0.999, 0.999 | 1.007, 0.996 | 0.997, 0.996 | 1.002, 0.996 |
+| ComplexF32 | `LLNN` | 96 | 1.050, 1.030 | 1.029, 1.033 | 1.004, 0.998 | 1.001, 1.000 | 1.001, 1.000 |
+| ComplexF32 | `LLNN` | 128 | 1.063, 1.068 | 1.050, 1.046 | 1.003, 1.000 | 1.004, 1.005 | 1.001, 1.000 |
+| ComplexF32 | `LLNN` | 240 | 1.094, 1.084 | 1.077, 1.082 | 0.977, 1.039 | 1.000, 0.999 | 0.997, 0.999 |
+| ComplexF32 | `LLNN` | 256 | 1.139, 1.131 | 1.121, 1.123 | 0.998, 0.964 | 1.000, 0.994 | 1.000, 0.992 |
+| ComplexF32 | `LLNN` | 320 | 1.164, 1.174 | 1.126, 1.127 | 0.958, 1.037 | 1.002, 0.998 | 0.994, 0.992 |
+| ComplexF32 | `LLNN` | 480 | 1.130, 1.139 | 1.146, 1.123 | 0.999, 0.997 | 0.993, 1.000 | 0.999, 1.010 |
+| ComplexF32 | `LLNN` | 512 | 1.133, 1.159 | 1.149, 1.158 | 1.056, 0.955 | 1.024, 0.982 | 1.010, 0.989 |
+| ComplexF32 | `LLNN` | 960 | 1.111, 1.167 | 1.093, 1.112 | 0.976, 0.953 | 0.997, 1.008 | 1.003, 1.010 |
+| ComplexF32 | `LUNN` | 32 | 0.998, 1.011 | 0.999, 1.003 | 0.999, 0.997 | 1.002, 1.001 | 1.010, 1.011 |
+| ComplexF32 | `LUNN` | 64 | 1.007, 0.987 | 1.005, 1.002 | 1.001, 0.995 | 0.996, 1.000 | 1.001, 0.995 |
+| ComplexF32 | `LUNN` | 96 | 1.027, 1.008 | 1.020, 1.018 | 1.004, 1.000 | 1.002, 0.999 | 0.999, 0.998 |
+| ComplexF32 | `LUNN` | 128 | 1.056, 1.042 | 1.041, 1.037 | 0.990, 0.971 | 1.001, 0.998 | 0.994, 0.998 |
+| ComplexF32 | `LUNN` | 240 | 1.103, 1.125 | 1.100, 1.096 | 1.044, 1.020 | 0.999, 1.001 | 0.998, 0.997 |
+| ComplexF32 | `LUNN` | 256 | 1.115, 1.102 | 1.119, 1.115 | 0.976, 0.951 | 0.999, 1.003 | 0.998, 0.998 |
+| ComplexF32 | `LUNN` | 320 | 1.161, 1.169 | 1.118, 1.127 | 1.006, 1.003 | 0.996, 1.002 | 0.997, 0.999 |
+| ComplexF32 | `LUNN` | 480 | 1.121, 1.131 | 1.139, 1.127 | 1.005, 1.001 | 0.994, 0.991 | 1.005, 1.003 |
+| ComplexF32 | `LUNN` | 512 | 1.118, 1.141 | 1.126, 1.140 | 1.001, 0.974 | 1.006, 1.010 | 1.013, 0.999 |
+| ComplexF32 | `LUNN` | 960 | 1.167, 1.158 | 1.101, 1.099 | 0.962, 0.952 | 0.998, 1.005 | 1.012, 1.005 |
+| ComplexF64 | `LLNN` | 32 | 1.060, 1.046 | 1.039, 1.031 | 0.984, 0.990 | 0.999, 0.993 | 1.005, 1.005 |
+| ComplexF64 | `LLNN` | 64 | 1.052, 1.040 | 1.066, 1.056 | 0.998, 1.000 | 1.000, 1.000 | 0.996, 0.998 |
+| ComplexF64 | `LLNN` | 96 | 1.129, 1.132 | 1.131, 1.123 | 1.001, 1.003 | 0.996, 1.003 | 0.998, 1.003 |
+| ComplexF64 | `LLNN` | 128 | 1.151, 1.138 | 1.149, 1.156 | 1.013, 1.005 | 0.998, 1.002 | 0.998, 1.003 |
+| ComplexF64 | `LLNN` | 240 | 1.114, 1.160 | 1.166, 1.164 | 1.019, 1.051 | 1.002, 1.000 | 0.997, 0.994 |
+| ComplexF64 | `LLNN` | 256 | 1.202, 1.163 | 1.166, 1.182 | 1.018, 0.990 | 0.998, 1.004 | 1.002, 1.006 |
+| ComplexF64 | `LLNN` | 320 | 1.174, 1.201 | 1.169, 1.168 | 1.012, 0.968 | 0.976, 0.997 | 0.999, 0.989 |
+| ComplexF64 | `LLNN` | 480 | 1.172, 1.054 | 1.148, 1.145 | 0.996, 0.976 | 1.014, 1.005 | 1.021, 1.004 |
+| ComplexF64 | `LLNN` | 512 | 1.233, 1.250 | 1.193, 1.178 | 0.976, 1.048 | 1.039, 1.000 | 1.030, 1.012 |
+| ComplexF64 | `LLNN` | 960 | 1.158, 1.181 | 1.123, 1.128 | 1.012, 1.039 | 1.008, 0.996 | 1.010, 1.001 |
+| ComplexF64 | `LUNN` | 32 | 1.048, 1.082 | 1.052, 1.055 | 0.991, 0.995 | 1.002, 0.994 | 1.010, 0.998 |
+| ComplexF64 | `LUNN` | 64 | 1.068, 1.080 | 1.077, 1.084 | 1.005, 1.004 | 1.000, 1.007 | 0.997, 1.003 |
+| ComplexF64 | `LUNN` | 96 | 1.112, 1.140 | 1.147, 1.143 | 0.967, 0.977 | 0.998, 0.997 | 0.999, 0.996 |
+| ComplexF64 | `LUNN` | 128 | 1.153, 1.125 | 1.148, 1.139 | 0.998, 0.964 | 0.997, 0.997 | 0.998, 1.001 |
+| ComplexF64 | `LUNN` | 240 | 1.222, 1.197 | 1.168, 1.167 | 1.005, 1.018 | 1.005, 1.010 | 1.007, 1.008 |
+| ComplexF64 | `LUNN` | 256 | 1.216, 1.173 | 1.176, 1.177 | 0.958, 1.009 | 1.005, 1.011 | 0.993, 1.001 |
+| ComplexF64 | `LUNN` | 320 | 1.213, 1.199 | 1.176, 1.172 | 0.986, 1.011 | 1.002, 0.999 | 1.002, 0.994 |
+| ComplexF64 | `LUNN` | 480 | 1.231, 1.233 | 1.143, 1.151 | 1.021, 0.999 | 1.003, 0.995 | 0.999, 0.979 |
+| ComplexF64 | `LUNN` | 512 | 1.201, 1.174 | 1.188, 1.190 | 0.961, 0.981 | 0.977, 1.005 | 1.001, 1.011 |
+| ComplexF64 | `LUNN` | 960 | 1.216, 1.171 | 1.100, 1.114 | 1.012, 0.971 | 1.003, 0.999 | 1.007, 1.010 |
+
+### Routes of both sides
+
+After over before for the mode `routes`, by the least and by the median
+of the four processes of a tree. A cell has another route in the tree
+after when the rule of this section packs it; the outputs of all cells
+are equal in both trees.
+
+| Variant | Callers | Cells of the same route | Geometric mean | Least | Largest | Above 1.03 | Above 1.02 | Geometric mean of the medians | Cells of another route | Their least | Their largest |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `BySize` | 1 | 106 | 1.001 | 0.936 | 1.103 | 6 | 11 | 1.003 | 14 | 0.565 | 0.711 |
+| `BySize` | 8 | 106 | 1.000 | 0.951 | 1.040 | 4 | 8 | 1.000 | 14 | 0.467 | 0.811 |
+| `Fast` with the profile | 1 | 106 | 1.000 | 0.903 | 1.090 | 8 | 10 | 1.003 | 14 | 0.556 | 0.770 |
+| `Fast` with the profile | 8 | 106 | 1.000 | 0.919 | 1.027 | 0 | 1 | 1.000 | 14 | 0.473 | 0.806 |
+| `Fast()` | 1 | 120 | 1.002 | 0.934 | 1.129 | 7 | 12 | 1.003 | 0 | – | – |
+| `Fast()` | 8 | 120 | 1.002 | 0.964 | 1.040 | 3 | 7 | 1.001 | 0 | – | – |
+
+### Cells above 1.02 of left TRMM
+
+The cells of the same route that were above 1.03 by the least of the
+first processes, timed again in six processes per tree: the tree before
+and the tree after alternating, both from copies of the trees at paths of
+equal length, each with a depot of its own for its image, and with the
+same environment variables. Every cell above 1.02 by the least of the six
+processes, with the ratio of the medians and the time of each process.
+The first table holds the mode `routes` and the second the mode `packs`.
+
+| Type | Flags | Shape | Variant | Callers | By the least | By the median | Before (ms) | After (ms) |
+|:--|:--|:--|:--|--:|--:|--:|:--|:--|
+| ComplexF32 | `LLNN` | 512 × 512 | `BySize` | 1 | 1.042 | 1.045 | 4.766, 5.114, 4.941, 5.151, 5.196, 4.992 | 5.301, 5.172, 5.320, 5.287, 5.279, 4.966 |
+| ComplexF32 | `LLNN` | 1024 × 1024 | `Fast()` | 1 | 1.050 | 0.949 | 34.480, 37.095, 32.317, 36.612, 37.219, 36.719 | 37.200, 34.323, 34.026, 35.243, 33.928, 37.449 |
+| ComplexF32 | `LLNN` | 1024 × 1024 | `Fast()` | 8 | 1.054 | 1.024 | 46.042, 46.126, 43.780, 45.127, 45.075, 45.319 | 46.218, 46.602, 46.296, 46.670, 46.337, 46.166 |
+| ComplexF32 | `RLTN` | 512 × 512 | `Fast()` | 1 | 1.025 | 0.989 | 5.791, 5.790, 5.401, 5.182, 5.793, 5.403 | 5.745, 5.776, 5.779, 5.311, 5.324, 5.314 |
+| ComplexF64 | `LLNN` | 512 × 512 | `Fast` with the profile | 1 | 1.031 | 0.984 | 9.708, 9.156, 9.744, 9.711, 9.753, 9.642 | 9.459, 9.522, 9.662, 9.584, 9.651, 9.443 |
+| ComplexF64 | `LUCU` | 1024 × 1024 | `Fast()` | 1 | 1.060 | 1.038 | 104.460, 105.053, 96.397, 102.850, 97.035, 95.206 | 100.958, 102.364, 105.382, 103.742, 103.795, 104.179 |
+| ComplexF64 | `RLNN` | 64 × 64 | `BySize` | 1 | 1.034 | 1.029 | 0.0140, 0.0145, 0.0141, 0.0140, 0.0140, 0.0144 | 0.0148, 0.0144, 0.0145, 0.0144, 0.0144, 0.0145 |
+| ComplexF64 | `RLNN` | 64 × 64 | `Fast` with the profile | 1 | 1.029 | 1.034 | 0.0140, 0.0140, 0.0141, 0.0140, 0.0141, 0.0144 | 0.0146, 0.0147, 0.0145, 0.0145, 0.0145, 0.0147 |
+| ComplexF64 | `RLNN` | 64 × 64 | `Fast()` | 1 | 1.031 | 1.027 | 0.0141, 0.0141, 0.0141, 0.0140, 0.0144, 0.0141 | 0.0144, 0.0147, 0.0145, 0.0145, 0.0145, 0.0144 |
+| ComplexF64 | `RLNN` | 64 × 64 | `BySize` | 8 | 1.029 | 1.027 | 0.0149, 0.0148, 0.0148, 0.0148, 0.0149, 0.0148 | 0.0152, 0.0153, 0.0152, 0.0152, 0.0152, 0.0153 |
+| ComplexF64 | `RLNN` | 64 × 64 | `Fast` with the profile | 8 | 1.025 | 1.027 | 0.0149, 0.0149, 0.0148, 0.0149, 0.0149, 0.0149 | 0.0153, 0.0153, 0.0152, 0.0153, 0.0153, 0.0153 |
+| ComplexF64 | `RLNN` | 64 × 64 | `Fast()` | 8 | 1.022 | 1.030 | 0.0148, 0.0149, 0.0149, 0.0148, 0.0148, 0.0149 | 0.0153, 0.0153, 0.0153, 0.0152, 0.0153, 0.0152 |
+| ComplexF64 | `RLTN` | 256 × 256 | `Fast()` | 8 | 1.027 | 1.000 | 1.581, 1.657, 1.618, 1.600, 1.531, 1.632 | 1.612, 1.607, 1.572, 1.626, 1.621, 1.572 |
+| Float32 | `RLNN` | 512 × 512 | `Fast` with the profile | 1 | 1.453 | 1.017 | 1.1542, 1.1366, 0.7362, 1.1009, 1.2180, 1.0300 | 1.0767, 1.1272, 1.1477, 1.2376, 1.0695, 1.2265 |
+| Float32 | `RLNN` | 512 × 512 | `BySize` | 8 | 1.033 | 0.958 | 1.492, 1.420, 1.459, 1.321, 1.481, 1.445 | 1.420, 1.384, 1.364, 1.376, 1.398, 1.398 |
+| Float32 | `RLNN` | 512 × 512 | `Fast` with the profile | 8 | 1.040 | 0.993 | 1.435, 1.423, 1.310, 1.375, 1.480, 1.384 | 1.401, 1.441, 1.362, 1.593, 1.367, 1.386 |
+| Float64 | `RLNN` | 128 × 128 | `Fast()` | 8 | 1.054 | 1.017 | 0.0284, 0.0291, 0.0299, 0.0281, 0.0297, 0.0294 | 0.0299, 0.0296, 0.0299, 0.0297, 0.0296, 0.0298 |
+| Float64 | `RLNN` | 256 × 256 | `Fast` with the profile | 1 | 1.046 | 0.973 | 0.2142, 0.1929, 0.2132, 0.2021, 0.1835, 0.1969 | 0.2232, 0.1934, 0.1930, 0.1920, 0.1951, 0.1948 |
+
+126 cells, 18 above 1.02 and 12 above 1.03 by the least.
+
+| Type | Flags | Shape | Variant | Callers | By the least | By the median | Before (ms) | After (ms) |
+|:--|:--|:--|:--|--:|--:|--:|:--|:--|
+| ComplexF32 | `LLNN` | 512 × 512 | `BySize` | 1 | 1.035 | 1.046 | 5.005, 4.991, 4.965, 4.958, 4.679, 5.001 | 5.155, 5.262, 5.294, 4.939, 5.288, 4.843 |
+| ComplexF32 | `LLNN` | 512 × 512 | `Fast` with the profile | 1 | 1.027 | 1.000 | 4.565, 4.576, 4.364, 4.535, 4.267, 4.574 | 4.606, 4.619, 4.587, 4.384, 4.410, 4.512 |
+
+24 cells, 2 above 1.02 and 1 above 1.03 by the least.
+
+The right product of ComplexF64 with `op(A) = A` of order 64 is the one
+cell above 1.02 with every algorithm and with 1 and 8 callers. Its kernel
+has the same instructions in both images. `trmm_right_code.jl` prints the
+native code of the path in the image of a tree: `trmm_right!` of the default
+`Vectorized{8,2}` on the operands of the call has 1047 instruction lines
+with one hash in the tree before and in the tree after, and `trmm_arrays!`
+of that algorithm is equal as well. `trmm_checked!` has 1 instruction line
+more after for `Vectorized` and 11 more for the `BySize`, and `trmm_arrays!`
+of the `BySize` 16 more, the test of the tile on the left side, each with
+the same number of calls as before. The address of the kernel in the image is 32 modulo
+64 before and 16 after, and that of the transposed kernel 48 and 32. In a
+second measurement of two processes per tree (`trmm_check.jl`, mode
+`guard`) the cell took 1.022 to 1.054 of the time before with the three
+algorithms, 14.0 to 14.1 µs before and 14.4 to 14.8 µs after with one
+caller. The upper product of the same order, which runs the same entry and
+the same compiled kernel with another value of one argument, took 0.963 to
+1.000 in the same processes, and the transposed lower product 0.961 to
+0.996. The cell therefore follows the place of the loop of the lower
+product in the image and not the code of the changes.
+
+### Right products of Float32
+
+The tree after, two processes: the least and the largest ratio of the
+packed driver of the profile to the unpacked route over the processes and
+the four placements, and the times over that of MKL at the first
+placement per process.
+
+| Shape | Flags | Packed / unpacked, 8 callers | Packed / unpacked, one caller | Unpacked × MKL, 8 callers | Packed × MKL, 8 callers |
+|:--|:--|:--|:--|:--|:--|
+| 384 × 384 | `RLNN` | 0.860 to 0.995 | 0.845 to 1.067 | 0.89, 0.89 | 0.87, 0.86 |
+| 384 × 384 | `RUNN` | 0.971 to 1.091 | 0.900 to 1.134 | 0.93, 0.95 | 1.01, 1.02 |
+| 448 × 448 | `RLNN` | 0.879 to 0.991 | 0.793 to 1.031 | 1.07, 1.06 | 1.02, 1.02 |
+| 448 × 448 | `RUNN` | 0.923 to 1.047 | 0.845 to 1.044 | 0.82, 1.08 | 0.81, 1.11 |
+| 480 × 480 | `RLNN` | 0.874 to 0.980 | 0.842 to 1.077 | 1.09, 1.08 | 1.03, 1.04 |
+| 480 × 480 | `RUNN` | 0.921 to 1.031 | 0.850 to 1.058 | 1.12, 1.10 | 1.12, 1.12 |
+| 500 × 500 | `RLNN` | 0.691 to 0.825 | 0.688 to 0.793 | 1.29, 1.27 | 1.04, 1.03 |
+| 500 × 500 | `RUNN` | 0.751 to 0.833 | 0.723 to 0.782 | 1.34, 1.35 | 1.11, 1.08 |
+| 512 × 512 | `RLNN` | 0.691 to 0.974 | 0.683 to 1.034 | 1.41, 1.43 | 1.01, 0.99 |
+| 512 × 512 | `RUNN` | 0.693 to 1.332 | 0.664 to 1.047 | 1.21, 1.40 | 0.84, 1.06 |
+| 544 × 544 | `RLNN` | 0.867 to 0.941 | 0.783 to 1.044 | 1.08, 1.06 | 1.00, 0.99 |
+| 544 × 544 | `RUNN` | 0.887 to 1.003 | 0.865 to 1.014 | 1.15, 1.13 | 1.09, 1.09 |
+| 576 × 576 | `RLNN` | 0.826 to 0.943 | 0.825 to 0.976 | 1.05, 1.06 | 0.96, 0.95 |
+| 576 × 576 | `RUNN` | 0.885 to 0.985 | 0.777 to 1.014 | 1.09, 1.12 | 1.04, 1.08 |
+| 640 × 640 | `RLNN` | 0.820 to 0.940 | 0.784 to 0.979 | 1.00, 1.00 | 0.92, 0.91 |
+| 640 × 640 | `RUNN` | 0.859 to 0.987 | 0.817 to 0.990 | 1.08, 1.10 | 1.00, 1.03 |
+| 704 × 704 | `RLNN` | 0.827 to 0.947 | 0.728 to 0.953 | 1.01, 1.02 | 0.94, 0.92 |
+| 704 × 704 | `RUNN` | 0.839 to 0.963 | 0.726 to 0.930 | 1.06, 1.06 | 0.97, 0.97 |
+| 768 × 768 | `RLNN` | 0.291 to 0.931 | 0.337 to 0.910 | 1.02, 1.04 | 0.95, 0.94 |
+| 768 × 768 | `RUNN` | 0.294 to 0.912 | 0.334 to 0.916 | 1.07, 1.11 | 0.98, 0.99 |
+| 896 × 896 | `RLNN` | 0.742 to 0.865 | 0.633 to 0.823 | 1.14, 1.16 | 0.98, 0.97 |
+| 896 × 896 | `RUNN` | 0.733 to 0.834 | 0.659 to 0.789 | 1.32, 1.30 | 1.05, 1.04 |
+| 960 × 960 | `RLNN` | 0.701 to 0.796 | 0.644 to 0.777 | 1.26, 1.27 | 0.96, 1.00 |
+| 960 × 960 | `RUNN` | 0.712 to 0.814 | 0.576 to 0.772 | 1.39, 1.36 | 1.07, 1.06 |
+| 1000 × 1000 | `RLNN` | 0.632 to 0.757 | 0.540 to 0.759 | 1.48, 1.50 | 0.99, 1.01 |
+| 1000 × 1000 | `RUNN` | 0.648 to 0.767 | 0.553 to 0.743 | 1.63, 1.62 | 1.05, 1.06 |
+| 256 × 384 | `RLNN` | 0.907 to 1.073 | 0.895 to 1.173 | 0.84, 0.84 | 0.88, 0.88 |
+| 256 × 448 | `RLNN` | 0.897 to 1.095 | 0.867 to 1.185 | 0.96, 0.97 | 1.06, 1.05 |
+| 256 × 480 | `RLNN` | 0.828 to 1.126 | 0.756 to 1.097 | 0.96, 0.95 | 1.06, 1.05 |
+| 256 × 500 | `RLNN` | 0.804 to 1.160 | 0.738 to 1.094 | 0.94, 0.92 | 1.06, 1.06 |
+| 256 × 512 | `RLNN` | 0.725 to 1.145 | 0.693 to 1.087 | 0.95, 0.96 | 1.06, 1.07 |
+| 256 × 544 | `RLNN` | 0.737 to 1.147 | 0.703 to 1.187 | 0.95, 0.93 | 1.06, 1.06 |
+| 256 × 576 | `RLNN` | 0.693 to 1.530 | 0.736 to 1.169 | 0.71, 0.95 | 1.08, 1.04 |
+| 256 × 640 | `RLNN` | 0.581 to 1.098 | 0.613 to 1.212 | 0.95, 0.99 | 1.03, 1.04 |
+| 256 × 704 | `RLNN` | 0.529 to 1.060 | 0.548 to 1.170 | 1.04, 0.97 | 1.02, 1.02 |
+| 256 × 768 | `RLNN` | 0.486 to 1.054 | 0.532 to 1.127 | 1.03, 1.00 | 1.03, 1.02 |
+| 256 × 896 | `RLNN` | 0.409 to 0.988 | 0.466 to 1.025 | 1.07, 1.09 | 1.06, 1.03 |
+| 256 × 960 | `RLNN` | 0.388 to 0.856 | 0.415 to 0.914 | 1.27, 1.24 | 1.07, 1.06 |
+| 256 × 1000 | `RLNN` | 0.382 to 0.813 | 0.406 to 0.853 | 1.35, 1.47 | 1.10, 1.13 |
+| 384 × 448 | `RLNN` | 0.902 to 1.016 | 0.841 to 1.067 | 0.77, 1.08 | 0.78, 1.06 |
+| 384 × 480 | `RLNN` | 0.892 to 1.011 | 0.836 to 1.052 | 1.09, 1.06 | 1.07, 1.07 |
+| 384 × 500 | `RLNN` | 0.902 to 1.027 | 0.826 to 1.084 | 1.10, 1.08 | 1.10, 1.07 |
+| 384 × 512 | `RLNN` | 0.901 to 1.004 | 0.853 to 1.031 | 1.09, 1.08 | 1.08, 1.07 |
+| 384 × 544 | `RLNN` | 0.878 to 1.005 | 0.839 to 1.089 | 1.05, 1.10 | 1.06, 1.07 |
+| 384 × 576 | `RLNN` | 0.664 to 0.989 | 0.899 to 1.081 | 1.14, 1.09 | 1.10, 1.04 |
+| 384 × 640 | `RLNN` | 0.848 to 0.982 | 0.803 to 0.995 | 1.08, 1.07 | 1.00, 1.00 |
+| 384 × 704 | `RLNN` | 0.839 to 0.976 | 0.776 to 0.991 | 1.09, 1.09 | 0.99, 0.99 |
+| 384 × 768 | `RLNN` | 0.814 to 1.005 | 0.768 to 0.999 | 1.10, 1.15 | 0.95, 1.01 |
+| 384 × 896 | `RLNN` | 0.755 to 0.933 | 0.707 to 0.880 | 1.22, 1.25 | 1.01, 1.02 |
+| 384 × 960 | `RLNN` | 0.719 to 0.889 | 0.710 to 0.847 | 1.36, 1.34 | 1.04, 1.05 |
+| 384 × 1000 | `RLNN` | 0.679 to 0.875 | 0.676 to 0.827 | 1.42, 1.44 | 1.09, 1.05 |
+
+### Callers with one flag of left TRMM
+
+`trmm!` checks its workspace before it reads the flag of `op(A)`, so
+`trmm_workspace_size` holds the bytes of every flag. `trtri!`, `potri!`
+and the split congruence call the left product with `op(A) = A` only. Each
+sizes that product by the internal query of the flag, which is zero where
+no product with `op(A) = A` packs, and then calls `trmm!` without the
+workspace, which takes the same unpacked route. The bytes of three trees,
+with `p = gemm_profile(T, :avx512)`: the tree before the changes, the
+source of the three changes with these callers sized by the bound of
+`trmm!` (`bound`), and the tree of this record (`flag`).
+
+| Query | Before | Bound | Flag |
+|:--|--:|--:|--:|
+| `trtri_workspace_size(ComplexF32, 256, Fast(p))` | 234685 | 433341 | 234685 |
+| `trtri_workspace_size(ComplexF32, 1000, Fast(p))` | 234685 | 565437 | 234685 |
+| `potri_workspace_size(ComplexF32, 256, Fast(p))` | 234685 | 433341 | 234685 |
+| `trtri_workspace_size(ComplexF64, 1000, Fast(p))` | 272573 | 272573 | 272573 |
+| `sycong_workspace_size(ComplexF64, 'C', 520, 260, Fast(p))` | 7964412 | 8038203 | 7964412 |
+| `sycong_workspace_size(ComplexF64, 'C', 1000, 500, Fast(p))` | 26457852 | 26531643 | 26531643 |
+| `sycong_workspace_size(ComplexF32, 'C', 1000, 500, Fast(p))` | 13425660 | 13462587 | 13462587 |
+| `trmm_workspace_size(ComplexF64, 'L', 512, 512, p.bysize)` | 0 | 2580669 | 2580669 |
+
+At orders 200 to 2100 of the four BLAS types, with `Fast()`, `Fast(p)`,
+the same profile under another label and `Blocked` of 64 to 300 columns
+with the `BySize` panel or with `Fast(p)` in every role, the queries of
+`trtri!` and of `potri!` (352 values each) are those before the changes,
+as are those of `hegst!` (512 values) and of the pullbacks of the
+factorizations, inverses, solves and `trmm!` (160 cases). The queries of
+the congruence with `A` of these orders and half as many columns differ in
+8 of 320 values: the conjugate-transposed product of orders 1000 and 1300
+under `Fast` with the profile of either label, whose left product with
+`op(A) = A` packs by the tile.
+The test item "trmm!: the callers of one flag of op(A) at the orders at
+which their products pack" calls each of these callers with the bytes of
+its query, compares the bits with those of a larger workspace and requires
+an error with one byte less.
+
+`trmm_check.jl`, mode `inverses`, times `trtri!` and `potri!` of both
+triangles at orders 256 and 1000 with the workspace of the query, two
+processes per tree, 1 and 8 callers. The times of a cell are those of the
+two processes, the ratios are flag over bound by process, and the rows are
+those of `Fast` with the profile. The outputs have the same digests in the
+two trees in all 64 cells.
+
+| Type | Kernel | Order | Callers | Bound (ms) | Flag (ms) | Ratio | Bytes, bound | Bytes, flag |
+|:--|:--|--:|--:|:--|:--|:--|--:|--:|
+| ComplexF32 | `potri!` `L` | 256 | 1 | 0.497, 0.496 | 0.505, 0.499 | 1.015, 1.006 | 433341 | 234685 |
+| ComplexF32 | `potri!` `L` | 256 | 8 | 0.523, 0.524 | 0.522, 0.522 | 0.999, 0.996 | 433341 | 234685 |
+| ComplexF32 | `potri!` `L` | 1000 | 1 | 23.385, 23.425 | 22.463, 22.452 | 0.961, 0.958 | 1446014 | 1446014 |
+| ComplexF32 | `potri!` `L` | 1000 | 8 | 29.527, 28.788 | 28.718, 28.955 | 0.973, 1.006 | 1446014 | 1446014 |
+| ComplexF32 | `potri!` `U` | 256 | 1 | 0.406, 0.409 | 0.405, 0.406 | 0.996, 0.992 | 433341 | 234685 |
+| ComplexF32 | `potri!` `U` | 256 | 8 | 0.430, 0.427 | 0.429, 0.429 | 0.996, 1.006 | 433341 | 234685 |
+| ComplexF32 | `potri!` `U` | 1000 | 1 | 21.081, 21.002 | 21.188, 22.447 | 1.005, 1.069 | 1446014 | 1446014 |
+| ComplexF32 | `potri!` `U` | 1000 | 8 | 27.942, 26.455 | 26.815, 26.689 | 0.960, 1.009 | 1446014 | 1446014 |
+| ComplexF32 | `trtri!` `L` | 256 | 1 | 0.224, 0.223 | 0.223, 0.224 | 0.995, 1.002 | 433341 | 234685 |
+| ComplexF32 | `trtri!` `L` | 256 | 8 | 0.243, 0.243 | 0.242, 0.244 | 0.993, 1.004 | 433341 | 234685 |
+| ComplexF32 | `trtri!` `L` | 1000 | 1 | 12.592, 12.567 | 12.538, 12.556 | 0.996, 0.999 | 565437 | 234685 |
+| ComplexF32 | `trtri!` `L` | 1000 | 8 | 16.924, 16.796 | 15.482, 15.501 | 0.915, 0.923 | 565437 | 234685 |
+| ComplexF32 | `trtri!` `U` | 256 | 1 | 0.230, 0.235 | 0.230, 0.226 | 1.000, 0.961 | 433341 | 234685 |
+| ComplexF32 | `trtri!` `U` | 256 | 8 | 0.242, 0.240 | 0.242, 0.241 | 1.000, 1.004 | 433341 | 234685 |
+| ComplexF32 | `trtri!` `U` | 1000 | 1 | 12.348, 11.417 | 11.999, 11.830 | 0.972, 1.036 | 565437 | 234685 |
+| ComplexF32 | `trtri!` `U` | 1000 | 8 | 15.676, 15.251 | 16.474, 15.821 | 1.051, 1.037 | 565437 | 234685 |
+| ComplexF64 | `potri!` `L` | 256 | 1 | 0.828, 0.871 | 0.837, 0.825 | 1.011, 0.947 | 399486 | 399486 |
+| ComplexF64 | `potri!` `L` | 256 | 8 | 0.917, 0.919 | 0.911, 0.915 | 0.994, 0.996 | 399486 | 399486 |
+| ComplexF64 | `potri!` `L` | 1000 | 1 | 46.308, 45.568 | 48.457, 45.475 | 1.046, 0.998 | 2891902 | 2891902 |
+| ComplexF64 | `potri!` `L` | 1000 | 8 | 65.114, 64.744 | 65.079, 66.176 | 0.999, 1.022 | 2891902 | 2891902 |
+| ComplexF64 | `potri!` `U` | 256 | 1 | 0.773, 0.787 | 0.791, 0.782 | 1.023, 0.994 | 399486 | 399486 |
+| ComplexF64 | `potri!` `U` | 256 | 8 | 0.855, 0.850 | 0.856, 0.863 | 1.001, 1.015 | 399486 | 399486 |
+| ComplexF64 | `potri!` `U` | 1000 | 1 | 44.089, 42.825 | 44.049, 42.883 | 0.999, 1.001 | 2891902 | 2891902 |
+| ComplexF64 | `potri!` `U` | 1000 | 8 | 63.636, 62.387 | 61.807, 61.870 | 0.971, 0.992 | 2891902 | 2891902 |
+| ComplexF64 | `trtri!` `L` | 256 | 1 | 0.422, 0.424 | 0.425, 0.423 | 1.007, 0.998 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `L` | 256 | 8 | 0.465, 0.466 | 0.464, 0.457 | 0.998, 0.982 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `L` | 1000 | 1 | 28.034, 26.116 | 26.307, 28.472 | 0.938, 1.090 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `L` | 1000 | 8 | 36.737, 36.434 | 37.257, 36.695 | 1.014, 1.007 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `U` | 256 | 1 | 0.447, 0.448 | 0.430, 0.426 | 0.962, 0.952 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `U` | 256 | 8 | 0.469, 0.469 | 0.468, 0.467 | 0.999, 0.995 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `U` | 1000 | 1 | 26.315, 26.240 | 26.329, 26.330 | 1.001, 1.003 | 272573 | 272573 |
+| ComplexF64 | `trtri!` `U` | 1000 | 8 | 38.373, 37.116 | 37.301, 37.357 | 0.972, 1.006 | 272573 | 272573 |
+
+The geometric means of the ratios by the least of the two processes are
+0.997 with 1 caller and 0.997 with 8 callers for `Fast` with the profile
+(0.953 to 1.036 and 0.922 to 1.037 over 16 cells each) and 0.999 and 1.001
+for `Fast()` (0.974 to 1.033 and 0.995 to 1.007). The upper triangle of
+`trtri!` of ComplexF32 at order 1000 with 8 callers is at 1.051 and 1.037
+and the lower one at 0.915 and 0.923; the routes of both are the same in
+the two trees.
+
+The route grid of [Routes of both sides](#routes-of-both-sides), two
+processes per tree, has the same digests and bytes in all 720 cells of the
+two trees. The geometric means of flag over bound by the least of the two
+processes, over 120 cells each:
+
+| Variant | 1 caller | 8 callers |
+|:--|:--|:--|
+| `Fast()` | 1.002 (0.914 to 1.109) | 1.000 (0.951 to 1.062) |
+| `Fast` with the profile | 1.001 (0.851 to 1.116) | 0.998 (0.961 to 1.086) |
+| `BySize` | 0.997 (0.910 to 1.083) | 0.998 (0.945 to 1.026) |
+
+15 cells are above 1.03 and 7 below 0.97 in each of the four pairings of a
+process of one tree with a process of the other. The source of `trmm!`
+and of its drivers is the same in the two trees. Two of these cells
+against the processes of the comparison above:
+
+- Float64 `LUTU` of order 64, `Fast` with the profile, 1 caller: 6.67 to
+  6.80 µs in the build of the bound and 7.29 to 7.50 µs in the build of
+  the flag (1.08 to 1.11); the four processes of each tree of the
+  comparison above have 7.28 to 7.41 µs before and 7.32 to 7.58 µs after
+  the three changes. The build of the bound is the one that differs.
+- ComplexF64 `LLNN` of order 1024, `Fast()`, 1 caller: 73.9 to 79.7 ms
+  with the bound and 81.9 to 82.5 ms with the flag (1.09 to 1.11); the
+  processes of the comparison above hold both levels in each tree, 73.3
+  to 76.8 ms in one process of four and 81.2 to 83.8 ms in the others
+  ([Levels of a cell by process](#levels-of-a-cell-by-process)).
+
+### Image, load and first calls of left TRMM
+
+The two processes of a tree and type: the image in bytes, the times in
+seconds.
+
+| Type | Quantity | Before | After |
+|:--|:--|:--|:--|
+| ComplexF32 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| ComplexF32 | load (s) | 0.937, 0.949 | 0.939, 0.939 |
+| ComplexF32 | first calls with `Fast()` (s) | 0.518, 0.516 | 0.519, 0.464 |
+| ComplexF32 | first calls with `Fast` and the profile (s) | 6.05, 6.06 | 6.10, 6.12 |
+| ComplexF64 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| ComplexF64 | load (s) | 0.938, 0.937 | 0.967, 0.939 |
+| ComplexF64 | first calls with `Fast()` (s) | 0.490, 0.545 | 0.546, 0.545 |
+| ComplexF64 | first calls with `Fast` and the profile (s) | 5.82, 5.79 | 5.85, 5.82 |
+| Float32 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| Float32 | load (s) | 0.937, 0.938 | 0.939, 0.938 |
+| Float32 | first calls with `Fast()` (s) | 0.100, 0.100 | 0.103, 0.103 |
+| Float32 | first calls with `Fast` and the profile (s) | 28.54, 28.58 | 28.42, 28.47 |
+| Float64 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| Float64 | load (s) | 0.934, 0.936 | 0.938, 0.937 |
+| Float64 | first calls with `Fast()` (s) | 0.119, 0.119 | 0.121, 0.121 |
+| Float64 | first calls with `Fast` and the profile (s) | 18.82, 18.81 | 18.85, 18.78 |
+| all four | load (s) | 3.745, 3.760 | 3.783, 3.753 |
+| all four | first calls with `Fast()` (s) | 1.227, 1.280 | 1.288, 1.232 |
+| all four | first calls with `Fast` and the profile (s) | 59.23, 59.24 | 59.22, 59.19 |
+
+With the callers of one flag the image built in place has 677752784 bytes,
+92040 more than after the three changes. Two processes per type give
+loads of 3.784 and 3.766 s over the four types and first calls of 1.233
+and 1.290 s with `Fast()` and of 59.49 and 59.19 s with `Fast` and the
+profile (`trmm_first_call_final.csv`). The native code of the right path
+has the instruction lines and hashes of the tree after
+(`trmm_right_code_final.log`).
+
+### Limits of left TRMM
+
+- One CPU. The orders of `TRMM_LEFT_TILE_PACK` and of the block rule are
+  measured orders of this machine; no order between two measured ones was
+  timed, and the rule packs from the lower one.
+- The rules apply to the first tile of `:avx512` of an element type. The
+  other tiles of the register file, the default tile, `:avx2` and `:neon`
+  were not measured and keep their rules.
+- The block rule was fitted with blocks of 192, 256, 384 and 512 columns.
+  The products with more columns than rows gain more with blocks of 192
+  to 384 columns than with 512; a rule by the least and the largest
+  dimension does not select them without the squares.
+- The fit of the mode `left` held two triangle and flag forms of the
+  transposed products (`LLTN`, `LUCU`) and, for `op(A) = A`, the lower
+  form and at three orders the upper form.
+- With one caller the time of a cell has levels several percent apart,
+  and a process runs on one of them; the least of the processes holds the
+  lower level only when one of them reaches it
+  ([levels](#levels-of-a-cell-by-process)), so the check of six processes
+  does not resolve 2% of one cell.
+- The 2 to 3% of the right product of ComplexF64 with `op(A) = A` at
+  order 64 follow the address of its kernel in the image, whose code is
+  equal in both trees ([cells](#cells-above-102-of-left-trmm)). No build
+  with padding (`bench/placement.jl`) was timed.
+- The second measurement of the block rule has two samples of the route
+  with the rule and one of the route without it in each process.
+- In the repeat both trees ran from copies, whose images are about 2 MB
+  larger than those built in place.
+- The right products were timed at four placements with 12 rounds, with
+  as many rows as the order, 256 and 384, and the upper products with as
+  many rows as the order alone. More rows than the order, the transposed
+  forms and the default packed tile were not timed. Why 500 × 500 gains
+  at every placement and 480 × 480 and 512 × 512 do not was not measured.
+- The time to build the image was not measured.
+
+### Reproduction of left TRMM
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT blocks fit 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT left fit 1 ComplexF64
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT blocks fit 16 Float64 16
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT routes before 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT packs after 1 ComplexF64
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT tile after 1 ComplexF64
+sh bench/results/2026-12-24_xeon_caller_remedies/trmm_run.sh OUT right after 1 Float32
+julia --project=bench bench/results/2026-12-24_xeon_caller_remedies/trmm_first_call.jl after Float64 >> OUT/trmm_first_call_after.csv
+python3 bench/results/2026-12-24_xeon_caller_remedies/trmm_tables.py OUT blocks Float64 512
+python3 bench/results/2026-12-24_xeon_caller_remedies/trmm_tables.py OUT packs ComplexF64 "Fast(table)"
+python3 bench/results/2026-12-24_xeon_caller_remedies/trmm_tables.py OUT routes
+python3 bench/results/2026-12-24_xeon_caller_remedies/trmm_summarize.py OUT blockfit Float64
+JULIA_EXCLUSIVE=1 julia --project=bench -t 8 bench/results/2026-12-24_xeon_caller_remedies/trmm_check.jl blocks OUT/trmm_check_blocks_after_Float64_p1.csv after 1 Float64
+python3 bench/results/2026-12-24_xeon_caller_remedies/trmm_check_ratio.py "Fast table" "Fast plain" OUT/trmm_check_blocks_after_Float64_p1.csv
+julia --project=bench bench/results/2026-12-24_xeon_caller_remedies/trmm_right_code.jl OUT/trmm_right_code_after > OUT/trmm_right_code_after.log
+JULIA_EXCLUSIVE=1 julia --project=bench -t 8 bench/results/2026-12-24_xeon_caller_remedies/trmm_check.jl inverses OUT/trmm_check_inverses_flag_ComplexF64_p1.csv flag 1 ComplexF64
+julia --project=bench bench/results/2026-12-24_xeon_caller_remedies/trmm_first_call.jl final Float64 >> OUT/trmm_first_call_final.csv
+```
+
+`trmm_run.sh` runs one process of one mode and type in the root of the tree
+that its label names, with the bench environment precompiled.
+`trmm_tables.py` prints the tables of this section and `trmm_summarize.py`
+the times of every variant. The data files are
+`trmm_<mode>_<label>_<type>_p<process>.csv` with a log of the same name:
+the modes `blocks` and `left` with the label `fit` (processes 1 and 2, the
+process 16 with 16 callers, the processes 3 to 6 of Float64 at orders 1000
+and 1024, and the label `fitn` for processes of the mode `left` that hold
+the products with `op(A) = A` alone), the modes `routes` (processes 1 to
+4), `packs` and `tile` (processes 1 and 2) with the labels `before` and
+`after`, the mode `right` (processes 1 and 2) with the label `after`, and
+`trmm_first_call_before.csv` and `trmm_first_call_after.csv`. The files of
+the repeat have the same names in the subdirectory `guard`, with the
+processes 1 to 6 of each tree and the tables `trmm_guard_cells_routes.txt`
+and `trmm_guard_cells_packs.txt`. The outputs of `trmm_tables.py` are
+`trmm_blocks_summary_<type>.txt`, `trmm_left_summary_<type>.txt`,
+`trmm_packs_summary_<type>.txt`, `trmm_tile_summary.txt`,
+`trmm_routes_summary.txt`, `trmm_right_summary.txt` and
+`trmm_first_call_summary.txt`. `trmm_check.jl` runs one process of a mode
+of the second measurement with the environment variables of `trmm_run.sh`,
+and `trmm_check_ratio.py` prints the ratios of two of its variants. Its
+data files are `trmm_check_<mode>_<label>_<type>_p<process>.csv` with a
+log of the same name: the modes `blocks` (processes 1 and 2), `blocks768`
+(3 and 4), `packs` and `tile` (1 and 2) and `packs16` (16 callers) with
+the label `after`, and the mode `guard` (1 and 2) with both labels; the
+column `label` of these files holds `ga` for the tree after and `gb` for
+the tree before. `trmm_right_code.jl` writes the native code of the right
+path: `trmm_right_code_before.log`, `trmm_right_code_after.log` and
+`trmm_right_code_final.log`, with the instructions in the directories of
+the same names. The files of
+[Callers with one flag](#callers-with-one-flag-of-left-trmm) are those of
+the mode `inverses` of `trmm_check.jl` and of the mode `routes` (processes
+1 and 2) with the labels `noflag` for the bound and `flag`, and
+`trmm_first_call_final.csv`. The source directory of the tree `flag` is
+that of `f384f56f`; the tree `noflag` holds the same source without the
+query of the flag and its three callers. The logs of these processes name
+the clones that were timed by revision ids of their own.
