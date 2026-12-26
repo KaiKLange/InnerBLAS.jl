@@ -442,11 +442,21 @@ explicit algorithm or an explicit `Fast` choice.
   ComplexF64 `B` of 8 to 31 columns 0.92 to 0.96: measure the orders above
   1536 by type. With 32 and 64 columns and the same block, the packed complex
   left solves of orders 448 to 1024 took 0.59 to 0.96, with and without
-  the blocks of `TRSM_FAST_BLOCK`. The Float32 left squares of orders 960
-  to 1024 keep the solve without blocks, which took 0.92 to 1.16 of the
-  time of the blocks with 8 callers; the blocks are the route of `Fast` for
-  them on a machine whose left solves run on the rows of `B` up to a higher
-  order.
+  the blocks of `TRSM_FAST_BLOCK`. The Float32 left solves of orders 960
+  to 1024 keep the solve without blocks: with 8 callers the blocks took
+  0.92 to 1.10 of its time with `Fast()` and 0.95 to 1.19 with the
+  `:avx512` profile for a `B` of as many columns as the order, and 0.82 to
+  0.93 for a `B` of half as many: measure a bound by the columns of `B`.
+  The thin Float64 left solves outside `TRSM_FAST_THIN` keep the
+  solve without blocks. With `op(A) = A` and 24 or 31 columns the blocks
+  took 0.55 to 0.83 of the time with the `:avx512` profile at orders 512
+  and 768 and 0.99 to 1.01 at orders 960 to 1024 with 8 callers, and with
+  `Fast()` 1.04 to 1.05 at order 512 and 0.83 to 0.94 from order 768: the
+  rule needs the algorithm or a row form of the 64-row solves. With 16
+  columns they took 0.67 to 1.50 with `op(A)` transposed, and with 8 and 12
+  columns and `op(A) = A` 0.64 to 0.97 with `Fast()` and 0.73 to 0.99
+  with the profile, and up to 2.6 times the time with `op(A)` transposed. At order 1536 an upper transposed
+  `op(A)` took 0.99 to 1.04 with `Fast()`.
 - Level 3 with 8 and 16 callers on the Xeon W-2145
   ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default

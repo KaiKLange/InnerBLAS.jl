@@ -14,6 +14,9 @@ function x86_shapes(::Type{T}) where {T}
     S = IB.TRSM_FAST_SINGLE
     T === Float32 && return ((S.least, 32, ('N', 'T')), (S.least + 15, S.least + 15, ('N', 'T')),
                              (S.most, S.most ÷ 2, ('N', 'T')))
+    H = IB.TRSM_FAST_THIN
+    T === Float64 && return ((first(H.orders), H.columns, ('T',)), (513, 31, ('T',)),
+                             (last(H.orders), 31, ('T',)))
     return ()
 end
 function check_fast_trsm_blocks(::Type{T}) where {T}
@@ -164,6 +167,58 @@ function check_fast_trsm_blocks(::Type{T}) where {T}
         @test bits_equal(IB.trsm!('L', uplo, trans, 'N', α, A, copy(B), IB.Fast()),
                          entry(uplo, trans, α, A, copy(B), ws, IB.Fast(), Sys.ARCH))
     end
+    # With `op(A) = A` the thin Float64 shapes keep the solve without blocks
+    # on both architectures and require the workspace of that solve, the
+    # query of the algorithm that `Fast` resolves to. The query of `Fast`
+    # covers the blocks, which the transposed call takes on x86-64; where it
+    # holds more bytes than the solve without blocks needs, the transposed
+    # call requires them.
+    grown = 0
+    for (m, n) in (T === Float64 ? ((480, 24), (512, 24), (513, 31)) : ())
+        A, _ = triangular_operands(rng, T, 'L', 'N', m)
+        B = test_randn(rng, T, m, n)
+        expected = IB.trsm!('L', 'L', 'N', 'N', -0.5, A, copy(B), IB.Reference())
+        transposed = IB.trsm!('L', 'L', 'T', 'N', -0.5, A, copy(B), IB.Reference())
+        for alg in (IB.Fast(), IB.Fast(IB.gemm_profile(T, :avx512))), arch in (:x86_64, :aarch64)
+            resolved = IB.fast_tiles(alg, IB.default_algorithm(IB.trsm!, A, B), T)
+            own = IB.trsm_workspace_size(T, 'L', m, n, resolved)
+            bytes = IB.trsm_fast_workspace(T, 'L', m, n, alg, arch)
+            @test IB.trsm_fast_workspace(T, 'L', m, n, alg, arch, false) == own
+            @test arch === :x86_64 ? bytes >= own : bytes == own
+            for len in unique((own, bytes))
+                @test bits_equal(entry('L', 'N', -0.5, A, copy(B), zeros(UInt8, len), alg, arch),
+                                 expected)
+            end
+            if own > 0
+                C = copy(B)
+                @test_throws ArgumentError entry('L', 'N', -0.5, A, C, zeros(UInt8, own - 1), alg,
+                                                 arch)
+                @test bits_equal(C, B)
+            end
+            if bytes > own
+                grown += 1
+                C = copy(B)
+                @test_throws ArgumentError entry('L', 'T', -0.5, A, C, zeros(UInt8, own), alg, arch)
+                @test bits_equal(C, B)
+            elseif arch === :aarch64
+                @test bits_equal(entry('L', 'T', -0.5, A, copy(B), zeros(UInt8, own), alg, arch),
+                                 transposed)
+            end
+        end
+        # Where `Fast()` solves the shape without a workspace, the public
+        # entry takes an empty one, also for arrays of two element types,
+        # which take the reference kernel and the same check.
+        fast = IB.Fast()
+        if IB.trsm_fast_workspace(T, 'L', m, n, fast, :x86_64, false) == 0
+            @test IB.trsm_fast_workspace(T, 'L', m, n, fast, :x86_64) > 0
+            @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', -0.5, A, copy(B), UInt8[], fast),
+                             expected)
+            A32 = Matrix{Float32}(A)
+            mixed = IB.trsm!('L', 'L', 'N', 'N', -0.5, A32, copy(B), IB.Reference())
+            @test bits_equal(entry('L', 'N', -0.5, A32, copy(B), UInt8[], fast, :x86_64), mixed)
+        end
+    end
+    T === Float64 && @test grown > 0
     if T in (Float64, ComplexF32)
         @test IB.trsm_workspace_size(T, 'R', 64, k0, IB.Fast()) <= IB.trsm_workspace_size(T, IB.Fast())
         @test IB.rounding_depth(IB.trsm!, IB.Fast(), T, k0) ==

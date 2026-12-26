@@ -363,8 +363,14 @@ both endpoints. All other cases keep the ordinary substitution driver.
 | 512 and above | All four types, `32 ≤ r ≤ k ÷ 4` | Real types, `32 ≤ r ≤ k`. Complex types, `32 ≤ r ≤ k ÷ 4`. |
 
 On x86-64, a Float32 left solve with `32 ≤ r ≤ k` also takes the blocks at
-orders 449–896 (`TRSM_FAST_SINGLE`). The workspace query with `Fast` covers
-the blocks of the architecture on which it runs.
+orders 449–896 (`TRSM_FAST_SINGLE`), and a Float64 left solve with
+`24 ≤ r ≤ 31` and a transposed matrix at orders 448–1024
+(`TRSM_FAST_THIN`). The workspace query with `Fast` covers the blocks of
+the architecture on which it runs, for every flag of the matrix. It is
+sufficient for either flag; a Float64 solve of 24 to 31 columns with
+`op(A) = A`, which does not take the blocks, requires only the workspace of
+the solve without blocks, the query of the algorithm that `Fast` resolves
+to.
 
 On x86-64, with a workspace and a profile whose packed tile is the first
 `:avx512` tile of the element type, a packed right solve of a `B` of at

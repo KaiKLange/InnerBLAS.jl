@@ -156,6 +156,16 @@
   `Fast`, which does not change. `trsm_workspace_size` with `Fast` covers
   the blocks on x86-64 and returns at least the bytes that it returned
   before.
+- On x86-64, `trsm!` from the left with `Fast` and a workspace takes the
+  blocks of 64 rows for a Float64 `B` of 24 to 31 columns with `op(A)`
+  transposed at orders 448 to 1024 (`TRSM_FAST_THIN`). The bits of these
+  solves change, with `Fast()` and with `Fast` and a profile, within the
+  rounding depth of `Fast`, which does not change. `trsm_workspace_size`
+  with `Fast` covers the blocks for these shapes with every flag of `op(A)`
+  and returns at least the bytes that it returned before. It is sufficient
+  for either flag; a call with `op(A) = A`, which does not take the blocks,
+  requires only the workspace that it required before, the query of the
+  algorithm that `Fast` resolves to.
 
 ## 0.1.0
 
