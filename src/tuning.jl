@@ -342,15 +342,27 @@ The block rules ([`PackedBlocks`](@ref)) that the profiles give their
 algorithms, and by BLAS type: `triangle` for the products on a triangle
 (`triangle_blocks`), `symmetric` for the symmetric products
 (`symmetric_blocks`) and `left` for `trmm!` on the left (`left_blocks`).
-Every entry is `PackedBlocks()`: the products take the blocks of the packed
+The entry `left` of Float64 for `:avx512` is `PackedBlocks(0, 512, 1,
+768:1000)`: a left `trmm!` whose rows and columns both lie in 768 to 1000
+takes its columns in two equal blocks, rounded up to whole tiles. On the
+Xeon W-2145 these products took 0.87 to 0.91 of the time with one block
+with 8 callers, 0.90 to 0.93 with 16 and 0.96 to 1.03 with one
+(bench/results/2026-12-24_xeon_caller_remedies, section "Left `trmm!` under
+the `:avx512` profile").
+The entry holds wherever the profile is named, on every architecture. Every
+other entry is `PackedBlocks()`: the products take the blocks of the packed
 algorithm of the profile. [`gemm_profile`](@ref) and
 [`measure_gemm_profile`](@ref) take other rules as keywords.
 """
-const PACKED_BLOCKS = let none = (triangle=PackedBlocks(), symmetric=PackedBlocks(),
-                                  left=PackedBlocks()),
-    types = (Float32=none, Float64=none, ComplexF32=none, ComplexF64=none)
+const PACKED_BLOCKS = let none = PackedBlocks(),
+    entry(left::PackedBlocks) = (triangle=none, symmetric=none, left=left),
+    types = (Float32=entry(none), Float64=entry(none), ComplexF32=entry(none),
+             ComplexF64=entry(none))
 
-    (default=types, avx2=types, avx512=types, neon=types)
+    (default=types, avx2=types,
+     avx512=(Float32=entry(none), Float64=entry(PackedBlocks(0, 512, 1, 768:1000)),
+             ComplexF32=entry(none), ComplexF64=entry(none)),
+     neon=types)
 end
 
 # The keywords of the profiles that hold block rules, and the entries of

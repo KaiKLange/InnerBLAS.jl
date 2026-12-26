@@ -9,10 +9,16 @@
   `symmetric_blocks` (`symm!`, `hemm!`) and `left_blocks` (`trmm!` on the
   left) of `BySize`, `GemmProfile`, `gemm_profile` and `measure_gemm_profile`
   set them. The table `PACKED_BLOCKS`, with the accessor
-  `packed_blocks(T, register_file)`, holds the rules of the profiles; every
-  entry is `PackedBlocks()`, which applies to no product, so every profile
-  runs the blocks of its packed algorithm. A rule changes the speed and not
-  the bits. The workspace queries of the products on a triangle and of the
+  `packed_blocks(T, register_file)`, holds the rules of the profiles. Its
+  one rule is the entry `left` of Float64 for `:avx512`,
+  `PackedBlocks(0, 512, 1, 768:1000)`: under that profile a left `trmm!` of
+  Float64 whose rows and columns both lie in 768 to 1000 takes its columns
+  in two equal blocks, also in `Fast` with the profile, in a
+  measured profile and `Tuned()` with the thresholds of `:avx512`, and on
+  AArch64 where the profile is named. `trmm_workspace_size` with these
+  algorithms returns fewer bytes for such a product than before. Every other entry is `PackedBlocks()`, which applies
+  to no product, so the other products run the blocks of the packed
+  algorithm of their profile. A rule changes the speed and not the bits. The workspace queries of the products on a triangle and of the
   symmetric products do not change with a rule; `trmm_workspace_size` returns
   the bytes of the blocks of `left_blocks`, which are no more than those of
   the packed algorithm and can be fewer for a product of more columns. The

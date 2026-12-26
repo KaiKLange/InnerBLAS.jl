@@ -409,10 +409,20 @@ end
         entry = IB.packed_blocks(T, file)
         @test entry === getfield(IB.PACKED_BLOCKS[file], Symbol(T))
         @test keys(entry) == names
-        # No register file has a measured rule.
-        @test all(==(none), values(entry))
+        # The one measured rule is that of `trmm!` on the left for Float64
+        # with `:avx512`: a cap of the column block at the orders of the
+        # measurement.
+        @test entry.triangle === entry.symmetric === none
+        @test entry.left === (file === :avx512 && T === Float64 ?
+                              IB.PackedBlocks(0, 512, 1, 768:1000) : none)
         p = IB.gemm_profile(T, file)
-        for alg in (p.bysize, p.trsm.left, p.trsm.right), f in families
+        NR = typeof(p.packed).parameters[3]
+        r = entry.left
+        @test r === none || (r.a_bytes == 0 && r.least == 1 &&
+                             NR < r.columns < p.packed.nc && 64 < first(r.orders) < last(r.orders))
+        @test (p.bysize.triangle_blocks, p.bysize.symmetric_blocks, p.bysize.left_blocks) ===
+              (none, none, r)
+        for alg in (p.trsm.left, p.trsm.right), f in families
             @test getfield(alg, f) === none
         end
     end
@@ -457,6 +467,83 @@ end
                                    triangle_blocks=a, left_blocks=b)
     @test (m.bysize.triangle_blocks, m.bysize.left_blocks) === (a, b)
     @test m.bysize.symmetric_blocks === IB.packed_blocks(Float64, :neon).symmetric
+end
+
+@testitem "packed blocks: the left rules of the :avx512 profiles" tags = [
+    :structured, :allocation,
+] setup = [TestUtils, TrmmCases, BlockRuleCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2416)
+    none = IB.PackedBlocks()
+    # The entry of the table, so that the cases below run a rule.
+    @test IB.packed_blocks(Float64, :avx512).left === IB.PackedBlocks(0, 512, 1, 768:1000)
+    ruled = 0
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        r = IB.packed_blocks(T, :avx512).left
+        p = IB.gemm_profile(T, :avx512)
+        plain = IB.with_fields(p.bysize; left_blocks=none)
+        @test IB.gemm_profile(T, :avx512; left_blocks=none).bysize === plain
+        r === none && continue
+        ruled += 1
+        NR = typeof(p.packed).parameters[3]
+        lo, hi = first(r.orders), last(r.orders)
+        # The rule applies while both dimensions lie in its orders, and the
+        # query follows it.
+        for (m, n) in ((lo, lo), (lo, hi), (hi, lo), (hi, hi), (lo - 1, lo), (lo, lo - 1),
+                       (hi + 1, hi), (hi, hi + 1), (lo, r.columns), (lo, r.columns + 1))
+            q = IB.trmm_packed_algorithm(p.bysize, T, true, m, n)
+            inside = lo <= min(m, n) && max(m, n) <= hi
+            @test q === (inside ? IB.block_packed(p.packed, r, T, n, min(m, n), max(m, n)) :
+                         p.packed)
+            @test (q.mc, q.kc) == (p.packed.mc, p.packed.kc)
+            # The columns of one block: whole tiles, so a block can hold
+            # up to NR - 1 columns more than the equal share.
+            @test min(q.nc, n) == (inside ? min(n, NR * cld(cld(n, cld(n, r.columns)), NR)) :
+                                   min(n, p.packed.nc))
+            inside && n <= r.columns && @test q.nc >= n
+            @test IB.trmm_packed_algorithm(p.bysize, T, false, m, n) === p.packed
+            for alg in (p.bysize, IB.Fast(p))
+                bytes = IB.trmm_workspace_size(T, 'L', m, n, alg)
+                whole = IB.trmm_workspace_size(T, 'L', m, n,
+                                               alg isa IB.Fast ? IB.Fast(IB.GemmProfile(
+                                                   :avx512, p.unpacked, p.packed, plain,
+                                                   p.trsm)) : plain)
+                @test bytes <= whole
+                @test (bytes < whole) == (whole > 0 && q.nc < min(n, p.packed.nc))
+                @test IB.trmm_workspace_size(T, 'R', n, m, alg) ==
+                      IB.trmm_workspace_size(T, 'R', n, m, plain)
+            end
+        end
+        # The products of the least order of the rule with one column more
+        # than a block: the bits of the blocks of the packed algorithm, in
+        # the queried bytes, and an error with one byte less.
+        m, n = lo, max(lo, r.columns + 1)
+        q = IB.trmm_packed_algorithm(p.bysize, T, true, m, n)
+        @test q.nc < n
+        flags = T <: Real ? (('U', 'N', 'N'), ('L', 'N', 'U'), ('L', 'T', 'N')) :
+                (('U', 'N', 'N'), ('L', 'C', 'U'), ('U', 'T', 'N'))
+        for (uplo, trans, diag) in flags
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, 'L', uplo, diag, m, n)
+            for (alg, base) in ((p.bysize, plain), (q, p.packed))
+                bytes = IB.trmm_workspace_size(T, 'L', m, n, alg)
+                whole = IB.trmm_workspace_size(T, 'L', m, n, base)
+                expected = IB.trmm!('L', uplo, trans, diag, α, A, copy(B), zeros(UInt8, whole),
+                                    base)
+                ws = fill(0xa5, bytes + 64)
+                @test isequal(IB.trmm!('L', uplo, trans, diag, α, A, copy(B),
+                                       view(ws, 1:bytes), alg), expected)
+                @test all(==(0xa5), view(ws, (bytes + 1):(bytes + 64)))
+                bytes > 0 && @test_throws ArgumentError IB.trmm!(
+                    'L', uplo, trans, diag, α, A, copy(B), zeros(UInt8, bytes - 1), alg)
+                bytes > 0 && @test measured_bytes(IB.trmm!, 'L', uplo, trans, diag, α, A,
+                                                  copy(B), ws, alg) == 0
+            end
+        end
+    end
+    @test ruled >= 1
 end
 
 @testitem "packed blocks: left trmm! keeps the bits, and its query sizes the blocks of the rule" tags = [

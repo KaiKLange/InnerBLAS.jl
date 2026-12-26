@@ -190,16 +190,38 @@ explicit algorithm or an explicit `Fast` choice.
   Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
-- Block rules of `BySize`: every entry of `PACKED_BLOCKS` is
-  `PackedBlocks()`. Fit `triangle` and `symmetric` entries of `:avx512` on
+- Block rules of `BySize`: the one rule of `PACKED_BLOCKS` is the entry
+  `left` of Float64 for `:avx512`. Fit `triangle` and `symmetric` entries of `:avx512` on
   the Xeon W-2145 with 1, 8 and 16 callers at orders 192 to 2048 and at the
   neighbours of the powers of two, for every form of the products, and enter
   a rule only for the orders at which every measured case gains with 8
-  callers and none loses more than 2% with one. Fit the `left` entries, a
-  cap of the columns of the left packed `trmm!`, the same way: at orders 384
-  to 1536 for the real types, and for the complex types from order 2048
-  (`TRMM_LEFT_PACK_ORDER`), below which a complex left product does not
-  pack. The dense copy of `symm!` and `hemm!` at a small order and the thin
+  callers and none loses more than 2% with one. The `left` entries, a
+  cap of the columns of the left packed `trmm!`, were fitted the same way
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)),
+  and only Float64 passed, at orders 768 to 1000. For Float64 blocks of at
+  most 512 columns also take 0.79 to 0.91 of the time with 8 callers at
+  orders 1024 to 2048 and for 512 × 1024 and 1000 × 2000, and every
+  measured product but one meets the bounds there: the transposed upper
+  product of order 1024 that `Fast` packs takes 1.02 times the time with
+  one caller, by the least of six processes, for 0.89 to 0.90 with 8.
+  Measure a rule with a second range, or one that keeps one block for the
+  transposed products that `Fast` packs at orders whose columns are a
+  multiple of 4 KiB apart. For Float32 blocks of 512 columns gain 6 to 21%
+  with 8 callers for `op(A) = A` and lose 5 to 10% with one caller for the
+  transposed products that `Fast` packs from order 1024: measure a rule of
+  `Fast` that keeps one block for those. For ComplexF64 blocks of 512 lose
+  up to 3% with one caller for the conjugated upper products at orders 768
+  and 1000 and were not measured for `op(A) = A`; for ComplexF32 no order
+  has every flag measured. The ComplexF64 products with four times as many
+  columns as rows take 0.80 to 0.90 of the time with blocks of 512 columns
+  with 8 callers at orders 192 to 1024, and 0.73 to 0.85 with blocks of
+  192, and the Float64 and Float32 products with twice as many 0.79 to
+  0.93 with blocks of 512; a rule by the least and the largest dimension
+  cannot select them without the squares of the same orders: measure a
+  rule by the ratio of columns to rows. Repeat the structured-profile
+  record of the Apple M1 for the left `trmm!` of Float64 with the `:avx512`
+  profile, whose blocks
+  changed there as well. The dense copy of `symm!` and `hemm!` at a small order and the thin
   products read no rule, so a `symmetric` entry is fitted on the calls that
   reach the packed driver. Measure rules for the default tile, for
   `:avx2` and for `:neon` before entering any.

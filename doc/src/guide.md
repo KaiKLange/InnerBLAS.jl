@@ -921,8 +921,12 @@ entries of the tables for one element type are `gemm_tiles(T, file)`,
 `BySize` (`PackedBlocks`): other blocks of rows and columns for its packed
 driver in the products on a triangle, the symmetric products and `trmm!` on
 the left, which the keywords `triangle_blocks`, `symmetric_blocks` and
-`left_blocks` of `gemm_profile` replace. Every entry of the table is
-`PackedBlocks()`, which applies to no product. A rule changes the speed and
+`left_blocks` of `gemm_profile` replace. The table holds one rule: under
+the `:avx512` profile of Float64 a left `trmm!` whose rows and columns both
+lie in 768 to 1000 takes its columns in two equal blocks
+(`PackedBlocks(0, 512, 1, 768:1000)`), on every architecture on which the
+profile is named. Every other entry of the table is `PackedBlocks()`, which
+applies to no product. A rule changes the speed and
 not the bits. `trmm_workspace_size` returns the bytes of the blocks of
 `left_blocks`, which can be fewer for a product of more columns, so a
 workspace for several sizes takes the largest of their queries. The queries

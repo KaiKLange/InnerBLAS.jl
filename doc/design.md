@@ -1810,8 +1810,28 @@ the pullbacks under `Fast` with a profile. The bound of `trtri!` and
 algorithm that the caller passes, set by the keywords `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` of `BySize`, `GemmProfile`, `gemm_profile` and
 `measure_gemm_profile`, with the entries of `PACKED_BLOCKS` for the register
-file as defaults of the profiles. Every entry of the table is
-`PackedBlocks()`, which applies to no product. An explicit `Packed` has no
+file as defaults of the profiles. The table holds one rule, the entry
+`left` of Float64 for `:avx512`, `PackedBlocks(0, 512, 1, 768:1000)`: a
+left `trmm!` whose rows and columns both lie in 768 to 1000 takes its
+columns in two equal blocks, in place of one block, whose band of
+`kc = 256` rows exceeds the 1 MiB of L2 of a core from 512 columns. On the
+Xeon W-2145 these products took 0.87 to 0.91 of the time with one block
+with 8 callers, 0.90 to 0.93 with 16 and 0.96 to 1.03 with one, for
+`op(A) = A` and for the transposed products that `Fast` packs
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)).
+The range ends at the measured orders between which every measured product
+met the bounds of the record. Blocks of at most 512 columns gained as much
+with 8 callers at orders 1024 to 2048 and for products with twice as many
+columns as rows from order 512, but at order 1024 the transposed upper
+product that `Fast` packs took 1.02 times the time with one caller for
+0.90 with 8, which the bounds do not admit, and a rule has one range. The
+rule is a measurement of one CPU and holds wherever the profile is named,
+also in a measured profile and `Tuned()` with the thresholds of `:avx512`
+and on AArch64. No rule passed the bounds for Float32, whose transposed
+products lost 5 to 10% with one caller from order 1024 and gained less
+than 2% with 8 at order 768, nor for ComplexF64, and ComplexF32 was not
+measured in full. Every other entry of
+the table is `PackedBlocks()`, which applies to no product. An explicit `Packed` has no
 rule, and `gemm!`, `trsm!`, `trmm!` on the right, the widened products and
 the weighted products that pack the weighted elements read none. The positional constructors of
 `BySize` hold no rule, and a copy with other drivers or thresholds
