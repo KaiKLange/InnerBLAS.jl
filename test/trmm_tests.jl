@@ -613,3 +613,288 @@ end
         @test IB.trmm_workspace_size(T, 'L', k - 1, 1000) == 0
     end
 end
+
+@testitem "trmm!: complex left products pack by the tile of the profile" tags = [:structured, :allocation] setup = [TestUtils, TrmmCases] begin
+    using Random, StableRNGs
+    include("support/check_trmm_tile_routes.jl")
+    rng = StableRNG(4104)
+    # On x86-64 a complex left product packs from the orders of
+    # TRMM_LEFT_TILE_PACK when the packed tile is the first of `:avx512`:
+    # with op(A) = A from `stored` with at least a quarter as many columns
+    # as rows; with op(A) transposed or conjugated from `transposed` with at
+    # least as many columns as rows and from `thin` with a quarter. Both
+    # architectures are taken by argument.
+    for T in (ComplexF32, ComplexF64)
+        p = IB.gemm_profile(T, :avx512)
+        q = p.packed
+        th = IB.type_entry(IB.TRMM_LEFT_TILE_PACK, T)
+        @test IB.first_avx512_tile(q, T)
+        tt, tn, ts = th.transposed, th.thin, th.stored
+        @test 64 < tt <= tn <= ts < IB.TRMM_LEFT_PACK_ORDER
+        packs_stored(m, n) = m >= ts && 4n >= m
+        packs_transposed(m, n) = m >= tt && (m >= tn ? 4n >= m : n >= m)
+        packs_flag(fa, m, n) = fa isa IB.NoTrans ? packs_stored(m, n) : packs_transposed(m, n)
+        others = Any[IB.gemm_profile(T, file).packed for file in (:default, :avx2, :neon)]
+        for tile in IB.gemm_tiles(T, :avx512)[2:end]
+            push!(others, IB.profile_algorithms(T, tile)[2])
+        end
+        rp = IB.gemm_profile(real(T), :avx512).packed
+        for arch in (:x86_64, :aarch64), fa in (IB.NoTrans(), IB.Trans(), IB.ConjTrans()),
+            m in (tt - 1, tt, tt + 1, tn - 1, tn, tn + 1, ts - 1, ts, ts + 1,
+                  2 * IB.TRMM_LEFT_PACK_ORDER),
+            n in (cld(m, 4) - 1, cld(m, 4), m - 1, m)
+
+            shape = arch === :x86_64 && (packs_stored(m, n) || packs_transposed(m, n))
+            want = arch === :x86_64 && packs_flag(fa, m, n)
+            @test IB.trmm_tile_packs(q, T, true, fa, m, n, arch) == want
+            @test !IB.trmm_tile_packs(q, T, false, fa, m, n, arch)
+            @test IB.trmm_packs(q, T, true, fa, m, n, 0, 0, true, arch) ==
+                  (want || IB.trmm_packs(T, true, fa, m, n))
+            @test IB.trmm_packs(q, T, false, fa, m, n, 0, 0, true, arch) ==
+                  IB.trmm_packs(T, false, fa, m, n)
+            @test IB.trmm_packs_some(q, T, true, m, n, arch) ==
+                  (shape || IB.trmm_packs_some(T, true, m, n))
+            @test IB.trmm_packs_some(q, T, false, m, n, arch) ==
+                  IB.trmm_packs_some(T, false, m, n)
+            for other in others
+                @test !IB.trmm_tile_packs(other, T, true, fa, m, n, arch)
+                @test IB.trmm_packs_some(other, T, true, m, n, arch) ==
+                      IB.trmm_packs_some(T, true, m, n)
+            end
+            @test !IB.trmm_tile_packs(rp, real(T), true, fa, m, n, arch)
+        end
+        # The public query is that of the host.
+        for (m, n) in ((tt, tt), (tn, cld(tn, 4) - 1), (tt - 1, tt), (ts, ts))
+            for alg in (p.bysize, IB.Fast(p), IB.default_triangular(T), IB.Fast())
+                @test IB.trmm_workspace_size(T, 'L', m, n, alg) ==
+                      IB.trmm_workspace_bytes(T, 'L', m, n, alg, Sys.ARCH)
+            end
+            @test IB.trmm_workspace_bytes(T, 'L', m, n, IB.Fast(), :x86_64) == 0
+            @test IB.trmm_workspace_bytes(T, 'L', m, n, p.bysize, :aarch64) == 0
+            @test IB.trmm_workspace_bytes(T, 'L', m, n, IB.Fast(p), :aarch64) == 0
+        end
+        # The routes and their bits, which are those of the reference order,
+        # at the orders of the transposed rule; the sweep item below takes
+        # those of the stored rule.
+        shapes = [(tt - 1, tt, "NTC"), (tt, tt - 1, "NTC"), (tt, tt, "NTC"),
+                  (tt + 1, tt + 3, "NTC"), (tn, cld(tn, 4) - 1, "NTC"),
+                  (tn, cld(tn, 4), "NTC"), (tn + 23, cld(tn, 2), "NTC")]
+        check_trmm_tile_routes(rng, T, shapes)
+        # A product of fewer rows packs where one of more rows and as many
+        # columns does not; the bound over the smaller shapes holds it.
+        m, n = IB.TRMM_LEFT_PACK_ORDER - 1, cld(tn, 4)
+        @test IB.trmm_workspace_bytes(T, 'L', m, n, p.bysize, :x86_64) == 0
+        smaller = IB.trmm_workspace_size(T, 'L', tn, n, p.bysize)
+        @test (smaller > 0) == (Sys.ARCH === :x86_64)
+        @test IB.trmm_shapes_bound(T, 'L', m, n, p.bysize) >= smaller
+        @test IB.trmm_shapes_bound(T, 'L', m, n, p.bysize) ==
+              (smaller > 0 ? IB.trmm_workspace_size(T, 'L', m, n, q) : 0)
+        @test IB.trmm_shapes_bound(T, 'L', m, n, IB.default_triangular(T)) == 0
+        # The bound of the callers without dimensions holds the packed
+        # blocks of every size.
+        m = 2 * IB.TRMM_LEFT_PACK_ORDER
+        @test IB.trmm_left_bound(T, p.bysize) >=
+              IB.trmm_workspace_bytes(T, 'L', m, m, p.bysize, :x86_64)
+        # The public call; the sweep item below checks the entry for each
+        # flag and architecture.
+        M = Matrix{T}
+        for alg in (p.bysize, IB.Fast(p))
+            @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, Vector{UInt8},
+                                      typeof(alg)))
+        end
+    end
+end
+
+@testitem "trmm!: complex left products of the orders of the stored rule pack by the tile of the profile" tags = [:sweep, :structured, :allocation] setup = [TestUtils, TrmmCases] begin
+    using Random, StableRNGs
+    include("support/check_trmm_tile_routes.jl")
+    rng = StableRNG(4106)
+    # The shapes around the order from which a product with op(A) = A packs,
+    # and the entry for each flag of op(A) on both architectures.
+    for T in (ComplexF32, ComplexF64)
+        p = IB.gemm_profile(T, :avx512)
+        ts = IB.type_entry(IB.TRMM_LEFT_TILE_PACK, T).stored
+        shapes = [(ts - 1, cld(ts, 4), "NT"), (ts, cld(ts, 4) - 1, "N"),
+                  (ts, cld(ts, 4), "NC"), (ts + 1, cld(ts, 3), "N")]
+        check_trmm_tile_routes(rng, T, shapes)
+        M = Matrix{T}
+        for alg in (p.bysize, IB.Fast(p)), fa in (IB.NoTrans(), IB.Trans(), IB.ConjTrans()),
+            arch in (:x86_64, :aarch64)
+
+            @test isempty(allocations(IB.trmm_checked!, Bool, Bool, typeof(fa), Bool, T, M, M,
+                                      Vector{UInt8}, typeof(alg), Val{arch}))
+        end
+    end
+end
+
+@testsetup module TrmmFlagCallers
+using InnerBLAS, LinearAlgebra, Random, Test
+const IB = InnerBLAS
+export flagged_query_cases, trtri_query, check_trtri_workspace, check_split_workspace
+# The query of a left product with a flag of op(A) under the `:avx512`
+# profile of `T`, against the rules written out: 0 where no product with the
+# flag packs, and the query without the flag otherwise, on the right and for
+# the algorithms that do not select a route by the flag.
+function flagged_query_cases(::Type{T}) where {T}
+    p = IB.gemm_profile(T, :avx512)
+    th = IB.type_entry(IB.TRMM_LEFT_TILE_PACK, T)
+    tt, tn, ts, top = th.transposed, th.thin, th.stored, IB.TRMM_LEFT_PACK_ORDER
+    stored(m, n) = m >= ts && 4n >= m
+    transposed(m, n) = m >= tt && (m >= tn ? 4n >= m : n >= m)
+    for arch in (:x86_64, :aarch64),
+        (m, n) in ((0, 0), (64, 64), (tt, tt), (tn, cld(tn, 4)), (ts - 1, ts), (ts, cld(ts, 4)),
+                   (ts, cld(ts, 4) - 1), (top, 8), (top, top)),
+        fa in (IB.NoTrans(), IB.Trans(), IB.ConjTrans())
+
+        tile = arch === :x86_64 && (fa isa IB.NoTrans ? stored(m, n) : transposed(m, n))
+        for alg in (p.bysize, IB.default_triangular(T))
+            bound = IB.trmm_workspace_bytes(T, 'L', m, n, alg, arch)
+            packs = (fa isa IB.NoTrans && m >= top) || (alg === p.bysize && tile)
+            @test packs <= (bound > 0)
+            @test IB.trmm_workspace_bytes(T, 'L', m, n, alg, arch, fa) == (packs ? bound : 0)
+            @test IB.trmm_workspace_bytes(T, 'R', n, m, alg, arch, fa) ==
+                  IB.trmm_workspace_bytes(T, 'R', n, m, alg, arch)
+            arch === Sys.ARCH && @test IB.trmm_takes_workspace(T, m, n, alg, fa) == packs
+        end
+        for alg in (p.packed, IB.Fast(p), IB.Fast(), IB.Reference())
+            @test IB.trmm_workspace_bytes(T, 'L', m, n, alg, arch, fa) ==
+                  IB.trmm_workspace_bytes(T, 'L', m, n, alg, arch)
+            @test IB.trmm_takes_workspace(T, m, n, alg, fa)
+        end
+    end
+    return nothing
+end
+# The query of `trtri!` of order `n` with `alg`, whose blocked algorithm is
+# `blk`: it holds the solves and the products with op(A) = A that pack, and
+# no bytes of a product that packs with a transposed op(A) alone.
+function trtri_query(::Type{T}, n, alg, blk::IB.Blocked) where {T}
+    bytes = IB.trtri_workspace_size(T, n, alg)
+    @test bytes == IB.trtri_workspace_size(T, n, blk)
+    expected = 0
+    for j0 in 1:blk.nb:n
+        j1 = min(j0 + blk.nb - 1, n)
+        b = j1 - j0 + 1
+        for rows in (j0 - 1, n - j1)
+            rows > 0 || continue
+            expected = max(expected, IB.trsm_workspace_size(T, 'R', rows, b, blk.solve))
+            IB.trmm_packs(IB.trmm_gemm(blk.panel, T).packed, T, true, IB.NoTrans(), rows, b) &&
+                (expected = max(expected, IB.trmm_workspace_size(T, 'L', rows, b, blk.panel)))
+        end
+    end
+    @test bytes == expected
+    @test IB.potri_workspace_size(T, n, alg) >= bytes
+    return bytes
+end
+# `trtri!` with that query: the call takes the workspace of the query with
+# the bits of a larger one, and raises with one byte less. Returns the bytes
+# of the query.
+function check_trtri_workspace(rng, ::Type{T}, n, alg, blk::IB.Blocked) where {T}
+    bytes = trtri_query(T, n, alg, blk)
+    for uplo in ('U', 'L')
+        A = triu(randn(rng, T, n, n)) + n * I
+        uplo == 'L' && (A = copy(transpose(A)))
+        large, _ = IB.trtri!(uplo, 'N', copy(A), zeros(UInt8, 4 * bytes + 2^22), alg)
+        X, info = IB.trtri!(uplo, 'N', copy(A), zeros(UInt8, bytes), alg)
+        @test info == 0
+        @test isequal(X, large)
+        @test opnorm(X * A - I, 1) <= 64 * n * eps(real(T)) * cond(A, 1)
+        if bytes > 0
+            Ac = copy(A)
+            @test_throws ArgumentError IB.trtri!(uplo, 'N', Ac, zeros(UInt8, bytes - 1), alg)
+            @test isequal(Ac, A)
+        end
+    end
+    return bytes
+end
+# `hecong!` with `trans = 'C'` on the split route of `Fast` with the
+# `:avx512` profile of `T`, for `A` of order `m` and `C` of order `n`: the
+# call takes the workspace of the query with the bits of a larger one, and
+# raises with one byte less. Returns the bytes of the query.
+function check_split_workspace(rng, ::Type{T}, m, n) where {T}
+    alg = IB.Fast(IB.gemm_profile(T, :avx512))
+    @test IB.congruence_fast_route(T, true, m, n, true) === :split
+    bytes = IB.hecong_workspace_size(T, 'C', m, n, alg)
+    A = randn(rng, T, m, m)
+    A = A + A'
+    U, C = randn(rng, T, m, n), randn(rng, T, n, n)
+    C = C + C'
+    α, β = real(T)(0.7), real(T)(-1.3)
+    for uploC in ('U', 'L'), uploA in ('U', 'L')
+        large = IB.hecong!(uploC, 'C', uploA, α, A, U, β, copy(C), zeros(UInt8, 2 * bytes + 2^22),
+                           alg)
+        R = IB.hecong!(uploC, 'C', uploA, α, A, U, β, copy(C), zeros(UInt8, bytes), alg)
+        @test isequal(R, large)
+        tri = uploC == 'U' ? triu : tril
+        @test opnorm(tri(R - (α * U' * A * U + β * C)), 1) <=
+              64 * (m + n) * eps(real(T)) * (opnorm(U, 1)^2 * opnorm(A, 1) + opnorm(C, 1))
+        Cc = copy(C)
+        @test_throws ArgumentError IB.hecong!(uploC, 'C', uploA, α, A, U, β, Cc,
+                                              zeros(UInt8, bytes - 1), alg)
+        @test isequal(Cc, C)
+    end
+    return bytes
+end
+end
+
+@testitem "trmm!: the callers of one flag of op(A) size their left products by it" tags = [:structured] setup = [TrmmFlagCallers] begin
+    const IB = InnerBLAS
+    for T in (ComplexF32, ComplexF64)
+        flagged_query_cases(T)
+        p = IB.gemm_profile(T, :avx512)
+        th = IB.type_entry(IB.TRMM_LEFT_TILE_PACK, T)
+        # `trtri!` under `Fast` with the profile, at the default blocks: a
+        # block column beside `th.transposed` rows would pack with op(A)
+        # transposed for ComplexF32, and no product with op(A) = A packs.
+        fast = IB.Fast(p)
+        blk = IB.fast_inversion(fast, IB.default_trtri(T), T)
+        @test blk.panel === p.bysize
+        n = 256
+        @test !IB.fast_unblocked_inverse(blk, T, n)
+        bytes = trtri_query(T, n, fast, blk)
+        tall = IB.trmm_workspace_bytes(T, 'L', n - blk.nb, blk.nb, p.bysize, :x86_64)
+        @test (tall > 0) == (n - blk.nb >= th.transposed && 4 * blk.nb >= n - blk.nb)
+        tall > 0 && @test bytes < tall
+        # The split congruence multiplies from the left with op(A) = A. At
+        # an order from which only a transposed product packs, its query
+        # under the profile is that of `Fast()`.
+        m = 520
+        @test th.thin <= m < th.stored
+        @test IB.congruence_fast_route(T, true, m, m ÷ 2, true) === :split
+        @test IB.trmm_workspace_bytes(T, 'L', m, m ÷ 2, p.bysize, :x86_64) > 0
+        @test IB.trmm_workspace_bytes(T, 'L', m, m ÷ 2, p.bysize, :x86_64, IB.NoTrans()) == 0
+        @test IB.hecong_workspace_size(T, 'C', m, m ÷ 2, fast) ==
+              IB.hecong_workspace_size(T, 'C', m, m ÷ 2, IB.Fast())
+    end
+end
+
+@testitem "trmm!: the callers of one flag of op(A) at the orders at which their products pack" tags = [:sweep, :structured] setup = [TrmmFlagCallers] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4108)
+    for T in (ComplexF32, ComplexF64)
+        p = IB.gemm_profile(T, :avx512)
+        ts = IB.type_entry(IB.TRMM_LEFT_TILE_PACK, T).stored
+        d = IB.default_trtri(T)
+        # The calls of the sizes of the item above, at which no product
+        # with op(A) = A packs.
+        fast = IB.Fast(p)
+        check_trtri_workspace(rng, T, 256, fast, IB.fast_inversion(fast, d, T))
+        check_split_workspace(rng, T, 520, 260)
+        # Blocks of a quarter of the order of the stored rule: the block
+        # column beside `ts` rows packs on x86-64, and the query grows by it.
+        nb = cld(ts, 4)
+        blk = IB.Blocked(nb, d.update, d.solve, p.bysize; crossover=d.crossover)
+        plain = IB.Blocked(nb, d.update, d.solve, d.panel; crossover=d.crossover)
+        n = ts + nb
+        bytes = check_trtri_workspace(rng, T, n, blk, blk)
+        packed = IB.trmm_workspace_size(T, 'L', ts, nb, p.bysize)
+        @test (packed > 0) == (Sys.ARCH === :x86_64)
+        @test bytes >= packed
+        @test bytes >= IB.trtri_workspace_size(T, n, plain)
+        # Smaller blocks pack no product with op(A) = A.
+        small = IB.Blocked(nb ÷ 2, d.update, d.solve, p.bysize; crossover=d.crossover)
+        check_trtri_workspace(rng, T, n, small, small)
+        # The split congruence from the order of the stored rule.
+        check_split_workspace(rng, T, ts + 40, (ts + 40) ÷ 2)
+    end
+end

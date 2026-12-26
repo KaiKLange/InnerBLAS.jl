@@ -63,7 +63,9 @@ end
 
 # The split congruence: H of m² and Y of m n elements of the compute type,
 # each at a 64-byte boundary, and the larger of the workspaces of `trmm!`
-# and of the rank-2k product, with `p` as the algorithm of `trmm!`.
+# and of the rank-2k product, with `p` as the algorithm of `trmm!`. The
+# product from the left has op(A) = A, and its bytes are those of a product
+# with this flag (`trmm_workspace_bytes`).
 function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                               alg::Split,
                               p::Algorithm=triangular_product_algorithm(alg.inner,
@@ -71,8 +73,9 @@ function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     check_congruence_algorithm(:sycong!, alg.inner, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
     S = widened(alg, T)
-    inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
-                gemmt_workspace_size(S, n, m, alg.inner))
+    product = left ? trmm_workspace_bytes(S, 'L', m, n, p, Sys.ARCH, NoTrans()) :
+              trmm_workspace_size(S, 'R', n, m, p)
+    inner = max(product, gemmt_workspace_size(S, n, m, alg.inner))
     total = intermediate_bytes(S, m, m) + intermediate_bytes(S, m, n) + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)

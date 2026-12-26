@@ -141,6 +141,13 @@ keeps_default_tile(alg::Fast{<:GemmProfile}, ::Type{T},
                    m::Integer) where {T<:Union{ComplexF32,ComplexF64}} =
     alg.profile.register_file === :avx512 &&
     type_entry(TRMM_WIDE_PROFILE_ORDERS, T) <= m < TRMM_LEFT_PACK_ORDER
+# Whether such a product with a workspace and contiguous operands packs
+# under the profile in place of the default tile (`trmm_tile_packs`), on the
+# architecture `arch`.
+fast_tile_packs(::Fast, ::Type, m::Integer, n::Integer, arch::Symbol) = false
+fast_tile_packs(alg::Fast{<:GemmProfile}, ::Type{T}, m::Integer, n::Integer,
+                arch::Symbol) where {T<:Union{ComplexF32,ComplexF64}} =
+    trmm_tile_packs(trmm_gemm(alg.profile.bysize, T).packed, T, true, NoTrans(), m, n, arch)
 
 # `f` of the policy `alg` with `tuned_profile(T)` in place of `Tuned()`, behind
 # a function barrier: one dynamic dispatch on the stored profile, inside which
@@ -306,17 +313,20 @@ geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast{Tuned}) where 
 
 function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
-                       ws::Union{Workspace,Nothing}, alg::Fast)
+                       ws::Union{Workspace,Nothing}, alg::Fast,
+                       ::Val{Arch}=Val(Sys.ARCH)) where {Arch}
     check_arrays(:trmm!, A, B)
     left = side isa Bool ? side : side === Val(true)
     m, n = check_trmm_dims(left, A, B)
     T = promote_type(eltype(A), eltype(B))
     ws === nothing || check_workspace(:trmm!, ws,
-        trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+        trmm_workspace_bytes(T, left ? 'L' : 'R', m, n, alg, Arch))
     d = default_algorithm(trmm!, A, B)
     # Same bits with either tile; see `TRMM_WIDE_PROFILE_ORDERS`.
-    if left && fa isa NoTrans && d isa Vectorized && keeps_default_tile(alg, T, m)
-        return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, d)
+    if left && fa isa NoTrans && d isa Vectorized && keeps_default_tile(alg, T, m) &&
+       !(ws !== nothing && layout(A, B) isa UnitStride &&
+         fast_tile_packs(alg, T, m, n, Arch))
+        return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, d, Val(Arch))
     end
     inner = fast_triangular(alg, d, T)
     if left && !(fa isa NoTrans) && eltype(A) === eltype(B) && is_blas_type(T)
@@ -328,7 +338,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
             end
         end
     end
-    return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, inner)
+    return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, inner, Val(Arch))
 end
 
 function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
@@ -360,11 +370,14 @@ function fast_trmm_packs(alg::Fast, lower::Bool, m::Integer, n::Integer)
     return n >= min(alg.trmm_pack_columns, columns)
 end
 
-function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Fast) where {T}
-    bytes = trmm_workspace_size(T, side, m, n, fast_triangular(alg, default_triangular(T), T))
+trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                    alg::Fast) where {T} = trmm_workspace_bytes(T, side, m, n, alg, Sys.ARCH)
+function trmm_workspace_bytes(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              alg::Fast, arch::Symbol) where {T}
+    bytes = trmm_workspace_bytes(T, side, m, n,
+                                 fast_triangular(alg, default_triangular(T), T), arch)
     if side_flag(side) && is_blas_type(T) && keeps_default_tile(alg, T, m)
-        bytes = max(bytes, trmm_workspace_size(T, side, m, n, default_triangular(T)))
+        bytes = max(bytes, trmm_workspace_bytes(T, side, m, n, default_triangular(T), arch))
     end
     if side_flag(side) && is_blas_type(T) && T <: Real &&
        (fast_trmm_packs(alg, false, m, n) || fast_trmm_packs(alg, true, m, n))

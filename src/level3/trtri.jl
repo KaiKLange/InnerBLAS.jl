@@ -145,9 +145,10 @@ use for `A` of order `n` and element type `T`: the maximum over the block
 columns of the [`Blocked`](@ref) algorithm of [`trsm_workspace_size`](@ref)
 for the solve from the right with the diagonal block and of
 [`trmm_workspace_size`](@ref) for the product from the left with the inverse
-beside it, whose packed blocks give the same bits, and 0 for the unblocked
-algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
-with the checks of `trtri!`.
+beside it where the panel packs that product, which has `op(A) = A`, and
+whose packed blocks give the same bits, and 0 for the unblocked algorithms.
+The rules of [`gemm_workspace_size`](@ref) apply, with the checks of
+`trtri!`.
 """
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algorithm()) where {T}
     n >= 0 || throw_named_workspace_dims(:trtri_workspace_size, :n => n)
@@ -165,14 +166,21 @@ function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=plain_algori
         if rows > 0
             b = j1 - j0 + 1
             bytes = max(bytes, trsm_workspace_size(T, 'R', rows, b, alg.solve),
-                        trmm_workspace_size(T, 'L', j0 - 1, b, alg.panel),
-                        trmm_workspace_size(T, 'L', n - j1, b, alg.panel))
+                        trtri_product_bytes(T, j0 - 1, b, alg.panel),
+                        trtri_product_bytes(T, n - j1, b, alg.panel))
         end
         j1 == n && break
         j0 = j1 + 1
     end
     return bytes
 end
+
+# The workspace of the product of a block column of `trtri!`, a `trmm!` from
+# the left with op(A) = A for `m` rows and `n` columns: the bytes of
+# `trmm_workspace_size` where the panel packs such a product, and 0 where it
+# packs none or only one with op(A) transposed, which `trtri!` does not call.
+trtri_product_bytes(::Type{T}, m::Integer, n::Integer, panel::Algorithm) where {T} =
+    trmm_workspace_bytes(T, 'L', m, n, panel, Sys.ARCH, NoTrans())
 
 # The last index of the block of `nb` indices from `j0` among `1:n`, without
 # overflow for an `nb` or an `n` near `typemax(Int)`; the loops of the
@@ -414,12 +422,15 @@ end
 
 # The product of the block column by the inverse of the blocks beside it,
 # with the supplied workspace sized for the packed blocks of `trmm!`, which give
-# the same bits.
+# the same bits. A product that does not pack runs without the workspace:
+# the query of `trtri!` holds no bytes for it (`trtri_product_bytes`), and
+# `trmm!` checks a workspace against its query for every flag of op(A).
 @inline function compose_trtri_product!(uplo::Char, diag::Char, X::AbstractMatrix{T},
                                         W::AbstractMatrix{T}, ws::Union{Workspace,Nothing},
                                         alg::Algorithm) where {T}
     o = one(real(T))
-    ws === nothing && return trmm!('L', uplo, 'N', diag, o, X, W, alg)
+    (ws === nothing || !trmm_takes_workspace(T, size(W, 1), size(W, 2), alg, NoTrans())) &&
+        return trmm!('L', uplo, 'N', diag, o, X, W, alg)
     return trmm!('L', uplo, 'N', diag, o, X, W, ws, alg)
 end
 @inline function compose_trtri_solve!(uplo::Char, diag::Char, A::AbstractMatrix{T},

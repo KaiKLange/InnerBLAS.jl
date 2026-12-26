@@ -1803,8 +1803,9 @@ from that algorithm; and for the real transposed products that `Fast` packs
 rule, so the query and the least workspace of a call agree with the blocks
 that the call runs and shrink with a rule. The queries with dimensions of
 the callers that size a left `trmm!` with a `BySize` at the dimensions of
-each call shrink with it: `trtri!` and `potri!` with a `BySize` panel, and
-the pullbacks under `Fast` with a profile. The bound of `trtri!` and
+each call shrink with it: `trtri!` and `potri!` with a `BySize` panel. The
+pullbacks run the default `Vectorized` of `trmm!`, also under `Fast` with a
+profile, so their queries do not change. The bound of `trtri!` and
 `potri!` without dimensions keeps the blocks of `packed`
 (`trmm_left_bound`). The rules are stated inputs: fields of the
 algorithm that the caller passes, set by the keywords `triangle_blocks`,
@@ -2378,7 +2379,63 @@ with `op(A) = A` and tiles of 64-byte vectors took 0.52-0.72 of the packed
 time at orders 65-768 and 0.67-1.1 at 1024-1536; at order 2048, a column
 stride of `A` of 32 KiB, they took up to 1.5 times the packed time. The
 complex left groups with `op(A)` transposed took 0.3-0.85 of the packed time
-at orders 65-1536 and 0.96-1.03 at 2048, and do not pack. The
+at orders 65-1536 and 0.96-1.03 at 2048, and do not pack with that tile.
+
+On x86-64 a complex left product also packs by the tile of the packed
+algorithm of its `BySize` (`trmm_tile_packs`): when that tile is the first
+of the register file `:avx512` (`first_avx512_tile`), as in
+`gemm_profile(T, :avx512)`, in a measured profile that keeps the tile, and
+in `Tuned()` and `Fast` with such a profile, a product with a workspace
+packs from the orders of `TRMM_LEFT_TILE_PACK`, by the rows `m` and the
+columns `n` of `B`: with `op(A) = A` from order 960 when `4n >= m`; with
+`op(A)` transposed or conjugated from order 192 for ComplexF32 and 512 for
+ComplexF64 when `4n >= m`, and for ComplexF64 from order 480 when
+`n >= m`. On the Xeon W-2145, at the measured shapes that the rule packs,
+the packed driver took 0.43 to 0.91 of the time of the unpacked groups
+with 8 callers and 0.48 to 0.82 with one for a transposed ComplexF64
+product, and 0.59 to 0.90 and 0.54 to 0.88 for ComplexF32; with
+`op(A) = A` at orders 960 to 1536 it took 0.59 to 0.86 and 0.63 to 0.78 of
+the time of the default tile for ComplexF64 and 0.75 to 0.82 and 0.69 to
+0.81 for ComplexF32
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)).
+The shapes with fewer columns and the smaller orders keep the unpacked
+groups. The rule is a measurement of one CPU, so it holds on x86-64 only:
+the architecture is an argument of the internal entry and of the internal
+query (`trmm_checked!`, `trmm_workspace_bytes`), by which the tests take
+both branches on any host, and the public call and `trmm_workspace_size`
+pass that of the host. The workspace is of the mandatory kind: the query
+of the `BySize`, of `Tuned()` and of `Fast` with the profile returns the
+packed bytes from these sizes for every flag, a shorter workspace raises
+an `ArgumentError`, and a call without a workspace runs the unpacked
+groups. `Fast` with the profile takes the workspace of the task at these
+sizes. Where the rule packs a product with `op(A) = A`, `Fast` with the
+profile runs the profile's `BySize` in place of the default tile
+(`fast_tile_packs`). Every route of a complex left product gives the bits
+of `Reference`. The query has no flag of `op(A)`, so `trmm!` requires the
+packed bytes for a product with `op(A) = A` at a size at which only the
+transposed one packs (ComplexF64, 512 × 512: 2580669 bytes). A caller
+whose left products all have one flag sizes them by the internal query with
+the flag (`trmm_workspace_bytes` with `fa`: 0 where no product with the
+flag packs, and the bytes of the query otherwise) and runs a product that
+does not pack without the workspace, which is the same route
+(`trmm_takes_workspace`). These callers are `trtri!`, and with it `potri!`,
+whose products with a `BySize` panel have `op(A) = A` on block columns of
+`nb` columns, and the split congruence, whose product from the left has
+`op(A) = A`. Their queries with dimensions, which they require, therefore
+grow only where a product with `op(A) = A` packs. For `trtri!` and `potri!`
+that is a block column of at least 240 columns beside at least 960 rows,
+where its packed bytes exceed those of the solve, and not the default
+blocks of 64 columns, which `Fast` keeps (ComplexF32, order 1000, `Fast`
+with the profile: 234685 bytes with and without the rule). For `sycong!`
+and `hecong!` it is the split route of `Fast` with the profile with a
+transposed or conjugated `trans`, from `A` of order 960 when `4n >= m`
+(ComplexF64, `A` of order 1000 and `C` of order 500: 26531643 bytes, from
+26457852; orders 520 and 260: 7964412 with and without the rule). The bound
+of `trtri!` and `potri!` without dimensions (`trmm_left_bound`) already
+holds the packed blocks of every size. `hegst!`, whose products have both
+flags, the other routes of the congruences and the pullbacks run the
+default `Vectorized` of `trmm!`, whose packed tile is not that tile, also
+under `Fast` with a profile, so their queries do not change. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
 for every side and flag, with the bits of `Reference`, and the reference
 loops for other layouts. The packed driver (`src/level3/trmm/packed.jl`)
@@ -2397,7 +2454,8 @@ A `BySize` of `gemm!` gives the bits of the default `Vectorized`: the same
 inner products and orders, with its unpacked tile for the left products with
 `op(A) = A` and its packed algorithm for the products that pack with a
 workspace; the complex left products with `op(A)` transposed keep the
-groups and tiles of the default. `Tuned()` stands
+groups and tiles of the default where they do not pack by the tile.
+`Tuned()` stands
 for the `BySize` of the profile.
 
 ## 13. Factorizations

@@ -53,7 +53,21 @@ inside factor solves, weighted and triple products, congruences, generalized
 reductions, and factorizations. TRMM uses the profile's `bysize`, or its packed
 algorithm when the packing rule selects it. A complex left TRMM with
 `op(A) = A` keeps the default tile under a profile of the `:avx512` register
-file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits. `Fast(p)` reads the block rules of the profile's `bysize`
+file from order 32 for ComplexF64 and 96 for ComplexF32 through order 2047. Both tiles give the same bits.
+On x86-64, under a profile whose packed tile is the first of `:avx512`, a
+complex left TRMM with a workspace packs from smaller orders
+(`TRMM_LEFT_TILE_PACK`): with `op(A)` transposed or conjugated from order
+192 for ComplexF32 and 512 for ComplexF64 when `B` has at least a quarter
+as many columns as rows, and for ComplexF64 from order 480 when it has at
+least as many; with `op(A) = A` from order 960 with at least a quarter as
+many columns. Fast takes the workspace of the task for these products, and
+its workspace query returns the packed bytes. The packing rule comes before
+the rule of the default tile: a product with `op(A) = A` that packs by it
+runs the packed driver of the profile, and one that does not pack, by its
+shape, its layout or a missing workspace, keeps the default tile. All
+these routes give the same bits
+([measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)).
+`Fast(p)` reads the block rules of the profile's `bysize`
 ([`PackedBlocks`](@ref)) where it runs the packed driver of that algorithm
 for a product on a triangle, a symmetric product or a left `trmm!`, also
 for the real transposed left `trmm!` that Fast packs, whose workspace query

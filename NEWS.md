@@ -23,9 +23,10 @@
   the bytes of the blocks of `left_blocks`, which are no more than those of
   the packed algorithm and can be fewer for a product of more columns. The
   queries with dimensions of `trtri!` and `potri!` with a `BySize` panel
-  (`trtri_workspace_size(T, n, alg)`, `potri_workspace_size(T, n, alg)`) and
-  of the pullbacks under `Fast` with a profile size the same blocks; the
-  queries without dimensions do not change.
+  (`trtri_workspace_size(T, n, alg)`, `potri_workspace_size(T, n, alg)`)
+  size the same blocks; the queries without dimensions and those of the
+  pullbacks, which run the default algorithm of `trmm!` also under `Fast`
+  with a profile, do not change.
 - `BySize` holds a range of orders, `triangle_orders`, a keyword of its
   constructors. For `op(A) = A` and an order in the range, `syrk!`, `herk!`,
   `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver of the algorithm
@@ -63,6 +64,39 @@
   timing does not rank them. The unpacked algorithm of the measured profile
   changes on such a machine; its bits do not. The measurement with
   `row_shapes`, the other element types and the profiles of the table are
+  unchanged.
+- On x86-64 a complex left `trmm!` with a workspace packs from smaller
+  orders when the packed tile of its `BySize` is the first of the register
+  file `:avx512`: with `gemm_profile(T, :avx512).bysize`, with a measured
+  profile that keeps the tile, and with `Tuned()` and `Fast` with such a
+  profile. With `m` rows and `n` columns of `B`, a product with `op(A)`
+  transposed or conjugated packs from order 192 for ComplexF32 and 512 for
+  ComplexF64 when `4n >= m`, and for ComplexF64 from order 480 when
+  `n >= m`; a product with `op(A) = A` packs from order 960 when `4n >= m`
+  (`TRMM_LEFT_TILE_PACK`), where `Fast` with the profile then runs the
+  packed driver in place of the default tile. The bits do not change:
+  every route of a complex left product gives those of `Reference()`.
+  `trmm_workspace_size` with these algorithms returns the packed bytes at
+  these sizes for every flag, where it returned 0 (ComplexF64, 512 × 512:
+  2580669 bytes), and a call with a shorter workspace, also an empty one,
+  raises an `ArgumentError`; without a workspace argument `BySize` and
+  `Tuned()` run the unpacked route, and `Fast` takes the workspace of the
+  task. The kernels whose left `trmm!` calls all have `op(A) = A` size them
+  by that flag, so their queries with dimensions, which are the least
+  workspace that they accept, grow only where such a product packs:
+  `sycong_workspace_size` and `hecong_workspace_size` with a transposed or
+  conjugated `trans` on the split route of `Fast` with such a profile, from
+  `A` of order 960 when `4n >= m` (ComplexF64, `A` of order 1000 and `C` of
+  order 500: 26531643 bytes, from 26457852), and
+  `trtri_workspace_size(T, n, alg)` and `potri_workspace_size(T, n, alg)`
+  with such a `BySize` as the panel, for a block column of at least 240
+  columns beside at least 960 rows where its packed bytes exceed those of
+  the solve. With the default blocks of 64 columns, which `Fast` with the
+  profile keeps, the queries of `trtri!` and `potri!` do not change. Nor do
+  those of `hegst!`, of the other routes of the congruences and of the
+  pullbacks, which run the default algorithm of `trmm!`. The default
+  algorithms, `Fast()`,
+  the other profiles and every algorithm on another architecture are
   unchanged.
 
 ## 0.1.0

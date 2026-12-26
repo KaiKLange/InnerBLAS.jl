@@ -88,7 +88,9 @@ end
 # α*(op(U)*Y + op(Y)*U) + β*C or α*(X*op(U) + U*op(X)) + β*C by `her2k!` or
 # `syr2k!`, which pass the bits of `trmm!` and the rank-2k product. `p` is the
 # algorithm of `trmm!`; a Fast policy with a profile passes the profile's
-# `BySize`, which gives the bits of the default.
+# `BySize`, which gives the bits of the default. The product from the left
+# has op(A) = A: one that does not pack with this flag runs without the
+# workspace, for which the query holds no bytes (`split_workspace_size`).
 function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::UpLo, αT,
                            A::AbstractMatrix, U::AbstractMatrix, βT, C::AbstractMatrix,
                            ws::Workspace, inner::Algorithm, m::Int, n::Int,
@@ -108,7 +110,11 @@ function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     o = one(real(T))
     rank_2k = h === Val(true) ? her2k! : syr2k!
     if left
-        trmm!('L', ua, 'N', 'N', o, H, Y, rest, p)
+        if trmm_takes_workspace(T, m, n, p, NoTrans())
+            trmm!('L', ua, 'N', 'N', o, H, Y, rest, p)
+        else
+            trmm!('L', ua, 'N', 'N', o, H, Y, p)
+        end
         rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, U, Y, βT, C, rest, inner)
     else
         trmm!('R', ua, 'N', 'N', o, H, Y, rest, p)

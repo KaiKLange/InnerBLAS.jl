@@ -3,9 +3,12 @@
 # amortize packing over enough rows and inner steps. A real left product with
 # stored A packs above order 64, and a complex one from order
 # `TRMM_LEFT_PACK_ORDER`, below which the unpacked tiles of 64-byte vectors
-# take less time. A complex left product with op(A) transposed does not pack:
-# its unpacked groups took at most 1.03 times the packed time at every
-# measured order up to 2048. A real one does not pack either, since the
+# take less time. A complex left product with op(A) transposed does not pack
+# by this rule: with the default packed tile its unpacked groups took at
+# most 1.03 times the packed time at every measured order up to 2048. With
+# the first packed tile of `:avx512` a complex left product packs from
+# smaller orders on x86-64 (`trmm_tile_packs`), with the same bits, those of
+# the reference order. A real one does not pack either, since the
 # packed driver does not give the lane sums of its default arithmetic. A
 # right product packs from the order, the rows and the bytes of B of
 # `TRMM_RIGHT_PACK` for its type and its flag of op(A). It also packs from
@@ -44,6 +47,64 @@ end
     (!left && T <: BlasFloat && (trmm_near_packs(T, m, n) || trmm_page_packs(T, m, n) ||
                                  trmm_a_page_packs(T, m, n) ||
                                  trmm_unaligned_packs(T, false, m, n)))
+# The same rules for the packed algorithm `p` of the call: those of the
+# element type, and on the architecture `arch` those of the tile of `p`
+# (`trmm_tile_packs`).
+@inline trmm_packs(p::Packed, ::Type{T}, left::Bool, fa::OpFlag, m::Integer, n::Integer,
+                   bytes::Integer=0, abytes::Integer=0, aligned::Bool=true,
+                   arch::Symbol=Sys.ARCH) where {T} =
+    trmm_packs(T, left, fa, m, n, bytes, abytes, aligned) ||
+    trmm_tile_packs(p, T, left, fa, m, n, arch)
+@inline trmm_packs_some(p::Packed, ::Type{T}, left::Bool, m::Integer, n::Integer,
+                        arch::Symbol=Sys.ARCH) where {T} =
+    trmm_packs_some(T, left, m, n) || trmm_tile_packs(p, T, left, NoTrans(), m, n, arch) ||
+    trmm_tile_packs(p, T, left, Trans(), m, n, arch)
+
+"""
+    TRMM_LEFT_TILE_PACK
+
+The orders from which a complex left `trmm!` with a workspace takes the
+packed driver on x86-64 when the packed tile of its algorithm is the first
+tile of the register file `:avx512` (`first_avx512_tile`), as that of
+`gemm_profile(T, :avx512)` and of a measured profile that keeps the tile.
+With `m` rows and `n` columns of `B`, a product with `op(A) = A` packs when
+`m >= stored` and `4n >= m`. A product with a transposed or conjugated
+`op(A)` packs when `m >= thin` and `4n >= m`, and when
+`transposed <= m < thin` and `n >= m`.
+
+On the Xeon W-2145, at the measured shapes that the rule packs, the packed
+driver took 0.43 to 0.91 of the time of the unpacked groups with 8 callers
+and 0.48 to 0.82 with one for a transposed ComplexF64 product, and 0.59 to
+0.90 and 0.54 to 0.88 for ComplexF32; with `op(A) = A` at orders 960 to
+1536 it took 0.59 to 0.86 and 0.63 to 0.78 of the time of the default tile
+for ComplexF64, and 0.75 to 0.82 and 0.69 to 0.81 for ComplexF32
+(bench/results/2026-12-24_xeon_caller_remedies, section "Left `trmm!` under
+the `:avx512` profile").
+Every order of the table is a measured one. Of the measured ComplexF64
+shapes that the rule leaves, the conjugated upper products of 320 × 320,
+320 × 80, 480 × 120, 500 × 125 and 192 × 48 lost or gained less than 2%
+with 8 callers, and the product with `op(A) = A` of order 768 gained 3 to
+9%; no ComplexF32 product was measured below order 192, with fewer columns
+than a quarter of the rows, or with `op(A) = A` and thin below order 960.
+With another packed tile these products pack from order
+`TRMM_LEFT_PACK_ORDER` with `op(A) = A` only (`trmm_packs`). The orders
+change the speed and not the bits.
+"""
+const TRMM_LEFT_TILE_PACK = (ComplexF32=(stored=960, transposed=192, thin=192),
+                             ComplexF64=(stored=960, transposed=480, thin=512))
+
+# Whether a left product packs by the tile of the packed algorithm `p`
+# (`TRMM_LEFT_TILE_PACK`). The rule is one of the Xeon W-2145, so it holds
+# on x86-64 only; `arch` lets a test take either branch on any host.
+@inline function trmm_tile_packs(p::Packed, ::Type{T}, left::Bool, fa::OpFlag, m::Integer,
+                                 n::Integer, arch::Symbol=Sys.ARCH) where {T}
+    (arch === :x86_64 && left && T <: Union{ComplexF32,ComplexF64} &&
+     first_avx512_tile(p, T)) || return false
+    th = type_entry(TRMM_LEFT_TILE_PACK, T)
+    fa isa NoTrans && return m >= th.stored && n >= cld(m, 4)
+    return m >= th.transposed && n >= (m >= th.thin ? cld(m, 4) : m)
+end
+
 # Whether columns `bytes` apart are a multiple of 4 KiB apart.
 @inline page_stride(bytes::Integer) = bytes > 0 && bytes % 4096 == 0
 # The sizes from which a right product packs a `B` whose columns are nearly a

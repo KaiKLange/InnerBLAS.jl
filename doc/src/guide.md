@@ -932,9 +932,28 @@ not the bits. `trmm_workspace_size` returns the bytes of the blocks of
 workspace for several sizes takes the largest of their queries. The queries
 with dimensions of the kernels that call a left `trmm!` with the profile's
 `BySize` shrink with it: `trtri_workspace_size(T, n, alg)` and
-`potri_workspace_size(T, n, alg)` with a `BySize` panel, and the queries of
-the pullbacks under `Fast` with the profile. The queries without dimensions
-and the other workspace queries do not change.
+`potri_workspace_size(T, n, alg)` with a `BySize` panel. The queries without
+dimensions and the other workspace queries, those of the pullbacks among
+them, do not change.
+On x86-64 a complex left `trmm!` with a workspace also packs by the packed
+tile of the `BySize`: with the first tile of `:avx512`, as in
+`gemm_profile(T, :avx512)`, in a measured profile that keeps the tile, and
+in `Tuned()` and `Fast` with such a profile, a product with `m` rows and
+`n` columns of `B` packs with `op(A)` transposed or conjugated from order
+192 for ComplexF32 and 512 for ComplexF64 when `4n >= m`, for ComplexF64
+also from order 480 when `n >= m`, and with `op(A) = A` from order 960
+when `4n >= m`. The bits are those of every other route. With these
+algorithms `trmm_workspace_size` returns the packed bytes at these sizes on
+x86-64 and 0 on another architecture, so a program takes the query on the
+machine that runs the call; a call with a shorter workspace raises an
+`ArgumentError`, a call without a workspace runs the unpacked route, and
+`Fast` then takes the workspace of the task. The kernels whose left
+`trmm!` calls all have `op(A) = A` require the packed bytes only where
+such a product packs: `sycong!` and `hecong!` on the split route of `Fast`
+with such a profile, from `A` of order 960, and `trtri!` and `potri!` with
+such a `BySize` panel for a block column of at least 240 columns beside at
+least 960 rows, so not with their default blocks. The queries of `hegst!`,
+of the other routes of the congruences and of the pullbacks do not change.
 A `BySize` built by its constructors also takes the keyword
 `triangle_orders`, a range of orders for which the products on a triangle
 with `op(A) = A` run the unpacked driver of the algorithm at every inner

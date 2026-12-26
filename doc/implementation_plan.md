@@ -157,6 +157,23 @@ explicit algorithm or an explicit `Fast` choice.
   took 1.2 to 1.4 times the time of the default tile for Float64 and
   ComplexF32, with one order and one seed measured: measure orders 2 to 16
   for every type.
+- Complex left TRMM that packs by the tile on x86-64 (`TRMM_LEFT_TILE_PACK`,
+  [record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)):
+  validate the orders on a second AVX-512 CPU, and measure the other two
+  complex tiles of `:avx512`, which keep the rule of the default tile.
+  Measure a rule for the ComplexF64 shapes with a transposed or conjugated
+  `op(A)` that the rule leaves unpacked: with 8 callers the products with
+  four times as many columns as rows took 0.61 to 0.91 of the unpacked time
+  at orders 192 to 320 and the squares of orders 192 to 256 0.82 to 0.93,
+  while the conjugated upper product took 1.02 to 1.06 at 320 × 320 and
+  0.97 to 1.06 with a quarter as many columns as rows at orders 192 to 500.
+  Measure `op(A) = A` at orders 768 to 959 with every flag and shape (at
+  768 × 768 the packed driver took 0.91 and 0.97 of the time of the default
+  tile with 8 callers for ComplexF64 and 0.87 for ComplexF32). For
+  ComplexF32 measure orders below 192 and products with fewer columns than
+  a quarter of the rows. Measure the default packed tile for the transposed
+  products with 8 callers, where one measurement at order 1024 took 120 ms
+  packed against 158 ms.
 - Obtain a calibrated [short Float64 IAMAX repeat](../bench/results/2026-11-28_m1_kernels/iamax-repeats/README.md). Check the Float32 length and layout dependence before choosing a short-vector implementation.
   Repeat the checked scalar NRM2 measurements at large Float64 scales and
   confirm the Float64 crossover on fresh images and other CPUs before
@@ -362,8 +379,7 @@ explicit algorithm or an explicit `Fast` choice.
   0.89 to 1.31. Validate the setup-time structured profile choice for these
   kernels with 8 and 16 callers on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
   times the time of MKL, the rank-2k products 1.09 to 1.31, complex `trmm!`
-  1.16 to 1.31 (2.0 to 2.9 for `ComplexF64` left products of orders 512 and
-  1024), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
+  1.16 to 1.31, and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
   1.6 to 2.8 for the single-precision types. Repeat the tuned records of
   `Float64` and `ComplexF64` with 8 callers, which were outside the drift
   threshold. Repeat the cases held in L1 with the busy period of the rounds
