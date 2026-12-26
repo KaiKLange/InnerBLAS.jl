@@ -135,6 +135,15 @@
   ComplexF64 and 1.01 to 1.17 times for ComplexF32.
   `Fast(Tuned())` takes the rule where the call has a workspace or takes
   that of the task. The bits and the workspace queries do not change.
+- On x86-64, `trsm!` with `Fast`, a workspace and a profile whose packed
+  tile is the first `:avx512` tile of the element type runs the packed right
+  solves of a `B` of at least 448 rows with diagonal blocks of at most 128
+  unknowns (`TRSM_FAST_DIAGONAL`), where the order of `A` is above the `kc`
+  of the profile, 256 in the profiles of the table: at orders 448 to 896 for
+  a complex type with `op(A)` transposed or conjugated, and, for a `B` of at
+  most as many rows as the order, at orders 448 to 640 for a complex type
+  with `op(A) = A` and 512 to 640 for a real type with `op(A) = A`. The bits
+  and the workspace queries do not change.
 
 ## 0.1.0
 

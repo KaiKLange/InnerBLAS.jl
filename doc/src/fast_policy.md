@@ -362,6 +362,16 @@ both endpoints. All other cases keep the ordinary substitution driver.
 | 384–511 | Float64 only, `32 ≤ r ≤ k` | Real types only, `k ÷ 2 ≤ r ≤ k` |
 | 512 and above | All four types, `32 ≤ r ≤ k ÷ 4` | Real types, `32 ≤ r ≤ k`. Complex types, `32 ≤ r ≤ k ÷ 4`. |
 
+On x86-64, with a workspace and a profile whose packed tile is the first
+`:avx512` tile of the element type, a packed right solve of a `B` of at
+least 448 rows uses diagonal blocks of at most 128 unknowns where the order
+of the matrix is above the `kc` of the profile, 256 in the profiles of the
+table (`TRSM_FAST_DIAGONAL`). The orders are 448–896 for complex types
+with a transposed or conjugate-transposed matrix, and, for a `B` of at most
+as many rows as the order, 448–640 for complex types
+with `op(A) = A`, and 512–640 for real types with `op(A) = A`. The bits and
+the workspace query do not change.
+
 ## Factorizations and congruences
 
 For BLAS element types, QR with workspace uses blocked QR and switches to its

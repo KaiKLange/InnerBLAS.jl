@@ -431,9 +431,12 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
     return gemmt_run!(uplo, fa, fb, αT, A, B, βT, C, ws, d, T, n, k)
 end
 
+# The last argument is the architecture of the rules that are fitted to one
+# (`TRSM_FAST_DIAGONAL`).
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
-                       ws::Union{Workspace,Nothing}, alg::Fast)
+                       ws::Union{Workspace,Nothing}, alg::Fast,
+                       ::Val{Arch}=Val(Sys.ARCH)) where {Arch}
     left = side isa Bool ? side : side === Val(true)
     m, n, T, αT = trsm_entry(left, alpha, A, B, nothing)
     # Without the blocks, for arrays of the compute type, the query of `Fast`
@@ -456,8 +459,115 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
             trsm_right_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, n)
             return B
         end
+        is_blas_type(T) && fast_side_call(alg, resolved, T, Val(Arch)) &&
+            return trsm_fast_side!(side, upper, fa, unit, alpha, A, B, ws, resolved, Val(Arch))
     end
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
+end
+
+"""
+    TRSM_FAST_DIAGONAL = (right=128, rows=448, transposed=448:896, plain=448:640,
+                          real=512:640)
+
+The diagonal blocks of the packed right solves of `trsm!` with `Fast` and a
+workspace on x86-64, for a profile whose packed tile is the first `:avx512`
+tile of the element type (`first_avx512_tile`). For a `B` of at least `rows`
+rows and an `A` whose order is above the `kc` of the packed algorithm, the
+algorithm runs with `kc = right` where the order lies in `transposed` for a
+complex type with `op(A)` transposed or conjugated, in `plain` for a complex
+type with `op(A) = A`, and in `real` for a real type with `op(A) = A`. The
+packed solve gives the bits of the reference for every `kc`, so the bits do
+not change, and it needs no more workspace with the smaller `kc`, so the
+workspace query does not change either. The solve of a diagonal block reads
+`A` in place; on the Xeon W-2145 a block of 256 unknowns takes longer where
+the columns of `A` are a multiple of 4 KiB apart (order 512) and with
+several callers (`bench/results/2026-12-24_xeon_caller_remedies`); outside
+the ranges the times of the two blocks did not separate in two processes,
+and with `op(A) = A` a Float64 or complex `B` of 2.3 and 4 times as many
+rows as the order took 0.96 to 1.06 of its time with the smaller block and
+8 callers.
+An explicit `Packed`, `BySize` or `Sided` algorithm runs the `kc` that it
+states.
+"""
+const TRSM_FAST_DIAGONAL = (right=128, rows=448, transposed=448:896, plain=448:640,
+                            real=512:640)
+
+# The unknowns per diagonal block of the packed solve by `packed` under
+# `Fast`: `packed.kc` where no rule applies.
+@inline function trsm_fast_kc(arch::Symbol, packed::Packed, ::Type{T}, left::Bool,
+                              fa::OpFlag, m::Int, n::Int) where {T}
+    k = left ? m : n
+    (arch === :x86_64 && first_avx512_tile(packed, T) && k > packed.kc) || return packed.kc
+    D = TRSM_FAST_DIAGONAL
+    left && return packed.kc
+    m >= D.rows || return packed.kc
+    # With `op(A) = A`, a `B` of at most as many rows as the order.
+    fa isa NoTrans && m > k && return packed.kc
+    orders = fa isa NoTrans ? (T <: Complex ? D.plain : D.real) :
+             (T <: Complex ? D.transposed : 1:0)
+    return k in orders ? min(packed.kc, D.right) : packed.kc
+end
+
+# Whether a rule of `TRSM_FAST_DIAGONAL` can apply to the algorithm that
+# `Fast` resolves to: decided by the types, so that `Fast()` with the
+# default tiles, a profile with another packed tile and another architecture
+# make no out-of-line call and compile none. An algorithm read from the
+# cache of `Tuned` has no static type and takes the out-of-line solve.
+@inline fast_side_call(::Fast{Tuned}, resolved, ::Type, ::Val{Arch}) where {Arch} =
+    Arch === :x86_64
+@inline fast_side_call(::Fast, resolved, ::Type{T}, ::Val{Arch}) where {T,Arch} =
+    Arch === :x86_64 && (fast_side_tile(trsm_side_algorithm(resolved, Val(true)), T) ||
+                         fast_side_tile(trsm_side_algorithm(resolved, Val(false)), T))
+@inline fast_side_tile(s::BySize, ::Type{T}) where {T} = first_avx512_tile(s.packed, T)
+@inline fast_side_tile(::Algorithm, ::Type) = false
+
+# The algorithm of one side with the diagonal blocks of `trsm_fast_kc`: `s`
+# itself where no rule applies, and otherwise an algorithm of the type of
+# `s`, which the drivers compiled for `s` run.
+@inline fast_diagonal(s::Algorithm, ::Type, left::Bool, fa::OpFlag, m::Int, n::Int,
+                      arch::Symbol) = s
+@inline function fast_diagonal(s::BySize, ::Type{T}, left::Bool, fa::OpFlag, m::Int, n::Int,
+                               arch::Symbol) where {T}
+    kc = trsm_fast_kc(arch, s.packed, T, left, fa, m, n)
+    kc == s.packed.kc && return s
+    return with_drivers(s, s.unpacked, reblocked(s.packed, s.packed.mc, kc, s.packed.nc))
+end
+
+# The solve by the resolved algorithm of `Fast` for arrays of one BLAS type
+# with a workspace, where a rule can apply (`fast_side_call`). It is out of
+# line and takes the architecture as a type and no dimension, so that an
+# algorithm read from the cache of `Tuned` costs one dynamic call, as the
+# call of `trsm_checked!` with it does.
+@noinline function trsm_fast_side!(side::Union{Bool,Val{true},Val{false}}, upper::Bool,
+                                   fa::OpFlag, unit::Bool, α::Number,
+                                   A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                                   ws::Workspace, resolved::Algorithm,
+                                   ::Val{Arch}) where {T,Arch}
+    m, n = size(B)
+    if side isa Bool ? side : side === Val(true)
+        s = trsm_side_algorithm(resolved, Val(true))
+        d = fast_diagonal(s, T, true, fa, m, n, Arch)
+        d === s || return trsm_diagonal_solve!(Val(true), upper, fa, unit, α, A, B, ws, s, d)
+    else
+        s = trsm_side_algorithm(resolved, Val(false))
+        d = fast_diagonal(s, T, false, fa, m, n, Arch)
+        d === s || return trsm_diagonal_solve!(Val(false), upper, fa, unit, α, A, B, ws, s, d)
+    end
+    return trsm_checked!(side, upper, fa, unit, α, A, B, ws, resolved)
+end
+
+# The solve by `d`, which is `s` with smaller diagonal blocks. The checks
+# are those of the solve by `s` in its order: the algorithm, then the
+# workspace against the query of `s`, which is the query of `Fast` here and
+# at least the need of `d`.
+@inline function trsm_diagonal_solve!(side::Union{Val{true},Val{false}}, upper::Bool,
+                                      fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix{T},
+                                      B::AbstractMatrix{T}, ws::Workspace, s::BySize,
+                                      d::BySize) where {T}
+    check_trsm_algorithm(s, A, B)
+    check_workspace(:trsm!, ws,
+                    trsm_workspace_size(T, side === Val(true) ? 'L' : 'R', size(B)..., s))
+    return trsm_checked!(side, upper, fa, unit, α, A, B, ws, d, true)
 end
 
 """

@@ -2299,6 +2299,30 @@ transposed, where the packed solve took 0.84 to 0.95 of the unpacked time;
 for ComplexF32 the times did not separate. The unpacked left solves take
 the same time at these strides.
 
+With `Fast`, a workspace and a profile whose packed tile is the first
+`:avx512` tile of the element type, a packed right solve on x86-64 runs
+diagonal blocks of at most 128 unknowns, where the order of `A` is above
+the `kc` of the profile, 256 in the profiles of the table
+(`TRSM_FAST_DIAGONAL`): for a `B` of at least 448 rows and an `A` of order
+448 to 896 for a complex type with `op(A)` transposed or conjugated, and,
+for a `B` of at most as many rows as the order, of
+order 448 to 640 for a complex type with `op(A) = A`, and of order 512 to
+640 for a real type with `op(A) = A`. The solve of a diagonal block reads
+`A` in place, and a block of 256 unknowns takes longer where the columns of
+`A` are a multiple of 4 KiB apart and with several callers. The packed
+solve gives the bits of the reference with every `kc`, and the smaller
+block needs no more workspace, so neither the bits nor the workspace query
+change. The entry of `trsm!` with `Fast` takes the architecture as an
+argument, so that the tests run both selections on every machine. It
+calls the out-of-line solve that selects the blocks only where the types
+admit a rule (`fast_side_call`): on x86-64, for a resolved algorithm whose
+packed tile is the first `:avx512` tile, and for `Tuned`, whose algorithm
+has no static type. `Fast()` with the default tiles compiles and calls
+nothing more. The
+ranges hold the orders at which every measured solve gained at least 2%
+with 8 callers in two processes on the Xeon W-2145
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md)).
+
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
 layout that could need packing. Negative dimensions, an invalid side or a
 required byte count above `typemax(Int)` raise `ArgumentError`. Workspace

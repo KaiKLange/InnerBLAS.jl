@@ -134,3 +134,73 @@ end
         @test IB.trsm!(side, 'U', 'T', 'N', 1, A, B, ws, IB.Fast()) == expected
     end
 end
+
+@testitem "Fast TRSM: selection of the diagonal blocks on x86-64" tags = [:other] begin
+    include("support/check_fast_trsm_diagonal.jl")
+    D = IB.TRSM_FAST_DIAGONAL
+    orders = (256, 257, 447, 448, 449, 511, 512, 640, 641, 896, 897, 1024, 1536, 1537)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        profile = IB.gemm_profile(T, :avx512).trsm
+        for left in (true, false)
+            s = IB.trsm_side_algorithm(profile, Val(left))
+            d = IB.trsm_side_algorithm(IB.default_trsm(T), Val(left))
+            kc = s.packed.kc
+            @test kc == IB.PROFILE_KC
+            for trans in ('N', 'T', 'C'), k in orders,
+                r in (1, 31, 32, D.rows - 1, D.rows, k, k + 1, 2 * k)
+
+                m, n = left ? (k, r) : (r, k)
+                fa = IB.op_flag(trans, T)
+                expected = documented_kc(T, left, trans, m, n, kc)
+                @test IB.trsm_fast_kc(:x86_64, s.packed, T, left, fa, m, n) == expected
+                # Another architecture and another tile keep the blocks of the algorithm.
+                @test IB.trsm_fast_kc(:aarch64, s.packed, T, left, fa, m, n) == kc
+                @test IB.trsm_fast_kc(:x86_64, d.packed, T, left, fa, m, n) == d.packed.kc
+                a = IB.fast_diagonal(s, T, left, fa, m, n, :x86_64)
+                @test typeof(a) === typeof(s)
+                @test a.packed.kc == expected
+                @test (a === s) == (expected == kc)
+                @test IB.with_drivers(a, s.unpacked, s.packed) === s
+                @test IB.fast_diagonal(s, T, left, fa, m, n, :aarch64) === s
+                # A smaller block packs for the same shapes and needs no more workspace.
+                side = left ? 'L' : 'R'
+                @test IB.trsm_packs_some(a, T, left, m, n) == IB.trsm_packs_some(s, T, left, m, n)
+                @test IB.trsm_workspace_size(T, side, m, n, a) <=
+                      IB.trsm_workspace_size(T, side, m, n, s)
+            end
+        end
+        @test IB.fast_diagonal(IB.Reference(), T, false, IB.op_flag('T', T), 512, 512, :x86_64) ===
+              IB.Reference()
+        # The entry calls the out-of-line solve where a rule can apply: on
+        # x86-64, for the first `:avx512` tile, and for `Tuned`, whose
+        # algorithm has no static type.
+        p, q, d = IB.gemm_profile(T, :avx512), IB.gemm_profile(T, :avx2), IB.default_trsm(T)
+        @test IB.fast_side_call(IB.Fast(p), p.trsm, T, Val(:x86_64))
+        @test !IB.fast_side_call(IB.Fast(p), p.trsm, T, Val(:aarch64))
+        @test !IB.fast_side_call(IB.Fast(q), q.trsm, T, Val(:x86_64))
+        @test !IB.fast_side_call(IB.Fast(), d, T, Val(:x86_64))
+        @test !IB.fast_side_call(IB.Fast(p), IB.Reference(), T, Val(:x86_64))
+        @test IB.fast_side_call(IB.Fast(IB.Tuned()), d, T, Val(:x86_64))
+        @test !IB.fast_side_call(IB.Fast(IB.Tuned()), p.trsm, T, Val(:aarch64))
+    end
+end
+
+@testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, ComplexF64" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_fast_trsm_diagonal.jl")
+    @test check_fast_trsm_diagonal(ComplexF64, ('R',)) > 0
+end
+
+@testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, ComplexF32" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_fast_trsm_diagonal.jl")
+    @test check_fast_trsm_diagonal(ComplexF32, ('R',)) > 0
+end
+
+@testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, Float64" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_fast_trsm_diagonal.jl")
+    @test check_fast_trsm_diagonal(Float64, ('R',)) > 0
+end
+
+@testitem "Fast TRSM: diagonal blocks of the packed solves on x86-64, Float32" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_fast_trsm_diagonal.jl")
+    @test check_fast_trsm_diagonal(Float32, ('R',)) > 0
+end

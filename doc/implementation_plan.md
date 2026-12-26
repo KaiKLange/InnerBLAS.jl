@@ -411,6 +411,25 @@ explicit algorithm or an explicit `Fast` choice.
   of 985449a ([measurements](../bench/results/2026-11-24_xeon_comparison.md)): complex `trmv!` and `trsv!` held in L2 (1.3 to 1.7 times),
   `ger!`, `her!` and `syr!` held in L2 (1.2 to 1.5), and Float64 `dot` held
   in L1 (1.2 times OpenBLAS).
+- Diagonal blocks and blocks of `trsm!` with `Fast` on x86-64
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md)).
+  The packed right solves outside the ranges of `TRSM_FAST_DIAGONAL` keep
+  the `kc` of the profile: with blocks of 128 unknowns and 8 callers the
+  squares of orders 960 and 1000 took 0.97 to 1.07 of their time, the
+  ComplexF64 squares of order 704 with `op(A) = A` 0.97 to 0.99, and a `B`
+  of 64 rows at order 512 0.93 to 1.01 for the real types. With
+  `op(A) = A` the rule ends at a `B` of as many rows as the order: with a
+  `B` of 2048 by 512 and of 1500 by 640 and 8 callers, Float64 took 0.99 to
+  1.06 of its time with blocks of 128 unknowns and the complex types 0.96
+  to 1.00, and Float32 0.95 to 0.96; a `B` of 512 by 480 or 640 by 576,
+  1.07 to 1.11 times as many rows as the order, took 0.85 to 0.95 for
+  every type. Rows between 1.11 and 2.3 times the order were not measured:
+  measure them and fit the bound of the rows by type. The squares of
+  order 1024 took 0.79 to 0.93 for the complex types with `op(A)`
+  transposed, where the columns of `A` are a multiple of 4 KiB apart:
+  measure a rule by the stride of `A`. Real right solves with `op(A)`
+  transposed below the shapes of the blocks of `TRSM_FAST_BLOCK` were not
+  measured.
 - Level 3 with 8 and 16 callers on the Xeon W-2145
   ([record](../bench/results/2026-12-22_xeon_callers/README.md)). With
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
