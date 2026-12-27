@@ -32,9 +32,16 @@
   `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver of the algorithm
   at every inner dimension, in place of the selection by the threshold
   `rank_k`. The range changes the speed and not the bits, and the workspace
-  queries do not change with it. Without the keyword the range is `1:0`,
-  and no algorithm or profile of the package holds an order, so every route
-  is unchanged.
+  queries do not change with it. For the first tile of `:avx512`, the
+  driver runs a tile of 8 columns at these orders, 3 vectors of 64 bytes by
+  8 columns for the real types and 1 vector by 8 columns for the complex
+  types; every other tile runs as it is. Without the keyword the range is
+  `1:0`, and no algorithm or profile of the package holds an order, so
+  every route is unchanged. A product on a triangle with a `BySize` of the
+  first tile of `:avx512`, as in the `:avx512` profiles, compiles the
+  driver for both tiles: on the Xeon W-2145 the first calls of
+  the products on a triangle with `Fast` and that profile take 3.2 to 3.7 s
+  more per BLAS type, and the package image is 0.18 MB larger.
 - `BySize` holds a threshold `a_copy` (`PackThreshold`), a keyword of its
   constructors: a `gemm!` with `op(A)` transposed and `op(B) = B` whose
   rows and columns of `C` and inner dimension reach it copies `op(A)` into

@@ -702,16 +702,24 @@ of the constructors set, gives `syrk!`, `herk!`, `gemmt!`, `syr2k!` and
 `her2k!` with `op(A) = A` another route, also inside a composition that
 calls them with this algorithm, such as a factorization or a weighted
 product that runs `gemmt!` on a weighted copy. For an order `n` in the
-range, at every inner dimension, the call runs `unpacked` on the same
-blocks of `packed.kc` steps, in place of the selection by `rank_k`, with
-the same bits. In the range, a call whose workspace
+range, at every inner dimension, the call runs the unpacked driver on the
+same blocks of `packed.kc` steps, in place of the selection by `rank_k`,
+with the same bits. The driver runs the tile of `unpacked`, with one
+exception: for the first tile of the register file `:avx512`
+([`GEMM_TILES`](@ref)), 4 vectors of 64 bytes by 6 columns with 2 steps for
+a real BLAS type and 2 vectors by 6 columns for a complex one, it runs 3
+vectors by 8 columns with 1 step, for a complex type 1 vector by 8
+columns, with the same row block. Every other tile, also that tile with an
+element type of the other kind, runs as it is. In the range, a call whose workspace
 holds the packed blocks runs `packed` for an operand without unit-stride
 columns and, from 32 steps, for a stored `A` of a BLAS type whose columns
 are a multiple of 1024 bytes apart, as the products outside the range do.
 The workspace queries do not see the range, and the widened products do
 not read it. Without the keyword the range is `1:0`, which holds no order.
 It must be a unit range of `Int`s that starts at 1 or above; other values
-raise an `ArgumentError`.
+raise an `ArgumentError`. With the first tile of `:avx512` as `unpacked`,
+a kernel of these products compiles the unpacked driver for both tiles,
+whether or not the range holds an order.
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the

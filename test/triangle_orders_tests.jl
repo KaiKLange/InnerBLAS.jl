@@ -7,11 +7,28 @@
 @testsetup module TriangleOrderCases
 using InnerBLAS, Test
 const IB = InnerBLAS
-export family_tile, ordered_bysize, by_blocks, check_triangle_orders
+export family_tile, narrow_tile, driver_tiles, ordered_bysize, by_blocks, check_triangle_orders
 # The first tile of `:avx512` for type T, 4 vectors by 6 columns for a real
 # type and 2 by 6 for a complex one. The package image holds no driver of
 # these tiles, so a test item compiles them.
 family_tile(::Type{T}) where {T} = IB.gemm_profile(T, :avx512).unpacked
+# The tile of the route of `triangle_orders` for the first tile of `:avx512`:
+# 3 vectors by 8 columns with 1 step for a real type and 1 vector by 8
+# columns for a complex one, with the vectors and the row block of that tile.
+function narrow_tile(::Type{T}) where {T}
+    W, _, _, _, KB = typeof(family_tile(T)).parameters
+    return T <: Complex ? IB.Unpacked{W,1,8,1,KB}() : IB.Unpacked{W,3,8,1,KB}()
+end
+# The tiles for which the unpacked driver of the products on a triangle has
+# compiled code in this process.
+function driver_tiles()
+    tiles = Set{Any}()
+    for m in methods(IB.rank_k_blocks!), s in Base.specializations(m)
+        (isdefined(s, :cache) && s.cache.invoke != C_NULL) || continue
+        push!(tiles, s.specTypes.parameters[2])
+    end
+    return tiles
+end
 # The algorithm of `unpacked` and of a packed algorithm of its tile with
 # blocks of 9 steps, which packs every product with a workspace, with the
 # orders `orders` for the products on a triangle with a stored `A`.
@@ -281,6 +298,37 @@ end
         end
     end
 
+    # The tile of the route: the first tile of `:avx512` of the element type
+    # takes the narrow tile with its vectors and its row block, whatever its
+    # spans, and every other tile is its own: the other candidates of the
+    # register files, the default tile, the narrow tile, and the first tile
+    # of another element type.
+    types = (Float32, Float64, ComplexF32, ComplexF64)
+    for T in types
+        first_tile = family_tile(T)
+        W, VR, NR, KU, KB = typeof(first_tile).parameters
+        @test IB.triangle_tile(first_tile, T) === narrow_tile(T)
+        @test IB.triangle_tile(IB.Unpacked{W,VR,NR,KU,KB}(; row_span=77, column_span=5), T) ===
+              narrow_tile(T)
+        @test IB.triangle_tile(IB.Unpacked{W,VR,NR,KU,1}(), T) ===
+              typeof(narrow_tile(T)).name.wrapper{W,T <: Complex ? 1 : 3,8,1,1}()
+        @test only(Base.return_types(IB.triangle_tile, (typeof(first_tile), Type{T}))) ===
+              typeof(narrow_tile(T))
+        own = Any[narrow_tile(T), IB.default_gemm(T).unpacked]
+        for file in keys(IB.GEMM_TILES), tile in IB.gemm_tiles(T, file)
+            alg = first(IB.profile_algorithms(T, tile, IB.gemm_row_block_bytes(T, file)))
+            alg === first_tile || push!(own, alg)
+        end
+        for alg in own
+            @test IB.triangle_tile(alg, T) === alg
+            @test only(Base.return_types(IB.triangle_tile, (typeof(alg), Type{T}))) === typeof(alg)
+        end
+        for S in types
+            S === T || @test IB.triangle_tile(first_tile, S) === first_tile
+        end
+        @test IB.triangle_tile(first_tile, BigFloat) === first_tile
+    end
+
     # The route: op(A) = A and an order of the range.
     alg = ordered_bysize(U, 3:26)
     for n in (0, 1, 2, 3, 4, 26, 27, 1000)
@@ -327,7 +375,12 @@ end
     # and the first tile of `:avx512` for one real and one complex type.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         check_triangle_orders(rng, T, InnerBLAS.default_gemm(T).unpacked, tools)
-        T in (Float64, ComplexF32) && check_triangle_orders(rng, T, family_tile(T), tools)
+        T in (Float64, ComplexF32) || continue
+        check_triangle_orders(rng, T, family_tile(T), tools)
+        # The routed calls ran the narrow tile, and the calls outside the
+        # range the tile of the algorithm.
+        @test typeof(narrow_tile(T)) in driver_tiles()
+        @test typeof(family_tile(T)) in driver_tiles()
     end
 end
 
@@ -340,6 +393,8 @@ end
     tools = (; test_randn, nan_filled, measured_bytes, written_bytes)
     for T in (Float32, ComplexF64)
         check_triangle_orders(rng, T, family_tile(T), tools)
+        @test typeof(narrow_tile(T)) in driver_tiles()
+        @test typeof(family_tile(T)) in driver_tiles()
     end
 end
 

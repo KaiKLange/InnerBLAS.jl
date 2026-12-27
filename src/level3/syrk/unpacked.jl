@@ -52,19 +52,27 @@ rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, fb
 # (`packs_strided`); the unpacked driver on the same blocks of kc steps
 # otherwise, with the same bits. For op(A) = A and an order in
 # `triangle_orders` (`runs_triangle`), the thresholds do not select: the
-# unpacked driver runs at every inner dimension, and the packed driver
-# serves only the operands of `triangle_packs`. The packed driver takes the
-# blocks of `triangle_blocks` (`rank_k_packed`); the conditions and the
-# workspace are those of `alg.packed`. Every route runs the tile of
-# `alg.unpacked`.
+# unpacked driver runs at every inner dimension, with the tile of
+# `triangle_tile`, and the packed driver serves only the operands of
+# `triangle_packs`. The packed driver takes the blocks of `triangle_blocks`
+# (`rank_k_packed`); the conditions and the workspace are those of
+# `alg.packed`. Every other unpacked route runs the tile of `alg.unpacked`.
+# The branches call the drivers with tiles of static types.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
-    if ws !== nothing &&
-       (runs_triangle(alg, fa, n) ? triangle_packs(alg, ws, fa, A, B, C, n, k) :
-        (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
-         packs_strided(alg, ws, A, B, C, n, n, k) ||
-         packs_conflicting(alg, ws, fa, A, n, k)))
+    if runs_triangle(alg, fa, n)
+        if ws !== nothing && triangle_packs(alg, ws, fa, A, B, C, n, k)
+            rank_k_kernel!(rank_k_packed(alg, eltype(C), n, k), lay, herm, uplo, fa, fb, α,
+                           A, B, β, C, n, k, ws)
+        else
+            rank_k_blocks!(triangle_tile(alg.unpacked, eltype(C)), alg.packed.kc, lay, herm,
+                           uplo isa Lower, fa, fb, α, A, B, β, C, n, k)
+        end
+    elseif ws !== nothing &&
+           (rank_k_driver_packs(alg, eltype(C), fa, fb, n, k) ||
+            packs_strided(alg, ws, A, B, C, n, n, k) ||
+            packs_conflicting(alg, ws, fa, A, n, k))
         rank_k_kernel!(rank_k_packed(alg, eltype(C), n, k), lay, herm, uplo, fa, fb, α, A, B,
                        β, C, n, k, ws)
     else
@@ -73,6 +81,27 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
     end
     return nothing
 end
+# The tile of the unpacked driver on the route of `triangle_orders` for the
+# unpacked algorithm of a `BySize` and the element type `T`. The first tile
+# of the register file `:avx512` (`first_avx512_tile`) takes a tile of fewer
+# rows and 8 columns with the same vectors and the same block of the rows
+# of `A`: 3 vectors by 8 columns with 1 step for the real tile of 4 vectors
+# by 6 columns with 2 steps, and 1 vector by 8 columns for the complex tile
+# of 2 vectors by 6 columns. On a triangle of an order of the range the tall
+# tile computes whole tiles for the groups of columns that cross the
+# diagonal. The narrow tile has 24 accumulators (complex: 8 pairs) for the
+# 24 (12 pairs) of the tile that it replaces, and the bits of the driver do
+# not depend on the tile. Every other tile is its own: a tile of another
+# register file, of another vector width, or a real pattern with a complex
+# type. The test reads type parameters, so each call of the driver has one
+# static tile.
+@inline triangle_tile(alg::Unpacked, ::Type{T}) where {T} =
+    triangle_tile(alg, T, Val(first_avx512_tile(alg, T)))
+@inline triangle_tile(alg::Unpacked, ::Type, ::Val) = alg
+@inline triangle_tile(::Unpacked{W,R,NR,KU,KB}, ::Type{<:Union{Float32,Float64}},
+                      ::Val{true}) where {W,R,NR,KU,KB} = Unpacked{W,3,8,1,KB}()
+@inline triangle_tile(::Unpacked{W,R,NR,KU,KB}, ::Type{<:Union{ComplexF32,ComplexF64}},
+                      ::Val{true}) where {W,R,NR,KU,KB} = Unpacked{W,1,8,1,KB}()
 # Whether a product on a triangle of order `n` takes the route of
 # `triangle_orders`: for op(A) = A and an order in the range. The flag is a
 # type, so the drivers of a transposed op(A) hold no code of the route.

@@ -1937,10 +1937,17 @@ inner blocks and output stores, including storage rounding under Widened.
 A `BySize` also holds a range of orders, `triangle_orders`, a keyword of its
 constructors that is `1:0` in every algorithm of the package. For
 `op(A) = A` and an order in the range, at every inner dimension, `syrk!`,
-`herk!`, `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver with the
-tile of `unpacked` in place of the selection by `rank_k`
+`herk!`, `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver in place
+of the selection by `rank_k`
 (`runs_triangle`), on the blocks of `packed.kc` steps, so the bits are those
-of every other route. In the range a call
+of every other route. The driver runs the tile of `unpacked`, except for
+the first tile of `:avx512` (`first_avx512_tile`): `triangle_tile` replaces
+the real tile of 4 vectors by 6 columns with 2 steps by 3 vectors by 8
+columns with 1 step, and the complex tile of 2 vectors by 6 columns by 1
+vector by 8 columns, with the same vectors and the same row block. The test
+reads type parameters, so the `:avx2` tile of 2 vectors of 32 bytes by 6
+columns, a real tile used with a complex type and every other tile keep
+their tile. In the range a call
 whose workspace holds the packed blocks still packs an operand without
 unit-stride columns, and stored columns a multiple of
 `RANK_K_TRIANGLE_CONFLICT_BYTES` apart from the rows and steps of the
@@ -1951,9 +1958,14 @@ the driver with a `BySize`: `Fast` with a profile, the trailing updates of
 the blocked factorizations and the weighted products that run `gemmt!` on a
 weighted copy. The widened products keep `rank_k`. The workspace queries
 do not see the range: they size the packed blocks by the thresholds, which
-holds every route. The route runs the drivers of the products outside the
-range, so the field adds no specialization to the package image or to a
-first call. A
+holds every route. With a tile that `triangle_tile` leaves as it is, the
+route runs the drivers of the products outside the range, so it adds no
+specialization to the package image or to a first call. A kernel of a
+`BySize` with the first tile of `:avx512` compiles the driver for both
+tiles, whether or not the range holds an order: on the Xeon
+W-2145 the first calls of the products on a triangle with `Fast` and the
+`:avx512` profile take 3.2 to 3.7 s more per BLAS type (49.9 s against
+36.3 s over the four types), and the package image is 0.18 MB larger. A
 [record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-orders-and-copy-threshold-of-bysize)
 compares the times of the products, the package image and the first calls
 of the trees before and after this field and the threshold `a_copy`.
