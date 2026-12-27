@@ -146,11 +146,19 @@ end
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
     # The row form of a Float32 left solve (`TRSM_LEFT_ROWS`) is faster
-    # than the packed solve for every shape that takes it.
-    if ws !== nothing && !(lay isa UnitStride && left_row_form(flags, T, B, m, n)) &&
-       (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
-                   column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||
-        trsm_packs_strided(alg, T, flags, lay, A, B, m, n, ws))
+    # than the packed solve for every shape that takes it. It runs the tile
+    # of `trsm_row_tile`, which the packed algorithm states on x86-64, for
+    # the shapes of `TRSM_LEFT_ROWS.tile` and the default right tile for
+    # the others.
+    rows = lay isa UnitStride && left_row_form(flags, T, B, m, n)
+    if rows && default_tile_rows(alg.packed, T, Val(Sys.ARCH), m, n)
+        trsm_rows!(default_row_tile(T), flags, fa, α, A, B, m, n)
+    elseif rows
+        trsm_rows!(trsm_row_tile(alg.packed, T, Val(Sys.ARCH)), flags, fa, α, A, B, m, n)
+    elseif ws !== nothing &&
+           (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
+                       column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||
+            trsm_packs_strided(alg, T, flags, lay, A, B, m, n, ws))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws,
                      trsm_diagonal_tile(alg, T))
     else

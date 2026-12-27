@@ -399,6 +399,11 @@ explicit algorithm or an explicit `Fast` choice.
   `Float64` the same form took 0.8 to 1.9 times the time of the left tile,
   because the right tile reaches 24 GF/s only. Measure the register solve of orders 8 and 16 on x86-64, and extend
   the M1 trials to other orders and double-precision complex solves.
+- The row form of left solves (`TRSM_LEFT_ROWS`) runs the tile of the
+  algorithm only for the first `:avx512` tile on x86-64, with chunks of
+  whole tiles. Measure the other tiles of `GEMM_TILES`, AArch64, and chunks
+  of whole tiles for the default right tile
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2

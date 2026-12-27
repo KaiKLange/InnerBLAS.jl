@@ -1,7 +1,10 @@
 # A stored right solve with op(A) transposed and few rows of B runs the left
 # tiles on the rows of B from the orders of TRSM_ROW_ORDERS, and a Float32
 # left solve of an order of TRSM_LEFT_ROWS the right tile on the rows of B.
-# Both forms give the bits of the reference.
+# Both forms give the bits of the reference. The right tile of the second
+# form is that of the default algorithm, or on x86-64 the tile of the packed
+# algorithm of a BySize where that is the first tile of `:avx512`
+# (`trsm_row_tile`), for the shapes of `TRSM_LEFT_ROWS.tile`.
 
 @testitem "trsm!: right solves of few rows with op(A) transposed give the reference bits" tags = [:structured] setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
@@ -45,7 +48,11 @@ end
             ref = IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B), IB.Reference())
             d = IB.default_algorithm(IB.trsm!, A, B)
             @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B), d), ref)
-            @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B)), ref)
+            # Above the orders of the row form the call without an algorithm
+            # can take the blocks of `Fast`, which change the bits
+            # (`TRSM_FAST_SINGLE` on x86-64).
+            IB.trsm_blocks(T, true, m, n, Sys.ARCH) ||
+                @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B)), ref)
             ws = Vector{UInt8}(undef, IB.trsm_workspace_size(T, 'L', m, n, d))
             @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.5), A, copy(B), ws, d), ref)
         end
@@ -81,4 +88,94 @@ end
     expected[3:(m + 2), 2:(n + 1)] .= ref
     IB.trsm!('L', 'L', 'N', 'N', T(2), A, B, IB.default_algorithm(IB.trsm!, A, B))
     @test bits_equal(Bp, expected)
+end
+
+@testitem "trsm!: selection of the row form tile" tags = [:structured] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_row_tile(T)
+        d = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
+        @test default === IB.register_tile(d.right.unpacked)
+        for arch in (:x86_64, :aarch64)
+            @test IB.trsm_row_tile(d.left.packed, T, Val(arch)) === default
+            for file in (:avx2, :neon)
+                packed = IB.trsm_side_algorithm(IB.gemm_profile(T, file).trsm, Val(true)).packed
+                @test IB.trsm_row_tile(packed, T, Val(arch)) === default
+            end
+        end
+        # The first tile of `:avx512` is the tile of the row form on x86-64
+        # only, with every block size of the packed algorithm; the second
+        # and third tiles keep the default right tile.
+        p = IB.gemm_profile(T, :avx512)
+        packed = IB.trsm_side_algorithm(p.trsm, Val(true)).packed
+        @test IB.first_avx512_tile(packed, T)
+        @test IB.trsm_row_tile(packed, T, Val(:x86_64)) === IB.register_tile(packed)
+        @test IB.trsm_row_tile(IB.reblocked(packed, packed.mc, 64, 512), T, Val(:x86_64)) ===
+              IB.register_tile(packed)
+        @test IB.trsm_row_tile(packed, T, Val(:aarch64)) === default
+        @test only(Base.return_types(IB.trsm_row_tile,
+                                     (typeof(packed), Type{T}, Val{:x86_64}))) ===
+              typeof(IB.register_tile(packed))
+        tiles = T <: Complex ? IB.GEMM_TILES.avx512.complex : IB.GEMM_TILES.avx512.real
+        for (bytes, r, nr, ku) in tiles[2:end]
+            w = bytes ÷ sizeof(real(T))
+            other = IB.Packed{w,r,nr,ku}(2 * w * r, 9, 2 * nr)
+            @test IB.trsm_row_tile(other, T, Val(:x86_64)) === default
+        end
+        # The shapes of the row form: left solves of Float32 arrays.
+        rows = IB.TRSM_LEFT_ROWS
+        left, right = IB.TrsmFlags(Val(true), true, false), IB.TrsmFlags(Val(false), true, false)
+        B = zeros(T, 0, 0)
+        # The shapes with the tile of the packed algorithm: from order 48,
+        # and from order 16 with at least 48 right-hand sides. The other
+        # shapes run the default right tile, which the types decide for an
+        # algorithm with that tile.
+        @test rows.tile == (least=16, order=48, columns=48)
+        for (m, n, want) in ((rows.least, rows.columns, false), (15, 4096, false),
+                             (16, 47, false), (16, 48, true), (47, 47, false),
+                             (47, 48, true), (48, rows.columns, true), (rows.most, 47, true))
+            @test IB.row_tile_shape(m, n) == want
+            @test IB.default_tile_rows(packed, T, Val(:x86_64), m, n) == !want
+            @test !IB.default_tile_rows(packed, T, Val(:aarch64), m, n)
+            @test !IB.default_tile_rows(d.left.packed, T, Val(:x86_64), m, n)
+            for (bytes, r, nr, ku) in tiles[2:end]
+                w = bytes ÷ sizeof(real(T))
+                @test !IB.default_tile_rows(IB.Packed{w,r,nr,ku}(2 * w * r, 9, 2 * nr), T,
+                                            Val(:x86_64), m, n)
+            end
+        end
+        @test only(Base.return_types(IB.default_tile_rows,
+                                     (typeof(d.left.packed), Type{T}, Val{:x86_64}, Int,
+                                      Int))) === Bool
+        for (m, n, want) in ((rows.least - 1, rows.columns, false),
+                             (rows.least, rows.columns, true), (rows.most, rows.columns, true),
+                             (rows.most + 1, rows.columns, false),
+                             (rows.least, rows.columns - 1, false), (rows.most, 4096, true))
+            @test IB.left_row_form(left, T, B, m, n) == (want && T === Float32)
+            @test !IB.left_row_form(right, T, B, m, n)
+            @test !IB.left_row_form(left, T, zeros(ComplexF16, 0, 0), m, n)
+        end
+    end
+end
+
+# The orders cover the remainders of the six columns of the tile of the
+# profile and both buffers above the small one; the counts of right-hand
+# sides in the support file cover the remainders of the rows of the tile.
+# The item runs the kernel entry and `Fast()`; the grid below adds the
+# entries with the algorithms of the profile.
+@testitem "trsm!: left solves on the rows of B with the tile of a profile give the reference bits" tags = [:structured, :allocation] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    started = time()
+    rows = IB.TRSM_LEFT_ROWS
+    check_trsm_row_tile(Float32, (rows.least, 10, 11, 12, 13, 14, 33, 64, 128, 129, 250,
+                                  rows.most))
+    @info "row form with the tile of a profile: seconds" seconds = round(time() - started; digits=1)
+end
+
+@testitem "trsm!: left solve grid on the rows of B with the tile of a profile" tags = [:structured, :sweep] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    rows = IB.TRSM_LEFT_ROWS
+    check_trsm_row_tile(Float32, vcat((rows.least - 1):130, 131:5:rows.most,
+                                      (rows.most - 2):(rows.most + 1)); entries=true,
+                        edges=true)
 end

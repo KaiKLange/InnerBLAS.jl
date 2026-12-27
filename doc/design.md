@@ -2228,6 +2228,20 @@ A left solve of `Float32` arrays with an order of `TRSM_LEFT_ROWS`, 9 to
 `B`: a buffer on the stack takes the transpose of a chunk of its columns,
 so that each lane holds a right-hand side, where the left tile solves the
 rows of a block one after the other. The bits are the same.
+The tile is the default right tile of the element type, and on x86-64 the
+tile of a `BySize` whose packed driver has the first `:avx512` tile of
+`GEMM_TILES`: 4 vectors of 16 right-hand sides by 6 columns, on chunks of
+whole tiles of right-hand sides, from order 48 and from order 16 with at
+least 48 right-hand sides (`TRSM_LEFT_ROWS.tile`). A `BySize` with another
+tile, every algorithm on another architecture and the other shapes keep the
+default tile and chunks of whole vectors. With the `:avx512` profile on the
+Xeon W-2145 these solves took 0.57 to 0.71 of the time with the default
+tile at square orders 120 to 256 and 0.84 to 0.88 at 16 × 512, with one and
+with 8 callers, and at orders 16 to 48 with 32 to 64 columns inside the
+shapes 0.81 to 0.94 with 8 callers and 0.83 to 1.01 with one; the measured
+shapes left out (orders 9 to 32 with 32 columns, order 9 with 48 and 64)
+took 0.88 to 1.03 with 8 callers and not less in every case
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 On AArch64, unpacked left solves with unit row strides and 32 to 2,048
 right-hand sides solve four columns at a time in registers for orders 8
 and 16 of ComplexF32, order 8 of Float64 and order 16 of Float64 with a

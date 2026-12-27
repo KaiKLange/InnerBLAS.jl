@@ -37,7 +37,12 @@ handling.
 [`Unpacked`](@ref) solves register tiles directly from the operands.
 [`Packed`](@ref) requires a byte workspace, solves blocks of `kc` unknowns,
 and subtracts the solved terms with GEMM tiles. [`BySize`](@ref) selects
-between these paths using [`TRSM_THRESHOLDS`](@ref). A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
+between these paths using [`TRSM_THRESHOLDS`](@ref). A left solve of
+`Float32` arrays by the unpacked tiles or by BySize can run a right tile on
+the rows of `B` ([`TRSM_LEFT_ROWS`](@ref)); on x86-64 a BySize whose packed
+algorithm has the first `:avx512` tile runs that tile there, so an explicit
+BySize states the tile of this form with its packed tile. The bits are
+those of the reference with every tile. A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
 of one BLAS element type is a [`Sided`](@ref) pair of BySize algorithms;
 other arrays use [`Reference`](@ref). On the unpacked path, single
 right-hand sides use TRSV, with factor order adjusted for complex right

@@ -178,6 +178,14 @@
   (`TRSM_FAST_DIAGONAL`); the solves with the transposed factors run
   unpacked and do not change. The bits and the workspace queries do not
   change.
+- On x86-64, a left solve of `trsm!` on the rows of a Float32 `B`
+  (`TRSM_LEFT_ROWS`) by a `BySize` whose packed driver has the first
+  `:avx512` tile runs that tile, on chunks of whole tiles of right-hand
+  sides, in place of the default right tile, from order 48 and from order
+  16 with at least 48 right-hand sides: with the `:avx512` profile,
+  with `Fast` and that profile, in `potrs!`, `getrs!` and the blocked
+  factorizations with them, and with an explicit `BySize` that states the
+  tile. The bits and the workspace queries do not change.
 
 ## 0.1.0
 

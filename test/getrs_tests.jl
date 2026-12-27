@@ -70,6 +70,28 @@ end
     end
 end
 
+# The drivers of the profile are not in the package image, so the item runs
+# with the sweeps.
+@testitem "getrs!: the bits of the composition with the row form of the :avx512 profile" tags = [:structured, :sweep] setup = [TestUtils, GetrsCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2802)
+    # Solves of an order and a count that run on the rows of `B`
+    # (`TRSM_LEFT_ROWS`), with the tile of the `:avx512` profile on x86-64.
+    for T in (Float32,), trans in ('N', 'T')
+        n, m = 128, 64
+        _, F, ipiv = lu_fixture(rng, T, n)
+        B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:m]
+        expected = getrs_composed!(trans, F, ipiv, copy(B))
+        p = IB.gemm_profile(T, :avx512)
+        for alg in (p.trsm, IB.Fast(p))
+            @test bits_equal(IB.getrs!(trans, F, ipiv, copy(B), getrs_ws(T, n, m, alg), alg),
+                             expected)
+        end
+    end
+end
+
 @testitem "getrs!: interchanges by rows, by groups of columns and by columns" tags = [:structured] setup = [TestUtils, GetrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

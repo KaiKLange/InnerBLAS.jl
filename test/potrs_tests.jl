@@ -49,6 +49,28 @@ end
     end
 end
 
+# The drivers of the profile are not in the package image, so the item runs
+# with the sweeps.
+@testitem "potrs!: the bits of the composition with the row form of the :avx512 profile" tags = [:structured, :sweep] setup = [TestUtils, PotrsCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2702)
+    # Solves of an order and a count that run on the rows of `B`
+    # (`TRSM_LEFT_ROWS`), with the tile of the `:avx512` profile on x86-64.
+    for T in (Float32,), uplo in ('U', 'L')
+        n, m = 128, 64
+        F = spd_matrix(rng, T, uplo, n)
+        IB.potrf!(uplo, F, IB.Reference())
+        B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:m]
+        expected = potrs_composed!(F, uplo, copy(B))
+        p = IB.gemm_profile(T, :avx512)
+        for alg in (p.trsm, IB.Fast(p))
+            @test bits_equal(IB.potrs!(uplo, F, copy(B), potrs_ws(T, n, m, alg), alg), expected)
+        end
+    end
+end
+
 @testitem "potrs!: accuracy" tags = [:structured] setup = [TestUtils, PotrsCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

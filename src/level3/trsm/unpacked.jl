@@ -114,34 +114,102 @@ end
 end
 
 """
-    TRSM_LEFT_ROWS = (least=9, most=448, columns=32)
+    TRSM_LEFT_ROWS = (least=9, most=448, columns=32, tile=(least=16, order=48, columns=48))
     TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
 
 Orders of `A` and least count of right-hand sides with which a left solve of
 `Float32` arrays with unit stride by the unpacked tiles, or by `BySize` with
 any workspace, runs on the rows of `B`. The transpose of a chunk of columns
 of `B` is copied into a buffer on the stack by blocks transposed in
-registers, the right tile of the default algorithm solves
-`X^T op(A)^T = α B^T` there with a right-hand side per lane, and the
-solution is copied back. The buffer has the first size of
-`TRSM_LEFT_ROW_BYTES` when all of `B` fits it, otherwise the second when it
-holds 32 right-hand sides, the rows of the right tile, and the third above
-that order. The left tile solves the rows of a block one after the other in
-each column. Each element receives its terms in the order of the reference,
-so the bits are the same. On a Xeon W-2145 the row form ran at 1.5 to 2.5
-times the rate of the left tile and of the packed solve for these shapes
-(24 against 10 GF/s for 16 × 1024, 64 against 33 for 64 × 2048, 100
-against 60 for an order of 256) and slower for fewer right-hand sides; from
-an order of 512 the rates are equal or lower. For `Float64` it took 0.8 to
-1.9 times the time of the left tile, and the complex types keep the factor
-order of the left tile.
+registers, a right tile solves `X^T op(A)^T = α B^T` there with a
+right-hand side per lane, and the solution is copied back.
+
+The tile is the right tile of the default algorithm, 2 vectors of 16
+right-hand sides by 3 columns, with one exception: a solve by a `BySize` on
+x86-64 whose packed algorithm has the first `:avx512` tile of `GEMM_TILES`
+(`first_avx512_tile`) runs the register tile of that packed algorithm, 4
+vectors of 16 right-hand sides by 6 columns, for the shapes of `tile`:
+every order from `tile.order`, and the orders from `tile.least` with at
+least `tile.columns` right-hand sides. The other shapes of the form run
+the default right tile with every algorithm. The exception holds for the
+left `BySize` of the `:avx512` profile wherever it solves (in the `Sided`
+of the profile, under `Fast` with the profile, in `potrs!`, `getrs!` and
+the blocked factorizations), for a measured profile that keeps the tile,
+and for an explicit `BySize` whose packed algorithm states that tile: such
+an algorithm states the tile of its row form with its packed tile. The
+second and third tiles of `:avx512`, every other tile, an `Unpacked` passed
+directly and every algorithm on another architecture keep the default right
+tile.
+
+The buffer has the first size of `TRSM_LEFT_ROW_BYTES` when all of `B` fits
+it, otherwise the second when it holds the right-hand sides of one tile (32
+for the default tile, 64 for the tile of the profile), and the third above
+that order. A chunk of the second or third buffer holds whole vectors of
+right-hand sides with the default tile and whole tiles with another, so
+that only the last chunk runs the tiles of fewer vectors. The left tile solves the rows
+of a block one after the other in each column. Each element receives its
+terms in the order of the reference with every right tile, so the bits are
+the same. On a Xeon W-2145 the row form ran at 1.5 to 2.5 times the rate of
+the left tile and of the packed solve for these shapes (24 against 10 GF/s
+for 16 × 1024, 64 against 33 for 64 × 2048, 100 against 60 for an order of
+256) and slower for fewer right-hand sides; from an order of 512 the rates
+are equal or lower. For `Float64` it took 0.8 to 1.9 times the time of the
+left tile, and the complex types keep the factor order of the left tile.
+With the tile of the profile the row form took less time than with the
+default right tile at every measured shape of `tile` with 8 callers, and
+0.83 to 1.01 of that time with one; at the other shapes of the form
+(orders 9 to 32 with 32 right-hand sides, order 9 with 48 and 64) it took
+0.88 to 1.03 of that time with 8 callers and not less in every case
+(`bench/results/2026-12-24_xeon_caller_remedies`, section "trsm! row
+form").
 """
-const TRSM_LEFT_ROWS = (least=9, most=448, columns=32)
+const TRSM_LEFT_ROWS = (least=9, most=448, columns=32,
+                        tile=(least=16, order=48, columns=48))
 const TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
 @inline left_row_form(flags::TrsmFlags, ::Type{T}, B::AbstractMatrix, m::Int,
                       n::Int) where {T} =
     T === Float32 && eltype(B) === T && is_left(flags) &&
     TRSM_LEFT_ROWS.least <= m <= TRSM_LEFT_ROWS.most && n >= TRSM_LEFT_ROWS.columns
+
+
+# The right tile of the default algorithm: the tile of the row form unless
+# `trsm_row_tile` gives another.
+@inline default_row_tile(::Type{T}) where {T} =
+    register_tile(trsm_side_algorithm(default_trsm(T), Val(false)).unpacked)
+
+# The tile of the row form of a left solve by a `BySize` with the packed
+# algorithm `packed`, for the architecture `Arch`: the register tile of
+# `packed` where it is the tile with which the row form was timed on the
+# Xeon W-2145, the first `:avx512` tile on x86-64, and the default right
+# tile otherwise. The types decide, so one tile is compiled per algorithm.
+@inline trsm_row_tile(packed::Packed{W,R,NR,KU}, ::Type{T},
+                      ::Val{Arch}) where {W,R,NR,KU,T,Arch} =
+    Arch === :x86_64 && first_avx512_tile(packed, T) ? RegisterTile{W,R,NR,KU}() :
+    default_row_tile(T)
+# Whether the row form of a left solve of m × n elements runs the tile of
+# `trsm_row_tile`: the shapes of `TRSM_LEFT_ROWS.tile`.
+@inline row_tile_shape(m::Int, n::Int) =
+    m >= TRSM_LEFT_ROWS.tile.order ||
+    (m >= TRSM_LEFT_ROWS.tile.least && n >= TRSM_LEFT_ROWS.tile.columns)
+# Whether the row form of a left solve of m × n elements by a `BySize` with
+# the packed algorithm `packed` runs the default right tile where
+# `trsm_row_tile` gives another. The types decide for an algorithm whose
+# tile is the default one, which compiles one call of the form.
+@inline default_tile_rows(packed::Packed, ::Type{T}, arch::Val, m::Int, n::Int) where {T} =
+    trsm_row_tile(packed, T, arch) !== default_row_tile(T) && !row_tile_shape(m, n)
+
+# The row form with `tile` for a left solve of arrays of one element type
+# with unit stride, after the checks of the unpacked driver.
+@inline function trsm_rows!(tile::RegisterTile, flags::TrsmFlags, fa::OpFlag, α::Number,
+                            A::AbstractMatrix{T}, B::AbstractMatrix{T}, m::Int,
+                            n::Int) where {T}
+    check_vectorized(:trsm!, A, B)
+    check_vectorized_length(:trsm!, m)
+    check_vectorized_length(:trsm!, n)
+    GC.@preserve A B trsm_left_rows!(tile, flags, fa, α, first_address(A), stride(A, 2),
+                                     first_address(B), stride(B, 2), m, n)
+    return nothing
+end
 
 @inline function trsm_many_rhs(::Type{T}, fa::OpFlag, m::Int, n::Int) where {T}
     Sys.ARCH === :aarch64 && 32 <= n <= 2048 && (m == 8 || m == 16) || return false
@@ -176,23 +244,34 @@ end
     return nothing
 end
 
-@inline function trsm_left_rows!(flags::TrsmFlags, fa::OpFlag, α::Number, pa::Ptr{T},
-                                 lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
-                                 n::Int) where {T}
-    tile = trsm_side_algorithm(default_trsm(T), Val(false)).unpacked
+@inline trsm_left_rows!(flags::TrsmFlags, fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int,
+                        pb::Ptr{T}, ldb::Int, m::Int, n::Int) where {T} =
+    trsm_left_rows!(default_row_tile(T), flags, fa, α, pa, lda, pb, ldb, m, n)
+# The right-hand sides that the chunks of the row form with `tile` count
+# by: one vector with the default right tile, and the R vectors of W
+# right-hand sides of the tile with another.
+@inline row_chunk_step(tile::RegisterTile{W,R}, ::Type{T}) where {W,R,T} =
+    tile === default_row_tile(T) ? DEFAULT_VECTOR_BYTES ÷ sizeof(T) : R * W
+
+# The row form with the right tile `tile`, for the orders of the rules of
+# the row form, at most 512, whose rows of one tile fit the third buffer.
+@inline function trsm_left_rows!(tile::RegisterTile{W,R}, flags::TrsmFlags, fa::OpFlag,
+                                 α::Number, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
+                                 m::Int, n::Int) where {W,R,T}
     if m * n * sizeof(T) <= TRSM_LEFT_ROW_BYTES[1]
         trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[1] >> 3), tile, flags, fa, α, pa, lda, pb,
                         ldb, m, n, n)
     else
-        # Whole vectors of right-hand sides in each chunk but the last, and
-        # at least two of them, the rows of the right tile.
+        # Whole steps of right-hand sides in each chunk but the last, and
+        # at least two vectors of them and the rows of the right tile.
         lanes = DEFAULT_VECTOR_BYTES ÷ sizeof(T)
-        chunk = (TRSM_LEFT_ROW_BYTES[2] ÷ (m * sizeof(T))) & -lanes
-        if chunk >= 2lanes
+        step = row_chunk_step(tile, T)
+        chunk = (TRSM_LEFT_ROW_BYTES[2] ÷ (m * sizeof(T))) ÷ step * step
+        if chunk >= max(2lanes, R * W)
             trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[2] >> 3), tile, flags, fa, α, pa, lda,
                             pb, ldb, m, n, chunk)
         else
-            chunk = (TRSM_LEFT_ROW_BYTES[3] ÷ (m * sizeof(T))) & -lanes
+            chunk = (TRSM_LEFT_ROW_BYTES[3] ÷ (m * sizeof(T))) ÷ step * step
             trsm_left_rows!(Val(TRSM_LEFT_ROW_BYTES[3] >> 3), tile, flags, fa, α, pa, lda,
                             pb, ldb, m, n, chunk)
         end
@@ -201,7 +280,7 @@ end
 end
 # The solve with a buffer of N words on the stack, `chunk` columns of `B` at
 # a time.
-@noinline function trsm_left_rows!(::Val{N}, ::Unpacked{W,R,NR,KU}, flags::TrsmFlags,
+@noinline function trsm_left_rows!(::Val{N}, ::RegisterTile{W,R,NR,KU}, flags::TrsmFlags,
                                    fa::OpFlag, α::Number, pa::Ptr{T}, lda::Int, pb::Ptr{T},
                                    ldb::Int, m::Int, n::Int,
                                    chunk::Int) where {N,W,R,NR,KU,T}
