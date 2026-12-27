@@ -192,6 +192,11 @@
   to 320 with `op(A)` transposed, and at orders 96 to 128 with `op(A) = A`
   and at most as many columns as rows. The bits and the workspace queries
   do not change.
+- On x86-64, `trsm!` from the left with `Fast` and a workspace, passed or
+  borrowed from the task, runs on the rows of a complex `B` of at least 32
+  columns for the orders of `TRSM_FAST_ROWS`, with the first `:avx512` tile
+  for a profile that states it and with the default right tile for
+  `Fast()`. The bits and the workspace queries do not change.
 
 ## 0.1.0
 

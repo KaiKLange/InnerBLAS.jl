@@ -422,6 +422,17 @@ explicit algorithm or an explicit `Fast` choice.
   the range takes these orders. `Fast()` without a profile keeps the tiles
   on the columns of `B` for Float64
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+- The row form of complex left solves with `Fast` (`TRSM_FAST_ROWS`) needs
+  a workspace, passed or borrowed from the task. Measure the call that
+  borrows none (ComplexF32 of 64 × 32 with `op(A)` transposed: 14.4 µs
+  against 9.7 µs with a workspace), the explicit algorithms and the solves
+  of `potrs!` and `getrs!`, which keep the tiles on the columns of `B`.
+  Left out by the times of the Xeon W-2145 with 8
+  callers: ComplexF64 with `op(A) = A` and the default tile, ComplexF64
+  with the tile of the profile and `op(A) = A` below order 96 (0.92 to
+  0.96) and with `op(A)` transposed below order 48 (0.85 to 1.01 at orders
+  24 and 32)
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2

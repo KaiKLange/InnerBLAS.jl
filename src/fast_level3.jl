@@ -467,6 +467,11 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         end
         is_blas_type(T) && fast_side_call(alg, resolved, T, Val(Arch)) &&
             return trsm_fast_side!(side, upper, fa, unit, alpha, A, B, ws, resolved, Val(Arch))
+        # The row form of a left solve by an algorithm that takes no
+        # out-of-line solve, as the default of `Fast()`.
+        left && is_blas_type(T) && fast_rows_call(alg, resolved, T, fa, m, n, Val(Arch)) &&
+            return trsm_fast_rows!(upper, fa, unit, alpha, A, B, ws,
+                                   trsm_side_algorithm(resolved, Val(true)))
     end
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
 end
@@ -560,6 +565,8 @@ end
     m, n = size(B)
     if side isa Bool ? side : side === Val(true)
         s = trsm_side_algorithm(resolved, Val(true))
+        fast_left_rows(s, T, fa, m, n, Arch) &&
+            return trsm_fast_rows!(upper, fa, unit, α, A, B, ws, s)
         d = fast_diagonal(s, T, true, fa, m, n, Arch)
         d === s || return trsm_diagonal_solve!(Val(true), upper, fa, unit, α, A, B, ws, s, d)
     else
@@ -582,6 +589,96 @@ end
     check_workspace(:trsm!, ws,
                     trsm_workspace_size(T, side === Val(true) ? 'L' : 'R', size(B)..., s))
     return trsm_checked!(side, upper, fa, unit, α, A, B, ws, d, true)
+end
+
+"""
+    TRSM_FAST_ROWS
+
+Orders of `A` and least count of right-hand sides, `columns`, with which a
+left solve of ComplexF32 or ComplexF64 arrays with unit stride runs on the
+rows of `B` with `Fast` and a workspace on x86-64, per element type and for
+`op(A) = A` (`plain`) and `op(A)` transposed or conjugated (`transposed`).
+The workspace is one that the caller passes or one that a call without a
+workspace borrows from the task (`task_workspace`).
+The form is that of [`TRSM_LEFT_ROWS`](@ref): a right tile solves the
+transpose of chunks of the columns of `B` in a buffer on the stack. The
+orders of `profile` hold for an algorithm whose packed tile is the first
+`:avx512` tile of the element type (`first_avx512_tile`), which is the
+right tile of the form, 2 vectors by 6 columns, with chunks of whole
+tiles. The orders of `default` hold for an algorithm whose left `BySize`
+has the type of the default one, with the default right tile: the default
+algorithm, as `Fast()` resolves to, and a profile that states the tiles of
+the default, as `:avx2` and `:neon` do. An empty range is a flag whose
+solves keep the tiles on the columns of `B`.
+
+The right tile takes the element of `op(A)` as the first factor of each
+product, as the reference left solve does, and the conjugate of `A` for
+`op(A) = A'`, so each element receives the operations of the reference in
+its order: the bits do not change, for every flag of `op(A)`. The solve
+uses no workspace and requires the one of the algorithm that `Fast`
+resolves to; the workspace query does not change. An explicit algorithm,
+`potrs!`, `getrs!`, a call without a workspace that borrows none from the
+task and every other architecture keep the tiles on the columns of `B` and
+the packed solve. On
+the Xeon W-2145 the solves of these shapes took less time on the rows of
+`B` with one and with 8 callers; the other orders and flags did not in
+every measured case (`bench/results/2026-12-24_xeon_caller_remedies`,
+section "trsm! row form").
+"""
+const TRSM_FAST_ROWS = (columns=32,
+                        profile=(ComplexF32=(plain=8:320, transposed=8:448),
+                                 ComplexF64=(plain=96:192, transposed=48:448)),
+                        default=(ComplexF32=(plain=16:320, transposed=16:320),
+                                 ComplexF64=(plain=1:0, transposed=96:320)))
+@inline fast_row_orders(::Type{ComplexF32}, profile::Bool) =
+    profile ? TRSM_FAST_ROWS.profile.ComplexF32 : TRSM_FAST_ROWS.default.ComplexF32
+@inline fast_row_orders(::Type{ComplexF64}, profile::Bool) =
+    profile ? TRSM_FAST_ROWS.profile.ComplexF64 : TRSM_FAST_ROWS.default.ComplexF64
+
+# Whether a left solve of `B` of m × n elements of `T` by the algorithm `s`
+# of the left side takes the row form under `Fast` (`TRSM_FAST_ROWS`). The
+# types decide all but the shape: the first `:avx512` tile takes the orders
+# of the profile, an algorithm of the type of the default those of the
+# default, and every other algorithm, real type and architecture none.
+@inline fast_left_rows(::Algorithm, ::Type, ::OpFlag, m::Int, n::Int, arch::Symbol) = false
+@inline function fast_left_rows(s::BySize, ::Type{T}, fa::OpFlag, m::Int, n::Int,
+                                arch::Symbol) where {T<:Union{ComplexF32,ComplexF64}}
+    profile = first_avx512_tile(s.packed, T)
+    (arch === :x86_64 && (profile || default_left_type(s, T))) || return false
+    orders = fast_row_orders(T, profile)
+    return n >= TRSM_FAST_ROWS.columns && m in (fa isa NoTrans ? orders.plain : orders.transposed)
+end
+@inline default_left_type(s::BySize, ::Type{T}) where {T} =
+    s isa typeof(trsm_side_algorithm(default_trsm(T), Val(true)))
+# The right tile of the row form under `Fast` with the algorithm `s`.
+@inline fast_row_tile(s::BySize, ::Type{T}) where {T} =
+    first_avx512_tile(s.packed, T) ? register_tile(s.packed) : default_row_tile(T)
+
+# Whether the entry of `Fast` runs the row form of a left solve itself:
+# for an algorithm with a static type that `fast_side_call` leaves out, as
+# the default of `Fast()`. The entry then makes no out-of-line call for
+# the other solves and compiles none for a new type of arrays. An
+# algorithm of a profile and one read from the cache of `Tuned` reach the
+# row form in the out-of-line solve.
+@inline fast_rows_call(::Fast{Tuned}, resolved, ::Type, ::OpFlag, m::Int, n::Int, ::Val) =
+    false
+@inline fast_rows_call(::Fast, resolved, ::Type{T}, fa::OpFlag, m::Int, n::Int,
+                       ::Val{Arch}) where {T,Arch} =
+    fast_left_rows(trsm_side_algorithm(resolved, Val(true)), T, fa, m, n, Arch)
+
+# The left solve on the rows of `B` (`TRSM_FAST_ROWS`) for arrays of one
+# BLAS type with unit stride and a nonzero `α`. The checks are those of
+# the solve by `s` in its order: the algorithm, then the workspace against
+# the query of `s`, which is the query of `Fast` here.
+@inline function trsm_fast_rows!(upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                 A::AbstractMatrix{T}, B::AbstractMatrix{T}, ws::Workspace,
+                                 s::BySize) where {T}
+    check_trsm_algorithm(s, A, B)
+    m, n = size(B)
+    check_workspace(:trsm!, ws, trsm_workspace_size(T, 'L', m, n, s))
+    flags = TrsmFlags(Val(true), op_lower(upper, fa), unit)
+    trsm_rows!(fast_row_tile(s, T), flags, fa, convert_scalar(:trsm!, :α, T, α), A, B, m, n)
+    return B
 end
 
 """

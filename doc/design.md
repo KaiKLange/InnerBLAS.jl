@@ -2252,6 +2252,17 @@ columns of `B` with `op(A)` transposed and 0.72 to 0.89 with `op(A) = A`.
 The other shapes keep those tiles: they did not take 0.93 of the time or
 less in every operand placement
 ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+On x86-64, `Fast` with a workspace runs the same form for left solves of
+complex arrays with at least 32 right-hand sides, for the orders of
+`TRSM_FAST_ROWS` per element type and flag of `op(A)`: with the first
+`:avx512` tile, 2 vectors by 6 columns, for an algorithm that states it,
+and with the default right tile for the default algorithm. The right tile
+takes the element of `op(A)` as the first factor of each product and the
+conjugate of `A` for `op(A) = A'`, so the bits are those of the reference
+for every flag, and the workspace query does not change. With 8 callers
+these solves took 0.40 to 0.93 of the time of the tiles on the columns of
+`B` with the `:avx512` profile and 0.50 to 0.95 with `Fast()`
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 On AArch64, unpacked left solves with unit row strides and 32 to 2,048
 right-hand sides solve four columns at a time in registers for orders 8
 and 16 of ComplexF32, order 8 of Float64 and order 16 of Float64 with a

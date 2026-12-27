@@ -372,6 +372,27 @@ sufficient for either flag; a Float64 solve of 24 to 31 columns with
 the solve without blocks, the query of the algorithm that `Fast` resolves
 to.
 
+On x86-64, with a workspace that the caller passes or that the call borrows
+from the task, a left solve of a complex `B` of at least 32 columns runs on
+the rows of `B` for the orders of `TRSM_FAST_ROWS`: a
+buffer on the stack takes the transpose of a chunk of the columns, and a
+right tile solves it.
+
+| Algorithm | Element type | `op(A) = A` | `op(A)` transposed or conjugated |
+| --- | --- | --- | --- |
+| Packed tile is the first `:avx512` tile | ComplexF32 | 8–320 | 8–448 |
+| Packed tile is the first `:avx512` tile | ComplexF64 | 96–192 | 48–448 |
+| Left `BySize` of the type of the default, as with `Fast()` | ComplexF32 | 16–320 | 16–320 |
+| Left `BySize` of the type of the default, as with `Fast()` | ComplexF64 | none | 96–320 |
+
+The right tile is the tile of the row: the first `:avx512` tile or the
+default right tile. The bits and the workspace queries do not change. With
+8 callers on the Xeon W-2145 these solves took 0.40 to 0.95 of the time of
+the tiles on the columns of `B`
+([record](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+The real types take this form by the `BySize` that `Fast` resolves to, with
+or without a workspace (`TRSM_LEFT_ROWS`, `TRSM_PROFILE_ROWS`).
+
 On x86-64, with a workspace and a profile whose packed tile is the first
 `:avx512` tile of the element type, a packed right solve of a `B` of at
 least 448 rows uses diagonal blocks of at most 128 unknowns where the order

@@ -235,3 +235,83 @@ end
     include("support/check_fast_trsm_diagonal.jl")
     @test check_fast_trsm_diagonal(Float32, ('R',)) > 0
 end
+
+@testitem "Fast TRSM: selection of the row form of complex left solves on x86-64" tags = [:other] begin
+    const IB = InnerBLAS
+    R = IB.TRSM_FAST_ROWS
+    @test R.columns == 32
+    ranges = [getfield(getfield(getfield(R, table), type), flag)
+              for table in (:profile, :default), type in (:ComplexF32, :ComplexF64),
+                  flag in (:plain, :transposed)]
+    edges = sort(unique(vcat(1, 512, [[first(r) - 1, first(r), last(r), last(r) + 1]
+                                      for r in ranges if !isempty(r)]...)))
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        p = IB.gemm_profile(T, :avx512)
+        s = IB.trsm_side_algorithm(p.trsm, Val(true))
+        d = IB.trsm_side_algorithm(IB.default_trsm(T), Val(true))
+        tiles = T <: Complex ? IB.GEMM_TILES.avx512.complex : IB.GEMM_TILES.avx512.real
+        (bytes, r, nr, ku) = tiles[2]
+        w = bytes ÷ sizeof(real(T))
+        other = IB.with_fields(s; packed=IB.Packed{w,r,nr,ku}(2 * w * r, 256, 2 * nr))
+        @test IB.fast_row_tile(s, T) === IB.register_tile(s.packed)
+        @test IB.fast_row_tile(d, T) === IB.default_row_tile(T)
+        @test IB.fast_row_tile(other, T) === IB.default_row_tile(T)
+        for (alg, table) in ((s, :profile), (d, :default)), trans in ('N', 'T', 'C')
+            fa = IB.op_flag(trans, T)
+            flag = fa isa IB.NoTrans ? :plain : :transposed
+            orders = T <: Complex ? getfield(getfield(getfield(R, table), Symbol(T)), flag) :
+                     (1:0)
+            for m in edges, n in (R.columns - 1, R.columns, R.columns + 1, 4096)
+                want = n >= R.columns && m in orders
+                @test IB.fast_left_rows(alg, T, fa, m, n, :x86_64) == want
+                @test !IB.fast_left_rows(alg, T, fa, m, n, :aarch64)
+                @test !IB.fast_left_rows(other, T, fa, m, n, :x86_64)
+                @test !IB.fast_left_rows(IB.Reference(), T, fa, m, n, :x86_64)
+                # The entry of `Fast()` runs the row form itself for the
+                # shapes of the default orders; a profile and `Tuned` reach
+                # it in the out-of-line solve by `fast_side_call`.
+                if table === :default
+                    full = IB.default_trsm(T)
+                    @test IB.fast_rows_call(IB.Fast(), full, T, fa, m, n, Val(:x86_64)) == want
+                    @test !IB.fast_rows_call(IB.Fast(), full, T, fa, m, n, Val(:aarch64))
+                    @test !IB.fast_rows_call(IB.Fast(IB.Tuned()), full, T, fa, m, n,
+                                             Val(:x86_64))
+                    @test !IB.fast_rows_call(IB.Fast(), IB.Reference(), T, fa, m, n,
+                                             Val(:x86_64))
+                end
+            end
+        end
+    end
+end
+
+# The orders cover the remainders of the six columns of the tile of the
+# profile, the ends of the orders of each flag and both buffers above the
+# small one. The items outside the sweeps run `Fast()`, whose right tile is
+# the default one, through the public entry and through the entry with each
+# architecture; the grids add the kernel entry with both tiles and the
+# algorithms of the profile, which the package image does not hold.
+@testitem "Fast TRSM: complex left solves on the rows of B give the reference bits, ComplexF32" tags = [:other, :allocation] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    started = time()
+    check_trsm_row_tile(ComplexF32, (8, 9, 10, 11, 12, 13, 64, 129, 320, 448); kernel=())
+    @info "complex row form, ComplexF32: seconds" seconds = round(time() - started; digits=1)
+end
+
+@testitem "Fast TRSM: complex left solves on the rows of B give the reference bits, ComplexF64" tags = [:other, :allocation] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    started = time()
+    check_trsm_row_tile(ComplexF64, (48, 49, 50, 51, 52, 53, 96, 129, 192, 448); kernel=())
+    @info "complex row form, ComplexF64: seconds" seconds = round(time() - started; digits=1)
+end
+
+@testitem "Fast TRSM: complex left solve grid on the rows of B, ComplexF32" tags = [:other, :sweep] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    check_trsm_row_tile(ComplexF32, vcat(7:80, 81:7:449, 129, 320, 447:449); entries=true,
+                        edges=true)
+end
+
+@testitem "Fast TRSM: complex left solve grid on the rows of B, ComplexF64" tags = [:other, :sweep] setup = [TestUtils] begin
+    include("support/check_trsm_row_tile.jl")
+    check_trsm_row_tile(ComplexF64, vcat(23:80, 81:7:449, 96, 129, 192, 447:449); entries=true,
+                        edges=true)
+end

@@ -187,30 +187,30 @@ end
 # The orders cover the remainders of the six columns of the tile of the
 # profile and both buffers above the small one; the counts of right-hand
 # sides in the support file cover the remainders of the rows of the tile.
-# The item runs the kernel entry and `Fast()`; the grid below adds the
+# The item runs the kernel entry with the tile of the profile for Float64,
+# whose selection is by flag and shape, and `Fast()`: the one item outside
+# the sweeps that compiles a row form absent from the package image. The
+# grid below adds Float32, the default right tile for Float64 and the
 # entries with the algorithms of the profile.
 @testitem "trsm!: left solves on the rows of B with the tile of a profile give the reference bits" tags = [:structured, :allocation] setup = [TestUtils] begin
     include("support/check_trsm_row_tile.jl")
     started = time()
-    rows = IB.TRSM_LEFT_ROWS
-    check_trsm_row_tile(Float32, (rows.least, 10, 11, 12, 13, 14, 33, 64, 128, 129, 250,
-                                  rows.most))
     wide = IB.TRSM_PROFILE_ROWS
     check_trsm_row_tile(Float64, (first(wide.transposed), 97, 98, 99, 100, 101,
                                   last(wide.plain), last(wide.plain) + 1, 193,
-                                  last(wide.transposed)))
+                                  last(wide.transposed)); kernel=(:wide,))
     @info "row form with the tile of a profile: seconds" seconds = round(time() - started; digits=1)
 end
 
 @testitem "trsm!: left solve grid on the rows of B with the tile of a profile" tags = [:structured, :sweep] setup = [TestUtils] begin
     include("support/check_trsm_row_tile.jl")
     rows = IB.TRSM_LEFT_ROWS
-    check_trsm_row_tile(Float32, vcat((rows.least - 1):130, 131:5:rows.most,
+    check_trsm_row_tile(Float32, vcat((rows.least - 1):130, 131:5:rows.most, 250,
                                       (rows.most - 2):(rows.most + 1)); entries=true,
                         edges=true)
     wide = IB.TRSM_PROFILE_ROWS
     check_trsm_row_tile(Float64, vcat((first(wide.transposed) - 1):130,
-                                      131:5:last(wide.transposed),
+                                      131:5:last(wide.transposed), 193,
                                       (last(wide.plain) - 1):(last(wide.plain) + 1),
                                       (last(wide.transposed) - 2):(last(wide.transposed) + 1));
                         entries=true, edges=true)

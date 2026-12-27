@@ -153,8 +153,12 @@ the same. On a Xeon W-2145 the row form ran at 1.5 to 2.5 times the rate of
 the left tile and of the packed solve for these shapes (24 against 10 GF/s
 for 16 × 1024, 64 against 33 for 64 × 2048, 100 against 60 for an order of
 256) and slower for fewer right-hand sides; from an order of 512 the rates
-are equal or lower. For `Float64` it took 0.8 to 1.9 times the time of the
-left tile, and the complex types keep the factor order of the left tile.
+are equal or lower. With the default right tile a `Float64` solve took 0.8
+to 1.9 times the time of the left tile in this form. `Float64` arrays take
+the form with the first `:avx512` tile for the shapes of
+[`TRSM_PROFILE_ROWS`](@ref), and complex arrays under `Fast` for the orders
+of [`TRSM_FAST_ROWS`](@ref), where the right tile keeps the factor order of
+the left tile.
 With the tile of the profile the row form took less time than with the
 default right tile at every measured shape of `tile` with 8 callers, and
 0.83 to 1.01 of that time with one; at the other shapes of the form
@@ -327,8 +331,12 @@ end
     GC.@preserve buffer begin
         p = Ptr{UInt8}(pointer_from_objref(buffer))
         pt = Ptr{T}(p + aligned_offset(UInt(p), 64))
+        # The transposed solve reads `A` transposed for `op(A) = A` and as it
+        # is stored otherwise, conjugated for `op(A) = A'`. The products of
+        # a complex type keep the order of the reference left solve, the
+        # element of `op(A)` first (`TileProduct`).
         ft = fa isa NoTrans ? Trans() : NoTrans()
-        form = tile_product(T, NoTrans(), ft, Val(false))
+        form = tile_product(T, NoTrans(), fa isa ConjTrans ? fa : NoTrans(), Val(true))
         αt = tile_scalar(T, α)
         rows = ColumnAddress{T}(pt, 1, chunk)
         j = 0
