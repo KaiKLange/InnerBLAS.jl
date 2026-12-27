@@ -58,7 +58,7 @@ end
     rng = StableRNG(2702)
     # Solves of an order and a count that run on the rows of `B`
     # (`TRSM_LEFT_ROWS`), with the tile of the `:avx512` profile on x86-64.
-    for T in (Float32,), uplo in ('U', 'L')
+    for T in (Float32, Float64), uplo in ('U', 'L')
         n, m = 128, 64
         F = spd_matrix(rng, T, uplo, n)
         IB.potrf!(uplo, F, IB.Reference())

@@ -150,11 +150,16 @@ end
     # of `trsm_row_tile`, which the packed algorithm states on x86-64, for
     # the shapes of `TRSM_LEFT_ROWS.tile` and the default right tile for
     # the others.
+    # There the first `:avx512` tile also runs the Float64 shapes of
+    # `TRSM_PROFILE_ROWS` on the rows of `B`.
     rows = lay isa UnitStride && left_row_form(flags, T, B, m, n)
     if rows && default_tile_rows(alg.packed, T, Val(Sys.ARCH), m, n)
         trsm_rows!(default_row_tile(T), flags, fa, α, A, B, m, n)
     elseif rows
         trsm_rows!(trsm_row_tile(alg.packed, T, Val(Sys.ARCH)), flags, fa, α, A, B, m, n)
+    elseif lay isa UnitStride &&
+           profile_row_form(alg.packed, Val(Sys.ARCH), flags, fa, T, B, m, n)
+        trsm_rows!(register_tile(alg.packed), flags, fa, α, A, B, m, n)
     elseif ws !== nothing &&
            (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
                        column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||

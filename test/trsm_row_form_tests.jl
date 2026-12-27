@@ -155,6 +155,32 @@ end
             @test !IB.left_row_form(right, T, B, m, n)
             @test !IB.left_row_form(left, T, zeros(ComplexF16, 0, 0), m, n)
         end
+        # The shapes of the row form of Float64 with the first tile of
+        # `:avx512` on x86-64: the orders of each flag of `op(A)`, and with
+        # `op(A) = A` at most as many columns as rows.
+        wide = IB.TRSM_PROFILE_ROWS
+        for fa in (IB.NoTrans(), IB.Trans(), IB.ConjTrans())
+            orders = fa isa IB.NoTrans ? wide.plain : wide.transposed
+            form(alg, arch, flags, m, n, C=B) =
+                IB.profile_row_form(alg, Val(arch), flags, fa, T, C, m, n)
+            for (m, n, want) in ((first(orders) - 1, wide.columns, false),
+                                 (first(orders), wide.columns, true),
+                                 (last(orders), wide.columns, true),
+                                 (last(orders) + 1, wide.columns, false),
+                                 (first(orders), wide.columns - 1, false),
+                                 (last(orders), last(orders), true),
+                                 (last(orders), last(orders) + 1, !(fa isa IB.NoTrans)))
+                @test form(packed, :x86_64, left, m, n) == (want && T === Float64)
+                @test !form(packed, :aarch64, left, m, n)
+                @test !form(packed, :x86_64, right, m, n)
+                @test !form(packed, :x86_64, left, m, n, zeros(Float32, 0, 0))
+                @test !form(d.left.packed, :x86_64, left, m, n)
+                for (bytes, r, nr, ku) in tiles[2:end]
+                    w = bytes ÷ sizeof(real(T))
+                    @test !form(IB.Packed{w,r,nr,ku}(2 * w * r, 9, 2 * nr), :x86_64, left, m, n)
+                end
+            end
+        end
     end
 end
 
@@ -169,6 +195,10 @@ end
     rows = IB.TRSM_LEFT_ROWS
     check_trsm_row_tile(Float32, (rows.least, 10, 11, 12, 13, 14, 33, 64, 128, 129, 250,
                                   rows.most))
+    wide = IB.TRSM_PROFILE_ROWS
+    check_trsm_row_tile(Float64, (first(wide.transposed), 97, 98, 99, 100, 101,
+                                  last(wide.plain), last(wide.plain) + 1, 193,
+                                  last(wide.transposed)))
     @info "row form with the tile of a profile: seconds" seconds = round(time() - started; digits=1)
 end
 
@@ -178,4 +208,10 @@ end
     check_trsm_row_tile(Float32, vcat((rows.least - 1):130, 131:5:rows.most,
                                       (rows.most - 2):(rows.most + 1)); entries=true,
                         edges=true)
+    wide = IB.TRSM_PROFILE_ROWS
+    check_trsm_row_tile(Float64, vcat((first(wide.transposed) - 1):130,
+                                      131:5:last(wide.transposed),
+                                      (last(wide.plain) - 1):(last(wide.plain) + 1),
+                                      (last(wide.transposed) - 2):(last(wide.transposed) + 1));
+                        entries=true, edges=true)
 end

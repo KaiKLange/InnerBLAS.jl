@@ -21,6 +21,12 @@ function row_form_shape(::Type{Float32}, trans::Char, m, n)
 end
 row_form_columns(::Type{Float32}) = IB.TRSM_LEFT_ROWS.columns
 row_form_order(::Type{Float32}) = 20
+function row_form_shape(::Type{Float64}, trans::Char, m, n)
+    rows = IB.TRSM_PROFILE_ROWS
+    return n >= rows.columns && (trans == 'N' ? m in rows.plain && n <= m : m in rows.transposed)
+end
+row_form_columns(::Type{Float64}) = IB.TRSM_PROFILE_ROWS.columns
+row_form_order(::Type{Float64}) = 100
 # The chunk of right-hand sides of the row form with `tile` at order `m`.
 function row_form_chunk(::Type{T}, tile, m) where {T}
     lanes = 64 ÷ sizeof(T)
@@ -76,6 +82,11 @@ function check_trsm_row_tile(::Type{T}, orders; entries::Bool=false,
                 α = isodd(i) ? T(0.5) : one(T)
                 T === Float32 &&
                     @test IB.left_row_form(IB.TrsmFlags(Val(true), true, false), T, B, m, n) ==
+                          row_form_shape(T, trans, m, n)
+                T === Float64 &&
+                    @test IB.profile_row_form(left.packed, Val(:x86_64),
+                                              IB.TrsmFlags(Val(true), true, false),
+                                              IB.op_flag(trans, T), T, B, m, n) ==
                           row_form_shape(T, trans, m, n)
                 ref = IB.trsm!('L', uplo, trans, diag, α, A, copy(B), IB.Reference())
                 # The kernel entry with each tile, also outside the shapes

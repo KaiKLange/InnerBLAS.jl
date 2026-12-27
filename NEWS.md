@@ -186,6 +186,12 @@
   with `Fast` and that profile, in `potrs!`, `getrs!` and the blocked
   factorizations with them, and with an explicit `BySize` that states the
   tile. The bits and the workspace queries do not change.
+- On x86-64, a left solve of `trsm!` of Float64 arrays by a `BySize` whose
+  packed driver has the first `:avx512` tile runs that tile on the rows of
+  `B` for at least 32 right-hand sides (`TRSM_PROFILE_ROWS`): at orders 96
+  to 320 with `op(A)` transposed, and at orders 96 to 128 with `op(A) = A`
+  and at most as many columns as rows. The bits and the workspace queries
+  do not change.
 
 ## 0.1.0
 

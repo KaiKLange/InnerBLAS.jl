@@ -38,11 +38,13 @@ handling.
 [`Packed`](@ref) requires a byte workspace, solves blocks of `kc` unknowns,
 and subtracts the solved terms with GEMM tiles. [`BySize`](@ref) selects
 between these paths using [`TRSM_THRESHOLDS`](@ref). A left solve of
-`Float32` arrays by the unpacked tiles or by BySize can run a right tile on
-the rows of `B` ([`TRSM_LEFT_ROWS`](@ref)); on x86-64 a BySize whose packed
-algorithm has the first `:avx512` tile runs that tile there, so an explicit
-BySize states the tile of this form with its packed tile. The bits are
-those of the reference with every tile. A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
+`Float32` arrays by the unpacked tiles or by BySize runs a right tile on
+the rows of `B` for the shapes of [`TRSM_LEFT_ROWS`](@ref). On x86-64 a
+BySize whose packed algorithm has the first `:avx512` tile runs that tile
+in this form for the shapes that `TRSM_LEFT_ROWS` states, and solves the
+`Float64` shapes of [`TRSM_PROFILE_ROWS`](@ref) in the same form, so an
+explicit BySize states the tile of this form with its packed tile. The bits
+are those of the reference with every tile. A call without an algorithm runs [`Fast`](@ref). The reproducible default for arrays
 of one BLAS element type is a [`Sided`](@ref) pair of BySize algorithms;
 other arrays use [`Reference`](@ref). On the unpacked path, single
 right-hand sides use TRSV, with factor order adjusted for complex right

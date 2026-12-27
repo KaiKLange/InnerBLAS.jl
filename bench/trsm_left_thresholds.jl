@@ -16,8 +16,10 @@
 # at multiples of 64 bytes.
 #
 # A Float32 solve that takes the row form (`TRSM_LEFT_ROWS`) does not pack with
-# any threshold: both forced algorithms run the same code there, and the
-# summary leaves these cases out.
+# any threshold, and neither does a Float64 solve of `TRSM_PROFILE_ROWS` by an
+# algorithm with the first `:avx512` tile on x86-64: both forced algorithms run
+# the same code there, and the summary leaves these cases out. The summary of
+# a file takes the row forms of the machine that summarizes.
 #
 # The summary gives, for the orders up to the `kc` of the packed algorithm
 # (the thresholds `size`) and for those above it (the thresholds `large`),
@@ -99,9 +101,13 @@ ratio(c::LeftCase) = net(c, c.packed) / net(c, c.unpacked)
 # The time of the table's choice over the lesser time.
 loss(c::LeftCase) = c.table_packs ? max(ratio(c), 1.0) : max(1 / ratio(c), 1.0)
 
-left_row_form(::Type{T}, m, n) where {T} =
-    T === Float32 && IB.TRSM_LEFT_ROWS.least <= m <= IB.TRSM_LEFT_ROWS.most &&
-    n >= IB.TRSM_LEFT_ROWS.columns
+function left_row_form(alg::IB.BySize, ::Type{T}, trans::Char, m, n) where {T}
+    flags = IB.TrsmFlags(Val(true), true, false)
+    B = Matrix{T}(undef, 0, 0)
+    return IB.left_row_form(flags, T, B, m, n) ||
+           IB.profile_row_form(alg.packed, Val(Sys.ARCH), flags, IB.op_flag(trans, T), T, B, m,
+                               n)
+end
 
 function time_left(T, alg::IB.BySize, trans::Char, orders, columns, pad, rounds, seconds)
     packed, unpacked = with_trsm(alg, ALWAYS), with_trsm(alg, NEVER)
@@ -126,7 +132,7 @@ function time_left(T, alg::IB.BySize, trans::Char, orders, columns, pad, rounds,
                                 IB.column_bytes(IB.layout(B), B),
                                 IB.columns_aligned(IB.layout(B), B))
         push!(cases, LeftCase(trans, m, n, ld, t[1], t[2], t[3], decides,
-                              left_row_form(T, m, n)))
+                              left_row_form(alg, T, trans, m, n)))
     end
     return cases
 end
@@ -209,7 +215,7 @@ function read_left_cases(files, T, alg::IB.BySize)
         bytes = ld * sizeof(T)
         LeftCase(trans, m, n, ld, least[(trans, m, n, ld)]...,
                  IB.trsm_packs(alg, T, true, trans != 'N', m, n, bytes, bytes % 64 == 0),
-                 left_row_form(T, m, n))
+                 left_row_form(alg, T, trans, m, n))
     end
 end
 

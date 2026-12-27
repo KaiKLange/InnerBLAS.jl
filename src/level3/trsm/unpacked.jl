@@ -171,6 +171,45 @@ const TRSM_LEFT_ROW_BYTES = (4096, 32768, 131072)
     T === Float32 && eltype(B) === T && is_left(flags) &&
     TRSM_LEFT_ROWS.least <= m <= TRSM_LEFT_ROWS.most && n >= TRSM_LEFT_ROWS.columns
 
+"""
+    TRSM_PROFILE_ROWS = (plain=96:128, transposed=96:320, columns=32)
+
+Orders of `A` and least count of right-hand sides with which a left solve of
+`Float64` arrays with unit stride runs on the rows of `B` by a `BySize` on
+x86-64 whose packed algorithm has the first `:avx512` tile of `GEMM_TILES`
+(`first_avx512_tile`), with any workspace. The form is that of
+[`TRSM_LEFT_ROWS`](@ref) with the register tile of the packed algorithm, 4
+vectors of 8 right-hand sides by 6 columns, and chunks of whole tiles. With
+`op(A)` transposed the orders are those of `transposed`, for every count
+from `columns`. With `op(A) = A` the right tile loads each element of
+`op(A)` from a row of `A`; the orders are those of `plain` and `B` has at
+most as many columns as rows.
+
+The rule holds for the left `BySize` of the `:avx512` profile wherever it
+solves (in the `Sided` of the profile, under `Fast` with the profile, in
+`potrs!`, `getrs!` and the blocked factorizations), for a measured profile
+that keeps the tile, and for an explicit `BySize` whose packed algorithm
+states that tile. Every other algorithm and every algorithm on another
+architecture keeps the tiles on the columns of `B` and the packed solve.
+Each element receives its terms in the order of the reference, so the bits
+do not change, and neither does the workspace query. On the Xeon W-2145
+the solves of these shapes took less time on the rows of `B` with one and
+with 8 callers, and those with `op(A) = A` and more columns, or of another
+order, did not in every operand placement
+(`bench/results/2026-12-24_xeon_caller_remedies`, section "trsm! row
+form").
+"""
+const TRSM_PROFILE_ROWS = (plain=96:128, transposed=96:320, columns=32)
+# Whether a left solve by a `BySize` with the packed algorithm `packed`
+# takes the row form of `TRSM_PROFILE_ROWS` for the architecture `Arch`.
+# The types decide all but the shape, so that the solves of another tile,
+# element type or architecture compile no row form.
+@inline profile_row_form(packed::Packed, ::Val{Arch}, flags::TrsmFlags, fa::OpFlag,
+                         ::Type{T}, B::AbstractMatrix, m::Int, n::Int) where {Arch,T} =
+    Arch === :x86_64 && T === Float64 && eltype(B) === T && first_avx512_tile(packed, T) &&
+    is_left(flags) && n >= TRSM_PROFILE_ROWS.columns &&
+    (fa isa NoTrans ? m in TRSM_PROFILE_ROWS.plain && n <= m :
+     m in TRSM_PROFILE_ROWS.transposed)
 
 # The right tile of the default algorithm: the tile of the row form unless
 # `trsm_row_tile` gives another.

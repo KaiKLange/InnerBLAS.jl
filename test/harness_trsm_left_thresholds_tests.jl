@@ -17,8 +17,12 @@ end
             @test IB.trsm_packs(f, Float64, true, transposed, m, n, 8 * (m + 8), true) == packs
         end
     end
-    @test H.left_row_form(Float32, 64, 32)
-    @test !H.left_row_form(Float32, 64, 8) && !H.left_row_form(Float64, 64, 32)
+    @test H.left_row_form(IB.gemm_profile(Float32, :default).trsm.left, Float32, 'N', 64, 32)
+    @test !H.left_row_form(IB.gemm_profile(Float32, :default).trsm.left, Float32, 'N', 64, 8)
+    @test !H.left_row_form(d, Float64, 'T', 64, 32)
+    wide = IB.gemm_profile(Float64, :avx512).trsm.left
+    @test H.left_row_form(wide, Float64, 'T', 96, 32) == (Sys.ARCH === :x86_64)
+    @test !H.left_row_form(wide, Float64, 'N', 64, 32) && !H.left_row_form(wide, Float64, 'T', 95, 32)
     P0, P = reshape(collect(1.0:12.0), 4, 3), zeros(4, 3)
     H.restore_columns!(P, P0, 3, 2)
     @test P[1:3, 1:2] == P0[1:3, 1:2] && all(iszero, P[4, :]) && all(iszero, P[:, 3])

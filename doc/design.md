@@ -2242,6 +2242,16 @@ shapes 0.81 to 0.94 with 8 callers and 0.83 to 1.01 with one; the measured
 shapes left out (orders 9 to 32 with 32 columns, order 9 with 48 and 64)
 took 0.88 to 1.03 with 8 callers and not less in every case
 ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+On x86-64 a left solve of `Float64` arrays by such a `BySize` runs the same
+form with its tile, 4 vectors of 8 right-hand sides by 6 columns, for the
+shapes of `TRSM_PROFILE_ROWS`, from 32 right-hand sides: orders 96 to 320
+with `op(A)` transposed, and orders 96 to 128 with `op(A) = A` and at most
+as many columns as rows. The bits are the same. With one and with 8
+callers these solves took 0.59 to 0.93 of the time of the tiles on the
+columns of `B` with `op(A)` transposed and 0.72 to 0.89 with `op(A) = A`.
+The other shapes keep those tiles: they did not take 0.93 of the time or
+less in every operand placement
+([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 On AArch64, unpacked left solves with unit row strides and 32 to 2,048
 right-hand sides solve four columns at a time in registers for orders 8
 and 16 of ComplexF32, order 8 of Float64 and order 16 of Float64 with a

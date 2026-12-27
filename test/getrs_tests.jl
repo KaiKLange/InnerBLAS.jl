@@ -79,7 +79,7 @@ end
     rng = StableRNG(2802)
     # Solves of an order and a count that run on the rows of `B`
     # (`TRSM_LEFT_ROWS`), with the tile of the `:avx512` profile on x86-64.
-    for T in (Float32,), trans in ('N', 'T')
+    for T in (Float32, Float64), trans in ('N', 'T')
         n, m = 128, 64
         _, F, ipiv = lu_fixture(rng, T, n)
         B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:m]

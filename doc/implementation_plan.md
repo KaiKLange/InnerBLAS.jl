@@ -404,6 +404,24 @@ explicit algorithm or an explicit `Fast` choice.
   whole tiles. Measure the other tiles of `GEMM_TILES`, AArch64, and chunks
   of whole tiles for the default right tile
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+- The row form of Float64 left solves with the first `:avx512` tile
+  (`TRSM_PROFILE_ROWS`) leaves out the shapes that did not take 0.93 of the
+  time of the tiles on the columns of `B` or less in every operand
+  placement on the Xeon W-2145: a solve of 16 × 512 took 1.12 to 1.20 times
+  that time, solves with `op(A) = A` and more columns than rows 0.87 to
+  1.07, square solves with `op(A) = A` at orders 240 and 256 0.94 to 0.96,
+  and transposed solves of orders 64 and 80 with 32 to 64 columns 0.92 to
+  1.00. The solves inside the rule take 0.79 to 1.47 times the time of MKL,
+  and a solve of 16 × 512 with the profile 1.7 to 2.0 times. The remedy to
+  measure is a left kernel that solves the rows of `B` in place, without
+  the copy to the buffer. With `op(A) = A` the orders 160 and 192 took 0.80
+  to 0.90 of that time by the least times of five processes, and a solve of
+  160 × 160 with 8 callers 1.15 to 1.19 times that time in two of the five,
+  with MKL and `Fast()` at their usual times in the same cells: find the
+  cause, such as the address of the buffer on the stack of a caller, before
+  the range takes these orders. `Fast()` without a profile keeps the tiles
+  on the columns of `B` for Float64
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2
