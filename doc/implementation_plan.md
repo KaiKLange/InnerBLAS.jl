@@ -433,6 +433,22 @@ explicit algorithm or an explicit `Fast` choice.
   0.96) and with `op(A)` transposed below order 48 (0.85 to 1.01 at orders
   24 and 32)
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#trsm-row-form)).
+- With `Fast()` and the default tiles, the blocks of Float32 left solves
+  with `op(A) = A` take 1.02 to 1.21 times the time of the solve without
+  blocks with 8 callers on the Xeon W-2145 at orders 768 to 896 for a `B`
+  of 32 and 48 columns, and 1.02 to 1.05 at 960 × 32. These are the shapes
+  whose solve without blocks is the block solve in place of the unpacked
+  driver (`TRSM_BLOCK_ORDERS`), and both rules of `trsm_blocks` take them:
+  `TRSM_FAST_SINGLE` and the rule from `TRSM_FAST_ORDER`. From 64 columns,
+  at order 704, with `op(A)` transposed and with the `:avx512` profile the
+  blocks take 0.49 to 0.90, and at 960 × 48 and at orders 1024 and 1280
+  with 32 and 48 columns 0.83 to 0.98. Decide between two
+  remedies: no blocks for these shapes with every tile, in the manner of
+  `trsm_thin_blocks`, by which the `:avx512` profile loses its 0.55 to
+  0.75 there; or a rule that also tests the tile (`first_avx512_tile`), by
+  which `Fast()` and a profile differ in bits at these shapes, where the
+  tests of `Fast` hold today that a profile gives the bits of `Fast()`
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-against-the-solve-without-blocks)).
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
   122 ns at order 4 against 24 and 39 ns for `Float32`. `potrf!` takes 1.2

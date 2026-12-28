@@ -15,6 +15,7 @@ one section per change, with the scripts of each section.
 | [Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile) | Under the `:avx512` profile a left `trmm!` of Float64 of orders 768 to 1000 takes its columns in two blocks, complex left products pack from smaller sizes by the first tile of the register file, and `Fast` with a measured profile that holds that tile keeps the default tile for complex products with `op(A) = A`; the fits, the times before and after with 1, 8 and 16 callers, the cells of the same route in six processes per tree, the right products of Float32, the package image, the load and the first calls |
 | [Triangle route](#triangle-route) | Under the `:avx512` profile the products on a triangle with `op(A) = A` run the unpacked driver with a tile of 8 columns at the orders of the table `TRIANGLE_ORDERS`, and the conflict rule packs there only from columns 3072 bytes apart; the fit of the tile, of the orders and of the stride with 1, 8 and 16 callers, the times of the tree after, their check in other processes, the target rows against MKL, the guard rows, the package image, the load and the first calls |
 | [Blocks and diagonal blocks of `trsm!` with `Fast`](#blocks-and-diagonal-blocks-of-trsm-with-fast) | On x86-64, `trsm!` with `Fast` selects the diagonal blocks of its packed solves by the shape and takes the blocks of 64 rows for Float32 left solves of orders 449 to 896 and for transposed Float64 left solves of 24 to 31 columns; the candidates, the fitted ranges, the times before and after, the cells outside the rules, the image and the first calls |
+| [`trsm!` row form](#trsm-row-form) | On x86-64 the row form of left `trsm!` runs the first `:avx512` tile for Float32 from order 48 and from order 16 with at least 48 columns, for Float64 at orders 96 to 320 with `op(A)` transposed and 96 to 128 with `op(A) = A`, and for the complex types with `Fast` at the orders of `TRSM_FAST_ROWS`, where `Fast()` runs the default right tile; the times before and after, the blocks of Float32 on the tree with the first commit, the image size and the first calls, and a verification with a second build of the tree before |
 
 ## Machine
 
@@ -4466,3 +4467,970 @@ four processes in two images, each with its summary of the mode `images`
 `before-matrices` and `fixed-matrices` on matrices. The processes of the
 images of one table ran alternately with equal environments, 8 pinned
 callers and one exclusive use of the machine per table.
+
+## `trsm!` row form
+
+On x86-64 a left solve of `trsm!` on the rows of `B` runs the first
+`:avx512` tile where the algorithm states it: a Float32 solve in the row
+form of `TRSM_LEFT_ROWS`, from order 48 and from order 16 with at least 48
+columns (`d5185b5c`), a Float64 solve at the shapes of `TRSM_PROFILE_ROWS`
+(`87837426`), and a complex solve with `Fast` and a workspace at the orders
+of `TRSM_FAST_ROWS`, where `Fast()` runs the default right tile
+(`7ea9c85d`). The bits do not change. This section holds the times of the
+tree before, `9f7889c9`, with the candidates from which the ranges are
+fitted, the times of the trees with the commits in their first form, the
+times of the Float32 blocks of `TRSM_FAST_SINGLE` on the tree with the
+first commit, the image size, the load time and the first calls, and the
+times of [a verification](#verification-of-the-row-form) with a second
+build of the tree before, from which the committed form of the rules
+follows.
+
+### Trees, variants and files
+
+The commits of the triangle route (`f993c03d`, `aca5552a`) that the history
+holds below `9f7889c9` were in no timed tree: where this section names
+`9f7889c9` or a commit of the section as a tree, it means the source of that
+commit without the changes of those two commits.
+
+The trees are plain copies of the revisions at paths of equal length, each
+with a bench image built with one image thread. `trsm_rows_run.sh` runs
+`trsm_rows_times.jl` in one process per element type with 1 and 8 pinned
+callers (`THREADS=16`: 1 and 16). A time is that of `time_rounds`: the
+least over the rounds of the slowest caller. The variants of every tree
+are `fast` (`Fast()` with a workspace), `favx`
+(`Fast(gemm_profile(T, :avx512))` with a workspace) and `mkl` (MKL in the
+same process). A group that ends in `+candidates` adds variants that call
+the internal kernels, so that a tree without a rule times it:
+`rows-avx512`, `rows-whole` and `rows-default` (the row form with the tile
+of the profile, the same with chunks of whole tiles, and with the default
+right tile), `avx-plain` and `default-plain` (the `trsm` of the profile
+and the default one as explicit algorithms, which take no blocks).
+
+| Label | Tree | Types and processes |
+| --- | --- | --- |
+| `before`, `before-low`, `tune`, `before-blocks` | `9f7889c9` | every type; two processes, for Float64 three, one per operand placement 0, 1 and 2 |
+| `after` of Float32, `after-blocks` | the first commit in its first form: the tile of the profile at every shape of the row form | Float32, two processes |
+| `after` of the other types, `after16` | the three commits with the ranges before their narrowing: `transposed=64:320` in `TRSM_PROFILE_ROWS` and `transposed=24:448` for ComplexF64 with the tile of the profile | Float64 as before; the complex types two processes |
+| `final` | the three commits in their first form: the tile of the profile at every shape of the Float32 row form, and `plain=96:192` in `TRSM_PROFILE_ROWS` | one process per type (Float32: process 1 in the tree of the row above, process 2 in this tree); the group `columns` two processes |
+| `before16`, `after16` | as `before` and `after` | Float64 and the complex types, one process of 16 callers |
+| `repeat-before`, `repeat-after` | as `before` and `after` | Float64, a further process at placement 0 |
+| `tb`, `b2` | `9f7889c9`: the image of `before`, and a second build in another directory | Float32, four processes each; `b2` also Float64 and the complex types, four processes and two more with the repeated cells |
+| `ta`, `tf` | the images of `after` of Float32 and of `final` | Float32, four processes |
+| `hd` | the three commits with the committed ranges of `TRSM_PROFILE_ROWS` and `TRSM_FAST_ROWS` and the tile of the profile at every shape of the Float32 row form | as `b2` |
+| `A` | the image of `hd` | Float32, two processes of the group `va` |
+| `fixb`, `fixa` | the image of `b2`, and the tree of the commits of this section | Float32, two processes, and two more with the cells of orders 9 to 64 |
+
+A ratio below is the time of the first variant over the time of the second
+in the process of the same number, and "least over least" the ratio of the
+least times over the processes. The classes are those of the committed
+rules: the left solves of at least 32 columns inside the rule of the
+variant, by the flag of `op(A)`, and outside it. The commands, from this
+directory with the data files in `DATA`:
+
+```
+python3 trsm_rows_summarize.py DATA rules after:favx before,before-low:favx TYPE
+python3 trsm_rows_summarize.py DATA rules after:fast before,before-low:fast TYPE
+python3 trsm_rows_summarize.py DATA rules before,before-low,tune:rows-avx512 before,before-low,tune:favx TYPE
+python3 trsm_rows_summarize.py DATA rules after-blocks:favx after-blocks:avx-plain Float32
+python3 trsm_rows_summarize.py DATA ratio final:fast before:fast Float32 rows
+python3 trsm_rows_summarize.py DATA digests after
+```
+
+Their outputs are in `trsm_rows_summary.txt`, the process logs in
+`trsm_rows.log`, the first calls in `trsm_rows_first_call_before.csv` and
+`trsm_rows_first_call_after.csv`. The tree before does not hold the
+driver: its processes run a copy that loads the harness of the tree named
+by an added first argument. The commands of the verification, whose
+outputs are in `trsm_rows_verification_summary.txt` and whose process logs
+are `trsm_rows_verification.log` and `trsm_rows_fix.log`:
+
+```
+python3 trsm_rows_summarize.py DATA ratio LABEL:fast tb:fast Float32 rows
+python3 trsm_rows_summarize.py DATA ratio A:blocks A:default-plain Float32 va
+python3 trsm_rows_summarize.py DATA ratio A:fast A:default-plain Float32 va
+python3 trsm_rows_summarize.py DATA ratio A:blocks-avx512 A:avx-plain Float32 va
+python3 trsm_rows_summarize.py DATA ratio hd:favx b2:favx TYPE
+python3 trsm_rows_summarize.py DATA ratio hd:fast b2:fast TYPE
+python3 trsm_rows_summarize.py DATA rules hd:favx b2:favx TYPE
+python3 trsm_rows_summarize.py DATA rules hd:fast b2:fast TYPE
+python3 trsm_rows_summarize.py DATA ratio fixa:favx fixb:favx Float32
+python3 trsm_rows_summarize.py DATA ratio fixa:fast fixb:fast Float32
+python3 trsm_rows_summarize.py DATA digests LABEL
+```
+
+### Float32: the tile of the profile in the row form
+
+In its first form the commit runs the tile of the profile, 4 vectors of
+16 right-hand sides by 6 columns, on chunks of whole tiles (64 right-hand
+sides), at every shape of the row form, orders 9 to 448. The table holds
+that form; the committed rule leaves the default right tile at
+[the shapes without a gain](#shapes-of-the-tile-of-the-profile-for-float32).
+Time in the tree with the commit over the time in the tree before:
+
+| Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- |
+| `favx` | getrs | 1 | 1 | 0.641 to 0.641 (256x256 N) | 0.690 (256x256 N) |
+| `favx` | getrs | 8 | 1 | 0.697 to 0.697 (256x256 N) | 0.698 (256x256 N) |
+| `favx` | inside, op(A) = A | 1 | 35 | 0.584 to 1.027 (9x32 LLNN) | 1.042 (48x32 LLNN) |
+| `favx` | inside, op(A) = A | 8 | 35 | 0.645 to 0.988 (16x32 LLNN) | 0.991 (16x32 LLNN) |
+| `favx` | inside, transposed | 1 | 34 | 0.555 to 1.018 (9x32 LUTU) | 1.025 (9x32 LUTU) |
+| `favx` | inside, transposed | 8 | 34 | 0.587 to 1.004 (9x32 LUTU) | 1.067 (9x48 LUTU) |
+| `favx` | outside, op(A) = A | 1 | 4 | 0.972 to 1.057 (512x16 LLNN) | 1.071 (512x16 LLNN) |
+| `favx` | outside, op(A) = A | 8 | 4 | 0.998 to 1.006 (128x16 LLNN) | 1.041 (64x24 LLNN) |
+| `favx` | outside, transposed | 1 | 3 | 0.984 to 1.007 (128x16 LLTN) | 1.007 (128x16 LLTN) |
+| `favx` | outside, transposed | 8 | 3 | 0.975 to 1.002 (256x31 LLTN) | 1.002 (256x31 LLTN) |
+| `favx` | potrs | 1 | 4 | 0.623 to 0.668 (256x256 L) | 0.672 (128x128 L) |
+| `favx` | potrs | 8 | 4 | 0.663 to 0.669 (256x256 L) | 0.670 (256x256 L) |
+| `favx` | right | 1 | 4 | 0.838 to 1.046 (128x128 RLTN) | 1.046 (128x128 RLTN) |
+| `favx` | right | 8 | 4 | 0.987 to 1.009 (128x128 RLNN) | 1.012 (128x128 RLNN) |
+| `fast` | getrs | 1 | 1 | 0.974 to 0.974 (256x256 N) | 0.982 (256x256 N) |
+| `fast` | getrs | 8 | 1 | 0.975 to 0.975 (256x256 N) | 0.978 (256x256 N) |
+| `fast` | inside, op(A) = A | 1 | 35 | 0.948 to 1.011 (64x2048 LLNN) | 1.030 (64x2048 LLNN) |
+| `fast` | inside, op(A) = A | 8 | 35 | 0.962 to 1.006 (48x32 LLNN) | 1.058 (48x32 LLNN) |
+| `fast` | inside, transposed | 1 | 34 | 0.999 to 1.080 (16x512 LUTU) | 1.111 (16x512 LUTU) |
+| `fast` | inside, transposed | 8 | 34 | 1.001 to 1.101 (16x512 LUTU) | 1.213 (48x32 LUTU) |
+| `fast` | outside, op(A) = A | 1 | 4 | 0.986 to 1.084 (512x16 LLNN) | 1.084 (512x16 LLNN) |
+| `fast` | outside, op(A) = A | 8 | 4 | 0.999 to 1.102 (512x16 LLNN) | 1.122 (512x16 LLNN) |
+| `fast` | outside, transposed | 1 | 3 | 1.003 to 1.058 (256x31 LLTN) | 1.059 (256x31 LLTN) |
+| `fast` | outside, transposed | 8 | 3 | 1.002 to 1.025 (256x31 LLTN) | 1.025 (256x31 LLTN) |
+| `fast` | potrs | 1 | 4 | 0.991 to 1.002 (128x128 U) | 1.009 (256x256 L) |
+| `fast` | potrs | 8 | 4 | 0.995 to 1.002 (128x128 U) | 1.002 (128x128 U) |
+| `fast` | right | 1 | 4 | 0.979 to 1.012 (128x128 RLTN) | 1.012 (128x128 RLTN) |
+| `fast` | right | 8 | 4 | 0.999 to 1.029 (256x256 RLTN) | 1.030 (256x256 RLTN) |
+| `mkl` | getrs | 1 | 1 | 1.003 to 1.003 (256x256 N) | 1.020 (256x256 N) |
+| `mkl` | getrs | 8 | 1 | 0.999 to 0.999 (256x256 N) | 1.000 (256x256 N) |
+| `mkl` | inside, op(A) = A | 1 | 35 | 0.992 to 1.017 (192x192 LUNN) | 1.025 (240x240 LUNN) |
+| `mkl` | inside, op(A) = A | 8 | 35 | 0.949 to 1.051 (9x64 LLNN) | 1.182 (16x48 LLNN) |
+| `mkl` | inside, transposed | 1 | 34 | 0.985 to 1.011 (448x448 LLTN) | 1.020 (320x320 LLTN) |
+| `mkl` | inside, transposed | 8 | 34 | 0.933 to 1.024 (48x64 LUTU) | 1.173 (16x48 LUTU) |
+| `mkl` | outside, op(A) = A | 1 | 4 | 0.973 to 1.002 (128x16 LLNN) | 1.032 (128x16 LLNN) |
+| `mkl` | outside, op(A) = A | 8 | 4 | 0.977 to 1.018 (128x16 LLNN) | 1.018 (128x16 LLNN) |
+| `mkl` | outside, transposed | 1 | 3 | 1.000 to 1.002 (256x31 LLTN) | 1.049 (256x31 LLTN) |
+| `mkl` | outside, transposed | 8 | 3 | 0.977 to 1.001 (64x24 LLTN) | 1.014 (64x24 LLTN) |
+| `mkl` | potrs | 1 | 4 | 0.987 to 0.999 (128x128 L) | 1.015 (256x256 L) |
+| `mkl` | potrs | 8 | 4 | 0.992 to 1.002 (256x256 L) | 1.007 (128x128 L) |
+| `mkl` | right | 1 | 4 | 0.980 to 1.004 (128x128 RLNN) | 1.027 (256x256 RLNN) |
+| `mkl` | right | 8 | 4 | 0.998 to 1.007 (256x256 RLTN) | 1.014 (256x256 RLNN) |
+
+With the profile the squares of orders 120 to 256 take
+0.57 to 0.71 of the time before with one caller and
+0.60 to 0.71 with 8, the solves of 16 × 512
+0.84 to 0.88 and 0.84 to 0.86, and the orders 9
+to 48 with 32 to 64 columns 0.83 to 1.03 and
+0.81 to 1.00. The solves of `potrs!` at orders 128 and 256 are the
+class `potrs`. The geometric mean of the time over the time of MKL in the
+group `rows` goes from 1.096 to 0.812 with one caller and from
+1.114 to 0.836 with 8.
+
+`Fast()` runs the default right tile, whose kernel does not change: only
+the type of the tile argument of its buffer method does. Its cells with
+an upper transposed unit `op(A)` take 1.00 to 1.08 of the time before
+with one caller and 1.00 to 1.10 with 8 in the image of the first
+commit, and the other flags 0.95 to 1.04 and 0.96 to 1.06. A cell that no
+commit reaches, 512 × 16 with `op(A) = A`, takes 0.96 to 1.11 of its time
+before in the images of this section. These ratios are those of one pair
+of builds: [two builds of the tree before](#builds-of-one-source-of-the-row-form)
+differ by as much in these cells, whose hot loop has the same bytes in
+every image.
+
+### Float64: the shapes of `TRSM_PROFILE_ROWS`
+
+The row form with the tile of the profile, 4 vectors of 8 right-hand sides
+by 6 columns, for at least 32 columns: orders 96 to 320 with `op(A)`
+transposed, orders 96 to 128 with `op(A) = A` and at most as many columns
+as rows. The trees of the labels `after`, `repeat-after` and `final` held
+the orders 96 to 192 with `op(A) = A`, so the solves of orders 160 and 192
+with `op(A) = A` and at most as many columns as rows, which the tables
+count outside the rule, ran on the rows of `B` in them. The candidates in
+the tree before, over `favx` of the same process, and the trees after over
+the tree before:
+
+| Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- |
+| `rows-avx512` over `favx`, tree before | inside, op(A) = A | 1 | 12 | 0.710 to 0.899 (96x96 LUNN) | 0.935 (96x96 LUNN) |
+| `rows-avx512` over `favx`, tree before | inside, op(A) = A | 8 | 12 | 0.719 to 0.902 (96x96 LUNN) | 0.906 (96x96 LUNN) |
+| `rows-avx512` over `favx`, tree before | inside, transposed | 1 | 47 | 0.558 to 0.941 (96x512 LLTN) | 0.949 (96x512 LLTN) |
+| `rows-avx512` over `favx`, tree before | inside, transposed | 8 | 47 | 0.585 to 0.915 (96x512 LLTN) | 1.325 (96x96 LLTN) |
+| `rows-avx512` over `favx`, tree before | outside, op(A) = A | 1 | 57 | 0.746 to 1.271 (8x512 LLNN) | 1.303 (16x64 LLNN) |
+| `rows-avx512` over `favx`, tree before | outside, op(A) = A | 8 | 57 | 0.770 to 1.257 (8x512 LLNN) | 1.274 (8x512 LLNN) |
+| `rows-avx512` over `favx`, tree before | outside, transposed | 1 | 32 | 0.653 to 1.279 (8x512 LLTN) | 1.285 (8x512 LLTN) |
+| `rows-avx512` over `favx`, tree before | outside, transposed | 8 | 32 | 0.240 to 1.232 (8x512 LLTN) | 1.232 (8x512 LLTN) |
+| `favx`, after over before | getrs | 1 | 1 | 1.008 to 1.008 (256x256 N) | 1.010 (256x256 N) |
+| `favx`, after over before | getrs | 8 | 1 | 1.005 to 1.005 (256x256 N) | 1.005 (256x256 N) |
+| `favx`, after over before | inside, op(A) = A | 1 | 12 | 0.740 to 0.874 (96x32 LLNN) | 0.890 (128x128 LLNN) |
+| `favx`, after over before | inside, op(A) = A | 8 | 12 | 0.737 to 0.886 (96x32 LLNN) | 0.890 (96x32 LLNN) |
+| `favx`, after over before | inside, transposed | 1 | 47 | 0.587 to 0.928 (96x512 LLTN) | 0.942 (160x512 LLTN) |
+| `favx`, after over before | inside, transposed | 8 | 47 | 0.612 to 0.898 (96x512 LLTN) | 1.192 (160x80 LLTN) |
+| `favx`, after over before | outside, op(A) = A | 1 | 62 | 0.810 to 1.100 (256x256 LLNN) | 1.118 (320x640 LLNN) |
+| `favx`, after over before | outside, op(A) = A | 8 | 62 | 0.798 to 1.022 (320x640 LLNN) | 1.270 (160x160 LLNN) |
+| `favx`, after over before | outside, transposed | 1 | 35 | 0.786 to 1.031 (24x32 LLTN) | 1.141 (24x32 LLTN) |
+| `favx`, after over before | outside, transposed | 8 | 35 | 0.212 to 1.051 (24x32 LUTU) | 1.399 (16x32 LUTU) |
+| `favx`, after over before | potrs | 1 | 4 | 0.743 to 0.978 (256x256 U) | 1.018 (256x256 U) |
+| `favx`, after over before | potrs | 8 | 4 | 0.771 to 0.897 (256x256 U) | 0.897 (256x256 U) |
+| `favx`, after over before | right | 1 | 4 | 0.928 to 1.030 (128x128 RLNN) | 1.119 (256x256 RLNN) |
+| `favx`, after over before | right | 8 | 4 | 0.997 to 1.023 (256x256 RLTN) | 1.378 (256x256 RLTN) |
+| `favx`, `repeat-after` over before | getrs | 1 | 1 | 1.023 to 1.023 (256x256 N) | 1.023 (256x256 N) |
+| `favx`, `repeat-after` over before | getrs | 8 | 1 | 1.005 to 1.005 (256x256 N) | 1.005 (256x256 N) |
+| `favx`, `repeat-after` over before | inside, op(A) = A | 1 | 12 | 0.721 to 0.879 (96x32 LLNN) | 0.879 (96x32 LLNN) |
+| `favx`, `repeat-after` over before | inside, op(A) = A | 8 | 12 | 0.736 to 0.918 (96x32 LLNN) | 0.918 (96x32 LLNN) |
+| `favx`, `repeat-after` over before | inside, transposed | 1 | 47 | 0.589 to 0.932 (96x512 LLTN) | 0.932 (96x512 LLTN) |
+| `favx`, `repeat-after` over before | inside, transposed | 8 | 47 | 0.616 to 1.098 (240x480 LLTN) | 1.098 (240x480 LLTN) |
+| `favx`, `repeat-after` over before | outside, op(A) = A | 1 | 52 | 0.822 to 1.120 (320x640 LLNN) | 1.120 (320x640 LLNN) |
+| `favx`, `repeat-after` over before | outside, op(A) = A | 8 | 52 | 0.807 to 1.385 (240x512 LLNN) | 1.385 (240x512 LLNN) |
+| `favx`, `repeat-after` over before | outside, transposed | 1 | 15 | 0.792 to 1.015 (64x24 LLTN) | 1.015 (64x24 LLTN) |
+| `favx`, `repeat-after` over before | outside, transposed | 8 | 15 | 0.805 to 1.717 (128x16 LLTN) | 1.717 (128x16 LLTN) |
+| `favx`, `repeat-after` over before | potrs | 1 | 4 | 0.774 to 0.956 (256x256 U) | 0.956 (256x256 U) |
+| `favx`, `repeat-after` over before | potrs | 8 | 4 | 0.771 to 0.899 (256x256 L) | 0.899 (256x256 L) |
+| `favx`, `repeat-after` over before | right | 1 | 4 | 0.968 to 1.144 (256x256 RLNN) | 1.144 (256x256 RLNN) |
+| `favx`, `repeat-after` over before | right | 8 | 4 | 0.992 to 1.018 (256x256 RLTN) | 1.018 (256x256 RLTN) |
+| `favx`, `final` over before | getrs | 1 | 1 | 1.072 to 1.072 (256x256 N) | 1.072 (256x256 N) |
+| `favx`, `final` over before | getrs | 8 | 1 | 1.000 to 1.000 (256x256 N) | 1.000 (256x256 N) |
+| `favx`, `final` over before | inside, op(A) = A | 1 | 12 | 0.745 to 0.901 (128x128 LUNN) | 0.901 (128x128 LUNN) |
+| `favx`, `final` over before | inside, op(A) = A | 8 | 12 | 0.743 to 0.895 (96x32 LLNN) | 0.895 (96x32 LLNN) |
+| `favx`, `final` over before | inside, transposed | 1 | 47 | 0.592 to 0.940 (160x512 LLTN) | 0.940 (160x512 LLTN) |
+| `favx`, `final` over before | inside, transposed | 8 | 47 | 0.624 to 0.900 (96x512 LLTN) | 0.900 (96x512 LLTN) |
+| `favx`, `final` over before | outside, op(A) = A | 1 | 52 | 0.864 to 1.113 (320x640 LLNN) | 1.113 (320x640 LLNN) |
+| `favx`, `final` over before | outside, op(A) = A | 8 | 52 | 0.799 to 1.145 (160x160 LLNN) | 1.145 (160x160 LLNN) |
+| `favx`, `final` over before | outside, transposed | 1 | 15 | 0.979 to 1.076 (256x31 LLTN) | 1.076 (256x31 LLTN) |
+| `favx`, `final` over before | outside, transposed | 8 | 15 | 0.986 to 1.031 (64x32 LLTN) | 1.031 (64x32 LLTN) |
+| `favx`, `final` over before | potrs | 1 | 4 | 0.745 to 1.016 (256x256 U) | 1.016 (256x256 U) |
+| `favx`, `final` over before | potrs | 8 | 4 | 0.771 to 0.900 (256x256 U) | 0.900 (256x256 U) |
+| `favx`, `final` over before | right | 1 | 4 | 0.940 to 1.135 (256x256 RLNN) | 1.135 (256x256 RLNN) |
+| `favx`, `final` over before | right | 8 | 4 | 0.992 to 1.000 (256x256 RLNN) | 1.000 (256x256 RLNN) |
+| `fast`, after over before | getrs | 1 | 1 | 1.002 to 1.002 (256x256 N) | 1.002 (256x256 N) |
+| `fast`, after over before | getrs | 8 | 1 | 0.998 to 0.998 (256x256 N) | 0.998 (256x256 N) |
+| `fast`, after over before | outside, op(A) = A | 1 | 74 | 0.966 to 1.040 (512x16 LLNN) | 1.215 (320x320 LUNN) |
+| `fast`, after over before | outside, op(A) = A | 8 | 74 | 0.951 to 1.008 (192x32 LLNN) | 1.783 (160x160 LLNN) |
+| `fast`, after over before | outside, transposed | 1 | 82 | 0.953 to 1.032 (240x32 LLTN) | 1.050 (240x32 LLTN) |
+| `fast`, after over before | outside, transposed | 8 | 82 | 0.982 to 1.024 (160x32 LLTN) | 1.633 (160x80 LLTN) |
+| `fast`, after over before | potrs | 1 | 4 | 0.986 to 0.994 (128x128 U) | 1.018 (256x256 U) |
+| `fast`, after over before | potrs | 8 | 4 | 0.988 to 1.001 (128x128 L) | 1.006 (256x256 U) |
+| `fast`, after over before | right | 1 | 4 | 1.005 to 1.104 (128x128 RLNN) | 1.122 (128x128 RLNN) |
+| `fast`, after over before | right | 8 | 4 | 1.000 to 1.085 (128x128 RLNN) | 1.266 (256x256 RLTN) |
+| `mkl`, after over before | getrs | 1 | 1 | 1.002 to 1.002 (256x256 N) | 1.018 (256x256 N) |
+| `mkl`, after over before | getrs | 8 | 1 | 1.006 to 1.006 (256x256 N) | 1.009 (256x256 N) |
+| `mkl`, after over before | outside, op(A) = A | 1 | 74 | 0.973 to 1.043 (16x64 LLNN) | 1.079 (16x64 LLNN) |
+| `mkl`, after over before | outside, op(A) = A | 8 | 74 | 0.933 to 1.030 (8x32 LLNN) | 1.524 (160x32 LLNN) |
+| `mkl`, after over before | outside, transposed | 1 | 82 | 0.971 to 1.033 (16x64 LLTN) | 1.069 (240x120 LLTN) |
+| `mkl`, after over before | outside, transposed | 8 | 82 | 0.923 to 1.061 (320x32 LLTN) | 1.516 (160x80 LLTN) |
+| `mkl`, after over before | potrs | 1 | 4 | 0.995 to 1.007 (256x256 U) | 1.025 (128x128 L) |
+| `mkl`, after over before | potrs | 8 | 4 | 0.996 to 1.009 (128x128 U) | 1.014 (128x128 U) |
+| `mkl`, after over before | right | 1 | 4 | 0.990 to 1.008 (256x256 RLNN) | 1.008 (256x256 RLNN) |
+| `mkl`, after over before | right | 8 | 4 | 0.975 to 1.001 (128x128 RLNN) | 1.376 (256x256 RLTN) |
+
+The rule requires 0.93 or less in every operand placement with both
+counts of callers. Process 1 of the label `after` was disturbed with 8
+callers at order 160 (its `fast` and `mkl` take 1.4 to 1.8 times their
+time before in the same cells); the label `repeat-after` repeats its
+placement and is compared with process 1 of the tree before, because the
+process of `repeat-before` ran disturbed (its MKL times are 1.2 to 2.1
+times those of process 1). A solve of 160 × 160 with `op(A) = A`
+has a slow mode on the rows of `B` with 8 callers that the controls do not
+share, so the fourth commit ends the orders with `op(A) = A` at 128:
+
+| Case, variant | `before` 1 | `before` 2 | `before` 3 | `after` 1 | `after` 2 | `after` 3 | `repeat-after` 1 | `final` 1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 160x160 LLNN, `favx` | 86.2 | 86.3 | 86.4 | 109.4 | 76.5 | 76.3 | 76.3 | 98.7 |
+| 160x160 LLNN, `fast` | 104.8 | 104.9 | 104.6 | 186.9 | 104.6 | 104.5 | 104.8 | 104.3 |
+| 160x160 LLNN, `mkl` | 53.9 | 55.0 | 54.7 | 76.5 | 52.7 | 54.7 | 54.7 | 53.1 |
+| 160x160 LUNN, `favx` | 84.4 | 84.7 | 84.3 | 76.5 | 76.0 | 76.2 | 100.1 | 76.1 |
+| 160x160 LUNN, `fast` | 109.9 | 110.0 | 109.9 | 109.8 | 109.9 | 109.8 | 109.8 | 109.7 |
+| 160x160 LUNN, `mkl` | 55.9 | 56.3 | 56.1 | 55.5 | 55.1 | 55.7 | 57.3 | 55.5 |
+| 192x192 LLNN, `favx` | 145.2 | 143.2 | 144.7 | 125.7 | 128.5 | 127.4 | 126.1 | 127.0 |
+| 192x192 LLNN, `fast` | 173.3 | 175.0 | 174.7 | 174.6 | 174.1 | 174.7 | 174.0 | 173.5 |
+| 192x192 LLNN, `mkl` | 91.4 | 91.6 | 90.8 | 92.7 | 90.6 | 90.5 | 93.4 | 90.3 |
+
+The times are microseconds, the least over the rounds of the slowest of 8
+callers. Process 1 of `after` is the disturbed one.
+
+The timed tree held the transposed orders from 64: at orders 64 and 80 with 32
+to 64 columns the solves took 0.80 to 1.00 of the time before with
+one caller and 0.81 to 1.00 with 8, and the committed range starts at order
+96. Left out by the candidates of the tree before: the solves of 16 × 512
+(1.12 to 1.17 of the time of `favx` with one caller, 1.12 to 1.17 with 8), the
+solves with `op(A) = A` and more columns than rows at orders 96 to 192
+(0.88 to 1.04 and 0.86 to 1.01), and the squares with `op(A) = A` at orders 240 to 320
+(0.89 to 1.04 and 0.84 to 1.00). A candidate calls the kernel without the entry of
+`trsm!`, so its ratios of small cells are lower than those of the trees.
+
+### Complex types: the orders of `TRSM_FAST_ROWS` with `Fast`
+
+With a workspace and at least 32 columns. `favx` runs the first `:avx512`
+tile, 2 vectors by 6 columns, and `fast` the default right tile. Trees
+after over the tree before:
+
+| Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- |
+| `favx`, after over before | ComplexF32 getrs | 1 | 1 | 1.059 to 1.059 (256x256 N) | 1.084 (256x256 N) |
+| `favx`, after over before | ComplexF32 getrs | 8 | 1 | 0.998 to 0.998 (256x256 N) | 1.003 (256x256 N) |
+| `favx`, after over before | ComplexF32 inside, op(A) = A | 1 | 62 | 0.472 to 0.843 (320x32 LUNN) | 0.892 (320x32 LUNN) |
+| `favx`, after over before | ComplexF32 inside, op(A) = A | 8 | 62 | 0.480 to 0.880 (24x32 LLNN) | 1.063 (64x32 LLNN) |
+| `favx`, after over before | ComplexF32 inside, transposed | 1 | 109 | 0.400 to 0.822 (448x512 LUCU) | 0.856 (448x512 LUCU) |
+| `favx`, after over before | ComplexF32 inside, transposed | 8 | 109 | 0.402 to 0.859 (24x32 LLTN) | 1.099 (64x32 LLCN) |
+| `favx`, after over before | ComplexF32 outside, op(A) = A | 1 | 13 | 0.846 to 1.057 (448x448 LLNN) | 1.086 (448x512 LUNN) |
+| `favx`, after over before | ComplexF32 outside, op(A) = A | 8 | 13 | 0.990 to 1.027 (448x32 LLNN) | 1.052 (448x32 LLNN) |
+| `favx`, after over before | ComplexF32 outside, transposed | 1 | 7 | 0.963 to 1.012 (512x64 LUCU) | 1.051 (512x512 LUCU) |
+| `favx`, after over before | ComplexF32 outside, transposed | 8 | 7 | 0.960 to 1.006 (512x512 LUCU) | 1.019 (512x512 LUCU) |
+| `favx`, after over before | ComplexF32 potrs | 1 | 4 | 1.001 to 1.103 (256x256 U) | 1.103 (256x256 U) |
+| `favx`, after over before | ComplexF32 potrs | 8 | 4 | 0.999 to 1.004 (256x256 L) | 1.006 (256x256 L) |
+| `favx`, after over before | ComplexF32 right | 1 | 4 | 0.943 to 1.060 (128x128 RLCN) | 1.062 (128x128 RLCN) |
+| `favx`, after over before | ComplexF32 right | 8 | 4 | 0.971 to 1.001 (128x128 RLNN) | 1.005 (128x128 RLCN) |
+| `fast`, after over before | ComplexF32 getrs | 1 | 1 | 0.999 to 0.999 (256x256 N) | 0.999 (256x256 N) |
+| `fast`, after over before | ComplexF32 getrs | 8 | 1 | 0.998 to 0.998 (256x256 N) | 1.000 (256x256 N) |
+| `fast`, after over before | ComplexF32 inside, op(A) = A | 1 | 60 | 0.503 to 0.982 (256x32 LLNN) | 1.027 (256x32 LLNN) |
+| `fast`, after over before | ComplexF32 inside, op(A) = A | 8 | 60 | 0.498 to 0.952 (320x320 LUNN) | 0.966 (320x320 LUNN) |
+| `fast`, after over before | ComplexF32 inside, transposed | 1 | 96 | 0.505 to 0.931 (320x32 LLCN) | 0.943 (320x32 LLCN) |
+| `fast`, after over before | ComplexF32 inside, transposed | 8 | 96 | 0.507 to 0.906 (320x32 LLCN) | 0.917 (16x64 LUCU) |
+| `fast`, after over before | ComplexF32 outside, op(A) = A | 1 | 15 | 0.867 to 1.015 (448x512 LUNN) | 1.077 (512x64 LLNN) |
+| `fast`, after over before | ComplexF32 outside, op(A) = A | 8 | 15 | 0.974 to 1.009 (448x448 LUNN) | 1.010 (512x16 LLNN) |
+| `fast`, after over before | ComplexF32 outside, transposed | 1 | 20 | 0.925 to 1.041 (448x32 LLCN) | 1.061 (448x32 LUCU) |
+| `fast`, after over before | ComplexF32 outside, transposed | 8 | 20 | 0.977 to 1.012 (448x32 LLTN) | 1.012 (448x32 LLTN) |
+| `fast`, after over before | ComplexF32 potrs | 1 | 4 | 0.989 to 1.000 (128x128 L) | 1.007 (256x256 L) |
+| `fast`, after over before | ComplexF32 potrs | 8 | 4 | 0.993 to 1.010 (128x128 L) | 1.010 (128x128 L) |
+| `fast`, after over before | ComplexF32 right | 1 | 4 | 0.991 to 1.101 (128x128 RLCN) | 1.122 (256x256 RLNN) |
+| `fast`, after over before | ComplexF32 right | 8 | 4 | 0.987 to 1.000 (256x256 RLCN) | 1.106 (256x256 RLNN) |
+| `mkl`, after over before | ComplexF32 getrs | 1 | 1 | 1.004 to 1.004 (256x256 N) | 1.005 (256x256 N) |
+| `mkl`, after over before | ComplexF32 getrs | 8 | 1 | 1.008 to 1.008 (256x256 N) | 1.008 (256x256 N) |
+| `mkl`, after over before | ComplexF32 inside, op(A) = A | 1 | 60 | 0.975 to 1.034 (240x32 LUNN) | 1.034 (240x32 LUNN) |
+| `mkl`, after over before | ComplexF32 inside, op(A) = A | 8 | 60 | 0.967 to 1.056 (24x32 LLNN) | 1.075 (16x64 LLNN) |
+| `mkl`, after over before | ComplexF32 inside, transposed | 1 | 96 | 0.967 to 1.030 (240x32 LLCN) | 1.031 (240x32 LLCN) |
+| `mkl`, after over before | ComplexF32 inside, transposed | 8 | 96 | 0.968 to 1.018 (16x64 LUCU) | 1.056 (16x64 LLTN) |
+| `mkl`, after over before | ComplexF32 outside, op(A) = A | 1 | 15 | 0.991 to 1.057 (8x32 LLNN) | 1.057 (8x32 LLNN) |
+| `mkl`, after over before | ComplexF32 outside, op(A) = A | 8 | 15 | 0.989 to 1.014 (512x512 LLNN) | 1.089 (8x32 LLNN) |
+| `mkl`, after over before | ComplexF32 outside, transposed | 1 | 20 | 0.989 to 1.026 (8x32 LUCU) | 1.026 (8x32 LUCU) |
+| `mkl`, after over before | ComplexF32 outside, transposed | 8 | 20 | 0.989 to 1.127 (8x32 LUCU) | 1.181 (8x32 LUCU) |
+| `mkl`, after over before | ComplexF32 potrs | 1 | 4 | 0.992 to 1.007 (128x128 U) | 1.008 (256x256 L) |
+| `mkl`, after over before | ComplexF32 potrs | 8 | 4 | 0.993 to 1.002 (128x128 U) | 1.003 (256x256 U) |
+| `mkl`, after over before | ComplexF32 right | 1 | 4 | 0.996 to 1.008 (128x128 RLCN) | 1.008 (128x128 RLCN) |
+| `mkl`, after over before | ComplexF32 right | 8 | 4 | 0.992 to 1.003 (256x256 RLNN) | 1.003 (256x256 RLNN) |
+| `favx`, `final` over before | ComplexF32 inside, op(A) = A | 1 | 62 | 0.479 to 0.895 (320x32 LUNN) | 0.895 (320x32 LUNN) |
+| `favx`, `final` over before | ComplexF32 inside, op(A) = A | 8 | 62 | 0.480 to 1.347 (64x32 LLNN) | 1.347 (64x32 LLNN) |
+| `favx`, `final` over before | ComplexF32 inside, transposed | 1 | 109 | 0.402 to 0.856 (448x512 LUCU) | 0.856 (448x512 LUCU) |
+| `favx`, `final` over before | ComplexF32 inside, transposed | 8 | 109 | 0.401 to 0.973 (64x32 LLCN) | 0.973 (64x32 LLCN) |
+| `fast`, `final` over before | ComplexF32 inside, op(A) = A | 1 | 60 | 0.556 to 1.022 (256x32 LLNN) | 1.022 (256x32 LLNN) |
+| `fast`, `final` over before | ComplexF32 inside, op(A) = A | 8 | 60 | 0.550 to 0.934 (320x512 LUNN) | 0.934 (320x512 LUNN) |
+| `fast`, `final` over before | ComplexF32 inside, transposed | 1 | 96 | 0.555 to 0.914 (24x32 LUCU) | 0.914 (24x32 LUCU) |
+| `fast`, `final` over before | ComplexF32 inside, transposed | 8 | 96 | 0.557 to 1.130 (16x64 LUCU) | 1.130 (16x64 LUCU) |
+| `favx`, after over before | ComplexF64 getrs | 1 | 1 | 0.832 to 0.832 (256x256 N) | 0.857 (256x256 N) |
+| `favx`, after over before | ComplexF64 getrs | 8 | 1 | 1.009 to 1.009 (256x256 N) | 1.028 (256x256 N) |
+| `favx`, after over before | ComplexF64 inside, op(A) = A | 1 | 24 | 0.777 to 0.966 (192x32 LLNN) | 1.002 (192x32 LLNN) |
+| `favx`, after over before | ComplexF64 inside, op(A) = A | 8 | 24 | 0.859 to 0.930 (128x128 LUNN) | 0.931 (128x128 LUNN) |
+| `favx`, after over before | ComplexF64 inside, transposed | 1 | 87 | 0.578 to 0.901 (448x448 LUCU) | 0.901 (448x448 LUCU) |
+| `favx`, after over before | ComplexF64 inside, transposed | 8 | 87 | 0.527 to 0.915 (448x512 LLCN) | 0.920 (448x448 LLCN) |
+| `favx`, after over before | ComplexF64 outside, op(A) = A | 1 | 51 | 0.802 to 1.096 (128x16 LLNN) | 1.120 (8x32 LLNN) |
+| `favx`, after over before | ComplexF64 outside, op(A) = A | 8 | 51 | 0.946 to 1.061 (320x320 LUNN) | 1.070 (256x256 LUNN) |
+| `favx`, after over before | ComplexF64 outside, transposed | 1 | 29 | 0.853 to 1.146 (512x512 LUCU) | 1.198 (512x512 LUCU) |
+| `favx`, after over before | ComplexF64 outside, transposed | 8 | 29 | 0.851 to 1.046 (8x32 LLTN) | 1.047 (16x32 LUCU) |
+| `favx`, after over before | ComplexF64 potrs | 1 | 4 | 0.973 to 1.094 (256x256 L) | 1.117 (256x256 L) |
+| `favx`, after over before | ComplexF64 potrs | 8 | 4 | 0.995 to 1.013 (256x256 U) | 1.013 (256x256 U) |
+| `favx`, after over before | ComplexF64 right | 1 | 4 | 0.979 to 1.073 (256x256 RLNN) | 1.077 (256x256 RLNN) |
+| `favx`, after over before | ComplexF64 right | 8 | 4 | 0.974 to 0.995 (128x128 RLNN) | 1.000 (128x128 RLNN) |
+| `fast`, after over before | ComplexF64 getrs | 1 | 1 | 1.035 to 1.035 (256x256 N) | 1.035 (256x256 N) |
+| `fast`, after over before | ComplexF64 getrs | 8 | 1 | 0.883 to 0.883 (256x256 N) | 0.992 (256x256 N) |
+| `fast`, after over before | ComplexF64 inside, transposed | 1 | 63 | 0.709 to 0.911 (96x32 LUCU) | 0.950 (96x512 LUCU) |
+| `fast`, after over before | ComplexF64 inside, transposed | 8 | 63 | 0.771 to 0.950 (96x512 LUCU) | 0.950 (96x512 LUCU) |
+| `fast`, after over before | ComplexF64 outside, op(A) = A | 1 | 75 | 0.815 to 1.157 (320x320 LUNN) | 1.194 (320x320 LUNN) |
+| `fast`, after over before | ComplexF64 outside, op(A) = A | 8 | 75 | 0.974 to 1.105 (256x32 LUNN) | 1.136 (256x32 LUNN) |
+| `fast`, after over before | ComplexF64 outside, transposed | 1 | 53 | 0.929 to 1.083 (512x64 LUCU) | 1.145 (448x512 LLCN) |
+| `fast`, after over before | ComplexF64 outside, transposed | 8 | 53 | 0.983 to 1.025 (448x32 LUCU) | 1.036 (448x448 LUCU) |
+| `fast`, after over before | ComplexF64 potrs | 1 | 4 | 0.952 to 1.018 (256x256 L) | 1.073 (128x128 U) |
+| `fast`, after over before | ComplexF64 potrs | 8 | 4 | 0.986 to 1.068 (256x256 L) | 1.070 (256x256 L) |
+| `fast`, after over before | ComplexF64 right | 1 | 4 | 0.834 to 1.105 (128x128 RLNN) | 1.109 (128x128 RLNN) |
+| `fast`, after over before | ComplexF64 right | 8 | 4 | 0.993 to 1.031 (128x128 RLNN) | 1.031 (128x128 RLNN) |
+| `mkl`, after over before | ComplexF64 getrs | 1 | 1 | 1.022 to 1.022 (256x256 N) | 1.024 (256x256 N) |
+| `mkl`, after over before | ComplexF64 getrs | 8 | 1 | 1.014 to 1.014 (256x256 N) | 1.014 (256x256 N) |
+| `mkl`, after over before | ComplexF64 inside, transposed | 1 | 63 | 0.975 to 1.019 (192x32 LLTN) | 1.050 (320x32 LLCN) |
+| `mkl`, after over before | ComplexF64 inside, transposed | 8 | 63 | 0.941 to 1.028 (192x32 LUCU) | 1.045 (320x32 LLTN) |
+| `mkl`, after over before | ComplexF64 outside, op(A) = A | 1 | 75 | 0.977 to 1.020 (512x512 LLNN) | 1.058 (320x32 LUNN) |
+| `mkl`, after over before | ComplexF64 outside, op(A) = A | 8 | 75 | 0.962 to 1.017 (8x32 LLNN) | 1.049 (320x32 LUNN) |
+| `mkl`, after over before | ComplexF64 outside, transposed | 1 | 53 | 0.976 to 1.026 (64x32 LLCN) | 1.028 (448x32 LLCN) |
+| `mkl`, after over before | ComplexF64 outside, transposed | 8 | 53 | 0.962 to 1.107 (8x32 LLTN) | 1.175 (8x32 LLTN) |
+| `mkl`, after over before | ComplexF64 potrs | 1 | 4 | 0.989 to 1.004 (128x128 L) | 1.020 (128x128 L) |
+| `mkl`, after over before | ComplexF64 potrs | 8 | 4 | 0.986 to 1.004 (256x256 L) | 1.004 (256x256 L) |
+| `mkl`, after over before | ComplexF64 right | 1 | 4 | 0.995 to 1.008 (256x256 RLNN) | 1.028 (256x256 RLNN) |
+| `mkl`, after over before | ComplexF64 right | 8 | 4 | 0.991 to 1.009 (256x256 RLNN) | 1.021 (256x256 RLNN) |
+| `favx`, `final` over before | ComplexF64 inside, op(A) = A | 1 | 24 | 0.797 to 0.981 (120x120 LLNN) | 0.981 (120x120 LLNN) |
+| `favx`, `final` over before | ComplexF64 inside, op(A) = A | 8 | 24 | 0.868 to 0.925 (96x32 LUNN) | 0.925 (96x32 LUNN) |
+| `favx`, `final` over before | ComplexF64 inside, transposed | 1 | 87 | 0.598 to 0.901 (448x512 LLCN) | 0.901 (448x512 LLCN) |
+| `favx`, `final` over before | ComplexF64 inside, transposed | 8 | 87 | 0.538 to 0.925 (448x448 LLCN) | 0.925 (448x448 LLCN) |
+| `fast`, `final` over before | ComplexF64 inside, transposed | 1 | 63 | 0.718 to 0.915 (96x32 LUCU) | 0.915 (96x32 LUCU) |
+| `fast`, `final` over before | ComplexF64 inside, transposed | 8 | 63 | 0.769 to 0.952 (96x512 LUCU) | 0.952 (96x512 LUCU) |
+
+The timed tree held the transposed orders of ComplexF64 with the tile of
+the profile from 24: at orders 24 and 32 the solves took
+0.85 to 1.01 of the time before with one caller and
+0.85 to 0.99 with 8, and the committed range starts at order 48. Left out
+by the candidates of the tree before, with 8 callers: ComplexF64 with
+`op(A) = A` and the tile of the profile at orders 24 to 64
+(0.86 to 0.95 of the time of `favx`) and with the default right tile at
+orders 96 to 320 (0.91 to 1.33 of the time of `fast`). The
+committed form takes the factor order of the reference and the conjugate
+of `A` for `op(A) = A'`. In the labels `before`, `after` and `final` the
+variants of InnerBLAS write one output per case, except where `Fast` takes
+its blocks, whose bits differ from those of the solve without blocks by
+its contract: the cases of 512 × 64 and, in the group `columns`, of orders
+704 to 896 that `digests` lists. The square of order 512 is in two groups
+with different operands. No variant allocated.
+
+### 16 callers
+
+One process of 16 callers, two on each core, per type whose rule moves the
+chunks of `B` to the buffer on the stack, in the tree before and in the
+timed tree after. With one process per tree the ratio of the least times
+is that of the process:
+
+| Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- |
+| `favx` | Float64 inside, op(A) = A | 16 | 12 | 0.381 to 0.841 (96x32 LLNN) | 0.841 (96x32 LLNN) |
+| `favx` | Float64 inside, transposed | 16 | 47 | 0.313 to 0.886 (160x320 LLTN) | 0.886 (160x320 LLTN) |
+| `favx` | Float64 outside, op(A) = A | 16 | 47 | 0.367 to 1.075 (320x512 LLNN) | 1.075 (320x512 LLNN) |
+| `favx` | Float64 outside, transposed | 16 | 12 | 0.313 to 1.026 (16x512 LLTN) | 1.026 (16x512 LLTN) |
+| `favx` | ComplexF32 inside, op(A) = A | 16 | 52 | 0.314 to 1.011 (256x256 LUNN) | 1.011 (256x256 LUNN) |
+| `favx` | ComplexF32 inside, transposed | 16 | 89 | 0.415 to 0.799 (448x512 LLTN) | 0.799 (448x512 LLTN) |
+| `favx` | ComplexF32 outside, op(A) = A | 16 | 8 | 0.988 to 1.032 (448x512 LLNN) | 1.032 (448x512 LLNN) |
+| `favx` | ComplexF32 outside, transposed | 16 | 4 | 1.003 to 1.026 (512x512 LUCU) | 1.026 (512x512 LUCU) |
+| `fast` | ComplexF32 inside, op(A) = A | 16 | 52 | 0.609 to 1.057 (320x320 LUNN) | 1.057 (320x320 LUNN) |
+| `fast` | ComplexF32 inside, transposed | 16 | 80 | 0.604 to 0.890 (320x512 LLCN) | 0.890 (320x512 LLCN) |
+| `fast` | ComplexF32 outside, op(A) = A | 16 | 8 | 0.997 to 1.018 (448x448 LUNN) | 1.018 (448x448 LUNN) |
+| `fast` | ComplexF32 outside, transposed | 16 | 13 | 0.993 to 1.062 (448x32 LLCN) | 1.062 (448x32 LLCN) |
+| `favx` | ComplexF64 inside, op(A) = A | 16 | 24 | 0.857 to 1.152 (192x192 LUNN) | 1.152 (192x192 LUNN) |
+| `favx` | ComplexF64 inside, transposed | 16 | 83 | 0.519 to 1.336 (64x32 LLTN) | 1.336 (64x32 LLTN) |
+| `favx` | ComplexF64 outside, op(A) = A | 16 | 36 | 0.872 to 1.037 (16x512 LLNN) | 1.037 (16x512 LLNN) |
+| `favx` | ComplexF64 outside, transposed | 16 | 10 | 0.769 to 1.021 (16x512 LUCU) | 1.021 (16x512 LUCU) |
+| `fast` | ComplexF64 inside, transposed | 16 | 63 | 0.833 to 1.059 (96x512 LUCU) | 1.059 (96x512 LUCU) |
+| `fast` | ComplexF64 outside, op(A) = A | 16 | 60 | 0.945 to 1.069 (192x32 LLNN) | 1.069 (192x32 LLNN) |
+| `fast` | ComplexF64 outside, transposed | 16 | 30 | 0.978 to 1.012 (448x32 LLCN) | 1.012 (448x32 LLCN) |
+
+The cells inside the rules above 1.03 with 16 callers, and for `mkl` the cells of the rule of the profile: Float64 `favx` 0 of 59; ComplexF32 `favx` 0 of 141; ComplexF32 `fast` 2 of 132; ComplexF64 `favx` 4 of 107; ComplexF64 `fast` 3 of 63; Float64 `mkl` 16 of 59; ComplexF32 `mkl` 1 of 141; ComplexF64 `mkl` 4 of 107.
+
+### Blocks of Float32 on the tree with the first commit
+
+The solves of 64 rows inside the blocks of `TRSM_FAST_SINGLE` (orders 449
+to 896, 32 columns up to the order) run in the row form, so the first
+commit changes the blocks with the profile. The blocks over the solve
+without blocks in the same process (`favx` over `avx-plain`, `fast` over
+`default-plain`), in the tree before and in the tree with the first commit:
+
+| Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- |
+| `favx` over `avx-plain`, before | inside, op(A) = A | 1 | 40 | 0.628 to 0.920 (449x224 LLNN) | 0.928 (449x224 LLNN) |
+| `favx` over `avx-plain`, before | inside, op(A) = A | 8 | 40 | 0.589 to 0.937 (896x896 LUNN) | 0.941 (896x896 LUNN) |
+| `favx` over `avx-plain`, before | inside, transposed | 1 | 40 | 0.621 to 0.877 (896x896 LUTU) | 0.880 (896x896 LUTU) |
+| `favx` over `avx-plain`, before | inside, transposed | 8 | 40 | 0.661 to 0.943 (896x896 LUTU) | 0.946 (896x896 LUTU) |
+| `favx` over `avx-plain`, before | outside, op(A) = A | 1 | 12 | 0.631 to 1.038 (1000x1000 LUNN) | 1.053 (1000x1000 LUNN) |
+| `favx` over `avx-plain`, before | outside, op(A) = A | 8 | 12 | 0.734 to 1.010 (1024x1024 LLNN) | 1.013 (1024x1024 LLNN) |
+| `favx` over `avx-plain`, before | outside, transposed | 1 | 12 | 0.580 to 1.035 (960x480 LUTU) | 1.050 (1000x1000 LUTU) |
+| `favx` over `avx-plain`, before | outside, transposed | 8 | 12 | 0.671 to 1.005 (1000x500 LUTU) | 1.010 (960x480 LUTU) |
+| `favx` over `avx-plain`, after | inside, op(A) = A | 1 | 40 | 0.511 to 0.893 (896x896 LLNN) | 0.899 (896x896 LLNN) |
+| `favx` over `avx-plain`, after | inside, op(A) = A | 8 | 40 | 0.569 to 0.923 (896x896 LLNN) | 1.167 (464x32 LLNN) |
+| `favx` over `avx-plain`, after | inside, transposed | 1 | 40 | 0.628 to 0.849 (896x896 LUTU) | 0.859 (896x896 LUTU) |
+| `favx` over `avx-plain`, after | inside, transposed | 8 | 40 | 0.630 to 0.932 (896x896 LUTU) | 0.935 (896x896 LUTU) |
+| `favx` over `avx-plain`, after | outside, op(A) = A | 1 | 12 | 0.671 to 1.043 (1024x1024 LLNN) | 1.043 (1024x1024 LLNN) |
+| `favx` over `avx-plain`, after | outside, op(A) = A | 8 | 12 | 0.752 to 1.008 (960x960 LUNN) | 1.024 (960x480 LLNN) |
+| `favx` over `avx-plain`, after | outside, transposed | 1 | 12 | 0.558 to 1.042 (1000x500 LUTU) | 1.053 (1000x500 LUTU) |
+| `favx` over `avx-plain`, after | outside, transposed | 8 | 12 | 0.667 to 1.004 (960x960 LUTU) | 1.012 (960x960 LUTU) |
+| `fast` over `default-plain`, before | inside, op(A) = A | 1 | 40 | 0.668 to 0.951 (768x32 LLNN) | 0.960 (768x32 LLNN) |
+| `fast` over `default-plain`, before | inside, op(A) = A | 8 | 40 | 0.650 to 1.180 (896x32 LLNN) | 1.180 (896x32 LLNN) |
+| `fast` over `default-plain`, before | inside, transposed | 1 | 40 | 0.543 to 0.936 (449x449 LLTN) | 0.942 (449x449 LLTN) |
+| `fast` over `default-plain`, before | inside, transposed | 8 | 40 | 0.507 to 0.939 (896x896 LUTU) | 0.940 (896x896 LUTU) |
+| `fast` over `default-plain`, before | outside, op(A) = A | 1 | 12 | 0.916 to 1.010 (1000x32 LLNN) | 1.028 (960x32 LLNN) |
+| `fast` over `default-plain`, before | outside, op(A) = A | 8 | 12 | 0.884 to 1.053 (1000x32 LLNN) | 1.075 (1000x32 LLNN) |
+| `fast` over `default-plain`, before | outside, transposed | 1 | 12 | 0.687 to 1.026 (1024x512 LUTU) | 1.033 (1024x512 LUTU) |
+| `fast` over `default-plain`, before | outside, transposed | 8 | 12 | 0.745 to 1.010 (960x480 LUTU) | 1.018 (960x480 LUTU) |
+| `fast` over `default-plain`, after | inside, op(A) = A | 1 | 40 | 0.673 to 1.133 (896x32 LLNN) | 1.145 (896x32 LLNN) |
+| `fast` over `default-plain`, after | inside, op(A) = A | 8 | 40 | 0.665 to 1.187 (896x32 LLNN) | 1.187 (896x32 LLNN) |
+| `fast` over `default-plain`, after | inside, transposed | 1 | 40 | 0.493 to 0.905 (896x896 LLTN) | 0.910 (500x500 LLTN) |
+| `fast` over `default-plain`, after | inside, transposed | 8 | 40 | 0.478 to 0.926 (896x896 LUTU) | 0.926 (896x896 LUTU) |
+| `fast` over `default-plain`, after | outside, op(A) = A | 1 | 12 | 0.910 to 1.028 (960x960 LUNN) | 1.046 (1000x32 LLNN) |
+| `fast` over `default-plain`, after | outside, op(A) = A | 8 | 12 | 0.967 to 1.073 (1000x32 LLNN) | 1.073 (1000x32 LLNN) |
+| `fast` over `default-plain`, after | outside, transposed | 1 | 12 | 0.678 to 1.007 (1024x512 LUTU) | 1.032 (1024x512 LUTU) |
+| `fast` over `default-plain`, after | outside, transposed | 8 | 12 | 0.740 to 1.001 (960x960 LUTU) | 1.016 (1000x1000 LLTN) |
+
+With the profile the range holds after the commit. With `Fast()` the solves
+of 32 columns with `op(A) = A` at orders 768 and 896 take
+1.05 to 1.18 of the time without blocks with 8 callers in the tree
+before and 1.07 to 1.19 in the tree with the commit
+(0.87 to 0.95 and 0.99 to 1.13 with one caller): the commit does not
+change them, and the range keeps its ends. The group `columns` times the
+columns between 32 and three eighths of the order at orders 704 to 896 in
+the tree of the three commits, blocks over the solve without blocks, with
+8 callers:
+
+| Order, flag | Variant | 32 columns | 48 columns | 64 columns | 96 columns | 128 columns | k/4 columns | 3k/8 columns |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 704 LLNN | `fast` over `default-plain` | 0.66 | 0.66 | 0.78 | 0.76 | 0.73 | 0.74 | 0.78 |
+| 704 LLNN | `favx` over `avx-plain` | 0.59 | 0.58 | 0.60 | 0.63 | 0.65 | 0.68 | 0.72 |
+| 704 LUNN | `fast` over `default-plain` | 0.68 | 0.65 | 0.81 | 0.79 | 0.76 | 0.76 | 0.80 |
+| 704 LUNN | `favx` over `avx-plain` | 0.62 | 0.60 | 0.62 | 0.64 | 0.66 | 0.69 | 0.73 |
+| 704 LLTN | `fast` over `default-plain` | 0.49 | 0.64 | 0.64 | 0.69 | 0.72 | 0.75 | 0.79 |
+| 704 LLTN | `favx` over `avx-plain` | 0.68 | 0.55 | 0.59 | 0.64 | 0.67 | 0.69 | 0.72 |
+| 768 LLNN | `fast` over `default-plain` | 1.05 | 1.05 | 0.76 | 0.75 | 0.73 | 0.76 | 0.78 |
+| 768 LLNN | `favx` over `avx-plain` | 0.56 | 0.59 | 0.62 | 0.64 | 0.65 | 0.70 | 0.74 |
+| 768 LUNN | `fast` over `default-plain` | 1.08 | 1.10 | 0.82 | 0.78 | 0.76 | 0.78 | 0.79 |
+| 768 LUNN | `favx` over `avx-plain` | 0.58 | 0.61 | 0.63 | 0.67 | 0.67 | 0.73 | 0.72 |
+| 768 LLTN | `fast` over `default-plain` | 0.55 | 0.61 | 0.63 | 0.70 | 0.74 | 0.77 | 0.79 |
+| 768 LLTN | `favx` over `avx-plain` | 0.65 | 0.51 | 0.54 | 0.60 | 0.65 | 0.69 | 0.70 |
+| 832 LLNN | `fast` over `default-plain` | 1.19 | 1.16 | 0.83 | 0.79 | 0.77 | 0.82 | 0.82 |
+| 832 LLNN | `favx` over `avx-plain` | 0.60 | 0.65 | 0.67 | 0.71 | 0.71 | 0.76 | 0.77 |
+| 832 LUNN | `fast` over `default-plain` | 1.18 | 1.13 | 0.84 | 0.82 | 0.79 | 0.82 | 0.81 |
+| 832 LUNN | `favx` over `avx-plain` | 0.62 | 0.66 | 0.68 | 0.73 | 0.73 | 0.77 | 0.77 |
+| 832 LLTN | `fast` over `default-plain` | 0.58 | 0.62 | 0.66 | 0.72 | 0.74 | 0.79 | 0.81 |
+| 832 LLTN | `favx` over `avx-plain` | 0.69 | 0.53 | 0.63 | 0.69 | 0.70 | 0.74 | 0.76 |
+| 896 LLNN | `fast` over `default-plain` | 1.23 | 1.08 | 0.82 | 0.80 | 0.79 | 0.82 | 0.82 |
+| 896 LLNN | `favx` over `avx-plain` | 0.70 | 0.73 | 0.74 | 0.76 | 0.78 | 0.80 | 0.78 |
+| 896 LUNN | `fast` over `default-plain` | 1.21 | 1.09 | 0.84 | 0.83 | 0.81 | 0.83 | 0.83 |
+| 896 LUNN | `favx` over `avx-plain` | 0.70 | 0.74 | 0.75 | 0.79 | 0.80 | 0.81 | 0.80 |
+| 896 LLTN | `fast` over `default-plain` | 0.61 | 0.66 | 0.68 | 0.74 | 0.77 | 0.81 | 0.81 |
+| 896 LLTN | `favx` over `avx-plain` | 0.67 | 0.53 | 0.64 | 0.68 | 0.70 | 0.75 | 0.78 |
+
+With `Fast()` and `op(A) = A` the blocks lose at orders 768 to 896 with 32
+and 48 columns and gain from 64 columns; at order 704, with `op(A)`
+transposed and with the profile they gain at every count. No commit of
+this section changes the rules of the blocks.
+[The verification](#blocks-against-the-solve-without-blocks) repeats the
+grid in the last image with orders up to 1280 and gives the extent of the
+loss, its cause and the remedies.
+
+### Image size, load time and first calls
+
+`trsm_rows_first_call.jl` loads the package in a fresh process of one
+thread and calls the left solves that the row form reaches, `potrs!` and
+`getrs!`, first with `Fast()` and then with the `:avx512` profile, whose
+tiles the first calls compile. Two processes per type and tree; the least
+of the two, in seconds. The tree after is the timed tree of the three
+commits.
+
+| Type | Quantity | Before | After |
+| --- | --- | --- | --- |
+| Float32 | load | 0.938 | 0.950 |
+| Float32 | fast total | 0.391 | 0.391 |
+| Float32 | fast left L N 128x128 | 0.097 | 0.098 |
+| Float32 | fast left L N 128x128 on views | 0.250 | 0.249 |
+| Float32 | fast avx512 total | 114.919 | 115.896 |
+| Float32 | fast avx512 left L N 128x128 | 113.978 | 114.965 |
+| Float32 | fast avx512 left L N 16x512 | 0.000 | 0.000 |
+| Float32 | fast avx512 potrs L 128x128 | 0.109 | 0.108 |
+| Float64 | load | 0.946 | 0.952 |
+| Float64 | fast total | 0.364 | 0.364 |
+| Float64 | fast left L N 128x128 | 0.013 | 0.013 |
+| Float64 | fast left L N 128x128 on views | 0.304 | 0.306 |
+| Float64 | fast avx512 total | 44.047 | 43.855 |
+| Float64 | fast avx512 left L N 128x128 | 43.159 | 42.937 |
+| Float64 | fast avx512 left L N 16x512 | 0.000 | 0.000 |
+| Float64 | fast avx512 potrs L 128x128 | 0.105 | 0.106 |
+| ComplexF32 | load | 0.942 | 0.946 |
+| ComplexF32 | fast total | 0.543 | 0.593 |
+| ComplexF32 | fast left L N 128x128 | 0.117 | 0.138 |
+| ComplexF32 | fast left L N 128x128 on views | 0.373 | 0.400 |
+| ComplexF32 | fast avx512 total | 114.720 | 117.230 |
+| ComplexF32 | fast avx512 left L N 128x128 | 113.365 | 115.856 |
+| ComplexF32 | fast avx512 left L N 16x512 | 0.000 | 0.000 |
+| ComplexF32 | fast avx512 potrs L 128x128 | 0.135 | 0.134 |
+| ComplexF64 | load | 0.940 | 0.956 |
+| ComplexF64 | fast total | 0.389 | 0.413 |
+| ComplexF64 | fast left L N 128x128 | 0.040 | 0.041 |
+| ComplexF64 | fast left L N 128x128 on views | 0.285 | 0.308 |
+| ComplexF64 | fast avx512 total | 42.860 | 44.388 |
+| ComplexF64 | fast avx512 left L N 128x128 | 41.361 | 43.077 |
+| ComplexF64 | fast avx512 left L N 16x512 | 0.000 | 0.000 |
+| ComplexF64 | fast avx512 potrs L 128x128 | 0.131 | 0.133 |
+
+The package image of the bench environment has 679,724,184 bytes in the tree
+before, 679,783,656 with the first commit, 683,787,912 in the timed tree of the three
+commits and 683,771,656 in the tree of `final`. The images of the
+verification, in other directories, have 679,959,848 bytes for the second
+build of the tree before and 684,026,632 for `hd`, and the image of the
+committed tree, `fixa`, has 684,031,008 bytes. The first call of a type with the
+profile compiles its tiles: 1.0 s more for Float32, 2.5 s for ComplexF32
+and 1.7 s for ComplexF64 than before, and 0.2 s less for Float64.
+
+### Verification of the row form
+
+The sections above compare one build of `9f7889c9` with one build of each
+tree in its first form. A separate verification built `9f7889c9` a second
+time in another directory (label `b2`; `tb` is the image of `before`) and
+the tree of the three commits with the committed ranges of
+`TRSM_PROFILE_ROWS` and `TRSM_FAST_ROWS` (label `hd`), and timed them with
+the images of `after` of Float32 (`ta`) and of `final` (`tf`). The
+processes of every image have the same environment, working directory and
+length of the command line. The groups `va`, `vc` and `vx` of
+`trsm_rows_times.jl` hold the cells that the verification added. Every
+table of this subsection states its number of processes.
+
+#### Builds of one source of the row form
+
+`Fast()` with Float32, the group `rows`: the least of four processes per
+image, in microseconds for `tb` and as the ratio to `tb` for the other
+images.
+
+| Cell | Callers | `tb`, µs | `b2` | `ta` | `tf` | `hd` | `hd` over `b2` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 × 64 LUTU | 1 | 0.45 | 1.007 | 0.981 | 1.080 | 0.992 | 0.984 |
+| 9 × 64 LUTU | 8 | 0.48 | 0.994 | 0.973 | 1.051 | 0.983 | 0.989 |
+| 16 × 512 LUTU | 1 | 4.86 | 1.012 | 1.001 | 1.081 | 1.012 | 1.000 |
+| 16 × 512 LUTU | 8 | 5.11 | 0.993 | 0.988 | 1.090 | 1.000 | 1.007 |
+| 48 × 32 LUTU | 1 | 1.69 | 0.928 | 0.954 | 0.917 | 0.870 | 0.937 |
+| 48 × 32 LUTU | 8 | 1.72 | 0.988 | 0.984 | 0.976 | 0.924 | 0.935 |
+| 64 × 2048 LUTU | 1 | 122.33 | 0.940 | 1.000 | 0.926 | 0.879 | 0.935 |
+| 64 × 2048 LUTU | 8 | 126.94 | 0.943 | 0.995 | 0.953 | 0.911 | 0.966 |
+| 128 × 128 LUTU | 1 | 25.14 | 0.900 | 0.992 | 0.863 | 0.838 | 0.931 |
+| 128 × 128 LUTU | 8 | 25.95 | 0.905 | 0.992 | 0.869 | 0.838 | 0.926 |
+| 256 × 256 LUTU | 1 | 169.78 | 0.864 | 0.994 | 0.789 | 0.760 | 0.880 |
+| 256 × 256 LUTU | 8 | 175.23 | 0.872 | 0.996 | 0.786 | 0.776 | 0.890 |
+| 448 × 448 LUTU | 1 | 873.04 | 0.871 | 1.006 | 0.798 | 0.796 | 0.914 |
+| 448 × 448 LUTU | 8 | 936.92 | 0.901 | 1.004 | 0.866 | 0.880 | 0.976 |
+| 512 × 16 LLNN | 1 | 58.78 | 0.942 | 1.025 | 1.067 | 1.006 | 1.068 |
+| 512 × 16 LLNN | 8 | 66.51 | 0.981 | 1.006 | 1.028 | 0.985 | 1.004 |
+
+- Two builds of one source, `b2` over `tb`, differ by 0.86 to 1.01 with one
+  caller and by 0.87 to 1.04 with 8 over the 25 cells with an upper
+  transposed unit `op(A)`. MKL in the same processes differs by 0.99 to
+  1.01 with one caller and by 0.99 to 1.06 with 8.
+- Over the same cells the image of the first commit lies at 0.95 to 1.01
+  of `tb`, the image of `final` at 0.78 to 1.09 and the image of `hd` at
+  0.76 to 1.01. `final` and `hd` hold the same code of the row form for
+  `Fast()` with Float32: the cells of 16 × 512 and 9 × 64 that take 1.05 to
+  1.09 in `final` take 0.98 to 1.01 in `hd`.
+- The hot loop of the transposed cells, 83 bytes, has the same bytes in the
+  five images (`trsm_rows_loops.txt`). Its compare and branch crosses a
+  32-byte boundary in `tb`, `b2` and `ta` and lies inside one 32-byte block
+  in `tf` and `hd`, the case of the Skylake erratum on jumps that
+  `bench/placement.jl` describes; `tf` and `hd` are the fastest images for
+  the cells from order 96.
+- The ratios of `Fast()` in
+  [the section on Float32](#float32-the-tile-of-the-profile-in-the-row-form)
+  are therefore those of one pair of builds. No commit of this section
+  changes the code that these cells run.
+
+#### Blocks against the solve without blocks
+
+The group `va` times, in the image of `hd`, Float32 left solves with the
+blocks of `Fast` and without them in one process: `blocks` (the blocks with
+the default tiles, called directly, so that the shapes that no rule takes
+are timed too) and `fast` over `default-plain`, and `blocks-avx512` over
+`avx-plain`. Two processes with 8 callers; each entry holds the ratio of
+both. "Lower" and "upper" are the triangles of `A` with `op(A) = A`; the
+upper triangle is timed for 32, 48 and 64 columns up to order 896.
+
+| Shape | `blocks`, lower | `blocks`, upper | `fast`, lower | `fast`, upper | `blocks`, lower transposed | `blocks-avx512`, lower |
+| --- | --- | --- | --- | --- | --- | --- |
+| 704 × 16 | 0.837 0.864 | – | 0.974 0.992 | – | 0.661 0.668 | 0.797 0.811 |
+| 704 × 24 | 0.772 0.778 | – | 1.010 0.983 | – | 0.594 0.591 | 0.648 0.643 |
+| 704 × 32 | 0.676 0.657 | 0.666 0.649 | 0.663 0.683 | 0.668 0.655 | 0.488 0.503 | 0.589 0.599 |
+| 704 × 48 | 0.631 0.639 | 0.631 0.634 | 0.630 0.658 | 0.632 0.638 | 0.623 0.623 | 0.564 0.561 |
+| 704 × 64 | 0.753 0.751 | 0.798 0.796 | 0.746 0.765 | 0.791 0.801 | 0.643 0.638 | 0.574 0.580 |
+| 704 × 96 | 0.747 0.740 | – | 0.748 0.739 | – | 0.693 0.687 | 0.606 0.627 |
+| 768 × 16 | 1.140 1.121 | – | 1.014 0.988 | – | 0.573 0.562 | 0.765 0.768 |
+| 768 × 24 | 1.157 1.130 | – | 1.010 1.000 | – | 0.518 0.510 | 0.745 0.742 |
+| 768 × 32 | 1.070 1.060 | 1.049 1.047 | 1.063 1.042 | 1.043 1.054 | 0.553 0.543 | 0.547 0.550 |
+| 768 × 48 | 1.034 1.023 | 1.080 1.052 | 1.032 1.025 | 1.055 1.032 | 0.611 0.599 | 0.582 0.585 |
+| 768 × 64 | 0.742 0.720 | 0.804 0.808 | 0.738 0.740 | 0.795 0.804 | 0.631 0.623 | 0.592 0.594 |
+| 768 × 96 | 0.732 0.729 | – | 0.728 0.730 | – | 0.707 0.697 | 0.614 0.637 |
+| 832 × 16 | 1.149 1.220 | – | 0.986 1.012 | – | 0.568 0.569 | 0.784 0.752 |
+| 832 × 24 | 1.149 1.189 | – | 0.967 1.035 | – | 0.497 0.486 | 0.599 0.600 |
+| 832 × 32 | 1.168 1.163 | 1.170 1.147 | 1.177 1.180 | 1.154 1.145 | 0.558 0.553 | 0.593 0.601 |
+| 832 × 48 | 1.148 1.136 | 1.115 1.120 | 1.149 1.131 | 1.116 1.102 | 0.621 0.624 | 0.634 0.639 |
+| 832 × 64 | 0.792 0.813 | 0.836 0.840 | 0.807 0.811 | 0.836 0.832 | 0.653 0.653 | 0.644 0.664 |
+| 832 × 96 | 0.785 0.786 | – | 0.792 0.786 | – | 0.714 0.723 | 0.683 0.701 |
+| 896 × 16 | 1.130 1.163 | – | 0.979 1.013 | – | 0.574 0.559 | 0.750 0.781 |
+| 896 × 24 | 1.113 1.143 | – | 0.964 1.006 | – | 0.500 0.510 | 0.687 0.699 |
+| 896 × 32 | 1.207 1.173 | 1.206 1.204 | 1.193 1.167 | 1.181 1.207 | 0.593 0.590 | 0.668 0.694 |
+| 896 × 48 | 1.042 1.084 | 1.068 1.079 | 1.055 1.070 | 1.065 1.069 | 0.639 0.659 | 0.719 0.720 |
+| 896 × 64 | 0.807 0.805 | 0.837 0.849 | 0.803 0.811 | 0.845 0.844 | 0.681 0.676 | 0.733 0.730 |
+| 896 × 96 | 0.786 0.794 | – | 0.790 0.784 | – | 0.734 0.735 | 0.753 0.769 |
+| 960 × 32 | 1.046 1.036 | – | 1.037 1.020 | – | – | 0.731 0.736 |
+| 960 × 48 | 0.913 0.914 | – | 0.906 0.902 | – | – | 0.781 0.774 |
+| 960 × 64 | 0.818 0.820 | – | 0.810 0.816 | – | – | 0.783 0.771 |
+| 960 × 96 | 0.831 0.831 | – | 0.823 0.813 | – | – | 0.802 0.801 |
+| 1024 × 32 | 0.982 0.959 | – | 0.960 0.947 | – | – | 0.748 0.745 |
+| 1024 × 48 | 0.839 0.836 | – | 0.833 0.840 | – | – | 0.779 0.751 |
+| 1024 × 64 | 0.773 0.780 | – | 0.791 0.782 | – | – | 0.789 0.756 |
+| 1024 × 96 | 0.825 0.815 | – | 0.799 0.800 | – | – | 0.805 0.774 |
+| 1280 × 32 | 0.961 0.960 | – | 0.961 0.970 | – | – | 0.828 0.841 |
+| 1280 × 48 | 0.875 0.893 | – | 0.892 0.888 | – | – | 0.881 0.866 |
+| 1280 × 64 | 0.851 0.839 | – | 0.852 0.853 | – | – | 0.867 0.864 |
+| 1280 × 96 | 0.866 0.875 | – | 0.875 0.869 | – | – | 0.895 0.901 |
+
+- With the default tiles and `op(A) = A` the blocks take 1.02 to 1.21 of
+  the time of the solve without blocks at orders 768 to 896 with 32 and 48
+  columns, and 1.02 to 1.05 at 960 × 32. They take 0.90 to 0.91 at
+  960 × 48, 0.95 to 0.98 at orders 1024 and 1280 with 32 columns, and 0.72
+  to 0.88 with 64 and 96 columns at every order. With one caller the cells
+  that lose with 8 take 0.87 to 1.09.
+- At order 704 the blocks take 0.63 to 0.80 from 32 columns, and with
+  `op(A)` transposed 0.49 to 0.74 at every measured order and count. With the tiles
+  of the profile they take 0.55 to 0.90 in every cell from 32 columns, and
+  0.55 to 0.75 in the cells that lose with the default tiles.
+- `trsm_rows_routes.txt` lists the route of the solve without blocks in the
+  same image. With the default tiles and `op(A) = A`, a `B` of 32 or 48
+  columns takes the block solve in place of the unpacked driver from order
+  768, the first order of `TRSM_BLOCK_ORDERS` for the left side of
+  Float32, and packs from 1024 × 48; below order 768 it takes the unpacked
+  tiles over the whole order. The cells that lose are those of the block
+  solve in place. With the tiles of the profile the solve without blocks
+  packs from 736 × 32.
+- Both rules of `trsm_blocks` take these shapes: `TRSM_FAST_SINGLE` (orders
+  449 to 896), and the rule of every architecture from `TRSM_FAST_ORDER`
+  for 32 columns up to a quarter of the order, which is older than this
+  record and alone takes 960 × 32. A smaller upper end of
+  `TRSM_FAST_SINGLE` does not remove the cells.
+- With 16 and 24 columns, which no rule takes, the blocks with the default
+  tiles take 1.11 to 1.22 of the solve without blocks from order 768 with
+  `op(A) = A`, and 0.49 to 0.57 with `op(A)` transposed.
+- No commit of this record changes these rules. Two remedies are open.
+  (a) A rule without the tile, in the manner of `trsm_thin_blocks`: Float32
+  left solves with `op(A) = A` of orders 768 to 960 and fewer than 64
+  columns take no blocks. A profile takes the blocks where `Fast()` does,
+  so the `:avx512` profile then loses its 0.55 to 0.75 at these shapes.
+  (b) A rule that also tests the tile (`first_avx512_tile`): the profile
+  keeps its blocks. The blocks change the bits, so `Fast()` and the profile
+  then differ in bits at these shapes, where the tests of `Fast` hold
+  today that a profile gives the bits of `Fast()`.
+
+#### The head against a second build of the tree before
+
+`hd` over `b2` with the `:avx512` profile for Float64 (the groups `vc` and
+`guard`): the ratio of the least times over four processes, and the ratio
+of each process with 8 callers. A cell with six ratios was repeated in two
+more processes per image. "Left the rule" marks the cells with `op(A) = A`
+of orders 160 and 192, which the first form of `TRSM_PROFILE_ROWS` held.
+
+| Cell | Rule | 1 caller | 8 callers | Each process, 8 callers |
+| --- | --- | --- | --- | --- |
+| 96 × 32 LLNN | inside | 0.870 | 0.878 | 0.879 0.868 0.878 0.894 |
+| 96 × 32 LUNN | inside | 0.856 | 0.879 | 1.067 0.934 0.739 0.888 0.903 0.506 |
+| 96 × 96 LLNN | inside | 0.853 | 0.840 | 0.843 0.848 0.836 0.840 |
+| 120 × 120 LLNN | inside | 0.803 | 0.840 | 0.841 0.837 0.838 0.836 |
+| 128 × 32 LLNN | inside | 0.836 | 0.839 | 0.837 0.841 0.834 0.839 |
+| 128 × 128 LLNN | inside | 0.853 | 0.873 | 0.944 0.873 0.806 0.875 0.884 0.808 |
+| 128 × 128 LUNN | inside | 0.856 | 0.864 | 0.865 0.867 0.862 0.865 |
+| 96 × 32 LLTN | inside | 0.869 | 0.864 | 0.837 0.867 0.833 0.836 |
+| 96 × 512 LLTN | inside | 0.906 | 0.908 | 0.909 0.894 0.902 0.906 |
+| 192 × 512 LLTN | inside | 0.917 | 0.850 | 0.851 0.851 0.848 0.846 |
+| 320 × 320 LLTN | inside | 0.771 | 0.721 | 0.726 0.722 0.721 0.718 |
+| 320 × 512 LLTN | inside | 0.788 | 0.682 | 0.677 0.695 0.701 0.698 |
+| 160 × 32 LLNN | left the rule | 1.000 | 1.000 | 1.007 1.005 1.002 0.998 |
+| 160 × 160 LLNN | left the rule | 1.007 | 1.004 | 1.006 1.008 0.995 1.008 1.009 0.994 |
+| 160 × 160 LUNN | left the rule | 1.009 | 1.001 | 1.002 1.005 1.003 0.999 0.970 1.000 |
+| 192 × 32 LLNN | left the rule | 1.001 | 0.999 | 0.999 0.994 1.003 1.002 |
+| 192 × 192 LLNN | left the rule | 1.013 | 1.026 | 1.012 1.029 1.001 1.009 1.004 1.009 |
+| 192 × 192 LUNN | left the rule | 0.989 | 1.029 | 1.010 1.035 1.001 1.010 1.003 0.994 |
+| 80 × 80 LLTN | outside | 1.022 | 1.003 | 1.006 0.766 1.015 1.001 |
+| 96 × 31 LLTN | outside | 0.970 | 0.962 | 1.008 1.010 1.006 0.962 |
+| 128 × 256 LLNN | outside | 1.001 | 1.000 | 0.999 1.014 1.006 1.401 1.005 1.000 |
+| 256 × 31 LLNN | outside | 0.990 | 1.008 | 1.011 1.004 0.969 0.967 |
+| 384 × 384 LLTN | outside | 0.993 | 1.001 | 1.005 0.995 0.998 0.993 |
+| 512 × 16 LLNN | outside | 0.987 | 1.035 | 1.044 1.011 1.029 1.047 0.955 0.925 |
+| 512 × 512 LLNN | outside | 1.002 | 1.003 | 1.009 0.986 0.986 1.007 |
+| 128 × 128 RLNN | outside | 0.981 | 0.996 | 0.997 0.994 0.998 1.000 |
+| `potrs!` 128 × 128 L | inside | 0.792 | 0.786 | 0.786 0.781 0.787 0.785 |
+| `potrs!` 256 × 256 L | inside | 0.893 | 0.883 | 0.889 0.878 0.881 0.887 |
+| `getrs!` 256 × 256 N | outside | 1.000 | 1.033 | 1.011 0.993 0.978 1.046 |
+
+- Every cell inside the committed rule takes at most 0.93 of the time in
+  `b2` by the least times, with one caller and with 8. The upper solve of
+  96 × 32 with `op(A) = A` takes 0.51 to 1.07 of that time in its six
+  processes with 8 callers, and 0.879 by the least times.
+- The cells of orders 160 and 192 with `op(A) = A` run the route of the
+  tree before: 0.99 to 1.03 by the least times, and 0.97 to 1.04 in single
+  processes with 8 callers.
+- Outside the rule, the cells above 1.03 by the least times are, with 8
+  callers, `getrs!` of 256 × 256 (1.033) and 512 × 16 with `op(A) = A`
+  (1.035, 0.93 to 1.05 by process), and with one caller 128 × 16
+  transposed (1.034) and the right solve of 256 × 256 transposed (1.214).
+  With `Fast()` they are 240 × 32 transposed with 8 callers (1.052) and
+  512 × 16 with `op(A) = A` with one (1.051). No commit changes the code of
+  these cells, and one build per tree does not separate them from the
+  difference of two builds of one source.
+
+The complex types, `hd` over `b2`, by the classes of the committed orders of
+`TRSM_FAST_ROWS` (the groups `vx` and `guard`): four processes, of which
+the last two hold the repeated cells.
+
+| Type | Variant | Class | Callers | Cases | Least over least | Largest of one process |
+| --- | --- | --- | --- | --- | --- | --- |
+| ComplexF32 | `favx` | inside, op(A) = A | 1 | 12 | 0.517 to 0.821 (320x512 LLNN) | 0.848 (320x32 LLNN) |
+| ComplexF32 | `favx` | inside, op(A) = A | 8 | 12 | 0.399 to 0.814 (320x320 LUNN) | 1.264 (8x32 LLNN) |
+| ComplexF32 | `favx` | inside, transposed | 1 | 26 | 0.514 to 0.781 (448x512 LLTN) | 0.810 (448x512 LLTN) |
+| ComplexF32 | `favx` | inside, transposed | 8 | 26 | 0.514 to 0.686 (448x512 LLTN) | 0.705 (448x512 LLTN) |
+| ComplexF32 | `favx` | outside, op(A) = A | 1 | 11 | 0.969 to 1.099 (448x32 LLNN) | 1.139 (448x32 LLNN) |
+| ComplexF32 | `favx` | outside, op(A) = A | 8 | 11 | 0.972 to 1.010 (512x32 LLNN) | 1.031 (448x32 LLNN) |
+| ComplexF32 | `favx` | outside, transposed | 1 | 9 | 0.975 to 1.018 (128x16 LLCN) | 1.050 (512x512 LLCN) |
+| ComplexF32 | `favx` | outside, transposed | 8 | 9 | 0.980 to 1.009 (128x16 LLCN) | 1.012 (512x32 LLTN) |
+| ComplexF32 | `fast` | inside, op(A) = A | 1 | 10 | 0.500 to 0.936 (320x320 LUNN) | 0.972 (320x320 LUNN) |
+| ComplexF32 | `fast` | inside, op(A) = A | 8 | 10 | 0.503 to 0.918 (320x320 LUNN) | 0.969 (320x320 LUNN) |
+| ComplexF32 | `fast` | inside, transposed | 1 | 18 | 0.506 to 0.889 (320x320 LUCU) | 0.923 (320x320 LUCU) |
+| ComplexF32 | `fast` | inside, transposed | 8 | 18 | 0.505 to 0.903 (320x32 LLCN) | 0.911 (320x32 LLCN) |
+| ComplexF32 | `fast` | outside, op(A) = A | 1 | 13 | 0.990 to 1.099 (128x31 LLNN) | 1.099 (128x31 LLNN) |
+| ComplexF32 | `fast` | outside, op(A) = A | 8 | 13 | 0.977 to 1.058 (128x31 LLNN) | 1.144 (128x31 LLNN) |
+| ComplexF32 | `fast` | outside, transposed | 1 | 17 | 0.998 to 1.026 (8x32 LLTN) | 1.070 (512x32 LLTN) |
+| ComplexF32 | `fast` | outside, transposed | 8 | 17 | 0.980 to 1.015 (512x32 LLCN) | 1.026 (512x32 LLCN) |
+| ComplexF64 | `favx` | inside, op(A) = A | 1 | 7 | 0.868 to 0.960 (96x32 LLNN) | 0.990 (128x128 LUNN) |
+| ComplexF64 | `favx` | inside, op(A) = A | 8 | 7 | 0.875 to 0.916 (128x128 LUNN) | 0.927 (128x128 LUNN) |
+| ComplexF64 | `favx` | inside, transposed | 1 | 34 | 0.584 to 0.888 (64x32 LLCN) | 0.900 (64x32 LLTN) |
+| ComplexF64 | `favx` | inside, transposed | 8 | 34 | 0.544 to 0.911 (448x512 LLCN) | 1.241 (64x32 LLCN) |
+| ComplexF64 | `favx` | outside, op(A) = A | 1 | 22 | 0.878 to 1.030 (64x32 LLNN) | 1.134 (240x32 LLNN) |
+| ComplexF64 | `favx` | outside, op(A) = A | 8 | 22 | 0.965 to 1.015 (320x512 LLNN) | 1.938 (32x32 LLNN) |
+| ComplexF64 | `favx` | outside, transposed | 1 | 13 | 0.982 to 1.183 (512x512 LLCN) | 1.224 (512x512 LLCN) |
+| ComplexF64 | `favx` | outside, transposed | 8 | 13 | 0.970 to 1.054 (512x512 LLTN) | 1.066 (512x512 LLTN) |
+| ComplexF64 | `fast` | inside, transposed | 1 | 22 | 0.761 to 0.876 (96x32 LLTN) | 0.917 (128x128 LUCU) |
+| ComplexF64 | `fast` | inside, transposed | 8 | 22 | 0.806 to 0.907 (96x512 LLCN) | 0.982 (192x32 LLTN) |
+| ComplexF64 | `fast` | outside, op(A) = A | 1 | 29 | 0.886 to 1.061 (240x32 LLNN) | 1.167 (256x31 LLNN) |
+| ComplexF64 | `fast` | outside, op(A) = A | 8 | 29 | 0.958 to 1.099 (320x320 LUNN) | 1.132 (320x320 LUNN) |
+| ComplexF64 | `fast` | outside, transposed | 1 | 25 | 0.987 to 1.061 (448x512 LLCN) | 1.139 (448x512 LLCN) |
+| ComplexF64 | `fast` | outside, transposed | 8 | 25 | 0.957 to 1.029 (128x31 LLCN) | 1.482 (64x32 LLCN) |
+
+- Inside the orders the solves take 0.40 to 0.96 of the time in `b2` by the
+  least times. The ends of the ranges: ComplexF32 with `Fast()` at
+  320 × 320 upper with `op(A) = A` 0.936 with one caller and 0.918 with 8
+  (0.972 and 0.969 in the slowest process); ComplexF64 with the profile at
+  96 × 32 with `op(A) = A` 0.960 with one caller.
+- The largest ratios of one process inside the orders with 8 callers, 1.26
+  (ComplexF32, 8 × 32) and 1.24 (ComplexF64, 64 × 32), are of one process
+  each and do not repeat in the other processes.
+- Outside the orders, the cells above 1.03 by the least times with 8
+  callers: ComplexF32 with `Fast()` 128 × 31 with `op(A) = A` (1.058);
+  ComplexF64 with the profile 512 × 512 transposed (1.054; the conjugated
+  solve on the same route 0.96 to 1.00); ComplexF64 with `Fast()`
+  256 × 31 with `op(A) = A` (1.033), the right solve of 256 × 256
+  conjugated (1.043), `potrs!` of 256 × 256 lower (1.033), 320 × 320 upper
+  with `op(A) = A` (1.099) and 512 × 512 with `op(A) = A` (1.042). With one
+  caller: ComplexF32 with the profile 128 × 31 (1.050), 448 × 32 (1.099)
+  and 512 × 32 (1.039) with `op(A) = A`, and with `Fast()` 128 × 31
+  (1.099); ComplexF64 with the profile `getrs!` of 256 × 256 (1.094),
+  `potrs!` of 256 × 256 upper (1.051), 64 × 32 with `op(A) = A` (1.030),
+  128 × 24 conjugated (1.039) and 512 × 512 conjugated (1.183); ComplexF64 with `Fast()` `getrs!` (1.069),
+  the right solve of 256 × 256 conjugated (1.298), `potrs!` of 256 × 256
+  (1.090 lower, 1.049 upper), the solves with `op(A) = A` of 64 × 32
+  (1.042), 96 × 32 (1.058) and 240 × 32 (1.061), 448 × 512 conjugated
+  (1.061) and 512 × 512 (1.048 conjugated, 1.043 transposed). No commit
+  changes the code of these cells; they are of one build per tree, which
+  does not separate a cell from the difference of two builds of one
+  source.
+- The variants `fast` and `favx` write the same output in `tb`, `b2`, `ta`,
+  `tf` and `hd` in each of the 294 cells of the four types.
+
+#### Shapes of the tile of the profile for Float32
+
+The Float32 solves of orders 9 to 48 with the profile, where the first
+form of the commit runs the tile of the profile: `hd` over `b2` (four
+processes) and `after` over `before` (two), the ratio of the least times
+and the ratio of each process with 8 callers.
+
+| Cell | Tile in the committed rule | `hd` over `b2`, 1 caller | 8 callers | Each process, 8 callers | `after` over `before`, 1 caller | 8 callers | Each process, 8 callers |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 × 32 LLNN | default | 1.014 | 1.027 | 1.005 1.016 1.038 1.031 | 1.027 | 0.985 | 0.976 0.985 |
+| 9 × 32 LUTU | default | 1.012 | 1.028 | 1.014 1.010 1.038 1.068 | 1.018 | 1.004 | 1.026 0.979 |
+| 9 × 48 LLNN | default | 0.932 | 0.944 | 0.953 0.931 0.944 0.958 | 0.937 | 0.908 | 0.924 0.908 |
+| 9 × 48 LUTU | default | 0.905 | 0.918 | 0.900 0.908 0.907 0.944 | 0.909 | 0.912 | 0.912 1.067 |
+| 9 × 64 LLNN | default | 0.967 | 1.006 | 0.975 1.007 1.007 0.995 | 0.968 | 0.959 | 0.963 0.959 |
+| 9 × 64 LUTU | default | 0.917 | 0.928 | 0.902 0.934 0.942 0.946 | 0.908 | 0.888 | 0.888 0.872 |
+| 16 × 32 LLNN | default | 0.990 | 0.981 | 0.981 1.010 1.011 0.992 | 1.017 | 0.988 | 0.988 0.991 |
+| 16 × 32 LUTU | default | 0.979 | 0.988 | 0.965 0.997 0.973 1.029 | 0.968 | 0.944 | 0.943 0.975 |
+| 16 × 48 LLNN | profile | 0.841 | 0.893 | 0.893 0.877 0.878 0.885 | 0.847 | 0.844 | 0.838 0.867 |
+| 16 × 48 LUTU | profile | 0.825 | 0.837 | 0.867 0.887 0.826 0.891 | 0.826 | 0.815 | 0.815 0.802 |
+| 16 × 64 LLNN | profile | 0.896 | 0.908 | 0.914 0.918 0.895 0.894 | 0.881 | 0.898 | 0.908 0.851 |
+| 16 × 64 LUTU | profile | 0.860 | 0.872 | 0.884 0.901 0.862 0.923 | 0.840 | 0.822 | 0.802 0.822 |
+| 16 × 512 LLNN | profile | 0.890 | 0.878 | 0.876 0.887 0.873 0.860 | 0.882 | 0.864 | 0.906 0.858 |
+| 16 × 512 LUTU | profile | 0.856 | 0.854 | 0.864 0.860 0.844 0.843 | 0.844 | 0.837 | 0.841 0.829 |
+| 32 × 32 LLNN | default | 0.961 | 0.982 | 0.964 0.999 0.995 0.972 | 0.966 | 0.974 | 0.984 0.915 |
+| 32 × 32 LUTU | default | 0.938 | 0.957 | 0.950 1.036 0.939 1.005 | 0.893 | 0.875 | 0.917 0.847 |
+| 32 × 48 LLNN | profile | 0.855 | 0.865 | 0.924 0.919 0.854 0.931 | 0.860 | 0.865 | 0.865 0.822 |
+| 32 × 48 LUTU | profile | 0.831 | 0.863 | 0.863 0.899 0.824 0.890 | 0.854 | 0.855 | 0.878 0.813 |
+| 32 × 64 LLNN | profile | 0.876 | 0.887 | 0.921 0.937 0.885 0.887 | 0.883 | 0.847 | 0.834 0.862 |
+| 32 × 64 LUTU | profile | 0.841 | 0.848 | 0.926 0.860 0.805 0.969 | 0.838 | 0.832 | 0.841 0.818 |
+| 48 × 32 LLNN | profile | 0.962 | 0.912 | 0.911 0.953 0.863 0.882 | 1.004 | 0.814 | 0.862 0.814 |
+| 48 × 32 LUTU | profile | 1.004 | 0.918 | 0.918 0.916 0.886 0.965 | 0.897 | 0.926 | 0.936 0.886 |
+| 48 × 48 LLNN | profile | 0.837 | 0.846 | 0.790 0.878 0.837 0.845 | 0.843 | 0.833 | 0.853 0.820 |
+| 48 × 48 LUTU | profile | 0.866 | 0.859 | 0.859 0.872 0.871 0.889 | 0.838 | 0.830 | 0.827 0.841 |
+| 48 × 64 LLNN | profile | 0.900 | 0.928 | 0.947 0.911 0.917 0.928 | 0.902 | 0.857 | 0.866 0.857 |
+| 48 × 64 LUTU | profile | 0.877 | 0.933 | 0.898 0.881 0.940 0.940 | 0.848 | 0.806 | 0.830 0.806 |
+
+- With 32 columns the orders 9, 16 and 32 do not take 0.98 of the time
+  with the default right tile or less in every process with 8 callers, and
+  neither does 9 × 64 with `op(A) = A` in the four processes of `hd`. Order
+  9 with 48 columns, in all processes but one of twelve, and the upper
+  transposed cell of 9 × 64 take 0.96 or less.
+- The committed rule (`TRSM_LEFT_ROWS.tile`) runs the tile of the profile
+  from order 48, and from order 16 with at least 48 columns: its ends are
+  measured orders and counts, and the measured cells of orders 16 to 48
+  inside it take 0.81 to 0.94 of the time with the default right tile with
+  8 callers by the least times and 0.83 to 1.01 with one. A rule by the
+  order cannot select the flag, so order 9 keeps the default right tile at
+  every count.
+- The image of the committed tree (`fixa`) against the image of `b2` timed
+  again (`fixb`), with the profile: the ratio of the least times and the
+  ratio of each process, four processes per image.
+
+| Cell | Tile in the committed rule | 1 caller | 8 callers | Each process, 1 caller | Each process, 8 callers | Digest |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 × 32 LLNN | default | 0.982 | 0.980 | 1.017 0.948 0.986 0.983 | 1.004 0.992 1.034 0.980 | equal |
+| 9 × 32 LUTU | default | 0.988 | 0.972 | 0.982 0.988 0.987 0.995 | 1.570 0.961 1.006 0.969 | equal |
+| 9 × 48 LLNN | default | 0.991 | 0.984 | 0.997 0.988 0.991 0.984 | 1.072 0.981 1.024 1.004 | equal |
+| 9 × 48 LUTU | default | 0.982 | 0.969 | 1.016 0.973 0.994 1.019 | 0.999 0.981 0.969 0.617 | equal |
+| 9 × 64 LLNN | default | 1.006 | 0.985 | 1.035 0.996 1.009 0.990 | 0.992 1.008 0.979 0.985 | equal |
+| 9 × 64 LUTU | default | 0.973 | 0.979 | 0.990 0.973 0.964 0.990 | 0.993 0.962 0.986 0.980 | equal |
+| 16 × 32 LLNN | default | 0.977 | 1.000 | 0.990 0.993 0.952 0.972 | 1.003 1.007 1.014 0.890 | equal |
+| 16 × 32 LUTU | default | 0.991 | 1.018 | 1.006 1.000 0.969 0.987 | 0.998 1.002 1.045 0.971 | equal |
+| 16 × 48 LLNN | profile | 0.851 | 0.851 | 0.862 0.897 0.840 0.839 | 0.876 0.866 0.874 0.807 | equal |
+| 16 × 48 LUTU | profile | 0.826 | 0.837 | 0.837 0.865 0.815 0.816 | 0.858 0.825 0.857 0.836 | equal |
+| 16 × 64 LLNN | profile | 0.902 | 0.929 | 0.903 0.896 0.917 0.896 | 1.231 0.950 0.912 0.942 | equal |
+| 16 × 64 LUTU | profile | 0.863 | 0.861 | 0.858 0.865 0.835 0.888 | 0.955 0.861 0.876 0.877 | equal |
+| 16 × 512 LLNN | profile | 0.879 | 0.885 | 0.851 0.876 0.882 0.880 | 0.904 0.866 0.907 0.895 | equal |
+| 16 × 512 LUTU | profile | 0.842 | 0.854 | 0.858 0.836 0.841 0.842 | 0.853 0.830 1.540 0.868 | equal |
+| 32 × 32 LLNN | default | 1.002 | 1.012 | 0.990 0.996 1.015 0.982 | 1.003 1.086 1.005 0.937 | equal |
+| 32 × 32 LUTU | default | 1.035 | 1.037 | 1.041 1.015 0.989 1.010 | 1.122 1.037 1.040 1.037 | equal |
+| 32 × 48 LLNN | profile | 0.842 | 0.891 | 0.830 0.879 0.853 0.865 | 0.889 0.907 0.930 0.891 | equal |
+| 32 × 48 LUTU | profile | 0.854 | 0.861 | 0.854 0.873 0.841 0.806 | 0.919 0.886 0.841 0.826 | equal |
+| 32 × 64 LLNN | profile | 0.907 | 0.902 | 0.907 0.847 0.885 0.929 | 0.943 0.856 0.889 0.843 | equal |
+| 32 × 64 LUTU | profile | 0.861 | 0.871 | 0.890 0.865 0.772 0.840 | 0.852 0.853 0.840 0.895 | equal |
+| 48 × 32 LLNN | profile | 0.968 | 0.928 | 0.957 0.984 0.978 1.026 | 0.986 0.849 0.932 0.948 | equal |
+| 48 × 32 LUTU | profile | 0.992 | 1.025 | 0.944 0.828 1.042 0.990 | 0.974 1.023 0.318 3.162 | equal |
+| 48 × 48 LLNN | profile | 0.860 | 0.839 | 0.851 0.841 0.857 0.866 | 0.822 0.855 0.838 2.454 | equal |
+| 48 × 48 LUTU | profile | 0.828 | 0.873 | 0.840 0.834 0.828 0.838 | 0.911 0.855 0.856 0.854 | equal |
+| 48 × 64 LLNN | profile | 0.884 | 0.887 | 0.898 0.915 0.870 0.885 | 0.898 0.851 0.942 0.861 | equal |
+| 48 × 64 LUTU | profile | 0.883 | 0.895 | 0.876 0.931 0.883 0.895 | 0.870 0.878 0.868 0.920 | equal |
+| 64 × 64 LLNN | profile | 0.813 | 0.826 | 0.808 0.841 0.803 0.791 | 0.821 0.826 0.665 1.097 | equal |
+| 64 × 64 LLTN | profile | 0.795 | 0.822 | 0.798 0.787 0.799 0.793 | 0.822 0.848 0.784 0.810 | equal |
+| 64 × 64 LUNN | profile | 0.790 | 0.828 | 0.780 0.790 0.797 0.815 | 1.860 1.622 1.570 0.788 | equal |
+| 64 × 64 LUTU | profile | 0.781 | 0.799 | 0.749 0.788 0.772 0.767 | 1.953 1.661 1.867 0.799 | equal |
+
+- The cells that left the tile of the profile run the default right tile,
+  as in the tree before, and take 0.97 to 1.04 of the time in `fixb` by the
+  least times. The variants `fast` and `favx` write the same output in both
+  images in each of the 85 cells of the groups `rows` and `guard`.
+- 32 × 32 upper transposed takes 1.035 of the time in `fixb` with one
+  caller and 1.037 with 8, and 0.991 and 0.977 of the time in `tb`. `fixa` is
+  a third build of the loop of the default right tile: the loop has the
+  same 83 bytes and starts at byte 48 of a 64-byte line in `fixa`
+  (`trsm_rows_fix_loops.txt`), as in `tb`, and at byte 16 in `b2`. With
+  `Fast()`, 37 cells of `fixa` take 1.03 to 1.15 of the time in `fixb` with
+  one caller and 33 cells 1.03 to 1.16 with 8, among them the solves on the
+  rows of `B` from order 96, `potrs!`, `getrs!` and the right solves of
+  orders 128 and 256; the same cells take 0.94 to 1.03 of the time in `tb`,
+  and every cell with `Fast()` 0.90 to 1.07 with one caller and 0.90 to
+  1.03 with 8.
+- Inside the rule the cells of orders 16 to 64 take 0.78 to 0.97 of the
+  time in `fixb` with one caller and 0.80 to 0.93 with 8 by the least
+  times, except 48 × 32 upper transposed, which takes 0.992 and 1.025: 2.39
+  to 2.45 µs in three processes of `fixa` against 2.33 to 2.51 µs in three
+  of `fixb` with 8 callers, and 7.4 and 7.5 µs in the fourth process of
+  each. The same cell takes 0.918 in `hd` over `b2` and 0.926 in `after`
+  over `before`; this pair of images does not resolve its gain.
+- The cells of 64 × 64 with an upper triangle take 8.2 to 10.2 µs with 8
+  callers in three of the four processes of `fixa` and 3.9 to 4.4 µs in the
+  fourth, against 4.9 to 5.5 µs in `fixb`. Two of the four processes of
+  `b2` hold the same slow mode, 10.5 µs, for the upper solve with
+  `op(A) = A`, and one of `hd` for the lower solves. One process with 8
+  callers also takes 1.5 to 3.2 times the time of the other image at
+  9 × 32, 16 × 512, 48 × 32 and 48 × 48, in one image or the other.
+
+#### A call without a workspace
+
+`trsm_rows_no_workspace.txt` holds, for the image of `hd` and one thread,
+complex left solves with `Fast()` with and without a workspace argument
+and with the default algorithm. A call without the argument that borrows
+the workspace of the task (256 × 256, 128 × 64 and 64 × 64) takes the row
+form: its time is 0.96 to 1.01 of the time with the argument. The solve of
+64 × 32 borrows none and keeps the tiles on the columns of `B`: 14.38 µs
+against 9.68 µs with a workspace for ComplexF32 with `op(A)` transposed.
