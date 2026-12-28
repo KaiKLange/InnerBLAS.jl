@@ -1935,7 +1935,7 @@ the same for every profile; they do not inspect the host cache. Both drivers app
 inner blocks and output stores, including storage rounding under Widened.
 
 A `BySize` also holds a range of orders, `triangle_orders`, a keyword of its
-constructors that is `1:0` in every algorithm of the package. For
+constructors that is `1:0` in the default algorithms. For
 `op(A) = A` and an order in the range, at every inner dimension, `syrk!`,
 `herk!`, `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver in place
 of the selection by `rank_k`
@@ -1949,11 +1949,36 @@ reads type parameters, so the `:avx2` tile of 2 vectors of 32 bytes by 6
 columns, a real tile used with a complex type and every other tile keep
 their tile. In the range a call
 whose workspace holds the packed blocks still packs an operand without
-unit-stride columns, and stored columns a multiple of
-`RANK_K_TRIANGLE_CONFLICT_BYTES` apart from the rows and steps of the
-conflict rule (`triangle_packs`); that stride is an argument of
-`packs_conflicting` and equals `RANK_K_CONFLICT_BYTES`. The packed calls
-take the blocks of `triangle_blocks`. The route is that of every caller of
+unit-stride columns, and the stored columns of the conflict rule that are
+at least `RANK_K_TRIANGLE_CONFLICT_BYTES`, 3072 bytes, apart in either
+order (`triangle_packs`). With columns 1024 and 2048 bytes apart the unpacked
+driver with the narrow tile was faster than the packed one on the Xeon
+W-2145 at 32, 64 and 128 steps; at 3072 bytes it was slower at 128 steps
+for three of the four types, and at 4096 and 8192 bytes from 64 steps. The
+packed calls take the blocks of `triangle_blocks`.
+
+The profiles take the range from the table `TRIANGLE_ORDERS` by register
+file and BLAS type (`triangle_orders(T, file)`), as they take the block
+rules, and `GemmProfile`, `gemm_profile` and `measure_gemm_profile` take
+another range as the keyword `triangle_orders`. The `:avx512` profiles hold
+`128:240` for Float32, `120:264` for Float64, `24:48` for ComplexF32 and
+`24:64` for ComplexF64; every other entry is `1:0`. The entries hold
+wherever the profile is named, also on AArch64. They were fitted with the
+first tile of `:avx512` on the Xeon W-2145, so a measured profile takes
+those of its threshold file only when its tile is that tile
+(`measured_triangle_orders`) and holds no order with every other tile; the
+keyword applies with every tile. The ends of a
+range are measured orders: inside it every measured product on a triangle
+(both triangles, the three families, inner dimensions from 32 to three
+times the order, dense and padded operands) met the following bounds by
+the least time over the processes of the measurement: at least 2% faster
+with 8 callers, at most 2% slower with one caller, or 5% where 8 callers
+gained 10%, and at most 3% slower with 16 callers. Single processes show
+products without a gain with 8 callers, which the record names. The route
+with the tile of the profile itself gained nothing over the selection by
+`rank_k`, so the ranges exist together with the narrow tiles.
+
+The route is that of every caller of
 the driver with a `BySize`: `Fast` with a profile, the trailing updates of
 the blocked factorizations and the weighted products that run `gemmt!` on a
 weighted copy. The widened products keep `rank_k`. The workspace queries
@@ -1965,7 +1990,8 @@ specialization to the package image or to a first call. A kernel of a
 tiles, whether or not the range holds an order: on the Xeon
 W-2145 the first calls of the products on a triangle with `Fast` and the
 `:avx512` profile take 3.2 to 3.7 s more per BLAS type (49.9 s against
-36.3 s over the four types), and the package image is 0.18 MB larger. A
+36.3 s over the four types), and the package image is 0.18 MB larger,
+0.28 MB together with the orders of the table. A
 [record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-orders-and-copy-threshold-of-bysize)
 compares the times of the products, the package image and the first calls
 of the trees before and after this field and the threshold `a_copy`.

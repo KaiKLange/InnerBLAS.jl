@@ -22,9 +22,12 @@
         @test p.packed.kc == IB.PROFILE_KC
         g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
         w = IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD)
+        rules = IB.packed_blocks(T, file)
         @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both, w, w,
                                      g.rank_k, g.rank_k_transposed, g.rank_k_small,
-                                     g.strides)
+                                     g.strides; triangle_blocks=rules.triangle,
+                                     symmetric_blocks=rules.symmetric, left_blocks=rules.left,
+                                     triangle_orders=IB.triangle_orders(T, file))
         # trsm!: the left tile of the register file with the packed algorithm
         # of the profile on both sides, with the named NEON complex right tile.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
@@ -311,6 +314,11 @@ end
                      if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
                                                IB.GEMM_TILES[f].real))
         family = Sys.ARCH === :aarch64 ? :neon : file
+        # The triangle orders are the entry of the threshold family for the
+        # first tile of `:avx512` alone, the tile that the entries were fitted
+        # with.
+        @test p.bysize.triangle_orders ===
+              (IB.first_avx512_tile(p.unpacked, T) ? IB.triangle_orders(T, family) : (1:0))
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, family)
         g = IB.type_entry(IB.GEMM_THRESHOLDS[family], T)
         @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both, p.bysize.rank_k,
@@ -339,6 +347,14 @@ end
     p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:avx2, :avx512), rounds=1)
     tiles = (IB.GEMM_TILES.avx2.complex..., IB.GEMM_TILES.avx512.complex...)
     tile = tiles[IB.within_margin(last.(seconds))]
+    # The profile holds the triangle orders of `:avx512` when its first tile
+    # wins on a machine that takes the thresholds of the winner, and no order
+    # with every other tile.
+    family = IB.measured_threshold_file(nothing, tile in IB.GEMM_TILES.avx2.complex ? :avx2 :
+                                                 :avx512)
+    @test IB.first_avx512_tile(p.unpacked, ComplexF32) == (tile == (64, 2, 6, 1))
+    @test p.bysize.triangle_orders ===
+          (tile == (64, 2, 6, 1) ? IB.triangle_orders(ComplexF32, family) : (1:0))
     if tile in IB.GEMM_TILES.avx512.complex
         @test p.unpacked === first(IB.profile_algorithms(ComplexF32, tile,
                                                          IB.row_block_bytes(ComplexF32, :avx512)))

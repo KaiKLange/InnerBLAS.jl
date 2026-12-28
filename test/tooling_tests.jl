@@ -182,7 +182,7 @@ end
                                          :tuned_profile, :check_environment, :gemm_tiles,
                                          :trsm_left_tile, :gemm_row_block_bytes,
                                          :gemm_thresholds, :trsm_thresholds, :packed_blocks,
-                                         :pack_b,
+                                         :triangle_orders, :pack_b,
                                          :packed_b_size, :pack_triangle,
                                          :packed_triangle_size, :ger_batch!, :gerc_batch!,
                                          :trsv_batch!, :gemv_batch!, :nrm2_batch!,

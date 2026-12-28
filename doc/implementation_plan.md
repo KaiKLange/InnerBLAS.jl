@@ -260,25 +260,58 @@ explicit algorithm or an explicit `Fast` choice.
   products read no rule, so a `symmetric` entry is fitted on the calls that
   reach the packed driver. Measure rules for the default tile, for
   `:avx2` and for `:neon` before entering any.
-- Triangle orders of `BySize`: the field `triangle_orders` is `1:0` in every
-  algorithm and profile. Its route runs the tile of `unpacked`, and for the
-  first `:avx512` tile of a BLAS type a tile of 8 columns
-  (`triangle_tile`). On the
-  Xeon W-2145, fit the orders of each BLAS type for the `:avx512` profiles:
-  `syrk!` and
-  `herk!` on both triangles with a stored `A` at orders 16 to 384 and the
-  neighbours of the powers of two, with an inner dimension of the order, of
-  512 and of 8 to 64, with 1, 8 and 16 callers and several operand
-  placements, against the packed driver with its block rule and against the
-  tile of the profile; `syr2k!`, `her2k!` and `gemmt!` with both flags of
-  `op(B)`; the trailing updates of `potrf!`; and operands that are blocks
-  of a parent with columns 1024, 2048, 4096 and 8192 bytes apart, which fix
-  `RANK_K_TRIANGLE_CONFLICT_BYTES`, now the 1024 bytes of the rule outside
-  the range. End a range at the last measured order that gains with 1 and 8
-  callers. Decide where the profiles hold the orders (a table by register
-  file and type, with keywords of `gemm_profile` and
-  `measure_gemm_profile`), and repeat the structured-profile record of the
-  Apple M1, whose candidates include the `:avx512` profile.
+- Triangle orders of the `:avx512` profiles (`TRIANGLE_ORDERS`): the
+  entries are the orders at which every measured product on a triangle met
+  the bounds on the Xeon W-2145 with the first tile of `:avx512`.
+  Open:
+  - The orders next to the entries, at which only some products gain with
+    the narrow tile: Float64 at 24 to 96 (at 96 `syrk!` on the upper
+    triangle gains less than 2% with 8 callers in three of six processes)
+    and at 288 to 352
+    (rank-2k products and `gemmt!` lose with one and with 16 callers);
+    Float32 at 24 to 120 (at 120 the upper triangle gains nothing) and from
+    256 (`syr2k!` loses with one caller); ComplexF32 at 64 to 136 (at 64 a
+    `herk!` on padded operands gains 1 to 2%, at 96 and 128 the products
+    gain nothing with 8 callers); ComplexF64 at 96 to 128 (`herk!` on the
+    upper triangle and `gemmt!` gain 2% or less).
+    One range serves both triangles and the three families; a rule by
+    triangle or by family needs fields of its own and their measurement.
+  - The products with `op(A)` transposed keep the selection by
+    `rank_k_transposed` and `rank_k_small`; no remedy is measured for them.
+  - The tiles of the packed driver that cross the diagonal compute whole
+    tiles. A change of these tiles is not measured; from order 256 the gap
+    of the products on a triangle to MKL is that of the packed driver of
+    `gemm!`.
+  - Float32 at order 128 takes more time for its work than at 120 and 136
+    on both routes: `syrk!` on the lower triangle with `k = n` and one
+    caller takes 20.8 µs at 128, 9.9 ps per unit of `n^3`, against 16.1 µs
+    at 120 (9.3 ps) and 21.2 µs at 136 (8.4 ps) by the thresholds, and 9.5
+    ps against 8.6 and 7.5 on the route. The cause is not known.
+  - A measured profile with the second or third tile of `:avx512` holds no
+    order (`measured_triangle_orders`). Measure the route with these tiles
+    before such a profile takes orders.
+  - The least stride of the conflict rule on the route
+    (`RANK_K_TRIANGLE_CONFLICT_BYTES`) is one value for the four BLAS types.
+    For Float64 with a workspace of the packed blocks, the unpacked driver
+    was faster than the packed one also where the rule packs, as the
+    products outside the range do: with 8 callers it took 0.77 to 0.90 of
+    the time at columns 3072 bytes apart and 0.89 to 0.99 at 4096 bytes, at
+    orders 120 to 248. Measure a least stride by element type.
+  - The workspace query of the products on a triangle with a `BySize` is
+    below `gemm_workspace_size(T, n, n, k, packed)`, the size from which the
+    conflict rule and the rule for operands without unit-stride columns
+    (`packs_strided`) pack, where the thresholds do not pack: with the
+    `:avx512` profile for Float64 from order 200, for ComplexF64 at 128 and
+    for Float32 at 480. A caller who sizes the workspace by the query never
+    takes those routes there; the bits are the same. This holds outside the
+    triangle orders as well. Decide whether the query grows to the packed
+    blocks at these orders or the rules stay those of a larger workspace,
+    and state the choice in the docstrings of the queries.
+  - Repeat the structured-profile record of the Apple M1, whose candidates
+    include the `:avx512` profile: its products on a triangle take the
+    route at these orders there as well.
+  - Measure orders for the default tile, for `:avx2` and for `:neon` before
+    entering any.
 - Copy threshold of `BySize`: no algorithm or profile holds an `a_copy`.
   On the Xeon W-2145, fit entries of `:avx512` for `gemm!` with a transposed
   `A` and a stored `B`, with the copy, the packed and the unpacked driver

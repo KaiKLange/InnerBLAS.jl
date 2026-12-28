@@ -20,6 +20,7 @@ tuned_profile
 PROFILE_KC
 PACKED_A_BYTES
 packed_blocks
+triangle_orders
 gemm_tiles
 trsm_left_tile
 gemm_row_block_bytes
@@ -31,4 +32,5 @@ GEMM_THRESHOLDS
 TRSM_LEFT_TILES
 TRSM_THRESHOLDS
 PACKED_BLOCKS
+TRIANGLE_ORDERS
 ```

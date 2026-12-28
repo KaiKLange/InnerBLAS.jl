@@ -916,7 +916,8 @@ The register-file names select tables independently of the host CPU.
 `gemm_profile(T, :default)` is the profile of the default algorithms. The
 entries of the tables for one element type are `gemm_tiles(T, file)`,
 `trsm_left_tile(T, file)`, `gemm_row_block_bytes(T, file)`,
-`gemm_thresholds(T, file)`, `trsm_thresholds(T, file)` and
+`gemm_thresholds(T, file)`, `trsm_thresholds(T, file)`,
+`triangle_orders(T, file)` and
 `packed_blocks(T, file)`. The last holds the block rules of the profile's
 `BySize` (`PackedBlocks`): other blocks of rows and columns for its packed
 driver in the products on a triangle, the symmetric products and `trmm!` on
@@ -961,8 +962,16 @@ dimension, and the keyword `a_copy`,
 a `PackThreshold` from which a `gemm!` with `op(A)` transposed and
 `op(B) = B` copies `op(A)` into a workspace that holds it;
 `gemm_workspace_size` with dimensions includes the copy. Both change the
-speed and not the bits; the range is empty and no product reaches the
-threshold in every profile.
+speed and not the bits. No product reaches the threshold in a profile of
+the tables. The range of a profile is the entry `triangle_orders(T, file)`
+of the table `TRIANGLE_ORDERS`, which the keyword `triangle_orders` of
+`gemm_profile` and `measure_gemm_profile` replaces: empty for every
+register file except `:avx512`, whose profiles hold `128:240` for Float32,
+`120:264` for Float64, `24:48` for ComplexF32 and `24:64` for ComplexF64. At
+these orders the driver runs a tile of 8 columns in place of the first tile
+of `:avx512`, so the first product on a triangle with such a profile
+compiles two tiles. A measured profile holds these orders only with that
+first tile.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

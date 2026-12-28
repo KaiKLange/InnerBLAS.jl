@@ -108,12 +108,14 @@ end
 @inline runs_triangle(alg::BySize, fa::OpFlag, n::Int) =
     fa isa NoTrans && n in alg.triangle_orders
 # Whether a product on that route packs: operands without unit-stride
-# columns, and columns of `A` a multiple of `RANK_K_TRIANGLE_CONFLICT_BYTES`
-# apart, each when the workspace holds the packed blocks.
+# columns, and columns of `A` that the conflict rule packs and that are at
+# least `RANK_K_TRIANGLE_CONFLICT_BYTES` apart in either direction, each
+# when the workspace holds the packed blocks.
 @inline triangle_packs(alg::BySize, ws::Workspace, fa::OpFlag, A::AbstractMatrix,
                        B::AbstractMatrix, C::AbstractMatrix, n::Int, k::Int) =
     packs_strided(alg, ws, A, B, C, n, n, k) ||
-    packs_conflicting(alg, ws, fa, A, n, k, RANK_K_TRIANGLE_CONFLICT_BYTES)
+    (packs_conflicting(alg, ws, fa, A, n, k) &&
+     abs(stride(A, 2)) * sizeof(eltype(A)) >= RANK_K_TRIANGLE_CONFLICT_BYTES)
 # The packed algorithm of a product on a triangle of order `n` with `k`
 # steps: `alg.packed`, with the blocks of `triangle_blocks` for an order in
 # the orders of the rule and at least their first order of steps.
@@ -136,21 +138,24 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k) ||
     (n < rank_k_small_rows(T) && packs(alg.rank_k_small, n, n, k))
 
-# Pack stored-A products whose column stride is a multiple of `bytes` bytes,
-# `RANK_K_CONFLICT_BYTES` outside the orders of `triangle_orders`, from 32
+# Pack stored-A products whose column stride is a multiple of
+# `RANK_K_CONFLICT_BYTES` bytes, from 32
 # steps and `rank_k_conflict_rows` rows, when the workspace holds the packed
 # blocks. Unpacked tiles revisit
 # many columns, which can map to the same cache sets at such strides;
 # contiguous packed blocks avoid that spacing. Both drivers use the same reduction blocks and give the same bits.
 const RANK_K_CONFLICT_BYTES = 1024
-# The stride of the rule for the orders of `triangle_orders`: the stride of
-# the rule outside them.
-const RANK_K_TRIANGLE_CONFLICT_BYTES = RANK_K_CONFLICT_BYTES
+# The least stride of the rule for the orders of `triangle_orders`. On that
+# route the unpacked driver was faster than the packed one for columns 1024
+# and 2048 bytes apart at 32, 64 and 128 steps, and slower at 128 steps for
+# columns 3072 bytes apart and from 64 steps for 4096 and 8192 bytes, with
+# the tiles and the orders of the `:avx512` profile on a Xeon W-2145.
+const RANK_K_TRIANGLE_CONFLICT_BYTES = 3072
 @inline function packs_conflicting(alg::BySize, ws::Workspace, fa::OpFlag,
-                                   A::AbstractMatrix{T}, n::Int, k::Int,
-                                   bytes::Int=RANK_K_CONFLICT_BYTES) where {T}
+                                   A::AbstractMatrix{T}, n::Int, k::Int) where {T}
     return fa isa NoTrans && T <: BlasFloat && k >= 32 && n >= rank_k_conflict_rows(T) &&
-           layout(A) isa UnitStride && (stride(A, 2) * sizeof(T)) % bytes == 0 &&
+           layout(A) isa UnitStride &&
+           (stride(A, 2) * sizeof(T)) % RANK_K_CONFLICT_BYTES == 0 &&
            length(ws) >= gemm_workspace_size(T, n, n, k, alg.packed)
 end
 @inline rank_k_conflict_rows(::Type{Float64}) = 24

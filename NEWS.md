@@ -36,12 +36,32 @@
   driver runs a tile of 8 columns at these orders, 3 vectors of 64 bytes by
   8 columns for the real types and 1 vector by 8 columns for the complex
   types; every other tile runs as it is. Without the keyword the range is
-  `1:0`, and no algorithm or profile of the package holds an order, so
-  every route is unchanged. A product on a triangle with a `BySize` of the
+  `1:0`, and the default algorithms hold no order. A product on a triangle with a `BySize` of the
   first tile of `:avx512`, as in the `:avx512` profiles, compiles the
   driver for both tiles: on the Xeon W-2145 the first calls of
   the products on a triangle with `Fast` and that profile take 3.2 to 3.7 s
-  more per BLAS type, and the package image is 0.18 MB larger.
+  more per BLAS type, and the package image is 0.18 MB larger, 0.28 MB
+  together with the orders of the `:avx512` profiles.
+- The `:avx512` profiles hold triangle orders, the entries of the new table
+  `TRIANGLE_ORDERS` (`triangle_orders(T, file)`): `128:240` for Float32,
+  `120:264` for Float64, `24:48` for ComplexF32 and `24:64` for ComplexF64.
+  At these orders `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!` with
+  `op(A) = A` run the unpacked driver at every inner dimension, with the
+  tile of 8 columns. This holds for `gemm_profile(T, :avx512)` on every
+  architecture, for `Fast` with such a profile, for the factorizations and
+  weighted products that run these products with its `BySize`, and for
+  `measure_gemm_profile`, `tuned_profile` and `Tuned()` when the measured
+  tile is the first tile of `:avx512` and the thresholds of the measured
+  profile are those of `:avx512`; a measured profile with another tile
+  holds no order. In the range, a stored `A`
+  whose columns are 1024 or 2048 bytes apart no longer packs; larger
+  multiples of 1024 bytes pack as before. The bits and the workspace
+  queries do not change. On the Xeon W-2145 the measured products at these
+  orders take 9% (Float32) to 18% (Float64) less time with 8 callers in
+  the geometric mean of an element type, by the least time over the
+  processes of the measurement. `GemmProfile`, `gemm_profile` and
+  `measure_gemm_profile` take the keyword `triangle_orders`; the other
+  register files hold no order.
 - `BySize` holds a threshold `a_copy` (`PackThreshold`), a keyword of its
   constructors: a `gemm!` with `op(A)` transposed and `op(B) = B` whose
   rows and columns of `C` and inner dimension reach it copies `op(A)` into

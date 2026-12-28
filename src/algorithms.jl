@@ -710,10 +710,11 @@ exception: for the first tile of the register file `:avx512`
 a real BLAS type and 2 vectors by 6 columns for a complex one, it runs 3
 vectors by 8 columns with 1 step, for a complex type 1 vector by 8
 columns, with the same row block. Every other tile, also that tile with an
-element type of the other kind, runs as it is. In the range, a call whose workspace
-holds the packed blocks runs `packed` for an operand without unit-stride
-columns and, from 32 steps, for a stored `A` of a BLAS type whose columns
-are a multiple of 1024 bytes apart, as the products outside the range do.
+element type of the other kind, runs as it is. In the range, a call whose
+workspace holds the packed blocks runs `packed` for an operand without
+unit-stride columns and, from 32 steps, for a stored `A` of a BLAS type
+whose columns are a multiple of 1024 bytes and at least 3072 bytes apart;
+the products outside the range do so for every multiple of 1024 bytes.
 The workspace queries do not see the range, and the widened products do
 not read it. Without the keyword the range is `1:0`, which holds no order.
 It must be a unit range of `Int`s that starts at 1 or above; other values
@@ -790,16 +791,21 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
                     left_blocks::PackedBlocks=PackedBlocks(),
                     triangle_orders::AbstractUnitRange{<:Integer}=1:0,
                     a_copy::PackThreshold=GEMM_NO_COPY) where {U<:Unpacked,P<:Packed}
+        valid_triangle_orders(triangle_orders) || throw_triangle_orders(triangle_orders)
         lo, hi = first(triangle_orders), last(triangle_orders)
-        (1 <= lo <= typemax(Int) && 0 <= hi <= typemax(Int)) ||
-            throw_triangle_orders(triangle_orders)
         return new{U,P}(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed,
                         rank_k, rank_k_transposed, rank_k_small, strides, triangle_blocks,
                         symmetric_blocks, left_blocks, Int(lo):Int(hi), a_copy)
     end
 end
-@noinline throw_triangle_orders(orders) =
-    throw(ArgumentError("BySize needs a unit range of Int triangle_orders from 1 or " *
+# Whether `orders` can be the triangle orders of a `BySize`: a unit range of
+# integers other than `Bool` whose ends are `Int`s, from 1 or above.
+@inline valid_triangle_orders(orders) =
+    orders isa AbstractUnitRange{<:Integer} && !(orders isa AbstractUnitRange{Bool}) &&
+    1 <= first(orders) <= typemax(Int) && 0 <= last(orders) <= typemax(Int)
+# `caller` is the function that took the range.
+@noinline throw_triangle_orders(orders, caller="BySize") =
+    throw(ArgumentError("$caller needs a unit range of Int triangle_orders from 1 or " *
                         "above, got triangle_orders = $orders"))
 # The form with the type parameters written out: the positional form with
 # every threshold and the stride thresholds, and the other fields as keywords.

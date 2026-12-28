@@ -7,7 +7,8 @@
 @testsetup module TriangleOrderCases
 using InnerBLAS, Test
 const IB = InnerBLAS
-export family_tile, narrow_tile, driver_tiles, ordered_bysize, by_blocks, check_triangle_orders
+export family_tile, narrow_tile, driver_tiles, ordered_bysize, by_blocks, check_triangle_orders,
+       check_profile_orders
 # The first tile of `:avx512` for type T, 4 vectors by 6 columns for a real
 # type and 2 by 6 for a complex one. The package image holds no driver of
 # these tiles, so a test item compiles them.
@@ -200,7 +201,7 @@ function check_triangle_orders(rng, @nospecialize(T), @nospecialize(unpacked), t
                       by_blocks((s, b, X) -> f(uplo, 'N', R(0.7), A[:, s], b, X, ref), k,
                                 kc, zero(R), copy(Z)))
     end
-    # Columns a multiple of 1024 bytes apart pack in the range, from 32
+    # Columns 3072 bytes apart pack in the range, from 32
     # steps and the rows of the rule, with a workspace of the packed
     # blocks, with the same bits.
     lda = IB.RANK_K_TRIANGLE_CONFLICT_BYTES ÷ sizeof(T)
@@ -237,6 +238,143 @@ function check_triangle_orders(rng, @nospecialize(T), @nospecialize(unpacked), t
     @test measured_bytes(IB.gemmt!, 'U', 'N', tb, R(0.7), A, B, R(0.5), C, alg) == 0
     return nothing
 end
+# A copy of the profile `p` whose `bysize` holds no order.
+without_orders(p::IB.GemmProfile, file::Symbol=p.register_file) =
+    IB.GemmProfile(file, p.unpacked, p.packed, IB.with_fields(p.bysize; triangle_orders=1:0),
+                   p.trsm)
+# Whether `syrk!` or `herk!` with a dense `A` of `n` rows and `k` columns and
+# a workspace of `bytes` bytes packs under the algorithm `alg`: outside the
+# orders of the algorithm by the threshold or for columns a multiple of 1024
+# bytes apart, in them for such columns at least 3072 bytes apart.
+function dense_packs(alg::IB.BySize, ::Type{T}, n::Int, k::Int, bytes::Int) where {T}
+    conflict = k >= 32 && n >= IB.rank_k_conflict_rows(T) && (n * sizeof(T)) % 1024 == 0 &&
+               bytes >= IB.gemm_workspace_size(T, n, n, k, alg.packed)
+    n in alg.triangle_orders && return conflict && n * sizeof(T) >= 3072
+    return IB.rank_k_driver_packs(alg, T, IB.NoTrans(), IB.NoTrans(), n, k) || conflict
+end
+# The checks of the `:avx512` profile of element type `T`, whose `BySize`
+# holds the orders of `TRIANGLE_ORDERS`: at the ends of the range, at an
+# order inside and at the orders next to it, with fewer steps than `kc` and
+# with more, every product on a triangle against the profile without
+# orders and, for the `BySize`, against the reference kernel on the blocks
+# of `kc` steps; the profile under Fast, with the register file of the
+# table and as a measured profile; views, strides and a NaN output; the
+# workspace queries; allocation.
+function check_profile_orders(rng, @nospecialize(T), tools)
+    (; test_randn, nan_filled, measured_bytes, written_bytes) = tools
+    ref = IB.Reference()
+    R = real(T)
+    p = IB.gemm_profile(T, :avx512)
+    orders = p.bysize.triangle_orders
+    @test orders === IB.triangle_orders(T, :avx512) && length(orders) > 2
+    lo, hi = first(orders), last(orders)
+    measured = IB.GemmProfile(:measured, p.unpacked, p.packed, p.bysize, p.trsm)
+    pairs = ((p.bysize, without_orders(p).bysize), (IB.Fast(p), IB.Fast(without_orders(p))),
+             (IB.Fast(measured), IB.Fast(without_orders(measured))))
+    kc = p.packed.kc
+    herm = T <: Complex
+    f, f2 = herm ? (IB.herk!, IB.her2k!) : (IB.syrk!, IB.syr2k!)
+    tb = herm ? 'C' : 'T'
+    α, β = R(0.7), R(0.5)
+    shapes = ((lo, 37), (hi, 37), ((lo + hi) ÷ 2 + 1, kc + 3), (hi + 1, 37), (hi + 1, kc + 3),
+              (lo - 1, 37))
+    for (n, k) in shapes, uplo in ('L', 'U')
+        n > 0 || continue
+        (uplo == 'U' && k > kc && n > hi) && continue
+        A, B = test_randn(rng, T, n, k), test_randn(rng, T, n, k)
+        C0 = test_randn(rng, T, n, n)
+        for (i, (alg, plain)) in enumerate(pairs)
+            bytes = IB.syrk_workspace_size(T, n, k, alg)
+            @test bytes == IB.syrk_workspace_size(T, n, k, plain)
+            @test IB.syr2k_workspace_size(T, n, k, alg) ==
+                  IB.syr2k_workspace_size(T, n, k, plain) <= bytes
+            @test IB.gemmt_workspace_size(T, n, k, alg) ==
+                  IB.gemmt_workspace_size(T, n, k, plain) <= bytes
+            ws = fill(0xa5, bytes)
+            C = f(uplo, 'N', α, A, β, copy(C0), ws, alg)
+            @test isequal(C, f(uplo, 'N', α, A, β, copy(C0), ws, plain))
+            @test isequal(C, f(uplo, 'N', α, A, β, copy(C0), alg))
+            if i == 1
+                call = (ws, a) -> f(uplo, 'N', α, A, β, copy(C0), ws, a)
+                packs, plain_packs = dense_packs(alg, T, n, k, bytes), dense_packs(plain, T, n, k, bytes)
+                @test (written_bytes(call, bytes, alg) > 0) == packs
+                @test (written_bytes(call, bytes, plain) > 0) == plain_packs
+                @test packs == (!(n in orders) && plain_packs)
+                @test isequal(C, by_blocks((s, b, X) -> f(uplo, 'N', α, A[:, s], b, X, ref),
+                                           k, kc, β, copy(C0)))
+            end
+            C = f2(uplo, 'N', herm ? T(α, 1) : α, A, B, β, copy(C0), ws, alg)
+            @test isequal(C, f2(uplo, 'N', herm ? T(α, 1) : α, A, B, β, copy(C0), ws, plain))
+            @test isequal(C, f2(uplo, 'N', herm ? T(α, 1) : α, A, B, β, copy(C0), alg))
+            for flag in (tb, 'N')
+                X = flag == 'N' ? test_randn(rng, T, k, n) : B
+                C = IB.gemmt!(uplo, 'N', flag, α, A, X, β, copy(C0), ws, alg)
+                @test isequal(C, IB.gemmt!(uplo, 'N', flag, α, A, X, β, copy(C0), ws, plain))
+                @test isequal(C, IB.gemmt!(uplo, 'N', flag, α, A, X, β, copy(C0), alg))
+                i == 1 && k <= kc &&
+                    @test isequal(C, IB.gemmt!(uplo, 'N', flag, α, A, X, β, copy(C0), ref))
+            end
+        end
+    end
+
+    # Operands in larger matrices at an order of the range. With a workspace
+    # of the packed blocks, columns of `A` 3072 and 4096 bytes apart, also in
+    # reversed order, and
+    # rows with a step pack; columns 1024 and 2048 bytes apart and a larger
+    # leading dimension run the unpacked driver, and the profile without
+    # orders packs at every multiple of 1024 bytes. The output lies in a
+    # NaN-filled matrix with β = 0.
+    alg, plain = pairs[1]
+    k = 40
+    near = 1024 ÷ sizeof(T)
+    n = min(hi, near)
+    @test n in orders && n >= IB.rank_k_conflict_rows(T)
+    bytes = max(IB.syrk_workspace_size(T, n, k, alg), IB.gemm_workspace_size(T, n, n, k, p.packed))
+    fast_bytes = max(bytes, IB.syrk_workspace_size(T, n, k, pairs[2][1]))
+    by_threshold = IB.rank_k_driver_packs(plain, T, IB.NoTrans(), IB.NoTrans(), n, k)
+    views = ((view(test_randn(rng, T, near, k), 1:n, :), false, true),
+             (view(test_randn(rng, T, 2 * near, k), 1:n, :), false, true),
+             (view(test_randn(rng, T, 3 * near, k), 1:n, :), true, true),
+             (view(test_randn(rng, T, 4 * near, k), 1:n, :), true, true),
+             (view(test_randn(rng, T, 2 * near, k), 1:n, k:-1:1), false, true),
+             (view(test_randn(rng, T, 4 * near, k), 1:n, k:-1:1), true, true),
+             (view(test_randn(rng, T, n + 5, k + 2), 3:(n + 2), 2:(k + 1)), false, by_threshold),
+             (view(test_randn(rng, T, 2n, k), 1:2:(2n), :), true, true))
+    for (A, packs, plain_packs) in views, uplo in ('L', 'U')
+        O = nan_filled(T, n + 3, n + 2)
+        Z = view(O, 2:(n + 1), 2:(n + 1))
+        expected = by_blocks((s, b, X) -> f(uplo, 'N', α, A[:, s], b, X, ref), k, kc, zero(R),
+                             nan_filled(T, n, n))
+        call = (ws, a) -> f(uplo, 'N', α, A, zero(R), copy(Z), ws, a)
+        @test (written_bytes(call, bytes, alg) > 0) == packs
+        @test (written_bytes(call, bytes, plain) > 0) == plain_packs
+        @test isequal(call(fill(0x5a, bytes), alg), expected)
+        @test isequal(call(fill(0x5a, bytes), plain), expected)
+        f(uplo, 'N', α, A, zero(R), Z, alg)
+        @test isequal(Z, expected)
+        Z .= T(NaN)
+        @test all(isnan, O)
+        @test isequal(f(uplo, 'N', α, A, zero(R), copy(Z), fill(0x5a, fast_bytes), pairs[2][1]),
+                      f(uplo, 'N', α, A, zero(R), copy(Z), fill(0x5a, fast_bytes), pairs[2][2]))
+    end
+
+    # No allocation at an order of the range.
+    n, k = hi, 37
+    A, B = test_randn(rng, T, n, k), test_randn(rng, T, n, k)
+    C = test_randn(rng, T, n, n)
+    ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+    @test measured_bytes(f, 'L', 'N', α, A, β, C, ws, alg) == 0
+    @test measured_bytes(f, 'U', 'N', α, A, β, C, alg) == 0
+    @test measured_bytes(f2, 'L', 'N', α, A, B, β, C, ws, alg) == 0
+    @test measured_bytes(f2, 'U', 'N', α, A, B, β, C, alg) == 0
+    @test measured_bytes(IB.gemmt!, 'L', 'N', tb, α, A, B, β, C, ws, alg) == 0
+    @test measured_bytes(IB.gemmt!, 'U', 'N', tb, α, A, B, β, C, alg) == 0
+    fast = pairs[2][1]
+    ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, fast))
+    @test measured_bytes(f, 'L', 'N', α, A, β, C, ws, fast) == 0
+    @test measured_bytes(IB.gemmt!, 'L', 'N', tb, α, A, B, β, C, ws, fast) == 0
+    return nothing
+end
 end
 
 @testitem "triangle orders: constructor, fields of BySize and the route" tags = [:products] setup = [
@@ -267,7 +405,7 @@ end
     @test IB.BySize(fields...; triangle_orders=5:2).triangle_orders === (5:4)
     @test ordered_bysize(U, 4:typemax(Int)).triangle_orders === (4:typemax(Int))
     huge = big(2)^70
-    for bad in (0:5, -3:-1, big(1):huge, -huge:big(1), 0:-1)
+    for bad in (0:5, -3:-1, big(1):huge, -huge:big(1), 0:-1, true:true, false:true)
         @test_throws ArgumentError IB.BySize(fields...; triangle_orders=bad)
         @test_throws ArgumentError IB.with_fields(full; triangle_orders=bad)
     end
@@ -287,13 +425,14 @@ end
     d = IB.with_drivers(k, U2, P2)
     @test (d.unpacked, d.packed, d.triangle_orders) === (U2, P2, 3:26)
 
-    # No algorithm of the package holds an order.
+    # The default algorithms and the algorithms of `trsm!` hold no order, and
+    # the `BySize` of a profile holds the orders of the table.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         @test isempty(IB.default_gemm(T).triangle_orders)
         trsm = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
         @test isempty(trsm.left.triangle_orders) && isempty(trsm.right.triangle_orders)
         for file in (:avx2, :avx512, :neon), p in (IB.gemm_profile(T, file),)
-            @test isempty(p.bysize.triangle_orders)
+            @test p.bysize.triangle_orders === IB.triangle_orders(T, file)
             @test isempty(p.trsm.left.triangle_orders) && isempty(p.trsm.right.triangle_orders)
         end
     end
@@ -339,29 +478,37 @@ end
     end
     # In the range a call packs for operands without unit-stride columns and
     # for columns a multiple of `RANK_K_TRIANGLE_CONFLICT_BYTES` apart, when
-    # the workspace holds the packed blocks; the stride of the rule is that
-    # of the products outside the range.
-    @test IB.RANK_K_TRIANGLE_CONFLICT_BYTES == IB.RANK_K_CONFLICT_BYTES == 1024
+    # the workspace holds the packed blocks; the least stride of the rule is
+    # three times the stride of the rule outside the range.
+    @test IB.RANK_K_TRIANGLE_CONFLICT_BYTES == 3 * IB.RANK_K_CONFLICT_BYTES == 3072
     n, kk = 24, 40
     C = zeros(n, n)
     big_ws = zeros(UInt8, 1 << 20)
     dense = zeros(n, kk)
-    apart = view(zeros(128, kk), 1:n, :)
-    near = view(zeros(129, kk), 1:n, :)
+    apart = view(zeros(512, kk), 1:n, :)
+    near = view(zeros(513, kk), 1:n, :)
     stepped = view(zeros(2n, kk), 1:2:(2n), :)
+    A1 = view(zeros(128, kk), 1:n, :)
+    A2 = view(zeros(256, kk), 1:n, :)
+    A3 = view(zeros(384, kk), 1:n, :)
+    A8 = view(zeros(1024, kk), 1:n, :)
     packs(A, ws) = IB.triangle_packs(alg, ws, IB.NoTrans(), A, A, C, n, kk)
     @test !packs(dense, big_ws) && !packs(near, big_ws)
-    @test packs(apart, big_ws) && packs(stepped, big_ws)
+    @test !packs(A1, big_ws) && !packs(A2, big_ws) && packs(A3, big_ws)
+    @test packs(apart, big_ws) && packs(A8, big_ws) && packs(stepped, big_ws)
+    # Columns in reversed order count by the distance of their addresses.
+    reversed(rows) = view(zeros(rows, kk), 1:n, kk:-1:1)
+    @test stride(reversed(512), 2) == -512
+    @test !packs(reversed(128), big_ws) && !packs(reversed(256), big_ws)
+    @test packs(reversed(384), big_ws) && packs(reversed(512), big_ws)
+    @test packs(reversed(1024), big_ws) && !packs(reversed(513), big_ws)
     @test !packs(apart, zeros(UInt8, 8)) && !packs(stepped, zeros(UInt8, 8))
-    @test !IB.triangle_packs(alg, big_ws, IB.NoTrans(), view(zeros(128, 31), 1:n, :),
-                             view(zeros(128, 31), 1:n, :), C, n, 31)
-    # The stride of the conflict rule is an argument.
-    A2 = view(zeros(256, kk), 1:n, :)
-    A4 = view(zeros(512, kk), 1:n, :)
-    conflicts(A, bytes...) = IB.packs_conflicting(alg, big_ws, IB.NoTrans(), A, n, kk, bytes...)
-    @test conflicts(apart) && conflicts(A2) && conflicts(A4) && !conflicts(near)
-    @test conflicts(apart, 1024) && !conflicts(apart, 2048) && !conflicts(apart, 4096)
-    @test conflicts(A2, 2048) && !conflicts(A2, 4096) && conflicts(A4, 4096)
+    @test !IB.triangle_packs(alg, big_ws, IB.NoTrans(), view(zeros(512, 31), 1:n, :),
+                             view(zeros(512, 31), 1:n, :), C, n, 31)
+    # Outside the range the rule packs every multiple of 1024 bytes.
+    conflicts(A) = IB.packs_conflicting(alg, big_ws, IB.NoTrans(), A, n, kk)
+    @test conflicts(A1) && conflicts(A2) && conflicts(A3) && conflicts(apart) && !conflicts(near)
+    @test conflicts(reversed(128)) && conflicts(reversed(512)) && !conflicts(reversed(513))
 end
 
 @testitem "triangle orders: syrk!, herk!, gemmt!, syr2k! and her2k! keep the bits and the workspace" tags = [
@@ -398,53 +545,19 @@ end
     end
 end
 
-@testitem "triangle orders: profiles with Fast, potrf! and the weighted products keep the bits" tags = [
+@testitem "triangle orders: the :avx512 profiles of Float64 and ComplexF32, potrf! and the weighted products keep the bits" tags = [
     :products, :allocation,
 ] setup = [TestUtils, BlockRuleCases, TriangleOrderCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(2513)
-    # A profile of the tiles of `:avx512` whose `BySize` holds orders, used
-    # directly and through Fast, with and without a workspace: the bits of
-    # the profile without orders, which packs the product, in two blocks of
-    # `kc` steps, and no allocation.
+    tools = (; test_randn, nan_filled, measured_bytes, written_bytes)
+    # The profiles of the table with their orders, directly and through
+    # Fast. The routed calls run the narrow tile.
     for T in (Float64, ComplexF32)
-        R = real(T)
-        base = IB.gemm_profile(T, :avx512)
-        bysize = IB.with_fields(base.bysize; triangle_orders=64:300)
-        p = IB.GemmProfile(:measured, base.unpacked, base.packed, bysize, base.trsm)
-        @test typeof(p) === typeof(base)
-        n, k = 260, base.packed.kc + 45
-        A, B = test_randn(rng, T, n, k), test_randn(rng, T, n, k)
-        C0 = test_randn(rng, T, n, n)
-        f = T <: Complex ? IB.herk! : IB.syrk!
-        tb = T <: Complex ? 'C' : 'T'
-        for (alg, plain_alg) in ((p.bysize, base.bysize), (IB.Fast(p), IB.Fast(base)))
-            bytes = IB.syrk_workspace_size(T, n, k, alg)
-            @test bytes == IB.syrk_workspace_size(T, n, k, plain_alg) > 0
-            ws = zeros(UInt8, bytes)
-            call = (ws, a) -> f('L', 'N', R(0.7), A, R(0.5), copy(C0), ws, a)
-            @test written_bytes(call, bytes, alg) == 0 < written_bytes(call, bytes, plain_alg)
-            for uplo in ('U', 'L')
-                C = f(uplo, 'N', R(0.7), A, R(0.5), copy(C0), ws, alg)
-                @test isequal(C, f(uplo, 'N', R(0.7), A, R(0.5), copy(C0), ws, plain_alg))
-                @test isequal(C, f(uplo, 'N', R(0.7), A, R(0.5), copy(C0), alg))
-                @test isequal(C, by_blocks((s, b, X) -> f(uplo, 'N', R(0.7), A[:, s], b, X,
-                                                          IB.Reference()), k, base.packed.kc,
-                                           R(0.5), copy(C0)))
-                C = IB.syr2k!(uplo, 'N', R(0.7), A, B, R(0.5), copy(C0), ws, alg)
-                @test isequal(C, IB.syr2k!(uplo, 'N', R(0.7), A, B, R(0.5), copy(C0), ws,
-                                           plain_alg))
-                C = IB.gemmt!(uplo, 'N', tb, R(0.7), A, B, R(0.5), copy(C0), ws, alg)
-                @test isequal(C, IB.gemmt!(uplo, 'N', tb, R(0.7), A, B, R(0.5), copy(C0), ws,
-                                           plain_alg))
-            end
-            C = copy(C0)
-            @test measured_bytes(f, 'L', 'N', R(0.7), A, R(0.5), C, ws, alg) == 0
-            @test measured_bytes(IB.syr2k!, 'L', 'N', R(0.7), A, B, R(0.5), C, ws, alg) == 0
-            @test measured_bytes(IB.gemmt!, 'L', 'N', tb, R(0.7), A, B, R(0.5), C, ws, alg) == 0
-        end
+        check_profile_orders(rng, T, tools)
+        @test typeof(narrow_tile(T)) in driver_tiles()
     end
     # The trailing updates of a blocked `potrf!` and the weighted products
     # that run `gemmt!` on a weighted copy take the route of their `BySize`.
@@ -474,4 +587,135 @@ end
                                 ordered),
                       IB.syrkw!('L', 'N', R(0.7), A, w, R(0.5), copy(C0), zeros(UInt8, bytes), d))
     end
+end
+
+@testitem "triangle orders: the :avx512 profiles of Float32 and ComplexF64 keep the bits" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, BlockRuleCases, TriangleOrderCases] begin
+    using Random, StableRNGs
+    assert_fp_environment()
+    rng = StableRNG(2516)
+    tools = (; test_randn, nan_filled, measured_bytes, written_bytes)
+    for T in (Float32, ComplexF64)
+        check_profile_orders(rng, T, tools)
+        @test typeof(narrow_tile(T)) in driver_tiles()
+    end
+end
+
+@testitem "triangle orders: the table, the accessor and the keyword of the profiles" tags = [:products] begin
+    const IB = InnerBLAS
+    types = (Float32, Float64, ComplexF32, ComplexF64)
+    @test keys(IB.TRIANGLE_ORDERS) == (:default, keys(IB.GEMM_TILES)...)
+    fitted = (Float32=128:240, Float64=120:264, ComplexF32=24:48, ComplexF64=24:64)
+    for file in keys(IB.TRIANGLE_ORDERS), T in types
+        orders = IB.triangle_orders(T, file)
+        @test orders === getfield(IB.TRIANGLE_ORDERS[file], Symbol(T))
+        # The measured orders are those of the first tile of `:avx512`.
+        @test orders === (file === :avx512 ? getfield(fitted, Symbol(T)) : (1:0))
+        p = IB.gemm_profile(T, file)
+        @test p.bysize.triangle_orders === orders
+        @test isempty(orders) || IB.first_avx512_tile(p.unpacked, T)
+        @test isempty(p.trsm.left.triangle_orders) && isempty(p.trsm.right.triangle_orders)
+        # The orders change no workspace query.
+        plain = IB.with_fields(p.bysize; triangle_orders=1:0)
+        for n in (1, 24, 64, 128, 240, 264, 265, 600), k in (1, 37, 300)
+            @test IB.syrk_workspace_size(T, n, k, p.bysize) ==
+                  IB.syrk_workspace_size(T, n, k, plain)
+            @test IB.gemmt_workspace_size(T, n, k, p.bysize) ==
+                  IB.gemmt_workspace_size(T, n, k, plain)
+        end
+    end
+    @test_throws ArgumentError IB.triangle_orders(Float64, :sse)
+    @test_throws ArgumentError IB.triangle_orders(Float16, :default)
+    @test isempty(IB.default_gemm(Float64).triangle_orders)
+
+    # The keyword of the profiles replaces the entry and changes nothing else.
+    for T in types, file in (:default, :avx512)
+        base = IB.gemm_profile(T, file)
+        p = IB.gemm_profile(T, file; triangle_orders=Int8(5):Int8(9))
+        @test p.bysize === IB.with_fields(base.bysize; triangle_orders=5:9)
+        @test (p.unpacked, p.packed, p.trsm) === (base.unpacked, base.packed, base.trsm)
+        @test typeof(p) === typeof(base)
+        q = IB.gemm_profile(T, file; a_block_bytes=64 * 1024, triangle_orders=1:0)
+        small = IB.gemm_profile(T, file; a_block_bytes=64 * 1024)
+        @test q.bysize === IB.with_fields(small.bysize; triangle_orders=1:0)
+        @test small.bysize.triangle_orders === base.bysize.triangle_orders
+    end
+    for bad in (0:5, 5, 1:2:9, nothing, big(1):big(2)^70, true:true, false:true)
+        @test_throws ArgumentError IB.gemm_profile(Float64, :avx512; triangle_orders=bad)
+        @test_throws ArgumentError IB.measure_gemm_profile(Float64; triangle_orders=bad)
+    end
+    @test IB.gemm_profile(BigFloat, :avx512; triangle_orders=5:9).bysize === IB.Reference()
+
+    # The constructor of a profile sets the orders of `bysize` alone.
+    base = IB.gemm_profile(Float64, :neon)
+    g, t = IB.gemm_thresholds(Float64, :neon), IB.trsm_thresholds(Float64, :neon)
+    left = base.trsm.left.unpacked
+    p = IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t; triangle_orders=3:40)
+    @test p.bysize === IB.with_fields(base.bysize; triangle_orders=3:40)
+    @test p.trsm === base.trsm
+    @test_throws ArgumentError IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t;
+                                              triangle_orders=0:3)
+    @test_throws ArgumentError IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t;
+                                              triangle_orders=true:true)
+    @test_throws ArgumentError IB.with_fields(base.bysize; triangle_orders=true:true)
+    # The message names the function that took the range.
+    for (call, name) in ((() -> IB.gemm_profile(Float64, :avx512; triangle_orders=0:5),
+                          "gemm_profile"),
+                         (() -> IB.measure_gemm_profile(Float64; triangle_orders=0:5),
+                          "measure_gemm_profile"),
+                         (() -> IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t;
+                                               triangle_orders=0:3), "GemmProfile"),
+                         (() -> IB.with_fields(base.bysize; triangle_orders=0:3), "BySize"))
+        message = try
+            call()
+            ""
+        catch err
+            err isa ArgumentError ? err.msg : rethrow()
+        end
+        @test startswith(message, name * " needs a unit range of Int triangle_orders")
+    end
+
+    # A measured profile takes the keyword with every tile. Without it, it
+    # holds the entry of its threshold file with the first tile of `:avx512`,
+    # the tile of the fit, and no order with every other tile.
+    for T in types, file in keys(IB.GEMM_TILES), tile in IB.gemm_tiles(T, file)
+        unpacked = first(IB.profile_algorithms(T, tile, IB.row_block_bytes(T, file)))
+        fitted_tile = tile == first(IB.gemm_tiles(T, :avx512))
+        @test IB.first_avx512_tile(unpacked, T) == fitted_tile
+        for thresholds in keys(IB.TRIANGLE_ORDERS)
+            orders = IB.measured_triangle_orders(T, thresholds, unpacked)
+            @test orders === (fitted_tile ? IB.triangle_orders(T, thresholds) : (1:0))
+            @test IB.block_rules(T, thresholds, (;), orders).triangle_orders === orders
+            @test IB.block_rules(T, thresholds, (; triangle_orders=3:5), orders).triangle_orders ===
+                  (3:5)
+        end
+    end
+    @test IB.measured_triangle_orders(Float64, :avx512, IB.gemm_profile(Float64, :avx512).unpacked) ===
+          (120:264)
+    @test IB.measured_triangle_orders(ComplexF64, :avx512,
+                                      IB.gemm_profile(Float64, :avx512).unpacked) === (1:0)
+    m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1)
+    @test m.bysize.triangle_orders === IB.triangle_orders(Float64, :neon) === (1:0)
+    m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:avx512)
+    @test !IB.first_avx512_tile(m.unpacked, Float64)
+    @test m.bysize.triangle_orders === (1:0)
+    @test m.bysize.rank_k === IB.gemm_profile(Float64, :avx512).bysize.rank_k
+    @test IB.triangle_tile(m.unpacked, Float64) === m.unpacked
+    m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:avx512, triangle_orders=7:11)
+    @test m.bysize.triangle_orders === (7:11)
+    # `tuned_profile` and `Tuned()` store the profile of the measurement and
+    # its `BySize` in a slot of the process. A slot of the test holds what
+    # the measurement returns, here for a tile that is not the first one; the
+    # item "Tuned: the profile is measured once per process" checks the
+    # orders of the profile that the host measures, in a process of its own,
+    # because a stored profile cannot be replaced.
+    slot = IB.ProfileSlot()
+    stored = IB.cached_profile!(slot) do
+        return first(IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                             threshold_file=:avx512))
+    end
+    @test stored.bysize.triangle_orders === (1:0) === slot.bysize.triangle_orders
 end

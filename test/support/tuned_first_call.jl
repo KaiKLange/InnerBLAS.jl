@@ -14,6 +14,12 @@ const IB = InnerBLAS
     @test p.register_file === :measured
     @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
     @test p.bysize isa IB.BySize
+    # The triangle orders are those of the threshold family when the measured
+    # tile is the first tile of `:avx512`, and none with every other tile.
+    family = IB.measured_threshold_file(nothing, :avx512)
+    @test p.bysize.triangle_orders ===
+          (IB.first_avx512_tile(p.unpacked, Float64) ? IB.triangle_orders(Float64, family) :
+           (1:0))
     @test p.trsm isa IB.Sided &&
           (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
     # Other element types: the reference kernel.

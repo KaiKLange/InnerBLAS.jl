@@ -86,7 +86,8 @@ public geqrf!, geqrf_workspace_size, vectorized_geqrf, blocked_geqrf, DEFAULT_QR
        DEFAULT_QR_CROSSOVER
 public gemm_tiles, trsm_left_tile, gemm_row_block_bytes, gemm_thresholds, trsm_thresholds
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
-       PROFILE_KC, PACKED_A_BYTES, PACKED_BLOCKS, packed_blocks, gemm_profile,
+       PROFILE_KC, PACKED_A_BYTES, PACKED_BLOCKS, packed_blocks, TRIANGLE_ORDERS,
+       triangle_orders, gemm_profile,
        measure_gemm_profile, measure_structured_profile, Tuned, tuned_profile
 public GEMM_ROW_BLOCK_SPAN, GEMM_COLUMN_BLOCK_SPAN
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg

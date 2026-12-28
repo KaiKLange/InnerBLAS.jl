@@ -365,23 +365,68 @@ const PACKED_BLOCKS = let none = PackedBlocks(),
      neon=types)
 end
 
+"""
+    TRIANGLE_ORDERS
+
+The orders `triangle_orders` that the profiles give their [`BySize`](@ref),
+by register file, with `:default` for the default algorithms, and by BLAS
+type: the orders of the products on a triangle with `op(A) = A` (`syrk!`,
+`herk!`, `gemmt!`, `syr2k!` and `her2k!`) that run the unpacked driver at
+every inner dimension.
+The `:avx512` profiles hold `128:240` for Float32, `120:264` for Float64,
+`24:48` for ComplexF32 and `24:64` for ComplexF64: the orders at which, on a
+Xeon W-2145 with the first tile of `:avx512` in [`GEMM_TILES`](@ref), every
+measured product on a triangle met the following bounds on the tile of 8
+columns that the route runs for that tile, against the selection by the
+thresholds and by the least time over the processes of the measurement. With
+8 callers it took at least 2% less time. With one caller it took at most 2%
+more, or 5% more where 8 callers gained at least 10%. With 16 callers it
+took at most 3% more. In single processes some products show no gain with 8
+callers; the section "Triangle route" of
+bench/results/2026-12-24_xeon_caller_remedies/README.md names them. The ends
+of a range are measured orders.
+The entries hold wherever the profile is named, on every architecture. Every
+other entry is `1:0`, which holds no order: the products select by the
+threshold `rank_k`. [`gemm_profile`](@ref) and
+[`measure_gemm_profile`](@ref) take another range as `triangle_orders`.
+Without it, a measured profile holds the entry of its threshold file only
+with the first tile of `:avx512`, and no order with another tile.
+"""
+const TRIANGLE_ORDERS = let none = 1:0,
+    types = (Float32=none, Float64=none, ComplexF32=none, ComplexF64=none)
+
+    (default=types, avx2=types,
+     avx512=(Float32=128:240, Float64=120:264, ComplexF32=24:48, ComplexF64=24:64),
+     neon=types)
+end
+
 # The keywords of the profiles that hold block rules, and the entries of
 # `PACKED_BLOCKS` that are their defaults.
 const BLOCK_RULE_NAMES = (triangle_blocks=:triangle, symmetric_blocks=:symmetric,
                           left_blocks=:left)
 
-# The block rules of a profile as keywords of `BySize`: those among the
-# keywords `blocks` of the profile, and for the others the entries of
-# `PACKED_BLOCKS` of the register file `file` for type T.
-function block_rules(::Type{T}, file::Symbol, blocks=(;)) where {T}
+# The rules of a profile as keywords of `BySize`, the block rules and the
+# triangle orders: those among the keywords `blocks` of the profile, and for
+# the others the entries of `PACKED_BLOCKS` of the register file `file` for
+# type T and the orders `orders`, by default the entry of `TRIANGLE_ORDERS`.
+function block_rules(::Type{T}, file::Symbol, blocks=(;),
+                     orders::UnitRange{Int}=type_entry(TRIANGLE_ORDERS[file], T)) where {T}
     entry = type_entry(PACKED_BLOCKS[file], T)
-    return map(name -> get(blocks, name, getfield(entry, BLOCK_RULE_NAMES[name])),
-               NamedTuple{keys(BLOCK_RULE_NAMES)}(keys(BLOCK_RULE_NAMES)))
+    rules = map(name -> get(blocks, name, getfield(entry, BLOCK_RULE_NAMES[name])),
+                NamedTuple{keys(BLOCK_RULE_NAMES)}(keys(BLOCK_RULE_NAMES)))
+    return (; rules..., triangle_orders=get(blocks, :triangle_orders, orders))
 end
+# The triangle orders that a measured profile takes without the keyword, for
+# its unpacked algorithm and the register file `file` of its thresholds: the
+# entry of `TRIANGLE_ORDERS` for the first tile of `:avx512`
+# (`first_avx512_tile`), the tile that the entries were fitted with, and no
+# order for every other tile, whose route was not measured.
+measured_triangle_orders(::Type{T}, file::Symbol, unpacked::Unpacked) where {T} =
+    first_avx512_tile(unpacked, T) ? type_entry(TRIANGLE_ORDERS[file], T) : 1:0
 # The keywords of a profile that set block sizes.
 block_sizes(blocks) =
     (; (name => value for (name, value) in pairs(blocks)
-        if !haskey(BLOCK_RULE_NAMES, name))...)
+        if !haskey(BLOCK_RULE_NAMES, name) && name !== :triangle_orders)...)
 
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one
@@ -443,7 +488,8 @@ const PROFILE_NC = 2048
 """
     GemmProfile(register_file, unpacked, packed, left, gemm_thresholds,
                 trsm_thresholds; right=unpacked, triangle_blocks=PackedBlocks(),
-                symmetric_blocks=PackedBlocks(), left_blocks=PackedBlocks())
+                symmetric_blocks=PackedBlocks(), left_blocks=PackedBlocks(),
+                triangle_orders=1:0)
 
 Parameters of `gemm!` for one element type, which the caller passes to
 `gemm!`: `unpacked`, an algorithm without workspace; `packed`, an algorithm
@@ -455,8 +501,9 @@ calls with a workspace. `trsm` is the algorithm of `trsm!` of the profile, a
 with a tile of [`TRSM_LEFT_TILES`](@ref), and of `packed`, and on the right
 the `BySize` of `right` and `packed`, with the thresholds `trsm_thresholds`, an entry of
 [`TRSM_THRESHOLDS`](@ref). `triangle_blocks`, `symmetric_blocks` and
-`left_blocks` are the block rules of `bysize` ([`PackedBlocks`](@ref)); the
-algorithms of `trsm` have none.
+`left_blocks` are the block rules of `bysize` ([`PackedBlocks`](@ref)) and
+`triangle_orders` its orders of the products on a triangle that run the
+unpacked driver; the algorithms of `trsm` have none.
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them,
 `:default` for the profile of the default algorithms, or `:measured` for
 [`measure_gemm_profile`](@ref). Every profile of [`gemm_profile`](@ref) and
@@ -478,9 +525,12 @@ function GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed,
                      trsm_thresholds::NamedTuple; right::Unpacked=unpacked,
                      triangle_blocks::PackedBlocks=PackedBlocks(),
                      symmetric_blocks::PackedBlocks=PackedBlocks(),
-                     left_blocks::PackedBlocks=PackedBlocks())
+                     left_blocks::PackedBlocks=PackedBlocks(),
+                     triangle_orders::AbstractUnitRange{<:Integer}=1:0)
+    valid_triangle_orders(triangle_orders) ||
+        throw_triangle_orders(triangle_orders, "GemmProfile")
     bysize = default_bysize(unpacked, packed, gemm_thresholds; triangle_blocks,
-                            symmetric_blocks, left_blocks)
+                            symmetric_blocks, left_blocks, triangle_orders)
     left_bysize = default_bysize(left, packed, gemm_thresholds)
     right_bysize = default_bysize(right, packed, gemm_thresholds)
     return GemmProfile(register_file, unpacked, packed, bysize,
@@ -492,7 +542,7 @@ GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
 
 """
     gemm_profile(T, register_file::Symbol; a_block_bytes, row_span, column_span,
-                 triangle_blocks, symmetric_blocks, left_blocks)
+                 triangle_blocks, symmetric_blocks, left_blocks, triangle_orders)
         -> GemmProfile
 
 The profile of `gemm!` for element type `T` from the table [`GEMM_TILES`](@ref):
@@ -524,6 +574,13 @@ block rules of `bysize` ([`PackedBlocks`](@ref)), by default the entries of
 `left_blocks` also changes the workspace query of `trmm!`. A value that is
 not a `PackedBlocks` raises an `ArgumentError`.
 
+The keyword `triangle_orders` sets the orders of `bysize` whose products on
+a triangle with `op(A) = A` run the unpacked driver at every inner
+dimension ([`BySize`](@ref)), by default the entry of
+[`TRIANGLE_ORDERS`](@ref) for the register file. It changes the speed only.
+A value that is not a unit range of `Int`s from 1 or above raises an
+`ArgumentError`.
+
 The first call of `gemm!` with a profile's algorithm can compile it. The
 package image covers the default product algorithms and a bounded set of
 explicit triangular calls, including right-side Float32 and Float64 TRSM
@@ -533,7 +590,7 @@ pairs at once. The matrix-wrapper form specializes on the requested pair and
 defers other pairs until used. Warm the chosen entry form before timing.
 """
 function gemm_profile(::Type{T}, register_file::Symbol; blocks...) where {T}
-    check_blocks(blocks)
+    check_blocks(blocks, "gemm_profile")
     register_file === :default && return default_profile(T; blocks...)
     register_file in keys(GEMM_TILES) ||
         throw_register_file(register_file, (:default, keys(GEMM_TILES)...))
@@ -570,9 +627,14 @@ end
 with_drivers(alg::BySize, unpacked::Unpacked, packed::Packed) =
     with_fields(alg; unpacked, packed)
 
-# The block sizes and the block rules that the profiles take as keywords.
-function check_blocks(blocks)
+# The block sizes, the block rules and the triangle orders that the profiles
+# take as keywords. `caller` is the function that took them.
+function check_blocks(blocks, caller::String)
     for (name, value) in pairs(blocks)
+        if name === :triangle_orders
+            valid_triangle_orders(value) || throw_triangle_orders(value, caller)
+            continue
+        end
         if haskey(BLOCK_RULE_NAMES, name)
             value isa PackedBlocks ||
                 throw(ArgumentError("$name must be a PackedBlocks, got $value"))
@@ -581,7 +643,7 @@ function check_blocks(blocks)
         name in (:a_block_bytes, :row_span, :column_span) ||
             throw(ArgumentError("unknown block size $name; known: a_block_bytes, " *
                                 "row_span, column_span, " *
-                                join(keys(BLOCK_RULE_NAMES), ", ")))
+                                join(keys(BLOCK_RULE_NAMES), ", ") * ", triangle_orders"))
         value isa Integer && 1 <= value <= typemax(Int) ||
             throw(ArgumentError("$name must be a positive Int, got $value"))
     end
@@ -683,6 +745,17 @@ a [`PackedBlocks`](@ref). Another register file or element type raises an
 packed_blocks(::Type{T}, register_file::Symbol) where {T} =
     type_entry(table_entry(PACKED_BLOCKS, register_file), blas_type(T))
 
+"""
+    triangle_orders(T, register_file) -> UnitRange{Int}
+
+The orders of [`TRIANGLE_ORDERS`](@ref) for the element type `T`, one of the
+four BLAS types, and the register file `register_file`, or `:default` for
+the entry of the default algorithms. Another register file or element type
+raises an `ArgumentError`.
+"""
+triangle_orders(::Type{T}, register_file::Symbol) where {T} =
+    type_entry(table_entry(TRIANGLE_ORDERS, register_file), blas_type(T))
+
 complex_entry(entry::NamedTuple, ::Type{T}) where {T} = T <: Complex ? entry.complex : entry.real
 function table_entry(table::NamedTuple, register_file::Symbol)
     register_file in keys(table) || throw_register_file(register_file, keys(table))
@@ -766,7 +839,7 @@ row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
     measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7,
                          threshold_file=nothing, row_shapes=nothing, a_block_bytes,
                          row_span, column_span, triangle_blocks, symmetric_blocks,
-                         left_blocks)
+                         left_blocks, triangle_orders)
         -> (profile, seconds)
 
 Time every tile of [`GEMM_TILES`](@ref) for the given register files on this
@@ -810,8 +883,12 @@ Supplying many or large shapes increases setup memory and compilation cost.
 The keywords `a_block_bytes`, `row_span` and `column_span` set the block
 sizes as for [`gemm_profile`](@ref), and `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` the block rules, by default the entries of
-[`PACKED_BLOCKS`](@ref) for the register file of the thresholds; they are not
-measured.
+[`PACKED_BLOCKS`](@ref) for the register file of the thresholds, and
+`triangle_orders` the orders of the products on a triangle that run the
+unpacked driver; they are not measured. By default the orders are the entry
+of [`TRIANGLE_ORDERS`](@ref) for that register file when the measured tile
+is the first tile of `:avx512` in [`GEMM_TILES`](@ref), the tile that the
+entries were fitted with, and `1:0` for every other tile.
 
 `threshold_file` selects the packing-threshold family independently of the
 measured tile. Its default is `:neon` on AArch64 and the winning tile's first
@@ -826,7 +903,7 @@ four BLAS types, the profile of `Reference` is returned without timing.
 function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                               rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing,
                               row_shapes=nothing, blocks...) where {T}
-    check_blocks(blocks)
+    check_blocks(blocks, "measure_gemm_profile")
     # The first listed file that holds the winning tile supplies the default
     # thresholds, so the collection must have an order.
     register_files isa Union{Tuple,AbstractVector} ||
@@ -864,7 +941,8 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                           type_entry(GEMM_THRESHOLDS[file], T),
                           type_entry(TRSM_THRESHOLDS[file], T);
                           right=trsm_right_unpacked(T, file, unpacked, kb * sizeof(T)),
-                          block_rules(T, file, blocks)...)
+                          block_rules(T, file, blocks,
+                                      measured_triangle_orders(T, file, unpacked))...)
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)
