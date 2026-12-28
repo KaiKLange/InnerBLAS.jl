@@ -1994,7 +1994,10 @@ W-2145 the first calls of the products on a triangle with `Fast` and the
 0.28 MB together with the orders of the table. A
 [record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-orders-and-copy-threshold-of-bysize)
 compares the times of the products, the package image and the first calls
-of the trees before and after this field and the threshold `a_copy`.
+of the trees before and after this field and the threshold `a_copy`, and
+[another](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-route)
+holds the fit of the orders, of the narrow tiles and of the conflict
+stride.
 
 `syrk_workspace_size(T, n, k, alg)` sizes both SYRK and HERK. For Packed it
 uses the GEMM buffer size; for BySize it follows the rank-k thresholds, which

@@ -262,7 +262,8 @@ explicit algorithm or an explicit `Fast` choice.
   `:avx2` and for `:neon` before entering any.
 - Triangle orders of the `:avx512` profiles (`TRIANGLE_ORDERS`): the
   entries are the orders at which every measured product on a triangle met
-  the bounds on the Xeon W-2145 with the first tile of `:avx512`.
+  the bounds on the Xeon W-2145 with the first tile of `:avx512`
+  ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-route)).
   Open:
   - The orders next to the entries, at which only some products gain with
     the narrow tile: Float64 at 24 to 96 (at 96 `syrk!` on the upper

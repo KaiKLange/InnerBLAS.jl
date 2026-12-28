@@ -13,6 +13,7 @@ one section per change, with the scripts of each section.
 | [Blocks of the rows of `A` under the `:avx512` profile](#blocks-of-the-rows-of-a-under-the-avx512-profile) | The times of the unpacked tiles of `:avx512` with blocks of 16, 32 and 64 bytes for transposed products and rank-k updates: no block passes for Float32 or Float64 and the table is unchanged; a measured ComplexF32 profile whose fastest tile is one of `:avx512` takes the block of the table |
 | [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; the range is empty and no product reaches the threshold in every profile; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile) | Under the `:avx512` profile a left `trmm!` of Float64 of orders 768 to 1000 takes its columns in two blocks, complex left products pack from smaller sizes by the first tile of the register file, and `Fast` with a measured profile that holds that tile keeps the default tile for complex products with `op(A) = A`; the fits, the times before and after with 1, 8 and 16 callers, the cells of the same route in six processes per tree, the right products of Float32, the package image, the load and the first calls |
+| [Triangle route](#triangle-route) | Under the `:avx512` profile the products on a triangle with `op(A) = A` run the unpacked driver with a tile of 8 columns at the orders of the table `TRIANGLE_ORDERS`, and the conflict rule packs there only from columns 3072 bytes apart; the fit of the tile, of the orders and of the stride with 1, 8 and 16 callers, the times of the tree after, their check in other processes, the target rows against MKL, the guard rows, the package image, the load and the first calls |
 
 ## Machine
 
@@ -2786,3 +2787,1053 @@ the mode `inverses` of `trmm_check.jl` and of the mode `routes` (processes
 that of `f384f56f`; the tree `noflag` holds the same source without the
 query of the flag and its three callers. The logs of these processes name
 the clones that were timed by revision ids of their own.
+
+## Triangle route
+
+Two changes of the products on a triangle with `op(A) = A` (`syrk!`,
+`herk!`, `gemmt!`, `syr2k!` and `her2k!`) under the `:avx512` profile.
+Neither changes a bit of a result or a workspace query.
+
+- `f993c03d`: for an order in `triangle_orders` of a `BySize`, the unpacked
+  driver runs a tile of 8 columns in place of the first tile of `:avx512`
+  of the element type (`triangle_tile`): 3 vectors of 64 bytes by 8 columns
+  with 1 step for the real tile of 4 vectors by 6 columns with 2 steps,
+  and 1 vector by 8 columns for the complex tile of 2 by 6. Every other
+  tile runs as it is.
+- `aca5552a`: the `:avx512` profiles hold triangle orders, the entries of
+  the table `TRIANGLE_ORDERS`: `128:240` for Float32, `120:264` for Float64,
+  `24:48` for ComplexF32 and `24:64` for ComplexF64. At these orders the
+  products run the unpacked driver with the narrow tile at every inner
+  dimension. In the range the conflict rule packs a stored `A` with a
+  workspace only from columns 3072 bytes apart
+  (`RANK_K_TRIANGLE_CONFLICT_BYTES`); columns 1024 and 2048 bytes apart
+  run the unpacked driver. `GemmProfile`, `gemm_profile` and
+  `measure_gemm_profile` take the keyword `triangle_orders`. Without it a
+  measured profile holds the entry only with the first tile of `:avx512`.
+
+This section holds the fit of the tiles, of the orders and of the stride
+on the tree `b4f9d4d4`, in which a `BySize` built by keyword names any tile
+and any orders, and the times, the package image and the first calls of
+the trees before (`b4f9d4d4`) and after (`aca5552a`).
+
+The times of the tree after are those of the image of 677,993,752 bytes,
+built from the tree of `aca5552a` without three of its rules, which no
+timed call reaches: the least stride of the conflict rule counts columns in
+reversed order by the distance of their addresses, where that tree read
+the signed stride and ran such columns unpacked; a measured profile holds
+the orders only with the first tile of `:avx512`, where that tree gave them
+to every measured tile; and the profiles and `BySize` reject a range of
+`Bool`. The image of `aca5552a` has 678,031,792 bytes, 38,040 more than
+the timed one; its load and its first calls were not timed.
+
+Results:
+
+- The route with the tile of the profile does not meet the bounds. With
+  every order in the range and the tile of 4 by 6 or 2 by 6, a product at
+  an order of the ranges takes 0.92 to 1.14 times the time of the
+  selection by the thresholds. It gains only where that selection packs,
+  for Float64 at 128, 256 and 264 with 16 callers (0.57 to 0.85), and at
+  256 it loses up to 23% with one caller (`syr2k!`).
+- On the same route the narrow tile takes 0.69 to 1.02 times the time of
+  the tile of the profile at the orders of the ranges, by the least times
+  over the processes. The ranges exist only with it, so the tile enters
+  for all four types.
+- Inside the ranges every measured case meets the bounds against both
+  routes of the tree before, the selection by the thresholds with a
+  workspace and the unpacked tile of the profile without one: 36 cases of
+  Float32, 56 of Float64, 20 of ComplexF32 and 33 of ComplexF64. The
+  geometric mean over the cases of the larger 8-caller ratio of a case is
+  0.91 for Float32, 0.82 for Float64, 0.85 for ComplexF32 and 0.84 for
+  ComplexF64.
+- Each range ends where a measured case fails a bound. Float64: `syrk!` on
+  the upper triangle at 96 gains less than 2% with 8 callers in three of
+  six processes, and from 288 `gemmt!` and `syr2k!` lose with 16 callers
+  and with one. Float32: the upper triangle gains nothing at 120, and at
+  256 `syr2k!` loses 3% with one caller and gains 2% with 8. ComplexF32:
+  `herk!` on padded operands gains 1 to 2% at 64, and nothing gains at 96
+  and 128 with 8 callers. ComplexF64: at 96 the upper triangle and
+  `gemmt!` gain 2% or less.
+- Columns of `A` 1024 and 2048 bytes apart, which the conflict rule packs
+  outside the range, run faster unpacked on the narrow tile at 32, 64 and
+  128 steps in all four types. At 3072 bytes and 128 steps the packed
+  driver is 3 to 8% faster for Float32, ComplexF32 and ComplexF64 at order
+  64, and at 4096 and 8192 bytes from 64 steps. No modulus of the stride
+  separates these cases, so the rule of the range is a least stride of
+  3072 bytes.
+- On the tree after, the `BySize` of the table meets the bounds against
+  the selection before with a workspace in every case of Float32 (36),
+  Float64 (56) and ComplexF32 (20), and without one in every case of
+  Float32, ComplexF32 and ComplexF64 (33). Five cells are outside in one
+  process of six and inside in the other five
+  ([tree after](#tree-after-of-the-triangle-route)).
+- A second set of processes on the same image
+  ([check](#check-of-the-triangle-route-in-other-processes)) confirms the
+  ends of the ranges and finds every bound met by the least time over the
+  processes. In single processes more cells show no gain of 2% with 8
+  callers: `gemmt!` UNT of Float64 at order 256 in one process of four with
+  a workspace and in one without, `syrk!` LN of Float32 at order 128 with
+  64 steps in one of four, and the padded `herk!` LN of ComplexF64 at order
+  48 without a workspace in one of four.
+- Eight of the rows that the change targets are inside the ranges and take
+  0.70 to 0.94 times the time before with 8 callers in every process; six
+  of them are then faster than MKL with 8 callers and all eight are at
+  most 5% slower with 16. Five target rows at order 64 are outside the
+  ranges and unchanged ([target rows](#target-rows-of-the-triangle-route)).
+- On the tree after a product of an order in the range with columns of
+  `A` 1024 or 2048 bytes apart takes 0.61 to 0.97 times the time before,
+  and one that packs from 3072 bytes 0.96 to 1.04 times.
+- The 272 cells of the guard grid have equal digests and workspace sizes
+  in both trees. Outside the ranges the geometric mean of the ratios is
+  0.999 to 1.001 per variant and count of callers; the two cells above
+  1.03 take 0.999 and 1.002 times the time before by the least of six
+  processes per tree.
+- The package image grows by 240,968 bytes, 181,552 of them with the
+  tile, and by 279,008 bytes with the three rules that followed the
+  timings. The load does not change. The first calls of the products on a
+  triangle with `Fast` and the profile take 3.2 to 3.7 s more per element
+  type, the compilation of one more tile of the unpacked driver; those
+  with `Fast()` do not change.
+
+### Method of the triangle route
+
+`triangle_route_fit.jl` times the products with `alpha = 1` and
+`beta = 0.5` for one element type in one process: one caller and 8 pinned
+callers, or 16 callers in a process with 16 threads, 60 rounds below order
+256 and 20 from it, in two passes of opposite variant order with new
+operands. The time of a variant in a process is the least over the passes
+of the time of the slowest caller; a digest of one output is recorded with
+it, and the digests of the variants of a case agree in every file. MKL
+runs in the same process. The variants are explicit algorithms:
+
+- `old`: the `BySize` of the profile with an empty range and the workspace
+  of its query, which selects by the thresholds and by the conflict rule.
+- `plain`: the same without a workspace: the unpacked driver with the tile
+  of the profile, the route of a call without a workspace.
+- `tile`: the same `BySize` with every order in the range, without a
+  workspace. On `b4f9d4d4` the route runs the tile of the profile.
+- `narrow`: a `BySize` whose unpacked tile is the narrow one, with every
+  order in the range, without a workspace, and `narrow+workspace` with the
+  workspace of its query.
+- `packed`: the packed algorithm of the profile.
+- `profile` and `profile+workspace`: the `BySize` of the table, without a
+  workspace and with the workspace of its query.
+
+Mode `orders` holds `syrk!` or `herk!` on both triangles with `k = n` at
+orders 24 to 512, on the lower triangle with `k` of 32, 64, 128, `n/4` and
+`3n` at nine orders and with the padded layout of `bench/matrix_callers.jl`
+at eight, `syr2k!` or `her2k!` and `gemmt!` with `op(B)` transposed at
+orders to 384, both on the upper triangle at five orders, and `gemmt!` with
+`op(B) = B`. Mode `strides` holds `syrk!` or `herk!` on the lower triangle
+with `A` in the first rows of a matrix whose columns are 1024, 2048, 3072,
+4096 and 8192 bytes apart, and 8 elements more, with 32, 64 and 128 steps.
+
+A range must meet these bounds on every measured case with an order in it
+(`triangle_route_summarize.py bounds`): with 8 callers at least 2% faster
+than the route before in every process; with one caller at most 2% slower
+by the least times over the processes, or 5% where 8 callers gain 10%;
+with 16 callers at most 3% slower. Its ends are measured orders. A cell
+that fails a bound in one process ran again in more processes. The fit on
+`b4f9d4d4` meets the bound of 8 callers in each of its two processes; on
+the tree after, single processes of six and of four show cells without
+that gain, which the sections on the tree after and on its check name, and
+each of these cells meets the bounds by the least time over its processes.
+
+The processes: 1 and 2 with 8 threads and 3 with 16 threads on `b4f9d4d4`
+for both modes; the repeats of the cells that failed a bound in one
+process (4 to 7 with 8 threads for `syrk!` of Float64 on the upper
+triangle at 96 and 240, 4 and 5 for the padded `herk!` of ComplexF32 at
+64, 8 to 10 with 16 threads for two cells of the complex types) and the
+strides of 3072 bytes (4 and 5 with 8 threads); the padded `herk!` of the
+complex types at 24, 32 and 48 on `f993c03d`, where `old`, `plain` and
+`narrow` run the same code (processes 11 and 12 with 8 threads and 13 with
+16, subdirectory `mapping`); and the tree after (subdirectory `after`).
+
+### Tiles and orders of the triangle route
+
+The time of `narrow` over that of `old`, by the least times over the
+processes, with 1, 8 and 16 callers, for `k = n` and dense operands on
+`b4f9d4d4`. The flags name the triangle, `op(A)` and, for `gemmt!`,
+`op(B)`.
+
+Float32:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.81 0.83 0.81 | 0.82 0.83 0.81 | 0.84 0.83 1.01 | 0.83 0.82 0.82 |  |  |  |
+| 32 | 0.79 0.79 0.80 | 0.73 0.72 0.75 | 0.77 0.79 0.81 | 0.78 0.79 0.82 |  |  |  |
+| 48 | 0.88 0.87 0.87 | 0.90 0.90 0.91 | 0.88 0.87 0.86 | 0.90 0.90 0.89 |  |  |  |
+| 64 | 0.89 0.89 0.91 | 0.87 0.87 0.88 | 0.95 0.89 0.84 | 0.92 0.90 0.81 | 0.91 0.85 0.85 | 0.91 0.90 0.72 | 0.95 0.94 0.86 |
+| 96 | 0.91 0.91 0.83 | 0.98 0.96 0.89 | 0.89 0.90 0.80 | 0.93 0.93 0.80 |  |  | 0.95 0.95 0.86 |
+| 120 | 0.93 0.92 0.86 | 1.00 1.01 0.90 | 0.88 0.91 0.83 | 0.89 0.91 0.83 |  |  |  |
+| 128 | 0.96 0.91 0.86 | 0.93 0.93 0.89 | 0.87 0.88 0.88 | 0.92 0.85 0.79 | 0.94 0.91 0.85 | 0.91 0.90 0.86 | 0.91 0.88 0.84 |
+| 136 | 0.89 0.93 0.83 | 0.94 0.97 0.91 | 0.90 0.90 0.83 | 0.87 0.95 0.86 |  |  |  |
+| 192 | 0.88 0.89 0.85 | 0.95 0.96 0.89 | 0.86 0.88 0.83 | 0.86 0.88 0.82 |  |  |  |
+| 200 | 0.87 0.90 0.84 | 1.02 0.96 0.90 | 0.83 0.86 0.83 | 0.85 0.87 0.82 | 0.88 0.92 0.87 | 0.90 0.92 0.87 | 0.91 0.93 0.88 |
+| 240 | 0.83 0.85 0.83 | 0.93 0.91 0.90 | 0.82 0.86 0.85 | 0.85 0.82 0.85 |  |  |  |
+| 256 | 0.93 0.95 0.72 | 0.85 0.84 0.61 | 1.03 0.98 0.79 | 0.97 0.92 0.78 | 0.93 0.91 0.72 | 0.90 0.87 0.71 | 0.81 0.82 0.71 |
+| 264 | 0.78 0.83 0.69 | 0.84 0.86 0.60 | 0.92 0.87 0.67 | 0.91 0.83 0.70 |  |  |  |
+| 288 | 0.88 0.88 0.66 | 0.82 0.81 0.55 | 0.97 0.93 0.73 | 0.85 0.89 0.74 |  |  | 0.82 0.80 0.66 |
+| 320 | 0.96 1.00 0.66 | 0.87 0.87 0.57 | 1.01 0.97 0.82 | 0.92 0.93 0.84 | 0.92 0.88 0.78 | 0.82 0.86 0.82 | 0.88 0.88 0.75 |
+| 352 | 0.95 0.95 0.65 | 0.86 0.83 0.59 | 0.98 0.94 0.83 | 1.05 0.92 0.85 |  |  |  |
+| 384 | 1.03 0.98 0.77 | 0.94 0.86 0.64 | 1.07 1.03 0.93 | 1.00 0.94 0.94 |  |  | 0.89 0.95 0.91 |
+| 480 | 1.13 1.04 0.91 | 1.03 0.89 0.73 |  |  |  |  |  |
+| 512 | 1.16 1.08 1.10 | 1.03 0.87 0.92 |  |  |  |  |  |
+
+Float64:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.78 0.78 0.80 | 0.81 0.82 0.84 | 0.83 0.82 0.84 | 0.82 0.85 0.83 |  |  |  |
+| 32 | 0.77 0.77 0.78 | 0.70 0.70 0.72 | 0.79 0.76 1.15 | 0.79 0.79 0.77 |  |  |  |
+| 48 | 0.81 0.83 0.81 | 0.87 0.87 0.95 | 0.86 1.21 0.65 | 0.86 0.87 0.75 |  |  |  |
+| 64 | 0.83 0.82 0.70 | 0.86 0.88 0.75 | 0.78 0.78 0.68 | 0.78 0.78 0.72 | 0.86 0.84 0.81 | 0.85 0.84 0.79 | 0.85 0.76 0.72 |
+| 96 | 0.89 0.82 0.75 | 0.98 0.98 0.93 | 0.83 0.78 0.77 | 0.79 0.82 0.73 |  |  | 0.78 0.79 0.69 |
+| 120 | 0.78 0.78 0.76 | 0.97 0.95 0.88 | 0.76 0.77 0.76 | 0.76 0.79 0.76 |  |  |  |
+| 128 | 0.79 0.76 0.59 | 0.75 0.78 0.57 | 0.78 0.81 0.61 | 0.76 0.79 0.55 | 0.76 0.78 0.58 | 0.77 0.79 0.56 | 0.72 0.78 0.48 |
+| 136 | 0.81 0.76 0.74 | 0.97 0.87 0.85 | 0.80 0.77 0.78 | 0.81 0.79 0.76 |  |  |  |
+| 192 | 0.74 0.77 0.79 | 0.99 0.91 0.90 | 0.78 0.81 0.80 | 0.80 0.81 0.83 |  |  |  |
+| 200 | 0.74 0.80 0.77 | 0.87 0.90 0.86 | 0.79 0.80 0.82 | 0.73 0.82 0.83 | 0.89 0.91 0.90 | 0.79 0.90 0.92 | 0.79 0.80 0.86 |
+| 240 | 0.72 0.82 0.81 | 0.96 0.93 0.83 | 0.80 0.83 0.81 | 0.82 0.83 0.82 |  |  |  |
+| 256 | 0.86 0.74 0.68 | 0.86 0.72 0.55 | 1.02 0.86 0.96 | 1.02 0.85 0.95 | 0.97 0.88 0.95 | 0.97 0.87 0.97 | 0.86 0.75 0.90 |
+| 264 | 0.84 0.74 0.60 | 0.78 0.71 0.51 | 0.91 0.76 0.90 | 0.89 0.80 0.89 |  |  |  |
+| 288 | 0.88 0.78 0.71 | 0.78 0.72 0.63 | 1.00 0.85 1.03 | 0.97 0.89 1.04 |  |  | 0.91 0.85 1.00 |
+| 320 | 0.92 0.77 0.84 | 0.88 0.76 0.74 | 1.04 0.92 1.13 | 1.02 0.98 1.12 | 1.01 1.00 1.14 | 0.98 1.01 1.16 | 0.93 0.87 1.09 |
+| 352 | 0.97 0.87 0.96 | 0.94 0.74 0.84 | 1.08 0.98 1.24 | 1.03 1.06 1.23 |  |  |  |
+| 384 | 0.98 0.91 1.03 | 0.95 0.77 0.94 | 1.10 1.16 1.32 | 1.12 1.12 1.25 |  |  | 1.07 1.07 1.19 |
+| 480 | 1.07 1.17 1.44 | 1.40 0.90 1.31 |  |  |  |  |  |
+| 512 | 1.59 1.42 1.72 | 1.54 1.39 1.40 |  |  |  |  |  |
+
+ComplexF32:
+
+| Order | herk LN | herk UN | her2k LN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.81 0.82 0.84 | 0.84 0.84 0.85 | 0.83 0.82 0.85 | 0.79 0.82 0.83 |  |  |  |  |
+| 32 | 0.82 0.82 0.81 | 0.80 0.79 0.77 | 0.81 0.81 0.69 | 0.81 0.82 0.78 |  |  |  |  |
+| 48 | 0.87 0.89 0.84 | 0.94 0.92 0.88 | 0.85 0.86 0.82 | 0.86 0.86 0.81 |  |  |  |  |
+| 64 | 0.87 0.85 0.82 | 0.87 0.87 0.86 | 0.85 0.85 0.84 | 0.91 0.84 0.82 | 0.82 0.88 0.86 | 0.85 0.87 0.86 | 0.84 0.80 0.81 | 0.89 0.85 0.82 |
+| 96 | 0.93 0.98 0.93 | 0.94 0.98 0.92 | 0.95 0.99 0.99 | 0.94 1.00 0.96 |  |  | 0.87 0.91 0.86 |  |
+| 120 | 0.86 0.89 0.81 | 0.90 0.96 0.85 | 0.86 0.93 0.83 | 0.85 0.92 0.75 |  |  |  |  |
+| 128 | 0.98 1.02 0.85 | 0.93 0.99 0.81 | 0.98 1.07 0.86 | 0.99 1.06 0.80 | 0.96 1.05 0.84 | 0.92 1.04 0.79 | 0.90 0.96 0.75 | 1.00 1.06 0.80 |
+| 136 | 0.87 0.90 0.74 | 0.91 0.98 0.78 | 0.90 0.99 0.78 | 0.91 0.98 0.73 |  |  |  |  |
+| 192 | 1.06 1.08 0.85 | 0.98 1.06 0.76 | 0.92 1.10 0.91 | 0.92 1.06 0.93 |  |  |  |  |
+| 200 | 1.00 1.02 0.76 | 0.88 1.04 0.71 | 1.03 1.05 0.87 | 0.86 1.01 0.89 | 0.97 1.06 0.88 | 1.05 1.02 0.89 | 0.95 0.95 0.82 | 0.92 1.00 0.91 |
+| 240 | 0.96 1.10 0.88 | 0.98 1.06 0.76 | 1.16 1.17 1.17 | 1.07 1.13 1.19 |  |  |  |  |
+| 256 | 1.11 1.15 1.07 | 0.97 1.06 0.94 | 1.28 1.24 1.37 | 1.13 1.20 1.36 | 1.40 1.24 1.32 | 1.29 1.24 1.36 | 1.09 1.14 1.30 |  |
+| 264 | 0.96 1.07 0.89 | 0.96 1.06 0.79 | 1.22 1.10 1.19 | 1.23 1.10 1.15 |  |  |  |  |
+| 288 | 1.15 1.17 1.05 | 1.12 1.07 0.92 | 1.33 1.23 1.42 | 1.33 1.25 1.42 |  |  | 1.25 1.19 1.30 |  |
+| 320 | 1.08 1.17 1.16 | 1.12 1.03 1.00 | 1.40 1.34 1.55 | 1.40 1.41 1.59 | 1.31 1.27 1.45 | 1.32 1.31 1.44 | 1.27 1.29 1.44 |  |
+| 352 | 1.26 1.17 1.37 | 1.16 1.05 1.12 | 1.46 1.40 1.64 | 1.44 1.48 1.65 |  |  |  |  |
+| 384 | 1.39 1.29 1.45 | 1.16 1.13 1.22 | 1.57 1.55 1.74 | 1.55 1.59 1.73 |  |  | 1.38 1.42 1.56 |  |
+| 480 | 1.44 1.64 1.95 | 1.57 1.31 1.68 |  |  |  |  |  |  |
+| 512 | 1.98 2.11 2.30 | 2.23 1.89 1.95 |  |  |  |  |  |  |
+
+ComplexF64:
+
+| Order | her2k LN | herk LN | herk UN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.80 0.80 0.79 | 0.75 0.83 0.80 | 0.81 0.81 0.81 | 0.81 0.81 0.79 |  |  |  |  |
+| 32 | 0.76 0.75 0.73 | 0.81 0.78 0.77 | 0.72 0.71 0.67 | 0.77 0.77 0.75 |  |  |  |  |
+| 48 | 0.89 0.84 0.83 | 0.79 0.85 0.85 | 0.87 0.88 0.90 | 0.84 0.79 0.83 |  |  |  |  |
+| 64 | 0.85 0.85 0.85 | 0.84 0.83 0.82 | 0.80 0.80 0.79 | 0.80 0.84 0.82 | 0.75 0.81 0.83 | 0.76 0.81 0.78 | 0.78 0.81 0.75 | 0.82 0.85 0.83 |
+| 96 | 0.94 0.97 0.95 | 0.85 0.93 0.95 | 1.02 0.98 0.96 | 0.93 0.98 0.95 |  |  | 0.92 0.87 0.92 |  |
+| 120 | 0.94 0.97 0.97 | 0.95 0.97 0.97 | 0.91 1.01 1.02 | 0.82 0.98 0.99 |  |  |  |  |
+| 128 | 1.04 1.06 0.88 | 0.95 0.98 0.77 | 0.90 0.92 0.71 | 1.00 0.98 0.89 | 0.98 0.99 0.85 | 0.97 0.93 0.88 | 0.92 0.86 0.80 | 1.01 0.99 0.88 |
+| 136 | 1.04 1.03 0.87 | 1.08 0.96 0.76 | 0.95 0.96 0.73 | 0.99 0.97 0.93 |  |  |  |  |
+| 192 | 1.13 1.19 1.37 | 1.15 1.04 0.94 | 1.07 0.97 0.86 | 1.36 1.23 1.46 |  |  |  |  |
+| 200 | 1.13 1.19 1.48 | 1.16 1.04 1.04 | 1.04 0.95 0.95 | 1.31 1.29 1.52 | 1.28 1.17 1.49 | 1.29 1.28 1.52 | 1.24 1.13 1.26 | 1.31 1.26 1.54 |
+| 240 | 1.42 1.52 1.95 | 1.19 1.26 1.52 | 1.38 1.07 1.35 | 1.42 1.69 1.90 |  |  |  |  |
+| 256 | 2.16 2.01 2.12 | 1.85 1.58 1.86 | 1.84 1.44 1.66 | 2.29 2.01 2.16 | 2.16 2.02 2.12 | 2.06 2.07 2.06 | 2.14 1.82 1.94 |  |
+| 264 | 1.69 1.64 1.89 | 1.51 1.07 1.62 | 1.42 1.02 1.30 | 1.74 1.63 1.87 |  |  |  |  |
+| 288 | 1.82 1.79 2.15 | 1.62 1.41 1.76 | 1.30 1.19 1.64 | 1.71 1.79 2.16 |  |  | 1.63 1.65 1.95 |  |
+| 320 | 1.90 1.92 2.34 | 1.41 1.51 1.96 | 1.69 1.33 1.85 | 1.89 1.87 2.33 | 1.91 1.82 2.17 | 1.90 1.79 2.20 | 1.83 1.62 2.11 |  |
+| 352 | 1.90 2.01 2.53 | 1.83 1.66 2.28 | 1.64 1.46 2.13 | 1.88 2.04 2.54 |  |  |  |  |
+| 384 | 2.01 2.15 2.69 | 1.90 1.78 2.41 | 1.86 1.53 2.32 | 2.09 2.11 2.66 |  |  | 1.87 1.95 2.52 |  |
+| 480 |  | 2.20 2.31 3.44 | 2.13 2.05 3.39 |  |  |  |  |  |
+| 512 |  | 2.66 2.66 3.69 | 2.60 2.51 3.68 |  |  |  |  |  |
+
+The time of `tile` over that of `old`, the route with the tile of the
+profile against the selection by the thresholds:
+
+Float32:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.95 0.98 0.96 | 0.96 0.97 0.95 | 1.01 0.98 0.97 | 0.97 0.94 0.95 |  |  |  |
+| 32 | 0.99 0.98 0.99 | 1.01 0.99 0.98 | 0.97 0.98 0.99 | 0.96 0.97 0.97 |  |  |  |
+| 48 | 0.98 1.00 1.00 | 1.00 0.98 0.98 | 1.00 0.98 0.98 | 0.98 0.99 1.00 |  |  |  |
+| 64 | 1.01 1.00 1.02 | 1.00 0.99 0.99 | 1.00 0.98 1.01 | 1.00 0.97 1.08 | 1.01 0.95 1.01 | 1.01 0.99 0.84 | 0.99 1.01 0.97 |
+| 96 | 1.00 1.00 1.00 | 1.00 1.00 0.95 | 1.00 0.98 1.01 | 1.01 1.03 0.97 |  |  | 1.01 1.01 1.03 |
+| 120 | 1.00 1.00 1.03 | 1.00 1.00 1.00 | 1.00 1.01 1.00 | 1.01 1.01 1.00 |  |  |  |
+| 128 | 1.06 1.00 1.00 | 1.00 1.00 1.02 | 1.00 1.00 1.00 | 1.06 0.99 0.97 | 1.03 1.01 1.03 | 1.00 1.00 0.97 | 1.04 1.00 1.01 |
+| 136 | 0.99 1.00 0.98 | 1.00 1.00 1.00 | 1.06 1.00 1.00 | 1.00 1.05 1.00 |  |  |  |
+| 192 | 1.00 1.00 1.00 | 1.00 1.00 1.00 | 1.01 1.01 1.00 | 1.00 1.00 1.00 |  |  |  |
+| 200 | 0.99 0.99 1.00 | 1.00 0.99 1.00 | 1.02 1.00 0.99 | 1.01 0.99 1.00 | 1.01 0.99 1.00 | 0.99 1.01 1.00 | 1.01 0.99 1.00 |
+| 240 | 0.98 0.99 0.99 | 1.00 1.00 0.99 | 0.99 1.01 0.99 | 1.00 1.01 0.99 |  |  |  |
+| 256 | 1.15 1.10 0.87 | 0.92 0.92 0.70 | 1.19 1.12 0.92 | 1.15 1.07 0.91 | 1.00 0.99 0.80 | 0.99 0.91 0.77 | 0.93 0.93 0.79 |
+| 264 | 1.03 0.95 0.78 | 0.94 0.91 0.68 | 1.07 0.99 0.74 | 1.06 0.95 0.76 |  |  |  |
+| 288 | 1.08 1.03 0.78 | 0.93 0.88 0.63 | 1.14 1.06 0.82 | 1.12 1.02 0.80 |  |  | 0.92 0.90 0.74 |
+| 320 | 1.16 1.13 0.78 | 0.95 0.95 0.64 | 1.18 1.09 0.91 | 1.19 1.05 0.89 | 1.04 0.96 0.83 | 1.04 0.90 0.86 | 1.02 0.96 0.80 |
+| 352 | 1.15 1.07 0.75 | 0.94 0.89 0.65 | 1.13 1.06 0.90 | 1.12 1.01 0.92 |  |  |  |
+| 384 | 1.23 1.12 0.86 | 1.00 0.91 0.70 | 1.27 1.12 1.04 | 1.22 1.12 1.03 |  |  | 1.07 1.01 0.96 |
+| 480 | 1.30 1.12 1.05 | 1.07 0.93 0.82 |  |  |  |  |  |
+| 512 | 1.29 1.15 1.29 | 1.05 0.90 0.99 |  |  |  |  |  |
+
+Float64:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.93 0.95 0.96 | 0.95 0.96 1.78 | 1.00 0.99 0.97 | 1.00 1.05 0.97 |  |  |  |
+| 32 | 0.99 0.99 0.98 | 0.98 0.97 0.98 | 1.01 0.98 0.99 | 0.99 0.98 0.98 |  |  |  |
+| 48 | 0.99 1.01 1.31 | 0.99 0.99 0.98 | 1.00 1.33 0.87 | 0.99 0.97 0.98 |  |  |  |
+| 64 | 0.98 0.98 0.93 | 0.99 0.99 0.92 | 0.97 0.98 0.99 | 0.98 0.98 1.03 | 1.04 1.00 1.02 | 1.00 0.98 1.00 | 1.00 0.99 1.03 |
+| 96 | 1.07 1.00 0.94 | 1.01 0.99 1.03 | 1.02 1.00 1.00 | 0.96 1.03 1.03 |  |  | 1.00 1.00 0.93 |
+| 120 | 1.00 1.00 1.06 | 1.02 1.00 0.99 | 1.01 1.01 1.00 | 1.00 1.00 1.00 |  |  |  |
+| 128 | 1.04 1.01 0.79 | 0.88 0.89 0.69 | 1.03 1.05 0.79 | 1.03 1.03 0.71 | 0.89 0.91 0.70 | 0.90 0.89 0.69 | 0.95 0.99 0.64 |
+| 136 | 1.06 1.01 1.00 | 1.08 0.99 0.99 | 1.05 1.00 1.00 | 1.06 1.00 0.99 |  |  |  |
+| 192 | 1.00 1.00 0.98 | 1.01 1.01 1.00 | 1.00 1.00 1.01 | 1.00 1.00 1.01 |  |  |  |
+| 200 | 0.95 1.01 0.98 | 0.98 1.03 0.97 | 1.00 0.99 1.01 | 0.93 1.01 1.02 | 0.99 1.00 1.01 | 0.98 1.00 0.99 | 1.00 0.98 0.97 |
+| 240 | 0.99 1.00 0.96 | 0.95 1.00 0.95 | 0.97 1.00 1.02 | 1.01 1.00 1.01 |  |  |  |
+| 256 | 0.94 0.92 0.85 | 0.90 0.77 0.61 | 1.21 1.04 1.17 | 1.23 1.03 1.18 | 1.09 0.95 1.09 | 1.06 0.95 1.12 | 1.02 0.86 1.04 |
+| 264 | 0.99 0.87 0.68 | 0.78 0.75 0.57 | 1.12 0.92 1.06 | 1.12 0.92 1.01 |  |  |  |
+| 288 | 1.08 0.94 0.87 | 0.83 0.76 0.74 | 1.18 0.96 1.23 | 1.17 1.02 1.23 |  |  | 1.08 0.95 1.09 |
+| 320 | 1.11 0.94 0.97 | 0.85 0.70 0.84 | 1.27 1.13 1.34 | 1.26 1.08 1.32 | 1.07 1.07 1.27 | 1.06 1.07 1.28 | 1.12 1.03 1.23 |
+| 352 | 1.08 0.94 1.13 | 0.96 0.76 0.91 | 1.30 1.19 1.43 | 1.33 1.24 1.42 |  |  |  |
+| 384 | 1.23 1.02 1.20 | 0.93 0.77 0.98 | 1.31 1.31 1.52 | 1.34 1.32 1.43 |  |  | 1.24 1.20 1.37 |
+| 480 | 1.41 1.23 1.57 | 1.29 0.89 1.47 |  |  |  |  |  |
+| 512 | 1.74 1.67 2.20 | 1.36 1.51 1.92 |  |  |  |  |  |
+
+ComplexF32:
+
+| Order | herk LN | herk UN | her2k LN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.98 0.98 0.99 | 0.98 0.98 0.99 | 1.00 0.98 0.99 | 0.97 0.97 0.97 |  |  |  |  |
+| 32 | 0.98 0.99 0.99 | 0.99 1.00 0.99 | 0.99 0.99 0.99 | 0.99 0.99 0.99 |  |  |  |  |
+| 48 | 0.99 0.99 1.00 | 1.02 1.00 1.00 | 0.99 1.00 1.00 | 1.00 1.00 0.99 |  |  |  |  |
+| 64 | 1.00 0.99 1.00 | 1.01 0.99 1.00 | 0.99 0.99 0.99 | 1.01 1.00 1.00 | 0.95 1.00 1.01 | 1.00 0.99 1.00 | 1.00 1.00 1.00 | 1.05 0.96 0.99 |
+| 96 | 1.07 1.11 1.10 | 1.01 1.04 1.00 | 1.08 1.14 1.14 | 1.07 1.13 1.12 |  |  | 1.01 1.09 1.03 |  |
+| 120 | 0.96 1.01 0.94 | 0.97 1.00 0.90 | 0.99 1.04 0.94 | 0.98 1.04 0.85 |  |  |  |  |
+| 128 | 1.09 1.13 0.98 | 1.04 1.07 0.90 | 1.10 1.18 0.98 | 1.10 1.16 0.91 | 1.07 1.11 0.91 | 1.06 1.10 0.85 | 1.04 1.12 0.86 | 1.12 1.17 0.91 |
+| 136 | 0.96 1.00 0.85 | 0.99 1.03 0.84 | 1.00 1.08 0.87 | 1.01 1.06 0.81 |  |  |  |  |
+| 192 | 1.11 1.11 0.91 | 1.04 1.01 0.75 | 1.00 1.14 0.94 | 1.12 1.09 0.97 |  |  |  |  |
+| 200 | 1.08 1.04 0.81 | 0.95 1.01 0.73 | 1.07 1.06 0.90 | 1.05 1.00 0.92 | 1.05 1.03 0.88 | 1.04 0.98 0.92 | 0.98 0.97 0.84 | 1.04 1.01 0.92 |
+| 240 | 1.24 1.15 0.88 | 1.06 0.94 0.73 | 1.07 1.17 1.21 | 1.07 1.12 1.23 |  |  |  |  |
+| 256 | 1.19 1.05 1.11 | 0.96 1.01 0.89 | 1.28 1.19 1.43 | 1.12 1.24 1.49 | 1.09 1.18 1.33 | 1.22 1.14 1.43 | 1.25 1.15 1.29 |  |
+| 264 | 1.02 1.08 0.91 | 0.95 0.98 0.78 | 1.20 1.09 1.25 | 1.08 1.10 1.21 |  |  |  |  |
+| 288 | 1.20 1.14 1.05 | 1.05 0.98 0.91 | 1.23 1.15 1.44 | 1.39 1.20 1.44 |  |  | 1.24 1.17 1.28 |  |
+| 320 | 1.08 1.12 1.18 | 1.08 0.95 1.01 | 1.26 1.23 1.56 | 1.33 1.23 1.61 | 1.18 1.17 1.46 | 1.34 1.21 1.47 | 1.25 1.18 1.40 |  |
+| 352 | 1.30 1.15 1.35 | 1.10 0.97 1.14 | 1.29 1.37 1.69 | 1.34 1.38 1.68 |  |  |  |  |
+| 384 | 1.13 1.20 1.43 | 1.03 0.99 1.22 | 1.39 1.47 1.79 | 1.45 1.51 1.77 |  |  | 1.31 1.40 1.53 |  |
+| 480 | 1.37 1.47 1.93 | 1.30 1.13 1.63 |  |  |  |  |  |  |
+| 512 | 1.77 1.83 2.37 | 1.94 1.62 1.99 |  |  |  |  |  |  |
+
+ComplexF64:
+
+| Order | her2k LN | herk LN | herk UN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 1.04 0.99 0.99 | 0.94 1.02 0.99 | 0.98 0.99 0.98 | 0.97 0.98 1.00 |  |  |  |  |
+| 32 | 1.00 0.99 0.97 | 0.99 1.00 1.00 | 1.00 0.99 0.96 | 0.97 1.00 0.99 |  |  |  |  |
+| 48 | 1.06 1.00 1.00 | 0.94 1.00 0.97 | 0.99 1.00 1.03 | 1.00 1.00 1.00 |  |  |  |  |
+| 64 | 0.92 0.97 0.97 | 0.97 0.96 0.93 | 0.92 0.92 0.85 | 0.94 0.97 0.98 | 0.88 0.93 0.94 | 0.89 0.92 0.96 | 0.91 0.94 0.89 | 0.95 0.97 0.96 |
+| 96 | 1.02 1.00 1.00 | 1.00 1.00 1.00 | 1.04 1.00 1.00 | 1.02 1.00 1.02 |  |  | 1.01 1.00 0.99 |  |
+| 120 | 1.00 1.00 1.00 | 1.02 1.00 1.00 | 0.95 1.00 1.00 | 1.02 1.00 1.00 |  |  |  |  |
+| 128 | 0.99 1.08 0.89 | 0.98 1.01 0.78 | 0.95 0.95 0.70 | 1.04 0.99 0.92 | 0.99 1.03 0.85 | 0.99 0.94 0.88 | 0.99 0.90 0.81 | 1.03 0.98 0.88 |
+| 136 | 1.04 1.02 0.86 | 1.02 0.99 0.79 | 0.95 0.93 0.72 | 0.88 0.95 0.86 |  |  |  |  |
+| 192 | 1.22 1.13 1.44 | 1.08 1.01 0.93 | 0.99 0.93 0.84 | 1.21 1.15 1.48 |  |  |  |  |
+| 200 | 1.16 1.13 1.50 | 0.98 0.96 1.03 | 0.99 0.91 0.96 | 1.12 1.23 1.56 | 1.20 1.11 1.50 | 1.17 1.16 1.54 | 1.24 1.05 1.20 | 1.22 1.21 1.55 |
+| 240 | 1.48 1.50 1.96 | 1.37 1.12 1.44 | 1.00 1.01 1.34 | 1.50 1.58 1.95 |  |  |  |  |
+| 256 | 1.91 1.83 2.21 | 1.34 1.45 1.76 | 1.64 1.33 1.52 | 1.96 1.83 2.24 | 1.92 1.84 2.09 | 1.97 1.85 2.04 | 2.05 1.66 1.97 |  |
+| 264 | 1.57 1.50 1.93 | 1.38 1.09 1.57 | 1.30 0.92 1.33 | 1.55 1.47 1.91 |  |  |  |  |
+| 288 | 1.60 1.64 2.14 | 1.28 1.22 1.79 | 1.41 1.05 1.61 | 1.69 1.61 2.17 |  |  | 1.57 1.46 1.95 |  |
+| 320 | 1.69 1.70 2.31 | 1.60 1.36 1.97 | 1.50 1.20 1.86 | 1.66 1.69 2.30 | 1.71 1.65 2.16 | 1.71 1.63 2.20 | 1.54 1.56 2.08 |  |
+| 352 | 1.68 1.82 2.48 | 1.55 1.49 2.16 | 1.41 1.29 2.04 | 1.65 1.75 2.49 |  |  |  |  |
+| 384 | 1.74 1.91 2.63 | 1.83 1.58 2.35 | 1.59 1.38 2.20 | 1.75 1.84 2.63 |  |  | 1.94 1.76 2.44 |  |
+| 480 |  | 2.17 2.01 3.32 | 1.84 1.78 3.03 |  |  |  |  |  |
+| 512 |  | 2.23 2.40 3.75 | 2.32 2.27 3.53 |  |  |  |  |  |
+
+The time of `narrow` over that of `tile`, the two tiles on the same
+route without a workspace:
+
+Float32:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.85 0.84 0.85 | 0.86 0.85 0.85 | 0.84 0.85 1.04 | 0.85 0.87 0.86 |  |  |  |
+| 32 | 0.80 0.80 0.81 | 0.73 0.73 0.77 | 0.79 0.80 0.82 | 0.82 0.82 0.84 |  |  |  |
+| 48 | 0.89 0.88 0.87 | 0.90 0.91 0.93 | 0.88 0.89 0.88 | 0.91 0.91 0.88 |  |  |  |
+| 64 | 0.88 0.90 0.90 | 0.87 0.87 0.89 | 0.94 0.91 0.83 | 0.93 0.93 0.75 | 0.91 0.89 0.84 | 0.89 0.91 0.86 | 0.95 0.94 0.88 |
+| 96 | 0.90 0.91 0.84 | 0.98 0.97 0.94 | 0.89 0.92 0.80 | 0.92 0.90 0.82 |  |  | 0.94 0.94 0.83 |
+| 120 | 0.92 0.92 0.84 | 1.00 1.00 0.90 | 0.88 0.91 0.83 | 0.88 0.91 0.84 |  |  |  |
+| 128 | 0.91 0.90 0.86 | 0.93 0.93 0.87 | 0.88 0.88 0.87 | 0.87 0.86 0.82 | 0.91 0.90 0.82 | 0.91 0.90 0.89 | 0.87 0.88 0.83 |
+| 136 | 0.90 0.92 0.85 | 0.94 0.97 0.92 | 0.85 0.90 0.83 | 0.88 0.91 0.86 |  |  |  |
+| 192 | 0.88 0.89 0.85 | 0.95 0.96 0.89 | 0.85 0.87 0.83 | 0.86 0.88 0.82 |  |  |  |
+| 200 | 0.87 0.91 0.84 | 1.01 0.97 0.90 | 0.82 0.86 0.84 | 0.85 0.87 0.82 | 0.88 0.93 0.87 | 0.91 0.91 0.88 | 0.90 0.94 0.88 |
+| 240 | 0.85 0.86 0.83 | 0.93 0.92 0.91 | 0.83 0.86 0.85 | 0.85 0.81 0.86 |  |  |  |
+| 256 | 0.81 0.86 0.84 | 0.92 0.91 0.87 | 0.87 0.87 0.85 | 0.84 0.86 0.85 | 0.92 0.92 0.91 | 0.91 0.96 0.92 | 0.87 0.88 0.89 |
+| 264 | 0.76 0.87 0.88 | 0.89 0.94 0.89 | 0.86 0.87 0.89 | 0.86 0.88 0.92 |  |  |  |
+| 288 | 0.82 0.85 0.85 | 0.88 0.92 0.87 | 0.85 0.88 0.88 | 0.76 0.88 0.92 |  |  | 0.89 0.89 0.89 |
+| 320 | 0.82 0.89 0.85 | 0.91 0.92 0.89 | 0.86 0.89 0.90 | 0.77 0.88 0.93 | 0.89 0.92 0.94 | 0.79 0.95 0.96 | 0.87 0.91 0.94 |
+| 352 | 0.83 0.89 0.87 | 0.91 0.93 0.90 | 0.86 0.89 0.92 | 0.93 0.91 0.93 |  |  |  |
+| 384 | 0.84 0.88 0.89 | 0.93 0.94 0.92 | 0.84 0.92 0.89 | 0.82 0.85 0.91 |  |  | 0.83 0.94 0.95 |
+| 480 | 0.87 0.92 0.86 | 0.96 0.96 0.88 |  |  |  |  |  |
+| 512 | 0.90 0.94 0.86 | 0.98 0.97 0.94 |  |  |  |  |  |
+
+Float64:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.85 0.82 0.84 | 0.85 0.85 0.47 | 0.83 0.83 0.87 | 0.82 0.81 0.85 |  |  |  |
+| 32 | 0.78 0.78 0.80 | 0.71 0.72 0.73 | 0.78 0.78 1.16 | 0.80 0.80 0.79 |  |  |  |
+| 48 | 0.81 0.82 0.62 | 0.88 0.87 0.96 | 0.86 0.91 0.75 | 0.87 0.90 0.76 |  |  |  |
+| 64 | 0.85 0.84 0.75 | 0.88 0.89 0.82 | 0.81 0.80 0.69 | 0.80 0.80 0.70 | 0.82 0.84 0.80 | 0.86 0.86 0.79 | 0.85 0.77 0.71 |
+| 96 | 0.83 0.82 0.80 | 0.97 1.00 0.91 | 0.82 0.78 0.77 | 0.82 0.80 0.71 |  |  | 0.78 0.78 0.74 |
+| 120 | 0.78 0.78 0.72 | 0.95 0.95 0.89 | 0.75 0.77 0.76 | 0.76 0.79 0.76 |  |  |  |
+| 128 | 0.76 0.75 0.75 | 0.85 0.87 0.82 | 0.76 0.76 0.78 | 0.74 0.77 0.77 | 0.86 0.86 0.82 | 0.86 0.89 0.81 | 0.75 0.78 0.75 |
+| 136 | 0.76 0.75 0.74 | 0.90 0.88 0.85 | 0.76 0.77 0.78 | 0.77 0.79 0.77 |  |  |  |
+| 192 | 0.74 0.77 0.80 | 0.98 0.91 0.90 | 0.78 0.81 0.80 | 0.80 0.81 0.82 |  |  |  |
+| 200 | 0.78 0.80 0.79 | 0.89 0.88 0.89 | 0.79 0.80 0.81 | 0.78 0.82 0.82 | 0.89 0.91 0.89 | 0.81 0.91 0.93 | 0.78 0.81 0.88 |
+| 240 | 0.73 0.82 0.84 | 1.01 0.94 0.88 | 0.82 0.83 0.80 | 0.82 0.83 0.81 |  |  |  |
+| 256 | 0.91 0.81 0.79 | 0.95 0.94 0.91 | 0.84 0.83 0.82 | 0.82 0.83 0.81 | 0.89 0.93 0.87 | 0.92 0.91 0.86 | 0.85 0.88 0.87 |
+| 264 | 0.85 0.85 0.88 | 1.00 0.96 0.89 | 0.81 0.83 0.85 | 0.79 0.87 0.88 |  |  |  |
+| 288 | 0.81 0.83 0.82 | 0.94 0.96 0.85 | 0.84 0.88 0.83 | 0.83 0.87 0.85 |  |  | 0.84 0.89 0.91 |
+| 320 | 0.83 0.83 0.86 | 1.04 1.08 0.87 | 0.82 0.81 0.85 | 0.81 0.91 0.85 | 0.94 0.93 0.90 | 0.93 0.95 0.90 | 0.84 0.85 0.88 |
+| 352 | 0.90 0.93 0.85 | 0.98 0.98 0.93 | 0.83 0.82 0.87 | 0.78 0.86 0.87 |  |  |  |
+| 384 | 0.79 0.89 0.85 | 1.02 0.99 0.96 | 0.84 0.88 0.87 | 0.83 0.85 0.87 |  |  | 0.87 0.89 0.87 |
+| 480 | 0.76 0.95 0.92 | 1.09 1.01 0.89 |  |  |  |  |  |
+| 512 | 0.92 0.85 0.78 | 1.13 0.92 0.73 |  |  |  |  |  |
+
+ComplexF32:
+
+| Order | herk LN | herk UN | her2k LN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.82 0.83 0.85 | 0.85 0.85 0.86 | 0.83 0.84 0.86 | 0.81 0.84 0.85 |  |  |  |  |
+| 32 | 0.84 0.83 0.82 | 0.81 0.79 0.78 | 0.82 0.82 0.69 | 0.82 0.83 0.79 |  |  |  |  |
+| 48 | 0.88 0.89 0.84 | 0.92 0.93 0.88 | 0.86 0.86 0.82 | 0.86 0.86 0.82 |  |  |  |  |
+| 64 | 0.87 0.85 0.83 | 0.86 0.87 0.86 | 0.85 0.85 0.85 | 0.90 0.85 0.82 | 0.87 0.88 0.85 | 0.85 0.88 0.86 | 0.85 0.80 0.81 | 0.85 0.88 0.82 |
+| 96 | 0.86 0.88 0.85 | 0.94 0.95 0.92 | 0.88 0.88 0.87 | 0.88 0.88 0.86 |  |  | 0.86 0.84 0.84 |  |
+| 120 | 0.89 0.89 0.86 | 0.93 0.96 0.94 | 0.87 0.89 0.88 | 0.87 0.89 0.89 |  |  |  |  |
+| 128 | 0.90 0.90 0.87 | 0.89 0.92 0.90 | 0.89 0.91 0.88 | 0.90 0.92 0.88 | 0.90 0.94 0.93 | 0.86 0.94 0.93 | 0.87 0.86 0.87 | 0.89 0.91 0.89 |
+| 136 | 0.91 0.90 0.87 | 0.92 0.95 0.93 | 0.90 0.92 0.90 | 0.91 0.93 0.90 |  |  |  |  |
+| 192 | 0.96 0.97 0.93 | 0.94 1.06 1.01 | 0.92 0.96 0.96 | 0.82 0.98 0.96 |  |  |  |  |
+| 200 | 0.92 0.98 0.93 | 0.92 1.03 0.97 | 0.96 0.99 0.97 | 0.82 1.01 0.97 | 0.92 1.03 1.00 | 1.01 1.04 0.97 | 0.97 0.98 0.98 | 0.88 1.00 0.99 |
+| 240 | 0.77 0.96 1.00 | 0.92 1.13 1.05 | 1.08 0.99 0.97 | 1.00 1.01 0.97 |  |  |  |  |
+| 256 | 0.93 1.09 0.97 | 1.01 1.05 1.06 | 1.00 1.04 0.96 | 1.00 0.97 0.92 | 1.29 1.06 0.99 | 1.06 1.08 0.95 | 0.88 0.99 1.01 |  |
+| 264 | 0.94 0.99 0.98 | 1.01 1.08 1.01 | 1.02 1.01 0.95 | 1.14 1.01 0.95 |  |  |  |  |
+| 288 | 0.96 1.02 1.01 | 1.06 1.10 1.01 | 1.09 1.07 0.98 | 0.96 1.05 0.99 |  |  | 1.01 1.02 1.02 |  |
+| 320 | 1.00 1.04 0.98 | 1.04 1.08 0.99 | 1.11 1.09 0.99 | 1.05 1.15 0.99 | 1.11 1.09 0.99 | 0.99 1.08 0.98 | 1.01 1.09 1.03 |  |
+| 352 | 0.97 1.02 1.01 | 1.05 1.09 0.99 | 1.13 1.02 0.97 | 1.08 1.07 0.98 |  |  |  |  |
+| 384 | 1.23 1.07 1.01 | 1.13 1.14 0.99 | 1.13 1.06 0.97 | 1.07 1.05 0.98 |  |  | 1.06 1.01 1.02 |  |
+| 480 | 1.05 1.11 1.01 | 1.21 1.15 1.03 |  |  |  |  |  |  |
+| 512 | 1.12 1.15 0.97 | 1.15 1.17 0.98 |  |  |  |  |  |  |
+
+ComplexF64:
+
+| Order | her2k LN | herk LN | herk UN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.77 0.81 0.80 | 0.79 0.82 0.81 | 0.82 0.82 0.83 | 0.83 0.82 0.79 |  |  |  |  |
+| 32 | 0.76 0.76 0.75 | 0.82 0.78 0.76 | 0.72 0.72 0.69 | 0.79 0.77 0.76 |  |  |  |  |
+| 48 | 0.85 0.85 0.83 | 0.84 0.85 0.88 | 0.88 0.88 0.88 | 0.83 0.79 0.83 |  |  |  |  |
+| 64 | 0.92 0.88 0.89 | 0.86 0.87 0.88 | 0.87 0.88 0.92 | 0.85 0.87 0.84 | 0.85 0.88 0.89 | 0.85 0.87 0.81 | 0.85 0.86 0.84 | 0.87 0.88 0.86 |
+| 96 | 0.92 0.97 0.95 | 0.86 0.93 0.95 | 0.98 0.98 0.96 | 0.91 0.97 0.93 |  |  | 0.91 0.87 0.93 |  |
+| 120 | 0.94 0.97 0.97 | 0.93 0.97 0.97 | 0.96 1.01 1.02 | 0.80 0.99 0.99 |  |  |  |  |
+| 128 | 1.05 0.99 0.99 | 0.96 0.97 0.99 | 0.94 0.97 1.01 | 0.97 0.99 0.97 | 0.99 0.97 1.00 | 0.97 0.99 1.00 | 0.94 0.96 0.99 | 0.98 1.01 1.01 |
+| 136 | 1.00 1.01 1.02 | 1.06 0.97 0.96 | 1.00 1.03 1.01 | 1.12 1.02 1.08 |  |  |  |  |
+| 192 | 0.93 1.06 0.95 | 1.06 1.03 1.01 | 1.08 1.04 1.02 | 1.13 1.07 0.99 |  |  |  |  |
+| 200 | 0.97 1.05 0.99 | 1.19 1.08 1.00 | 1.06 1.04 1.00 | 1.17 1.05 0.98 | 1.07 1.05 0.99 | 1.11 1.10 0.99 | 1.00 1.08 1.05 | 1.07 1.05 1.00 |
+| 240 | 0.96 1.01 0.99 | 0.87 1.12 1.06 | 1.38 1.06 1.01 | 0.95 1.07 0.98 |  |  |  |  |
+| 256 | 1.13 1.10 0.96 | 1.38 1.09 1.06 | 1.13 1.09 1.09 | 1.17 1.10 0.96 | 1.13 1.10 1.02 | 1.04 1.12 1.01 | 1.05 1.09 0.99 |  |
+| 264 | 1.07 1.09 0.98 | 1.09 0.99 1.03 | 1.09 1.11 0.98 | 1.13 1.11 0.98 |  |  |  |  |
+| 288 | 1.14 1.09 1.01 | 1.26 1.15 0.99 | 0.92 1.13 1.02 | 1.01 1.11 1.00 |  |  | 1.04 1.13 1.00 |  |
+| 320 | 1.12 1.13 1.01 | 0.88 1.11 1.00 | 1.13 1.10 0.99 | 1.14 1.11 1.01 | 1.11 1.10 1.00 | 1.11 1.10 1.00 | 1.19 1.04 1.02 |  |
+| 352 | 1.13 1.10 1.02 | 1.18 1.12 1.06 | 1.16 1.14 1.04 | 1.14 1.16 1.02 |  |  |  |  |
+| 384 | 1.16 1.12 1.02 | 1.04 1.13 1.03 | 1.17 1.11 1.05 | 1.20 1.15 1.01 |  |  | 0.96 1.11 1.03 |  |
+| 480 |  | 1.01 1.15 1.03 | 1.16 1.15 1.12 |  |  |  |  |  |
+| 512 |  | 1.19 1.11 0.99 | 1.12 1.10 1.04 |  |  |  |  |  |
+
+### Other shapes of the triangle route
+
+The time of `narrow` over that of `old` for the cases of the ranges with
+another inner dimension and with padded operands, by the least times over
+the processes. The padded products of the complex types at orders 24, 32
+and 48 ran on `f993c03d`.
+
+Float32:
+
+| Order | Steps | Operands | Product | 1 caller | 8 callers | 16 callers |
+|--:|--:|:--|:--|--:|--:|--:|
+| 128 | 32 | dense | syrk LN | 0.89 | 0.91 | 0.86 |
+| 128 | 64 | dense | syrk LN | 0.89 | 0.90 | 0.87 |
+| 128 | 128 | padded | syrk LN | 0.96 | 0.96 | 0.94 |
+| 128 | 384 | dense | syrk LN | 0.95 | 0.90 | 0.85 |
+| 200 | 32 | dense | syrk LN | 0.97 | 0.93 | 0.87 |
+| 200 | 50 | dense | syrk LN | 0.86 | 0.94 | 0.87 |
+| 200 | 64 | dense | syrk LN | 1.02 | 0.94 | 0.83 |
+| 200 | 128 | dense | syrk LN | 0.99 | 0.92 | 0.84 |
+| 200 | 200 | padded | syrk LN | 0.94 | 0.95 | 0.91 |
+| 200 | 600 | dense | syrk LN | 0.97 | 0.89 | 0.86 |
+
+Float64:
+
+| Order | Steps | Operands | Product | 1 caller | 8 callers | 16 callers |
+|--:|--:|:--|:--|--:|--:|--:|
+| 128 | 32 | dense | syrk LN | 0.68 | 0.70 | 0.69 |
+| 128 | 64 | dense | syrk LN | 0.77 | 0.77 | 0.69 |
+| 128 | 128 | padded | syrk LN | 0.88 | 0.95 | 0.89 |
+| 128 | 384 | dense | syrk LN | 0.68 | 0.70 | 0.52 |
+| 200 | 32 | dense | syrk LN | 0.80 | 0.79 | 0.74 |
+| 200 | 50 | dense | syrk LN | 0.74 | 0.76 | 0.73 |
+| 200 | 64 | dense | syrk LN | 0.74 | 0.73 | 0.72 |
+| 200 | 128 | dense | syrk LN | 0.73 | 0.74 | 0.78 |
+| 200 | 200 | padded | syrk LN | 0.89 | 0.93 | 0.89 |
+| 200 | 600 | dense | syrk LN | 0.79 | 0.80 | 0.82 |
+| 256 | 32 | dense | syrk LN | 0.85 | 0.81 | 0.82 |
+| 256 | 64 | dense | syrk LN | 0.80 | 0.82 | 0.85 |
+| 256 | 128 | dense | syrk LN | 0.89 | 0.84 | 0.86 |
+| 256 | 256 | padded | syrk LN | 1.02 | 0.89 | 0.64 |
+| 256 | 768 | dense | syrk LN | 0.79 | 0.89 | 0.85 |
+
+ComplexF32:
+
+| Order | Steps | Operands | Product | 1 caller | 8 callers | 16 callers |
+|--:|--:|:--|:--|--:|--:|--:|
+| 24 | 24 | padded | herk LN | 0.84 | 0.86 | 0.86 |
+| 32 | 32 | padded | herk LN | 0.83 | 0.83 | 0.84 |
+| 48 | 12 | dense | herk LN | 0.89 | 0.92 | 0.91 |
+| 48 | 32 | dense | herk LN | 0.90 | 0.91 | 0.87 |
+| 48 | 48 | padded | herk LN | 0.99 | 0.94 | 0.92 |
+| 48 | 64 | dense | herk LN | 0.90 | 0.89 | 0.82 |
+| 48 | 128 | dense | herk LN | 0.86 | 0.82 | 0.80 |
+| 48 | 144 | dense | herk LN | 0.83 | 0.83 | 0.80 |
+
+ComplexF64:
+
+| Order | Steps | Operands | Product | 1 caller | 8 callers | 16 callers |
+|--:|--:|:--|:--|--:|--:|--:|
+| 24 | 24 | padded | herk LN | 0.86 | 0.83 | 0.84 |
+| 32 | 32 | padded | herk LN | 0.79 | 0.83 | 0.77 |
+| 48 | 12 | dense | herk LN | 0.87 | 0.89 | 0.87 |
+| 48 | 32 | dense | herk LN | 0.86 | 0.87 | 0.84 |
+| 48 | 48 | padded | herk LN | 0.88 | 0.92 | 0.88 |
+| 48 | 64 | dense | herk LN | 0.83 | 0.84 | 0.83 |
+| 48 | 128 | dense | herk LN | 0.82 | 0.84 | 0.84 |
+| 48 | 144 | dense | herk LN | 0.88 | 0.83 | 0.80 |
+| 64 | 16 | dense | herk LN | 0.88 | 0.90 | 0.88 |
+| 64 | 32 | dense | herk LN | 0.78 | 0.82 | 0.77 |
+| 64 | 64 | padded | herk LN | 0.92 | 0.86 | 0.96 |
+| 64 | 128 | dense | herk LN | 0.77 | 0.84 | 0.68 |
+| 64 | 192 | dense | herk LN | 0.84 | 0.83 | 0.49 |
+
+### Strides of the triangle route
+
+The time of `narrow` over that of `old` on `b4f9d4d4` for `syrk!` or
+`herk!` on the lower triangle with the columns of `A` a multiple of 1024
+bytes apart, with 1, 8 and 16 callers; the columns of 3072 bytes hold 1
+and 8 callers. `narrow` runs the unpacked driver. `old` packs by the
+conflict rule when its workspace holds the packed blocks of
+`gemm_workspace_size`. The workspace of the query holds them at the
+orders of these tables except for Float64 from order 200: at order 200
+with 32 steps the query returns 101,502 bytes and the blocks take
+109,694. There `old` runs the unpacked driver with the tile of the
+profile in both trees, and the ratio is that of the tiles.
+
+Float32:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 200 | 32 | 0.72 0.75 0.71 | 0.82 0.83 0.75 | 0.81 0.82 | 0.86 0.86 0.80 | 0.87 0.93 0.86 |
+| 200 | 64 | 0.85 0.85 0.75 | 0.83 0.89 0.83 | 0.92 0.92 | 0.94 1.01 0.91 | 1.12 1.04 0.96 |
+| 200 | 128 | 0.82 0.87 0.72 | 0.94 0.93 0.85 | 1.08 1.07 | 1.15 1.13 1.27 | 1.09 1.14 1.00 |
+
+Float64:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 120 | 32 | 0.71 0.70 0.65 | 0.76 0.76 0.69 | 0.76 0.76 | 0.80 0.80 0.77 | 0.86 0.85 0.87 |
+| 120 | 64 | 0.71 0.75 0.69 | 0.76 0.79 0.77 | 0.80 0.83 | 0.94 0.91 0.86 | 0.99 0.99 0.87 |
+| 120 | 128 | 0.71 0.75 0.60 | 0.82 0.84 0.72 | 0.95 0.94 | 0.99 0.98 0.89 | 0.98 1.06 1.06 |
+| 200 | 32 |  | 0.74 0.80 0.68 | 0.82 0.81 | 0.76 0.83 0.74 | 0.87 0.87 0.82 |
+| 200 | 64 |  | 0.75 0.81 0.69 | 0.78 0.82 | 0.94 0.88 0.76 | 0.98 0.96 0.78 |
+| 200 | 128 |  | 0.75 0.80 0.65 | 0.89 0.89 | 0.93 0.95 0.90 | 0.96 0.97 0.93 |
+| 248 | 32 |  | 0.83 0.85 0.72 | 0.89 0.87 | 0.84 0.87 0.77 | 0.88 0.92 0.82 |
+| 248 | 64 |  | 0.81 0.82 0.75 | 0.86 0.84 | 0.88 0.94 0.81 | 1.08 1.00 0.84 |
+| 248 | 128 |  | 0.82 0.80 0.69 | 0.92 0.89 | 0.96 0.95 0.97 | 1.08 0.96 0.99 |
+
+ComplexF32:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 48 | 32 | 0.87 0.85 0.81 | 0.90 0.90 0.85 | 0.85 0.87 | 0.87 0.90 0.90 | 0.95 0.97 0.95 |
+| 48 | 64 | 0.89 0.86 0.82 | 0.87 0.90 0.90 | 0.89 0.93 | 1.03 1.03 0.99 | 1.06 1.12 0.98 |
+| 48 | 128 | 0.83 0.84 0.83 | 0.95 0.94 0.91 | 1.03 1.07 | 1.04 1.09 0.96 | 1.15 1.20 0.95 |
+
+ComplexF64:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 48 | 32 | 0.74 0.79 0.76 | 0.83 0.83 0.79 | 0.78 0.84 | 0.84 0.84 0.83 | 0.87 0.90 0.93 |
+| 48 | 64 | 0.74 0.79 0.76 | 0.83 0.83 0.87 | 0.80 0.87 | 0.93 0.94 0.91 | 1.01 1.00 0.99 |
+| 48 | 128 | 0.72 0.77 0.74 | 0.80 0.85 0.81 | 0.96 0.97 | 0.89 0.97 1.07 | 0.90 1.20 1.08 |
+| 64 | 32 | 0.82 0.82 0.77 | 0.85 0.87 0.83 | 0.82 0.88 | 0.88 0.88 0.90 | 0.91 0.95 0.95 |
+| 64 | 64 | 0.81 0.84 0.80 | 0.86 0.88 0.90 | 0.91 0.91 | 0.89 0.98 0.95 | 0.99 1.06 1.04 |
+| 64 | 128 | 0.81 0.83 0.75 | 0.90 0.90 0.77 | 1.04 1.03 | 0.96 1.01 1.03 | 0.95 1.02 0.95 |
+
+The times of the packed algorithm against `narrow` at these cases are in
+the files of the mode `strides` (`triangle_route_summarize.py strides OUT
+TYPE narrow packed`). Columns 8 elements further apart, which the
+conflict rule does not pack, are in the same files.
+
+### Tree after of the triangle route
+
+The time of `profile+workspace` over that of `old` on `aca5552a`, by the
+least times over the processes, with 1, 8 and 16 callers, for `k = n` and
+dense operands at the orders of the ranges and their neighbours. The
+processes 1 and 2 have 8 threads and the process 3 has 16; the processes
+4 to 7 with 8 threads repeat the cells that were outside a bound in one
+process.
+
+Float32:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 120 | 1.00 1.00 1.00 | 1.01 1.00 1.03 | 1.00 1.02 1.00 | 1.07 1.02 1.00 |  |  |  |
+| 128 | 0.95 0.91 0.86 | 0.96 0.93 0.89 | 0.87 0.89 0.84 | 0.89 0.89 0.83 | 0.95 0.91 0.83 | 0.90 0.91 0.83 | 0.85 0.89 0.84 |
+| 136 | 0.95 0.92 0.89 | 0.94 0.97 0.94 | 0.90 0.91 0.86 | 0.96 0.91 0.84 |  |  |  |
+| 192 | 0.95 0.90 0.85 | 1.01 0.96 0.91 | 0.82 0.87 0.83 | 0.85 0.87 0.83 |  |  |  |
+| 200 | 0.87 0.91 0.85 | 1.01 0.95 0.90 | 0.83 0.88 0.83 | 0.80 0.87 0.84 | 0.98 0.92 0.86 | 0.88 0.92 0.87 | 0.89 0.95 0.86 |
+| 240 | 0.76 0.85 0.84 | 0.92 0.91 0.91 | 0.83 0.86 0.83 | 0.78 0.86 0.85 |  |  |  |
+| 256 | 0.98 1.00 1.01 | 1.00 1.00 1.02 | 1.00 1.00 1.06 | 1.00 1.00 1.00 | 1.00 1.00 1.00 | 1.00 1.00 1.00 | 1.00 1.00 1.00 |
+
+Float64:
+
+| Order | syrk LN | syrk UN | syr2k LN | gemmt LNT | syr2k UN | gemmt UNT | gemmt LNN |
+|--:|:--|:--|:--|:--|:--|:--|:--|
+| 96 | 0.93 1.00 1.02 | 1.00 0.98 0.93 | 1.00 0.99 1.02 | 1.00 1.03 1.01 |  |  | 1.00 0.99 1.03 |
+| 120 | 0.85 0.78 0.77 | 0.95 0.95 0.88 | 0.81 0.77 0.76 | 0.78 0.78 0.73 |  |  |  |
+| 128 | 0.78 0.74 0.59 | 0.75 0.75 0.59 | 0.73 0.79 0.60 | 0.77 0.80 0.61 | 0.77 0.80 0.62 | 0.76 0.79 0.52 | 0.77 0.75 0.47 |
+| 136 | 0.76 0.76 0.73 | 0.97 0.89 0.83 | 0.71 0.77 0.76 | 0.73 0.77 0.74 |  |  |  |
+| 192 | 0.84 0.80 0.79 | 0.90 0.91 0.83 | 0.76 0.81 0.80 | 0.86 0.81 0.81 |  |  |  |
+| 200 | 0.77 0.81 0.79 | 0.88 0.89 0.83 | 0.93 0.80 0.81 | 0.82 0.82 0.83 | 0.91 0.90 0.90 | 0.76 0.90 0.92 | 0.79 0.82 0.88 |
+| 240 | 0.79 0.82 0.80 | 0.92 0.93 0.85 | 0.81 0.83 0.78 | 0.81 0.78 0.81 |  |  |  |
+| 256 | 0.74 0.75 0.66 | 0.83 0.71 0.58 | 0.78 0.83 0.93 | 1.01 0.88 0.99 | 0.97 0.82 0.93 | 0.97 0.83 0.97 | 0.85 0.75 0.90 |
+| 264 | 0.82 0.74 0.59 | 0.83 0.69 0.52 | 0.92 0.78 0.90 | 0.91 0.80 0.89 |  |  |  |
+| 288 | 0.99 0.99 1.00 | 1.01 1.00 0.98 | 0.99 1.00 0.97 | 1.00 1.00 1.00 |  |  | 1.00 1.01 1.02 |
+
+ComplexF32:
+
+| Order | herk LN | herk UN | her2k LN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.83 0.85 0.84 | 0.88 0.85 0.86 | 0.84 0.83 0.84 | 0.80 0.84 0.85 |  |  |  |  |
+| 32 | 0.84 0.83 0.81 | 0.78 0.78 0.77 | 0.84 0.81 0.92 | 0.82 0.82 0.62 |  |  |  |  |
+| 48 | 0.89 0.89 0.84 | 0.92 0.92 0.88 | 0.85 0.86 0.81 | 0.92 0.87 0.81 |  |  |  |  |
+| 64 | 1.04 1.01 1.00 | 1.03 1.00 1.00 | 1.00 1.01 1.00 | 1.04 1.00 0.99 | 1.00 1.00 1.00 | 1.03 1.00 0.99 | 1.05 1.00 1.00 | 1.03 1.00 1.03 |
+
+ComplexF64:
+
+| Order | herk LN | herk UN | her2k LN | gemmt LNC | her2k UN | gemmt UNC | gemmt LNN | gemmt LNT |
+|--:|:--|:--|:--|:--|:--|:--|:--|:--|
+| 24 | 0.78 0.81 0.80 | 0.84 0.83 0.83 | 0.86 0.81 0.80 | 0.78 0.81 0.80 |  |  |  |  |
+| 32 | 0.79 0.79 0.76 | 0.73 0.72 0.70 | 0.76 0.77 0.80 | 0.78 0.78 0.75 |  |  |  |  |
+| 48 | 0.88 0.80 0.85 | 0.87 0.88 0.82 | 0.85 0.85 0.86 | 0.90 0.80 0.85 |  |  |  |  |
+| 64 | 0.81 0.84 0.80 | 0.81 0.82 0.73 | 0.86 0.85 0.80 | 0.86 0.85 0.80 | 0.82 0.82 0.80 | 0.77 0.83 0.75 | 0.73 0.80 0.77 | 0.85 0.85 0.78 |
+| 96 | 1.05 1.01 1.00 | 1.04 1.01 1.03 | 1.00 0.99 1.00 | 1.00 0.99 0.97 |  |  | 1.08 1.00 1.01 |  |
+
+The bounds (`triangle_route_summarize.py bounds OUT/after TYPE LO HI old
+profile+workspace` and `... plain profile`):
+
+| Type | Range | Cases | Outside with a workspace | Outside without one | Mean with a workspace | Mean without one |
+|:--|:--|--:|--:|--:|--:|--:|
+| Float32 | 128:240 | 36 | 0 | 0 | 0.913 | 0.912 |
+| Float64 | 120:264 | 56 | 0 | 2 | 0.819 | 0.845 |
+| ComplexF32 | 24:48 | 20 | 0 | 0 | 0.861 | 0.861 |
+| ComplexF64 | 24:64 | 33 | 3 | 0 | 0.879 | 0.861 |
+
+The mean is the geometric mean over the cases of the largest 8-caller
+ratio of a case over its processes. The cells outside, with the 8-caller
+ratio of each process:
+
+| Type | Case | Pair | 8 callers by process |
+|:--|:--|:--|:--|
+| Float64 | `syrk!` UN, order 120 | `profile` / `plain` | 0.914 0.937 1.003 0.946 0.933 0.911 |
+| Float64 | `gemmt!` UNT, order 256 | `profile` / `plain` | 0.995 0.884 0.872 0.925 0.959 0.898 |
+| ComplexF64 | `herk!` UN, order 24 | `profile+workspace` / `old` | 0.826 2.034 0.825 0.823 0.838 0.811 |
+| ComplexF64 | `herk!` LN, order 32, padded | `profile+workspace` / `old` | 1.324 0.832 0.849 0.832 0.828 0.817 |
+| ComplexF64 | `herk!` LN, order 48, padded | `profile+workspace` / `old` | 0.982 0.929 0.931 0.922 0.919 0.922 |
+
+Each is outside in one process of six. A call without a workspace against
+the selection before with one (`profile` / `old`), a pair that the bounds
+do not hold, is outside in three more cells: `gemmt!` LNT of Float64 at
+order 256 with one caller (1.021 by the least of two processes, with 0.847
+and 0.902 with 8 callers), `syrk!` LN of Float32 at order 128 with 64
+steps (0.990 with 8 callers in one process of two) and the padded `herk!`
+of ComplexF64 at order 48 (0.991 in one process of six).
+
+The strides on the tree after, `profile+workspace` over `old` with 1, 8
+and 16 callers. From 3072 bytes both variants pack, except for Float64
+from order 200, where the workspace of the query does not hold the packed
+blocks and both run unpacked:
+
+Float32:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 200 | 32 | 0.71 0.76 0.72 | 0.78 0.83 0.76 | 1.00 1.00 0.99 | 1.00 1.00 1.01 | 1.01 1.00 0.98 |
+| 200 | 64 | 0.85 0.86 0.74 | 0.84 0.87 0.82 | 1.01 1.00 0.98 | 0.99 1.00 1.00 | 1.02 0.99 1.01 |
+| 200 | 128 | 0.82 0.87 0.72 | 0.94 0.92 0.85 | 1.00 0.99 0.99 | 1.02 0.99 0.98 | 1.03 1.00 0.98 |
+
+Float64:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 120 | 32 | 0.68 0.71 0.67 | 0.78 0.77 0.70 | 1.00 1.00 1.02 | 1.00 1.00 0.99 | 0.99 1.00 0.99 |
+| 120 | 64 | 0.77 0.75 0.69 | 0.74 0.79 0.74 | 1.00 1.00 1.00 | 1.02 0.97 0.97 | 1.01 0.99 0.96 |
+| 120 | 128 | 0.72 0.75 0.61 | 0.84 0.82 0.72 | 1.01 1.02 0.99 | 1.04 1.02 1.02 | 1.01 1.00 0.99 |
+| 200 | 32 |  | 0.76 0.80 0.81 | 0.94 0.87 0.84 | 0.83 0.82 0.83 | 0.78 0.85 0.80 |
+| 200 | 64 |  | 0.79 0.80 0.81 | 0.82 0.86 0.86 | 0.83 0.85 0.83 | 0.86 0.85 0.81 |
+| 200 | 128 |  | 0.87 0.83 0.80 | 0.82 0.86 0.85 | 0.80 0.85 0.86 | 0.84 0.85 0.78 |
+| 248 | 32 |  | 0.85 0.81 0.82 | 0.89 0.92 0.90 | 0.81 0.83 0.84 | 0.80 0.84 0.84 |
+| 248 | 64 |  | 0.79 0.82 0.85 | 0.92 0.87 0.87 | 0.84 0.85 0.86 | 0.79 0.83 0.95 |
+| 248 | 128 |  | 0.82 0.83 0.80 | 0.80 0.86 0.89 | 0.86 0.85 0.87 | 0.92 0.86 0.88 |
+
+ComplexF32:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 48 | 32 | 0.80 0.85 0.81 | 0.84 0.88 0.85 | 1.00 1.00 1.00 | 1.01 1.00 0.99 | 1.02 1.00 1.00 |
+| 48 | 64 | 0.85 0.85 0.82 | 0.92 0.89 0.89 | 1.03 1.01 1.00 | 1.03 1.00 1.00 | 1.01 1.00 1.00 |
+| 48 | 128 | 0.88 0.84 0.83 | 0.97 0.94 0.93 | 1.04 1.00 1.03 | 1.04 1.01 0.98 | 1.00 1.00 0.96 |
+
+ComplexF64:
+
+| Order | Steps | 1024 bytes | 2048 bytes | 3072 bytes | 4096 bytes | 8192 bytes |
+|--:|--:|:--|:--|:--|:--|:--|
+| 48 | 32 | 0.74 0.79 0.76 | 0.83 0.83 0.78 | 1.00 1.00 1.00 | 1.00 1.00 0.96 | 1.00 1.00 1.00 |
+| 48 | 64 | 0.73 0.75 0.76 | 0.83 0.84 0.85 | 1.01 1.00 1.00 | 1.01 1.00 1.03 | 1.01 0.99 0.98 |
+| 48 | 128 | 0.77 0.79 0.75 | 0.84 0.86 0.83 | 1.01 1.00 1.00 | 1.01 1.00 1.00 | 1.01 1.00 1.01 |
+| 64 | 32 | 0.82 0.81 0.80 | 0.87 0.86 0.85 | 1.01 1.00 1.02 | 1.01 1.00 1.01 | 1.00 1.00 1.03 |
+| 64 | 64 | 0.83 0.83 0.80 | 0.88 0.88 0.87 | 1.00 1.00 0.99 | 1.01 1.00 0.99 | 1.01 1.00 0.97 |
+| 64 | 128 | 0.83 0.82 0.73 | 0.92 0.82 0.74 | 1.00 1.00 0.99 | 1.01 1.00 0.99 | 1.01 1.00 1.00 |
+
+### Check of the triangle route in other processes
+
+A second set of processes ran `triangle_route_fit.jl` on the image of the
+tree after (subdirectory `verify`): the processes 1 and 2 with 8 threads
+and 3 with 16 for the cases of the range ends, one order inside and the
+orders next to the ranges of every type, 4 and 5 with 8 threads for the
+cells that were outside a bound on the tree after, and 6 and 7 with 8
+threads and 8 and 9 with 16 for the cells that these runs flagged. The
+ratios of the least times over the processes, and for 8 callers the ratio
+in each process with 8 threads:
+
+| Cell | Pair | 8 callers | By process | 1 caller |
+|:--|:--|--:|:--|--:|
+| Float64 `syrk!` UN, order 120 | `profile` / `plain` | 0.914 | 0.913 0.948 0.912 0.916 | 0.951 |
+| Float64 `gemmt!` UNT, order 256 | `profile` / `plain` | 0.905 | 1.030 0.905 0.918 0.885 | 0.960 |
+| Float64 `gemmt!` UNT, order 256 | `profile+workspace` / `old` | 0.855 | 0.897 0.855 0.989 0.895 | 0.979 |
+| ComplexF64 `herk!` UN, order 24 | `profile+workspace` / `old` | 0.825 | 0.827 0.802 0.835 0.827 | 0.812 |
+| ComplexF64 `herk!` LN, order 32, padded | `profile+workspace` / `old` | 0.799 | 0.787 0.808 0.835 0.823 | 0.862 |
+| ComplexF64 `herk!` LN, order 48, padded | `profile+workspace` / `old` | 0.868 | 0.932 0.926 0.866 0.928 | 0.864 |
+| Float64 `gemmt!` LNT, order 256 | `profile` / `old` | 0.878 | 0.887 0.872 0.871 0.874 | 1.029 |
+| Float32 `syrk!` LN, order 128, 64 steps | `profile` / `old` | 0.960 | 0.897 0.960 0.875 0.924 | 0.893 |
+| ComplexF64 `herk!` LN, order 48, padded | `profile` / `old` | 0.901 | 0.934 0.925 0.900 0.908 | 0.861 |
+
+The first six rows are the cells that were outside a bound in one process
+of six on the tree after; the ratios of 1.003, 2.034 and 1.324 did not
+occur again. The last three compare a call without a workspace with the
+selection before with one. Every row meets the bounds by the least times.
+`gemmt!` LNT of Float64 at order 256 without a workspace takes 1.029 times
+the time of the selection before with a workspace with one caller (1.075,
+1.029, 1.054 and 1.058 by process), inside the bound of 5% because 8
+callers gain 12%; against a call without a workspace before, the pair of
+the same call, it takes 0.832 times the time. With 16 callers `gemmt!` UNT
+of Float64 at order 256 with a workspace takes 1.000 times the time of
+`old`.
+
+The cells without a gain of 2% with 8 callers in a single process of this
+set, each inside the bound by the least times:
+
+| Cell | Pair | 8 callers by process |
+|:--|:--|:--|
+| Float64 `gemmt!` UNT, order 256 | `profile` / `plain` | 1.030 0.905 0.918 0.885 |
+| Float64 `gemmt!` UNT, order 256 | `profile+workspace` / `old` | 0.897 0.855 0.989 0.895 |
+| Float32 `syrk!` LN, order 128, 64 steps | `profile+workspace` / `old` | 0.916 0.987 0.860 0.886 |
+| ComplexF64 `herk!` LN, order 48, padded | `profile` / `plain` | 0.938 0.996 0.905 0.911 |
+| ComplexF64 `herk!` LN, order 32, padded | `profile` / `plain` | 1.350 0.839 0.843 0.860 |
+| ComplexF32 `her2k!` LN, order 32 | `profile+workspace` / `old` | 0.821 1.151 0.848 0.821 |
+
+In the last two rows one caller of the 8 took 1.4 to 2 times the time of
+the fastest caller for the whole cell. Such cells occur in every variant,
+also in `old`, `plain` and `packed`: for ComplexF64 with 8 callers in 5 of
+184 cells of `old`, 3 of `plain` and 5 of `profile`. With 16 callers the
+`herk!` LN of ComplexF64 at order 24 without a workspace has two such
+processes of three (1.319, 0.800 and 1.364; 0.806 by the least times, and
+0.810, 0.827 and 0.816 with a workspace).
+
+With one caller, the cells of this set above 1.02 in a single process:
+
+| Cell | Pair | 1 caller | By process | 8 callers |
+|:--|:--|--:|:--|--:|
+| Float32 `syrk!` LN, order 136 | `profile+workspace` / `old` | 0.911 | 0.976 1.024 0.924 0.820 | 0.925 |
+| Float32 `syrk!` LN, order 200, 64 steps | `profile+workspace` / `old` | 1.022 | 1.029 1.029 0.993 0.937 | 0.940 |
+| Float64 `syrk!` UN, order 256 | `profile` / `plain` | 0.985 | 1.041 0.940 0.985 0.954 | 0.947 |
+| ComplexF64 `herk!` LN, order 64, padded | `profile+workspace` / `old` | 0.936 | 1.040 0.954 0.947 0.936 | 0.943 |
+
+`syrk!` LN of Float32 at order 200 with 64 steps is 0.2% above the bound
+of 2% by the least of the four processes of this set. Its times with one
+caller have two levels in both variants, 19.3 and 21.2 µs for `old` and
+17.7 and 19.8 µs for `profile+workspace`, and no process of this set ran
+the lower level of `profile+workspace`: with the two processes of the tree
+after, which ran the same image, the least times are 17.75 and 19.26 µs
+and the ratio is 0.922. Without a workspace the call runs the same code
+and takes 0.925 times the time of `plain` in this set. The padded `herk!`
+of ComplexF64 at order 64, the end of its range, gains 2% or more with 8
+callers in each of the four processes (0.968, 0.979, 0.979 and 0.941).
+
+The orders next to the ranges fail a bound in this set as well: Float64 at
+96 and 288, Float32 at 120 and 256, ComplexF32 at 64 and ComplexF64 at 96.
+Outside the ranges, where `profile+workspace` and `old` run the same code,
+single cells with 8 callers differ by up to 1.07 to 1.09 between the two
+processes. The geometric mean over the cases of this set of the larger
+8-caller ratio of a case, with and without a workspace, is 0.916 and 0.912
+for Float32 (32 cases), 0.816 and 0.848 for Float64 (48), 0.877 and 0.858
+for ComplexF32 (20) and 0.843 and 0.869 for ComplexF64 (33).
+
+The narrow tile against the tile of the profile on the same route (`narrow`
+over `tile`) with 8 callers in the two processes: `syrk!` of Float64 at
+order 128 0.757 and 0.776 on the lower and 0.853 and 0.822 on the upper
+triangle, at 256 0.761 and 0.837 and 0.944 and 0.957; `syrk!` of Float32
+at 128 0.907 and 0.906 and 0.927 and 0.930; `her2k!` LN of ComplexF64 at
+64 0.878 and 0.870 and its `gemmt!` 0.871 and 0.870. `syrk!` UN of Float64
+at 256 gains 4.3% in one process and 5.5% by the least times.
+
+The strides in this set (mode `strides`, processes 1 and 2 with 8
+threads): with 8 callers, columns 1024 and 2048 bytes apart take 0.71 to
+0.94 times the time of `old`, and from 3072 bytes, where both pack, 0.99
+to 1.02 times. For Float64 the unpacked driver with the narrow tile is
+faster than the packed driver also where the rule packs: `narrow` over
+`packed` with 8 callers in the two processes is 0.99 and 0.89 at order
+120, 0.92 and 0.89 at 200 and 0.93 and 0.90 at 248 for columns 4096 bytes
+apart, and 0.77 to 0.90 for 3072 bytes. For the other types the packed
+driver is faster at 4096 bytes: `narrow` over `packed` is 1.02 to 1.38 for
+Float32, 1.03 to 1.09 for ComplexF32 and 1.04 to 1.08 for ComplexF64 at
+order 64.
+
+The guard grid of this set, four processes per tree in alternation with
+the tree before at another path and environments of equal size, holds the
+48 cells of `potrf!`: the digests and the workspace sizes are equal, the
+geometric mean of the ratios is 1.0018 with one caller and 0.9972 with 8
+with the profile, 1.0040 and 0.9965 with the empty range, and the largest
+cell is 1.023 (Float64, order 512, lower triangle, one caller). The first
+calls of this set, one process per type, take 5.22, 5.82, 13.29 and
+12.11 s before and 8.49, 9.08, 16.98 and 15.63 s after for Float64,
+Float32, ComplexF32 and ComplexF64.
+
+### Target rows of the triangle route
+
+The rows of the comparison with 8 and 16 callers that the change targets,
+as the time of the product over that of MKL in the same process, by the
+least times over the processes: `old` before and `profile+workspace`
+after, on the image of the tree after in the processes of the tree after
+(1 and 2 with 8 threads, 3 with 16) and of the check. All have `k = n` and
+dense operands.
+
+| Row | Callers | Before, tree after | After, tree after | Before, check | After, check |
+|:--|--:|--:|--:|--:|--:|
+| Float64 `syrk!` LN, order 128 | 8 | 1.172 | 0.870 | 1.153 | 0.917 |
+| Float64 `syrk!` LN, order 128 | 16 | 1.258 | 0.744 | 1.227 | 0.747 |
+| Float64 `syrk!` UN, order 128 | 8 | 1.274 | 0.959 | 1.244 | 0.934 |
+| Float64 `syrk!` UN, order 128 | 16 | 1.365 | 0.807 | 1.356 | 0.759 |
+| Float64 `syrk!` LN, order 256 | 8 | 1.252 | 0.934 | 1.227 | 0.919 |
+| Float64 `syrk!` LN, order 256 | 16 | 1.051 | 0.698 | 1.024 | 0.694 |
+| Float64 `syrk!` UN, order 256 | 8 | 1.196 | 0.850 | 1.192 | 0.844 |
+| Float64 `syrk!` UN, order 256 | 16 | 1.114 | 0.651 | 1.106 | 0.700 |
+| Float32 `syrk!` LN, order 128 | 8 | 1.260 | 1.143 | 1.256 | 1.137 |
+| Float32 `syrk!` LN, order 128 | 16 | 1.156 | 0.989 | 1.168 | 0.997 |
+| Float32 `syrk!` UN, order 128 | 8 | 1.124 | 1.047 | 1.120 | 1.044 |
+| Float32 `syrk!` UN, order 128 | 16 | 1.007 | 0.893 | 1.078 | 0.896 |
+| ComplexF64 `her2k!` LN, order 64 | 8 | 1.172 | 0.999 | 1.163 | 0.987 |
+| ComplexF64 `her2k!` LN, order 64 | 16 | 1.208 | 0.970 | 1.221 | 1.042 |
+| ComplexF64 `gemmt!` LNC, order 64 | 8 | 1.117 | 0.948 | 1.117 | 0.947 |
+| ComplexF64 `gemmt!` LNC, order 64 | 16 | 1.121 | 0.900 | 1.097 | 0.947 |
+
+With 8 callers each row takes 0.70 to 0.94 times the time before in every
+process with 8 threads, the least gain being that of `syrk!` UN of Float32
+(0.930 to 0.934). Float32 at order 128 stays 4 to 14% slower than MKL with
+8 callers; its time for the work is larger at 128 than at 120 and 136 on
+both routes.
+
+The target rows outside the ranges keep their route and their times. The
+time over that of MKL of `old` and, for the size of what stays open, of
+`narrow` with every order in its range, with 8 and with 16 callers; the
+first three rows on `b4f9d4d4`, the fourth on the tree after:
+
+| Row | `old`, 8 | `old`, 16 | `narrow`, 8 | `narrow`, 16 | Reason |
+|:--|--:|--:|--:|--:|:--|
+| Float64 `syr2k!` LN, order 64 | 1.324 | 1.542 | 1.034 | 1.054 | below the range: at 96 `syrk!` UN gains less than 2% with 8 callers |
+| Float32 `syr2k!` LN, order 64 | 1.173 | 1.553 | 1.047 | 1.302 | below the range: at 120 the upper triangle gains nothing |
+| ComplexF32 `her2k!` LN, order 64 | 1.511 | 1.602 | 1.278 | 1.347 | above the range: at 64 the padded `herk!` gains 1 to 2% |
+| ComplexF32 `gemmt!` LNC, order 64 | 1.301 | 1.259 | 1.099 | 1.036 | above the range, as `her2k!` |
+
+`syr2k!` LN of ComplexF32 at order 64, the fifth such row, was not timed:
+the fit holds `her2k!` for the complex types. The range of ComplexF32,
+`24:48`, holds no target row. One range per type serves both triangles and
+the three families, so these rows need a rule by family or by triangle
+with its own measurement.
+
+### Guard rows of the triangle route
+
+`triangle_route_guard.jl` times 68 cases outside the change with 1 and 8
+callers and 25 rounds in two variants, `Fast` with the `:avx512` profile
+and the same with an empty range (`fast avx512, no orders`): `syrk!` or
+`herk!` on the lower triangle at orders 128, 480 and 512, the transposed
+forms on both triangles at 64, 128 and 256, transposed `syr2k!` or
+`her2k!` and `gemmt!` at 128, the weighted products at 128 and 512,
+`potrf!` at 512 on both triangles and at 1024, and `gemm!` at 512, for
+the four types. Four processes per tree; the
+time of a cell is the least over the processes
+(`triangle_route_summarize.py guard OUT before after`).
+
+The digests and the workspace sizes are equal in the 272 cells. The cells
+of `syrk!` and of the weighted product of Float32 and Float64 at order
+128, which is in the ranges, take 0.73 to 0.91 times the time before with
+the profile. The other cells:
+
+| Variant | Callers | Cells | Geometric mean | Least | Largest |
+|:--|--:|--:|--:|--:|--:|
+| `fast avx512` | 1 | 64 | 0.9994 | 0.962 | 1.019 |
+| `fast avx512` | 8 | 64 | 1.0012 | 0.982 | 1.035 |
+| `fast avx512, no orders` | 1 | 64 | 1.0010 | 0.977 | 1.025 |
+| `fast avx512, no orders` | 8 | 64 | 1.0014 | 0.965 | 1.033 |
+
+Two cells are above 1.03: `syrk!` of Float64 at order 512 with the
+profile and 8 callers (1.035) and the weighted `herk!` of ComplexF32 at
+order 512 with the empty range and 8 callers (1.033). Both ran again in
+six processes per tree in alternation, the tree before from a copy of
+`b4f9d4d4` at another path (subdirectory `guard_repeat`). The least times
+in microseconds:
+
+| Cell | Variant | Callers | Before | After | Ratio |
+|:--|:--|--:|--:|--:|--:|
+| `syrk!` Float64 512 LN | `fast avx512` | 1 | 1735.7 | 1740.8 | 1.003 |
+| `syrk!` Float64 512 LN | `fast avx512` | 8 | 3021.1 | 3016.7 | 0.999 |
+| `syrk!` Float64 512 LN | `fast avx512, no orders` | 1 | 1766.8 | 1740.1 | 0.985 |
+| `syrk!` Float64 512 LN | `fast avx512, no orders` | 8 | 3063.8 | 3053.7 | 0.997 |
+| weighted `herk!` ComplexF32 512 LN | `fast avx512` | 1 | 3489.7 | 3493.5 | 1.001 |
+| weighted `herk!` ComplexF32 512 LN | `fast avx512` | 8 | 5032.1 | 5045.2 | 1.003 |
+| weighted `herk!` ComplexF32 512 LN | `fast avx512, no orders` | 1 | 3495.3 | 3485.6 | 0.997 |
+| weighted `herk!` ComplexF32 512 LN | `fast avx512, no orders` | 8 | 5083.2 | 5090.9 | 1.002 |
+
+### Image, load and first calls of the triangle route
+
+The two processes of a tree and type (`route_fields_first_call.jl`): the
+image in bytes, the times in seconds. The first calls are the total of
+the eight first calls of the products on a triangle with `Fast()` and
+with `Fast` and the `:avx512` profile; Tiles is the number of tiles with
+compiled code of the unpacked driver after the calls, and the tiles of 8
+columns among them.
+
+| Type | Quantity | `b4f9d4d4` | `f993c03d` | `aca5552a` |
+|:--|:--|:--|:--|:--|
+| all four | bytes of the package image | 677752784 | 677934336 | 677993752 |
+| Float64 | load (s) | 0.939, 0.935 | 0.937, 0.950 | 0.957, 0.933 |
+| Float64 | first calls with `Fast()` (s) | 1.58, 1.58 | 1.61, 1.63 | 1.63, 1.63 |
+| Float64 | first calls with `Fast` and the profile (s) | 5.26, 5.23 | 8.48, 8.42 | 8.42, 8.41 |
+| Float32 | load (s) | 0.942, 0.936 | 0.935, 0.937 | 0.933, 0.935 |
+| Float32 | first calls with `Fast()` (s) | 1.69, 1.70 | 1.78, 1.78 | 1.77, 1.77 |
+| Float32 | first calls with `Fast` and the profile (s) | 5.80, 5.77 | 9.10, 9.08 | 9.05, 9.07 |
+| ComplexF32 | load (s) | 0.939, 0.952 | 0.939, 0.962 | 0.932, 0.947 |
+| ComplexF32 | first calls with `Fast()` (s) | 2.56, 2.47 | 2.50, 2.49 | 2.48, 2.57 |
+| ComplexF32 | first calls with `Fast` and the profile (s) | 13.29, 13.28 | 16.92, 16.94 | 16.92, 16.77 |
+| ComplexF64 | load (s) | 0.963, 0.938 | 0.937, 0.934 | 0.933, 0.933 |
+| ComplexF64 | first calls with `Fast()` (s) | 2.51, 2.41 | 2.51, 2.53 | 2.52, 2.52 |
+| ComplexF64 | first calls with `Fast` and the profile (s) | 12.00, 12.05 | 15.44, 15.45 | 15.54, 15.53 |
+| each | tiles of the unpacked driver, of 8 columns | 5, 0 | 6, 1 | 6, 1 |
+
+The column of `aca5552a` is that of the timed tree. The image of
+`aca5552a` itself has 678031792 bytes.
+
+### Limits of the triangle route
+
+- One CPU. The ends of a range are measured orders; the measured orders
+  are 24, 32, 48, 64, 96, 120, 128, 136, 192, 200, 240, 256, 264, 288,
+  320, 352, 384, 480 and 512, and no order between two of them was timed.
+- The neighbours of the ranges where only some products gain stay
+  outside: Float64 at 24 to 96 and from 288, Float32 at 24 to 120 and
+  from 256, ComplexF32 from 64 and ComplexF64 from 96. The transposed
+  forms keep their routes.
+- The stride rule was fitted at 32, 64 and 128 steps and five strides.
+  For Float64 the unpacked driver is as fast or faster at 3072 and 4096
+  bytes at order 120 (0.76 to 0.99 times the time of `old`), and the
+  rule packs there. More steps and other multiples of 1024 bytes were
+  not timed.
+- For Float64 from order 200 the workspace of the query does not hold the
+  packed blocks of the conflict rule, in both trees. A product with a
+  larger workspace and columns from 3072 bytes apart packs, as it did
+  before. The variant `packed` of the mode `strides` times that route:
+  with 8 callers the unpacked driver with the narrow tile takes 0.77 to
+  0.90 times its time for columns 3072 bytes apart and 0.89 to 0.99 times
+  for 4096 bytes at orders 120, 200 and 248
+  ([check](#check-of-the-triangle-route-in-other-processes)). The rule has
+  one least stride for the four types, so it packs Float64 where the
+  unpacked driver is 1 to 23% faster.
+- The orders were fitted with the first tile of `:avx512` and its narrow
+  tile. A measured profile with another tile holds no order; the route
+  with the second and third tiles of `:avx512` was not timed. The keyword
+  gives a range to any tile, which then runs as it is on the route.
+- Columns in reversed order were not timed. In the range they pack from
+  3072 bytes apart, as columns in forward order do and as they did before.
+- The times of the tree after and of its check precede three rules of
+  `aca5552a` that no timed call reaches (reversed columns, measured
+  profiles of another tile, ranges of `Bool`); the load and the first
+  calls of its image were not timed.
+- The entries apply wherever a caller names `:avx512`, also on AArch64,
+  where they were not measured.
+- With one caller the time of a cell has levels several percent apart
+  ([levels](#levels-of-a-cell-by-process)); the bound of one caller is
+  taken by the least of the processes, two for most cells.
+- On the tree after five cells are outside a bound in one process of six,
+  and in the check four cells of the ranges show no gain of 2% with 8
+  callers in one process of four and two more have a slow caller in one
+  process. The bounds hold by the least times over the processes, not in
+  every process.
+- In the repeat of the guard cells the tree before ran from a copy at
+  another path and the tree after in place.
+- The time to build the image was not measured.
+
+### Reproduction of the triangle route
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT fit orders 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT fit orders 3 Float64 16
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT fit strides 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT fit orders 4 Float64 8 '^syrk UN (96x96|240x240) dense'
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT guard before 1
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT guard after 5 '^(syrk Float64|herkw ComplexF32) 512 LN'
+sh bench/results/2026-12-24_xeon_caller_remedies/triangle_route_run.sh OUT first after
+python3 bench/results/2026-12-24_xeon_caller_remedies/triangle_route_summarize.py bounds OUT Float64 120 264 old narrow
+python3 bench/results/2026-12-24_xeon_caller_remedies/triangle_route_summarize.py bounds OUT/after Float64 120 264 old profile+workspace
+python3 bench/results/2026-12-24_xeon_caller_remedies/triangle_route_summarize.py table OUT Float64 old narrow
+python3 bench/results/2026-12-24_xeon_caller_remedies/triangle_route_summarize.py strides OUT Float64 narrow old
+python3 bench/results/2026-12-24_xeon_caller_remedies/triangle_route_summarize.py guard OUT before after
+```
+
+`triangle_route_run.sh` runs one process in the root of the tree that is
+checked out, with the bench environment precompiled. The data files are
+`triangle_route_<mode>_<type>_t<threads>_p<process>.csv` with a log of the
+same name: the fit on `b4f9d4d4` in the directory itself (the modes
+`orders` and `strides`, processes 1 and 2 with 8 threads and 3 with 16,
+and the repeats 4 to 10), the padded products of the complex types on
+`f993c03d` in the subdirectory `mapping` (processes 11 to 13) and the
+tree after in the subdirectory `after` (processes 1 to 7). The guard
+files are `triangle_route_guard_<label>_p<process>.csv`, the processes 1
+to 4 of each tree in the directory itself and the processes 5 to 10 of
+the two repeated cells in the subdirectory `guard_repeat`. The first
+calls are `triangle_route_first_call_before.csv`,
+`triangle_route_first_call_mapping.csv` (`f993c03d`) and
+`triangle_route_first_call_after.csv`. The subdirectory `verify` holds the
+files of the check under the same names: `fit` (the modes `orders`,
+processes 1 to 9, and `strides`, processes 1 and 2), `guard` (four
+processes per tree) and `first` (the first calls before and after).
+`triangle_route_summarize.py`
+prints the times of every variant (`fit`), the tables of this section
+(`table`, `strides`), the cases of a range outside the bounds (`bounds`)
+and the comparison of the guard grid of two trees (`guard`).
+

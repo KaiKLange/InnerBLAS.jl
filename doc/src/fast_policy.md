@@ -87,7 +87,9 @@ default algorithm and in the profiles of `:avx2` and `:neon`; the `:avx512`
 profiles hold the orders of [`TRIANGLE_ORDERS`](@ref), `128:240` for Float32,
 `120:264` for Float64, `24:48` for ComplexF32 and `24:64` for ComplexF64, at
 which the driver runs a tile of 8 columns in place of the first tile of
-`:avx512`. A `gemm!` under
+`:avx512`
+([measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-route)).
+A `gemm!` under
 `Fast(p)` takes the copy of a transposed `op(A)` by the threshold `a_copy`
 of the profile's `bysize` when the call has a workspace that holds the
 copy, and without a workspace when its work reaches `TASK_WORKSPACE_WORK`
