@@ -1,0 +1,95 @@
+diff --git a/src/algorithms.jl b/src/algorithms.jl
+index 8f27120a..eaf0ba3b 100644
+--- a/src/algorithms.jl
++++ b/src/algorithms.jl
+@@ -317,6 +317,13 @@ of `A` take fewer than `column_span` bytes, and otherwise, as for `op(A)`
+ transposed, blocks of rows of `A` of at most `row_span` bytes, at least one
+ tile. The spans change the speed only; their defaults are
+ [`GEMM_ROW_BLOCK_SPAN`](@ref) and [`GEMM_COLUMN_BLOCK_SPAN`](@ref).
++One tile has a second schedule: `Unpacked{W,4,6,2}` with vectors of 64
++bytes of Float32 or Float64, the first tile of the register file `:avx512`,
++runs an output of exactly 8 columns and at most `3W` rows with
++`op(A) = A`, `op(B) = B` and unit-stride columns of the three arrays in one
++pass of a tile of 3 vectors by 8 columns with 1 step, where the groups of
++`NR` columns take 6 columns and then 2 in a second pass over `A`. The pass
++changes the speed only, as every parameter does.
+ 
+ `W` must be a power of two in `1:64`, `R` and `NR` positive with
+ `R*W <= 256` and `R*NR <= 64`, `KU` in `1:8`, all `Int`s, and the spans
+diff --git a/src/level3/gemm/unpacked.jl b/src/level3/gemm/unpacked.jl
+index bfe34fc5..27c2a610 100644
+--- a/src/level3/gemm/unpacked.jl
++++ b/src/level3/gemm/unpacked.jl
+@@ -124,15 +124,20 @@ end
+         # Steps pc, ..., pc + kb - 1: the columns of the vector
+         # operand and the rows of the broadcast operand from pc on.
+         if fa isa NoTrans
++            bp = panel_at(fb isa NoTrans ? b : transposed(b), pc, 1)
++            few = few_rows_tile(Val(W), Val(R), Val(NR), Val(KU), a, bp, c)
++            if few_rows(few, m, n)
++                gemm_few_rows!(few, tile_product(T, fa, fb, Val(false)), kb, αt,
++                               panel_at(a, 1, pc), bp, βt, c, m)
++                continue
++            end
+             mb = column_block_rows(Val(W), Val(R), T, kb, m, spans)
+             i = 1
+             while i <= m
+                 rows = min(mb, m - i + 1)
+                 gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                                tile_product(T, fa, fb, Val(false)), kb, αt,
+-                               panel_at(a, i, pc),
+-                               panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
+-                               panel_at(c, i, 1), rows, n)
++                               panel_at(a, i, pc), bp, βt, panel_at(c, i, 1), rows, n)
+                 i += rows
+             end
+         elseif fb isa NoTrans
+@@ -152,6 +157,48 @@ end
+     return nothing
+ end
+ 
++# Outputs of 8 columns and few rows with `op(A) = A` and `op(B) = B` of
++# Float32 or Float64, all three with unit-stride columns, for the first tile
++# of the register file `:avx512` (`first_avx512_tile`), 4 vectors by 6
++# columns with 2 steps: with at most 3 vectors of rows the tile leaves a
++# quarter and more of its accumulators idle, and the 2 columns left after
++# the group of 6 take a second pass over `A`. The driver runs the 8 columns
++# in one pass with the tile of the route of the triangle orders
++# (`triangle_tile`), 3 vectors by 8 columns with 1 step, masked to the rows;
++# its 24 accumulators do not exceed those of the tile that it replaces.
++# Every element of `C` receives the inner product of the tile in the order
++# of the steps, so the bits do not depend on the schedule. On the Xeon W-2145
++# the pass takes 0.69 to 0.94 of the time of the groups of 6 and 2 columns
++# with 1 and 8 callers, at 8 to 4,096 steps; with 4 vectors of rows it
++# takes up to 1.09 times as long, and a leading pass of 8 columns for 9 to
++# 32 columns gains less than 5% or loses at some inner dimension
++# (bench/results/2026-12-24_xeon_caller_remedies/README.md, section "Thin
++# and small gemm! routes").
++# Every other tile, element type, layout and column count keeps the groups
++# of `NR` columns: the tile test reads type parameters, so the drivers of
++# other tiles hold no code of the rule.
++#
++# The tile of the pass of 8 columns, or `nothing` without the rule.
++@inline few_rows_tile(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::ColumnPanel{T},
++                      ::ColumnPanel{T},
++                      ::ColumnPanel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}} =
++    few_rows_tile(Unpacked{W,R,NR,KU,W}(), T,
++                  Val(first_avx512_tile(Unpacked{W,R,NR,KU,W}(), T)))
++@inline few_rows_tile(::Val, ::Val, ::Val, ::Val, a, b, c) = nothing
++@inline few_rows_tile(alg::Unpacked, ::Type{T}, ::Val{true}) where {T} = triangle_tile(alg, T)
++@inline few_rows_tile(::Unpacked, ::Type, ::Val{false}) = nothing
++# Whether an `m × n` output takes the pass: the columns of the tile of 8
++# columns and at most its rows.
++@inline few_rows(::Nothing, m::Int, n::Int) = false
++@inline few_rows(::Unpacked{W,V,G}, m::Int, n::Int) where {W,V,G} = n == G && m <= V * W
++# The `G` columns on all `m` rows by one tile of as many vectors as the rows
++# need, masked to them (`gemm_row_edge!`).
++@noinline function gemm_few_rows!(::Unpacked{W,V,G,U}, form, k::Int, α, a, b, β, c,
++                                  m::Int) where {W,V,G,U}
++    gemm_row_edge!(Val(W), Val(V), Val(G), Val(U), form, k, α, a, b, β, c, m, 1, 1)
++    return nothing
++end
++
+ # Keep at most `span` bytes of the vector operand, the `row_span` of the
+ # algorithm, live across all output columns. Round row blocks to whole
+ # register tiles. Tiles are independent within an inner block, so this

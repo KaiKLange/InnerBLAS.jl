@@ -16,6 +16,7 @@ one section per change, with the scripts of each section.
 | [Triangle route](#triangle-route) | Under the `:avx512` profile the products on a triangle with `op(A) = A` run the unpacked driver with a tile of 8 columns at the orders of the table `TRIANGLE_ORDERS`, and the conflict rule packs there only from columns 3072 bytes apart; the fit of the tile, of the orders and of the stride with 1, 8 and 16 callers, the times of the tree after, their check in other processes, the target rows against MKL, the guard rows, the package image, the load and the first calls |
 | [Blocks and diagonal blocks of `trsm!` with `Fast`](#blocks-and-diagonal-blocks-of-trsm-with-fast) | On x86-64, `trsm!` with `Fast` selects the diagonal blocks of its packed solves by the shape and takes the blocks of 64 rows for Float32 left solves of orders 449 to 896 and for transposed Float64 left solves of 24 to 31 columns; the candidates, the fitted ranges, the times before and after, the cells outside the rules, the image and the first calls |
 | [`trsm!` row form](#trsm-row-form) | On x86-64 the row form of left `trsm!` runs the first `:avx512` tile for Float32 from order 48 and from order 16 with at least 48 columns, for Float64 at orders 96 to 320 with `op(A)` transposed and 96 to 128 with `op(A) = A`, and for the complex types with `Fast` at the orders of `TRSM_FAST_ROWS`, where `Fast()` runs the default right tile; the times before and after, the blocks of Float32 on the tree with the first commit, the image size and the first calls, and a verification with a second build of the tree before |
+| [Thin and small `gemm!` routes](#thin-and-small-gemm-routes) | Under the `:avx512` profile the unpacked driver of the first real tile runs an output of exactly 8 columns and at most one vector of rows with `op(A) = A` and `op(B) = B` in one pass of a tile of 8 columns; the fit of the column counts and rows, the three forms of the driver that were measured, their times with 1 and 8 callers, builds of each tree at fixed operand addresses, the guard rows, the image, the load and the first calls; and the measurements of an inner-step bound of `a_rows` and of entries of `a_copy`, neither of which is entered |
 
 ## Machine
 
@@ -5434,3 +5435,934 @@ the workspace of the task (256 × 256, 128 × 64 and 64 × 64) takes the row
 form: its time is 0.96 to 1.01 of the time with the argument. The solve of
 64 × 32 borrows none and keeps the tiles on the columns of `B`: 14.38 µs
 against 9.68 µs with a workspace for ComplexF32 with `op(A)` transposed.
+
+## Thin and small `gemm!` routes
+
+Three changes of `gemm!` under the `:avx512` profile were measured: a
+schedule of 8 columns for outputs of few rows in the unpacked driver, a
+bound on the inner steps for the threshold `a_rows` of Float32 and
+ComplexF32, and entries of the copy threshold `a_copy`. One is in the
+package: the unpacked driver of the first real `:avx512` tile runs an
+output of exactly 8 columns and at most one vector of rows with
+`op(A) = A` and `op(B) = B` in one pass of a tile of 1 vector by 8 columns
+(`3df88ddc`). The bits do not change, and such a product takes 0.67 to 0.87
+of its time. The rule was measured in three forms of the driver; the
+committed one is the third, and the first two are the patches
+`thin_gemm_pass_after.patch` and `thin_gemm_pass_after2.patch` of this
+directory. For Float32 a cost of at most about 1 ns per call of the
+driver outside the rule is neither shown nor excluded
+([Verification of the pass](#verification-of-the-pass)). The thresholds
+are unchanged: no bound on the inner steps and no copy threshold of lower
+bounds holds its gains without losses beyond the bounds of this record,
+and the sections below give the shapes.
+
+### Method of the thin routes
+
+The trees are plain copies of the sources at paths of equal length, each
+with a bench image built with one image thread: `before` is `3752d909`,
+and `after` and `after2` are that revision with one patch of this
+directory each. In `after` (`thin_gemm_pass_after.patch`) the driver takes
+the pass for up to 3 vectors of rows with a tile of 3 vectors by 8
+columns, and in `after2` (`thin_gemm_pass_after2.patch`) for at most one
+vector of rows with a tile of 1 vector by 8 columns, in both inside its
+loops over the blocks of steps. `after3` is the committed form, `3df88ddc`,
+in which the driver tests the shape in front of its loops; this tree is
+timed in "Verification of the pass" alone.
+`thin_gemm_run.sh` runs `thin_gemm_times.jl` in one process with 1 and 8
+pinned callers and MKL in the same process. A time is that of
+`time_rounds`, the least over 20 rounds of the slowest caller; a case is
+timed on four sets of operands with one caller and on two with 8 callers,
+and a ratio is that of the least times over the sets and the two processes
+of a label, printed times 100 as "one caller/8 callers". The modes of the
+driver:
+
+- `columns`: the unpacked algorithm of the profile (`profile`) against the
+  schedule `eight`, both as explicit algorithms: the tile of 3 vectors by 8
+  columns on the leading groups of 8 columns while the columns left are at
+  least 8 and no multiple of 6, and the tile of the profile on the rest in
+  a second call.
+- `eight` and `check`: the selections of the tree, the `BySize` of the
+  profile with a workspace (`profile`), `Fast` with the profile
+  (`fast-profile`), `Fast` with the measured profile of the process
+  (`tuned`) and `Fast()` (`fast`), on outputs of 8 columns by rows and
+  inner steps, and on the guard rows: `gemm!` on squares of 64, 128 and
+  512 with three pairs of flags, the rank-k family at orders 128 and 512,
+  and `potrf!` of order 1024.
+- `rows`: `transpose(A)*B` with the `BySize` of the profile (`table`), with
+  `a_rows` that no product reaches (`unpacked`) and with `a_copy` that
+  every product reaches (`copy`), under `Fast`; for Float32 also with row
+  blocks of 4 steps (`table KB=4`, `unpacked KB=4`), the blocks that
+  `measure_gemm_profile` selects on this machine.
+- `copy`: the same three variants on squares and rectangles.
+
+The variants of the modes `columns`, `rows` and `copy` give equal bits for
+every case, which the driver checks before it times them.
+
+The commands, from this directory with the data files in `DATA`; their
+outputs are in `thin_gemm_summary.txt`, the process logs in `thin_gemm.log`
+and the first calls in `thin_gemm_first_call_before.csv` and
+`thin_gemm_first_call_after2.csv`:
+
+```
+python3 thin_gemm_summarize.py columns DATA/thin_gemm_columns_before_*.csv
+python3 thin_gemm_summarize.py eight after2 before VARIANT DATA/thin_gemm_eight_before_*.csv DATA/thin_gemm_eight_after2_*.csv
+python3 thin_gemm_summarize.py eight after before VARIANT DATA/thin_gemm_eight_before_*.csv DATA/thin_gemm_eight_after_*.csv
+python3 thin_gemm_summarize.py pair after2 before VARIANT DATA/thin_gemm_check_before_*.csv DATA/thin_gemm_check_after2_*.csv
+python3 thin_gemm_summarize.py grid unpacked table DATA/thin_gemm_rows_before_TYPE_*.csv
+python3 thin_gemm_summarize.py grid copy table DATA/thin_gemm_rows_before_TYPE_*.csv
+python3 thin_gemm_summarize.py list table DATA/thin_gemm_copy_before_TYPE_*.csv
+python3 thin_gemm_summarize.py first DATA/thin_gemm_first_call_before.csv DATA/thin_gemm_first_call_after2.csv
+```
+
+### Columns of outputs of few rows
+
+The first real `:avx512` tile has 4 vectors by 6 columns with 2 steps. An
+output of 8 columns takes a group of 6 columns and a group of 2, each in a
+pass over `A`, and with up to 3 vectors of rows part of the accumulators of
+the tile hold no rows. The schedule `eight` against the tile of the
+profile, both as explicit algorithms on the tree before (the ratio of the
+times, least to greatest over the rows of the class and the steps, with 1
+and 8 callers):
+
+```
+type     columns rows                 8 steps     64 to 4096
+Float32        8 1 vector        0.84 to 0.88   0.69 to 0.75
+Float32        8 2, 3 vectors    0.87 to 0.92   0.76 to 0.94
+Float32        8 4 vectors       1.07 to 1.09   0.83 to 1.08
+Float32       13 1 vector        1.20 to 1.22   0.79 to 0.90
+Float32       13 2, 3 vectors    1.15 to 1.22   0.80 to 0.98
+Float32       13 4 vectors       1.28 to 1.32   0.98 to 1.05
+Float32       14 1 vector        1.19 to 1.23   0.81 to 0.91
+Float32       14 2, 3 vectors    1.16 to 1.21   0.86 to 1.04
+Float32       14 4 vectors       1.28 to 1.28   0.93 to 1.10
+Float32       16 1 vector        0.92 to 0.95   0.81 to 0.96
+Float32       16 2, 3 vectors    0.90 to 0.98   0.91 to 1.10
+Float32       16 4 vectors       1.13 to 1.14   1.07 to 1.16
+Float32       20 1 vector        1.13 to 1.19   0.85 to 0.94
+Float32       20 2, 3 vectors    1.11 to 1.16   0.88 to 1.02
+Float32       20 4 vectors       1.20 to 1.21   0.97 to 1.07
+Float64        8 1 vector        0.83 to 0.84   0.69 to 0.76
+Float64        8 2, 3 vectors    0.84 to 0.90   0.76 to 0.93
+Float64        8 4 vectors       1.09 to 1.09   0.85 to 1.08
+Float64       13 1 vector        1.20 to 1.22   0.81 to 0.89
+Float64       13 2, 3 vectors    1.13 to 1.24   0.85 to 0.98
+Float64       13 4 vectors       1.30 to 1.32   1.00 to 1.07
+Float64       14 1 vector        1.18 to 1.21   0.82 to 0.92
+Float64       14 2, 3 vectors    1.13 to 1.22   0.90 to 1.02
+Float64       14 4 vectors       1.31 to 1.33   0.99 to 1.12
+Float64       16 1 vector        0.92 to 0.94   0.84 to 0.96
+Float64       16 2, 3 vectors    0.92 to 0.97   0.92 to 1.09
+Float64       16 4 vectors       1.13 to 1.14   1.13 to 1.23
+Float64       20 1 vector        1.14 to 1.18   0.85 to 0.93
+Float64       20 2, 3 vectors    1.09 to 1.19   0.90 to 1.01
+Float64       20 4 vectors       1.24 to 1.28   1.00 to 1.08
+```
+
+For 9 to 11, 15 and 17 columns the leading group of 8 columns takes 0.97
+to 1.49 of the time, and for 26 and 32 columns 0.75 to 1.20. Only 8 columns
+gain more than 5% in every class of at most 3 vectors of rows; 13, 14 and
+20 columns gain from 64 steps with one vector of rows and lose with 8
+steps, where the second call of the schedule counts, and 16 columns gain
+less than 5% in part of the shapes.
+
+### Outputs of 8 columns on the routes of the trees
+
+The tree `after` takes the pass for at most 3 vectors of rows. On the
+routes of the profile it gains for one vector of rows and for 2 and 3
+whole vectors, and not for one and a half vectors from 256 steps (12 rows
+of Float64, 24 of Float32), where the explicit algorithms gained:
+
+```
+Float32, fast-profile: after/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     8    87/ 88    80/ 77    74/ 73    75/ 76    80/ 76
+    16    92/ 91    79/ 79    76/ 77    77/ 76    80/ 76
+    24    89/ 88    87/ 86    97/ 99   100/ 98   102/ 98
+    32    93/ 91    84/ 86    88/ 91    78/ 87    90/ 93
+    48    93/ 92    93/ 92    90/ 87    87/ 88    77/ 89
+    64   102/103   102/102   101/100   102/101   107/103
+Float64, fast-profile: after/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     4    87/ 87    79/ 78    76/ 77    80/ 75    81/ 77
+     8    89/ 90    79/ 78    79/ 80    77/ 76    82/ 78
+    12    90/ 89    84/ 85   102/ 98   105/ 96   100/ 97
+    16    91/ 90    87/ 85    88/ 93    90/ 87    79/ 84
+    24    91/ 90    94/ 91    86/ 87    90/ 87    94/ 87
+    32   102/102   103/103   102/ 98   100/106   104/ 98
+```
+
+The other variants with the profile agree. Single cells of 2 and 3 vectors
+stay within 1% of the time before in one process (Float64, 16 rows and
+4,096 steps, `tuned`), so the committed rule, the tree `after2`, takes the
+pass for at most one vector of rows, with one vector of the tile:
+
+```
+Float32, profile: after2/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     8    80/ 77    75/ 75    76/ 76    74/ 78    71/ 76
+    16    87/ 88    77/ 75    83/ 74    79/ 78    73/ 72
+    24    97/100   101/ 97    96/ 95   104/100    92/101
+    32   102/101    99/101   100/ 96   100/ 99   100/ 95
+    48   103/ 95    99/ 84   100/100    99/ 99    98/ 96
+    64   102/100    98/ 96    99/105   100/102   104/ 99
+Float64, profile: after2/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     4    86/ 82    75/ 76    82/ 77    74/ 77    83/ 78
+     8    86/ 89    75/ 75    82/ 82    78/ 78    81/ 78
+    12   104/102   101/100   103/ 99   109/101   100/ 98
+    16   103/107   101/100   100/107   101/105   111/102
+    24   102/ 99   103/117    99/ 96   106/100   106/ 92
+    32   104/101   103/102    99/ 99    99/100    98/ 96
+```
+```
+Float32, fast-profile: after2/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     8    86/ 87    79/ 77    73/ 75    76/ 74    74/ 74
+    16    91/ 90    79/ 79    79/ 78    78/ 76    73/ 77
+    24   101/100   100/100    99/100   101/100    97/103
+    32   103/103    99/101    97/101    96/100    98/108
+    48   101/100   101/101   103/100    98/103    98/104
+    64   100/101   102/101   100/ 97   100/100   109/102
+Float64, fast-profile: after2/before by rows (lines) and inner steps
+               8        64       256      1000      4096
+     4    86/ 85    78/ 78    76/ 77    74/ 76    81/ 76
+     8    88/ 89    78/ 78    74/ 79    77/ 75    73/ 78
+    12   102/100    99/100   105/102   109/100   100/ 99
+    16   101/100   101/ 99    97/103   104/ 98   102/101
+    24   100/101   103/101   106/ 98   105/100   105/102
+    32   100/101   103/101   102/100   100/103   102/ 98
+```
+
+For at most one vector of rows the pass takes 0.69 to 0.91 of the time
+with `profile`, `fast-profile` and `tuned`, with 1 and 8 callers, and 0.66
+to 0.93 in each of the two processes, one cell of 8 callers at 0.98
+excepted (Float32, 16 rows and 256 steps, `profile`). `Fast()` does not
+change for these rows: its wide tile is not selected for them
+(`plain_wide_shape`). From 64 steps MKL takes 0.94 to 1.56 of the time of
+`fast-profile` of the tree `after2` for these outputs; it took 0.71 to
+1.22 of the time of the tree before.
+
+The cells above 1.02 outside the rule are operand sets and not the trees:
+the least time of a cell of the tree before comes from one or two of its
+sets, and the other sets are at the level of the tree `after2`. Float64 of
+12 rows with 1,000 steps and `fast-profile` takes 3.41 to 3.50 µs in three
+sets of one process before and 3.70 to 3.75 µs in the other five, and
+3.71 to 3.77 µs in the eight sets of `after2`.
+
+### Guard rows of the thin routes
+
+`after2` against `before`, the cells of the guard rows above 1.02 with one
+or 8 callers by the least times; every other guard row of the four types
+is within 1.02 (Float64 `gemm!` at orders 64 and 128 with four processes
+per tree, the other rows with two):
+
+```
+variant       class      case                                        before us     ratio
+profile       guard      Float64 gemm! 64x64x64 NT                               5.9   100/103
+profile       guard      Float64 gemm! 128x128x128 NT                           41.7   104/104
+profile       guard      Float32 gemm! 64x64x64 NT                               2.9    99/103
+profile       guard      Float32 gemm! 128x128x128 NT                           21.1   104/ 98
+profile       guard      Float64 syrk! 128x128 LN                               26.0   100/103
+fast-profile  guard      Float64 gemm! 64x64x64 NT                               5.3   107/100
+fast-profile  guard      Float64 gemm! 128x128x128 TN                           47.4    99/103
+fast-profile  guard      Float32 gemm! 128x128x128 NT                           20.6   104/ 97
+tuned         guard      Float64 gemm! 128x128x128 NN                           38.4   105/102
+tuned         guard      Float32 gemm! 128x128x128 NN                           19.8    97/103
+tuned         guard      Float32 gemm! 128x128x128 NT                           20.4   107/ 99
+tuned         guard      Float64 gemmt! 128x128 LNN                             23.4   109/102
+tuned         guard      Float64 potrf! 1024 L                                5370.6   103/100
+tuned         guard      ComplexF64 gemm! 64x64x64 NT                           23.3    98/103
+fast          guard      Float64 gemm! 64x64x64 TN                               6.9   100/103
+fast          guard      Float64 gemm! 128x128x128 NN                           38.2   105/102
+fast          guard      Float32 gemm! 128x128x128 NT                           20.7   104/ 95
+```
+
+These cells follow the sets of operands and the builds and not the rule.
+The products of order 128 with a transposed `B`, which do not reach the
+rule, have two levels by the set of operands: Float64 with `fast-profile`
+takes 42.3 to 44.5 µs in 4 of the 16 sets of the tree before and 46.9 to
+48.0 µs in the others; the tree `after` takes 46.4 to 48.1 µs in its 16
+sets, and `after2` 43.1 µs in one set and 46.7 to 48.1 µs in the others.
+The variant `tuned` runs the profile that its process measures, whose
+block of rows for Float64 differs between processes. By the median over
+the sets the guard rows of `profile`, `fast-profile` and `fast` are at
+0.92 to 1.06 of the tree before, and the cells above 1.02 include complex
+products with `Fast()` (`herk!` of order 512 at 1.03, `potrf!` at 1.04),
+whose code the rule does not reach. Further builds of the trees, timed at
+fixed operand addresses, separate the builds from the rule in the next
+section.
+
+### Verification of the pass
+
+Builds of one source differ in the times of small products, so the pass is
+checked on several builds of each tree at fixed operand addresses. A build
+is a copy of a tree at a path of its own, of one length for all builds,
+with its own bench image: `b1`, `b2` and `b3` of the tree before, `a1` and
+`a2` of the tree `after2`, and `c1`, `c2` and `c3` of the tree `after3`.
+`thin_gemm_fixed.jl` times one caller on operands in one slab at fixed
+addresses, with address-space randomization off and on one CPU, in three
+processes per build; the time of a build is the least over its processes.
+The builds `a1` and `a2` were timed in one session with `b1` and `b2`
+(`DATA/verify/`), in which one process per build also times the rank-k
+family, `gemmt!` and `potrf!`, and the builds `c1` to `c3` in another with
+`b1` to `b3` (`DATA/verify/after3/`; a run of that session with `b1`,
+`b2`, `c1` and `c2` alone is in `DATA/verify/after3/two_builds/`). The
+digests of the outputs are equal in all files of a session (450 and 414
+cases). The builds `c1` to `c3` hold the source of `3df88ddc` up to
+comments and one sentence of a docstring. `thin_gemm_verify.py` prints the
+tables:
+
+```
+python3 thin_gemm_verify.py small DATA/verify b1,b2 a1,a2
+python3 thin_gemm_verify.py small DATA/verify/after3 b1,b2,b3 c1,c2,c3
+python3 thin_gemm_verify.py guard DIR BEFORE AFTER
+python3 thin_gemm_verify.py levels DIR VARIANT REGEX
+python3 thin_gemm_verify.py callers DIR TYPE CALLERS VARIANT a|c
+python3 thin_gemm_verify.py first DIR/first_fast.csv BUILD...
+```
+
+#### The test inside the loops of the driver
+
+In the tree `after2` the driver tests the shape and calls the pass inside
+its loops over the blocks of steps. The driver holds its tiles inline, and
+with that call the compiled driver reloads 487 values from its stack frame
+where the driver before reloads 451, 6 after a call of a tile where the
+driver before reloads 3. A product that the driver runs outside the rule
+takes 1 to 2 ns longer. The least times in ns of the builds, for the
+squares of orders 2 to 8 and 32 × 8 × 8; `ABOVE` marks a cell in which
+every build after is above every build before by more than 2% of the least
+before, `RATIO` a ratio of the least times above 1.03, and `rule` a cell
+that takes the pass:
+
+```
+type       variant      case                          b1        b2 |        a1        a2  ratio
+Float64    profile      32x8x8 NN                   89.2      90.8 |      92.4      92.0  1.031  RATIO
+Float64    profile      2x2x2 NN                    33.9      33.8 |      35.5      34.2  1.012
+Float64    profile      3x3x3 NN                    36.4      36.3 |      37.7      38.1  1.038  ABOVE RATIO
+Float64    profile      4x4x4 NN                    36.9      38.4 |      38.1      38.0  1.029
+Float64    profile      5x5x5 NN                    39.5      40.8 |      41.2      41.1  1.041  RATIO
+Float64    profile      6x6x6 NN                    42.0      43.4 |      43.6      43.6  1.040  RATIO
+Float64    profile      7x7x7 NN                    55.0      55.6 |      57.4      56.5  1.028
+Float64    profile      8x8x8 NN                    58.7      58.5 |      47.7      48.3  0.815  rule
+Float32    profile      32x8x8 NN                   66.3      67.7 |      69.1      70.9  1.042  ABOVE RATIO
+Float32    profile      2x2x2 NN                    34.1      33.9 |      34.8      36.7  1.027  ABOVE
+Float32    profile      3x3x3 NN                    35.5      36.1 |      36.2      38.2  1.021
+Float32    profile      4x4x4 NN                    38.2      36.1 |      37.4      39.2  1.036  RATIO
+Float32    profile      5x5x5 NN                    41.1      40.0 |      41.3      42.5  1.034  RATIO
+Float32    profile      6x6x6 NN                    43.9      42.4 |      45.0      45.0  1.061  ABOVE RATIO
+Float32    profile      7x7x7 NN                    60.0      57.1 |      60.2      59.4  1.041  RATIO
+Float32    profile      8x8x8 NN                    59.9      58.8 |      47.9      47.9  0.813  rule
+Float64    fast-profile 32x8x8 NN                   97.3      98.5 |      97.9     100.2  1.006
+Float64    fast-profile 2x2x2 NN                    40.0      38.1 |      40.1      39.8  1.045  RATIO
+Float64    fast-profile 3x3x3 NN                    42.0      40.9 |      42.6      42.9  1.042  RATIO
+Float64    fast-profile 4x4x4 NN                    42.0      42.7 |      43.4      43.2  1.029
+Float64    fast-profile 5x5x5 NN                    45.5      45.4 |      46.8      46.4  1.023  ABOVE
+Float64    fast-profile 6x6x6 NN                    47.4      47.2 |      49.0      48.3  1.023
+Float64    fast-profile 7x7x7 NN                    60.9      60.8 |      63.1      62.4  1.025  ABOVE
+Float64    fast-profile 8x8x8 NN                    63.9      63.6 |      50.5      50.6  0.795  rule
+Float32    fast-profile 32x8x8 NN                   73.5      73.7 |      73.0      76.4  0.993
+Float32    fast-profile 2x2x2 NN                    38.6      39.1 |      38.9      41.4  1.006
+Float32    fast-profile 3x3x3 NN                    40.3      41.3 |      41.0      44.1  1.016
+Float32    fast-profile 4x4x4 NN                    43.5      41.7 |      42.5      45.0  1.018
+Float32    fast-profile 5x5x5 NN                    46.0      45.1 |      46.8      47.6  1.036  RATIO
+Float32    fast-profile 6x6x6 NN                    48.5      47.5 |      49.1      50.8  1.034  RATIO
+Float32    fast-profile 7x7x7 NN                    62.5      61.3 |      63.3      65.2  1.032  RATIO
+Float32    fast-profile 8x8x8 NN                    64.8      63.7 |      53.1      53.8  0.834  rule
+```
+
+Over the 22 or 23 cells outside the rule of the squares of orders 2 to 16
+and the shapes next to the rule, the geometric mean of the ratios is
+1.012 for Float64 and 1.016 for Float32 with `profile`, 1.016 and 1.017 with
+`fast-profile`, and 0.993 and 0.996 with `fast`, whose tile has no rule. From
+64 inner steps no difference is measured.
+
+#### The test in front of the loops
+
+In the tree `after3` the driver tests the shape once per call in front of
+its loops, and the pass is a function of its own that receives the arrays
+of the call. The compiled driver of Float32 and of
+Float64 in the package image reloads 448 values and spills 36; the driver
+before reloads 451 and spills 36. The same cells with three builds per
+tree:
+
+```
+type       variant      case                          b1        b2        b3 |        c1        c2        c3  ratio
+Float64    profile      32x8x8 NN                   89.6      91.0      89.5 |      88.3      92.8      90.3  0.986
+Float64    profile      2x2x2 NN                    34.2      33.7      34.1 |      32.8      35.1      33.8  0.972
+Float64    profile      3x3x3 NN                    35.9      36.0      36.0 |      34.6      38.1      35.9  0.962
+Float64    profile      4x4x4 NN                    36.4      37.9      36.1 |      37.2      37.2      38.1  1.029
+Float64    profile      5x5x5 NN                    39.5      41.0      39.6 |      39.9      41.1      41.0  1.010
+Float64    profile      6x6x6 NN                    41.6      43.0      41.6 |      41.9      42.6      43.5  1.007
+Float64    profile      7x7x7 NN                    55.2      55.3      54.5 |      55.2      56.1      56.4  1.013
+Float64    profile      8x8x8 NN                    58.3      58.4      58.9 |      44.2      45.8      45.4  0.759  rule
+Float32    profile      32x8x8 NN                   66.8      69.1      69.4 |      68.4      68.7      67.9  1.017
+Float32    profile      2x2x2 NN                    34.9      34.1      36.3 |      35.3      35.9      35.0  1.027
+Float32    profile      3x3x3 NN                    36.4      36.4      38.3 |      36.8      37.6      37.1  1.012
+Float32    profile      4x4x4 NN                    39.2      37.0      38.5 |      38.8      37.7      38.9  1.019
+Float32    profile      5x5x5 NN                    41.8      42.3      41.4 |      41.5      40.9      41.9  0.989
+Float32    profile      6x6x6 NN                    44.1      42.5      43.5 |      44.0      42.8      43.8  1.007
+Float32    profile      7x7x7 NN                    59.8      58.8      60.4 |      61.0      59.1      60.0  1.006
+Float32    profile      8x8x8 NN                    60.4      59.7      60.4 |      44.9      43.0      45.4  0.720  rule
+Float64    fast-profile 32x8x8 NN                   95.6      97.5      95.2 |      96.2      99.5      97.5  1.010
+Float64    fast-profile 2x2x2 NN                    40.0      38.2      39.2 |      37.9      39.8      39.2  0.992
+Float64    fast-profile 3x3x3 NN                    41.9      41.4      41.9 |      39.9      43.3      41.6  0.964
+Float64    fast-profile 4x4x4 NN                    41.9      42.8      42.2 |      42.3      43.0      43.6  1.010
+Float64    fast-profile 5x5x5 NN                    45.5      45.5      45.4 |      46.2      46.8      46.7  1.019
+Float64    fast-profile 6x6x6 NN                    47.3      47.3      47.0 |      46.9      47.6      48.6  0.999
+Float64    fast-profile 7x7x7 NN                    60.9      60.9      60.4 |      60.5      61.3      61.8  1.002
+Float64    fast-profile 8x8x8 NN                    64.2      63.7      63.5 |      48.8      48.6      49.1  0.766  rule
+Float32    fast-profile 32x8x8 NN                   75.2      74.1      76.6 |      75.5      75.8      75.4  1.018
+Float32    fast-profile 2x2x2 NN                    39.2      39.6      42.0 |      40.3      40.4      39.8  1.016
+Float32    fast-profile 3x3x3 NN                    40.7      41.2      54.6 |      42.5      42.4      42.3  1.039  RATIO
+Float32    fast-profile 4x4x4 NN                    43.7      41.5      44.3 |      44.6      42.9      44.2  1.032  RATIO
+Float32    fast-profile 5x5x5 NN                    46.5      45.1      53.2 |      47.6      46.4      47.0  1.028
+Float32    fast-profile 6x6x6 NN                    48.5      47.5      49.5 |      49.8      48.4      50.2  1.019
+Float32    fast-profile 7x7x7 NN                    62.8      61.2      63.8 |      63.8      62.9      63.7  1.028
+Float32    fast-profile 8x8x8 NN                    65.5      68.4      66.2 |      52.4      51.0      51.9  0.778  rule
+```
+
+The geometric mean of the ratios outside the rule is 1.001 for Float64 and
+1.006 for Float32 with `profile`, 1.005 and 1.010 with `fast-profile`, and
+0.996 and 0.997 with `fast`. No cell of Float64 of orders 2 to 8 or of
+32 × 8 × 8 is marked. Of Float32, 3 × 3 × 3 (1.039) and 4 × 4 × 4 (1.032)
+with `fast-profile` are above 1.03 by the least over the builds, and no
+cell has every build after above every build before. Among the other
+squares up to order 16 and the shapes next to the rule, the marked cells
+are those of `python3 thin_gemm_verify.py small DATA/verify/after3
+b1,b2,b3 c1,c2,c3`, each by its ratio alone.
+
+With two builds per tree, the cells of Float32 in the run of `b1`, `b2`,
+`c1` and `c2` alone:
+
+```
+type       variant      case                          b1        b2 |        c1        c2  ratio
+Float32    profile      32x8x8 NN                   66.9      67.7 |      67.9      67.2  1.004
+Float32    profile      2x2x2 NN                    34.7      33.6 |      35.6      35.4  1.053  ABOVE RATIO
+Float32    profile      3x3x3 NN                    35.8      35.6 |      36.9      37.2  1.037  ABOVE RATIO
+Float32    profile      4x4x4 NN                    38.6      36.2 |      38.9      37.7  1.042  RATIO
+Float32    profile      5x5x5 NN                    41.4      40.0 |      41.7      40.8  1.021
+Float32    profile      6x6x6 NN                    44.4      41.9 |      44.0      42.7  1.018
+Float32    profile      7x7x7 NN                    58.9      56.8 |      57.8      57.3  1.010
+Float32    profile      8x8x8 NN                    60.9      59.7 |      43.9      44.5  0.735  rule
+Float32    fast-profile 32x8x8 NN                   74.3      73.9 |      74.3      74.8  1.005
+Float32    fast-profile 2x2x2 NN                    38.6      38.9 |      40.2      40.6  1.041  ABOVE RATIO
+Float32    fast-profile 3x3x3 NN                    40.5      41.1 |      42.2      42.4  1.042  ABOVE RATIO
+Float32    fast-profile 4x4x4 NN                    43.8      41.6 |      44.4      42.7  1.028
+Float32    fast-profile 5x5x5 NN                    46.0      44.9 |      47.3      46.5  1.036  RATIO
+Float32    fast-profile 6x6x6 NN                    48.5      47.5 |      49.9      48.1  1.013
+Float32    fast-profile 7x7x7 NN                    62.8      61.3 |      63.4      63.7  1.035  RATIO
+Float32    fast-profile 8x8x8 NN                    64.8      64.6 |      53.6      52.8  0.817  rule
+```
+
+Both builds after are above both builds before by more than 2% for
+2 × 2 × 2 and 3 × 3 × 3 with both variants, and three more cells are above
+1.03 by the ratio. These cells move with a rebuild of one source. The
+times in ns of the three processes of each build of the run of three
+builds with `fast-profile`, and with `fast`, whose driver holds no code of
+the rule:
+
+```
+fast-profile
+Float32 2x2x2 NN       | b1 39.4 39.5 39.2 | b2 39.6 39.7 39.6 | b3 42.5 42.5 42.0 | c1 40.3 40.7 40.4 | c2 40.6 40.5 40.4 | c3 39.8 39.9 40.0
+Float32 3x3x3 NN       | b1 41.3 40.9 40.7 | b2 41.2 41.4 41.2 | b3 55.2 54.8 54.6 | c1 42.5 42.5 42.5 | c2 42.8 42.5 42.4 | c3 42.3 42.3 42.4
+Float32 4x4x4 NN       | b1 44.5 43.9 43.7 | b2 41.5 41.6 41.5 | b3 44.4 44.4 44.3 | c1 44.8 44.6 44.7 | c2 42.9 42.9 43.0 | c3 44.4 44.2 44.3
+Float32 5x5x5 NN       | b1 46.5 46.6 46.5 | b2 45.1 45.2 45.1 | b3 53.5 53.5 53.2 | c1 47.9 47.6 47.8 | c2 46.4 46.5 46.6 | c3 47.0 47.0 47.2
+fast
+Float32 2x2x2 NN       | b1 39.1 39.0 39.0 | b2 41.2 41.5 41.4 | b3 40.6 40.8 40.6 | c1 39.5 39.4 39.5 | c2 39.3 39.6 39.2 | c3 38.5 38.5 38.7
+Float32 3x3x3 NN       | b1 39.9 39.9 39.5 | b2 43.5 43.2 43.2 | b3 44.1 44.2 44.1 | c1 41.8 41.7 41.6 | c2 40.1 39.9 40.4 | c3 40.0 40.5 40.7
+Float32 4x4x4 NN       | b1 43.4 43.7 43.5 | b2 46.8 46.8 46.7 | b3 46.4 46.5 46.5 | c1 44.0 43.7 44.1 | c2 45.7 45.6 45.3 | c3 43.7 43.3 43.2
+Float32 5x5x5 NN       | b1 45.6 45.6 45.7 | b2 47.1 47.1 46.9 | b3 45.2 45.3 45.4 | c1 46.0 46.0 46.1 | c2 45.5 45.5 45.5 | c3 44.8 44.8 45.1
+```
+
+The third build of the tree before takes 42.0, 54.6 and 53.2 ns for
+orders 2, 3 and 5 with `fast-profile`, where its first two builds take
+39.2 to 46.5 ns, and with `fast` the builds before are 2.2 to 4.3 ns apart
+for orders 2 to 4. The differences between the builds of one source exceed
+the differences between the trees, so for Float32 a cost of the test of
+the driver below about 1 ns per call is neither shown nor excluded; for
+Float64, whose builds agree within 5%, no cell shows one.
+
+#### Guard cells at fixed addresses
+
+A guard cell of `gemm!` has two levels by the process at fixed addresses,
+in both trees. The times in ns of the three processes of each build of the
+first session with `profile`:
+
+```
+Float64 64x64x64 NT    | a1 5611.9 5602.3 5305.9 | a2 5615.5 5603.1 5319.7 | b1 5296.1 5595.9 5595.3 | b2 5611.2 5318.2 5619.2
+Float64 100x100x100 NN | a1 24519.4 22921.4 23914.8 | a2 24668.4 22930.6 24502.5 | b1 24251.5 24681.5 24297.9 | b2 24703.9 24720.9 24710.0
+Float64 128x128x128 NN | a1 40394.1 40406.2 40292.6 | a2 40388.3 40396.4 40421.2 | b1 39797.8 39826.9 38278.7 | b2 40649.6 40631.1 38308.4
+Float64 128x128x128 NT | a1 45764.7 42025.2 45692.7 | a2 45702.0 45785.1 42019.2 | b1 44845.5 44836.2 44843.1 | b2 45680.1 42031.8 45640.9
+Float32 100x100x100 NT | a1 14712.6 14622.5 14617.0 | a2 14706.8 14697.7 14714.3 | b1 14475.6 14784.6 14697.4 | b2 14777.4 14781.4 14796.7
+Float32 128x128x128 NT | a1 20398.5 20510.1 21729.4 | a2 21738.9 20425.2 21722.0 | b1 20472.5 21719.6 21645.2 | b2 21740.0 21716.1 21747.9
+```
+
+With `fast-profile`, which runs the same driver, the processes of `a1` and
+`a2` reach the lower level of Float64 128 × 128 × 128 NN in 3 of 6
+processes (38.3 to 38.7 µs), those of `b1` and `b2` in 2 of 6. The
+geometric mean of the ratios of the least times over the guard rows of the
+four types is 0.9965 for `profile` (42 cells) and 1.0007 for
+`fast-profile` (78 cells) for `after2`, and 1.0028 and 1.0012 for `after3`
+over the 42 cells of `gemm!` with three builds per tree (0.9939 and 0.9880
+in the run of two builds). For `after3` the cells above 1.03 by the least
+over the three builds are Float64 64 × 64 × 64 NT (1.053 with `profile`,
+1.054 with `fast-profile`), Float64 100 × 100 × 100 NN (1.058) and
+128 × 128 × 128 NT (1.083) with `fast-profile`, and Float32
+100 × 100 × 100 NT (1.087) with `profile`; the run of two builds has none.
+Each is a cell of two levels, whose lower level one to three of the nine
+processes before reached and none of the nine after:
+
+```
+Float64 64x64x64 NT    | b1 5579.5 5586.8 5309.1 | b2 5606.1 5611.6 5634.1 | b3 5620.1 5638.5 5328.8 | c1 5631.7 5606.8 5654.6 | c2 5591.9 5612.1 5618.0 | c3 5652.8 5609.5 5609.0
+Float32 100x100x100 NT | b1 13461.3 14661.8 13474.2 | b2 13393.4 14663.5 14674.5 | b3 14661.9 14648.9 14754.0 | c1 14559.4 14680.7 14761.8 | c2 14568.2 14689.1 14774.5 | c3 14656.5 14693.5 14764.5
+Float64 64x64x64 NT    | b1 5608.8 5606.2 5307.0 | b2 5605.1 5629.6 5652.6 | b3 5629.3 5650.7 5326.7 | c1 5595.3 5628.0 5628.9 | c2 5599.4 5628.3 5648.9 | c3 5638.2 5628.6 5629.6
+Float64 100x100x100 NN | b1 24536.8 24524.5 24700.2 | b2 23005.5 24559.2 24726.8 | b3 24567.9 24526.5 24690.8 | c1 24524.5 24518.7 24703.2 | c2 24341.4 24518.7 24672.7 | c3 24532.3 24554.2 24715.8
+Float64 128x128x128 NT | b1 45498.5 45420.4 45763.4 | b2 41916.7 45470.6 45688.2 | b3 45431.3 45433.4 45767.3 | c1 45396.5 45478.7 45791.3 | c2 45469.3 45468.9 45811.8 | c3 45515.7 45441.8 45458.2
+```
+
+The builds of `after3` reach the lower levels in other processes: Float64
+64 × 64 × 64 NT at 5.32 and 5.34 µs with `fast-profile` in the run of two
+builds, 100 × 100 × 100 NN at 22.9 to 23.0 µs in each build with `profile`,
+128 × 128 × 128 NT at 42.0 µs in `c3` with `profile`, and Float32
+100 × 100 × 100 NT at 13.4 to 13.5 µs in `c1` and `c2` with
+`fast-profile`. The products with a transposed `B` run a driver without
+code of the rule. The guard cells of the earlier sections above 1.03 are
+therefore levels of the processes and not the trees.
+
+With 1 and 8 callers (`thin_gemm_run.sh`, mode `check`, the guard rows of
+Float64 and Float32, one process for each of `b1`, `b2` and `a1`;
+`DATA/verify/thin_gemm_check_*_all_g_t8_p1.csv`) the digests are equal in
+142 cells, and the geometric means of the ratios per variant are 1.002 to
+1.009 with 8 callers and 1.002 to 1.015 with one caller, the greatest
+(Float64, `profile`) from the cells of two levels in the one process
+after.
+
+#### The gain of the pass by builds
+
+`thin_gemm_run.sh` in the mode `eight` with one process per build, 1 and 8
+callers, for outputs of 8 columns with at most one vector of rows (rule
+cells, 10 per line: 4 and 8 rows of Float64, 8 and 16 of Float32, at 8 to
+4,096 steps) and with more rows (20 per line). A ratio is that of the
+least times over the two builds of each tree, and `worst` the greatest
+ratio of a build after to the least before. The tree `after2` (`b1`, `b2`,
+`a1`, `a2`; `DATA/verify/`):
+
+```
+type     callers variant       rule cells       worst    outside the rule  worst
+Float64        1 profile       0.710 to 0.853   0.860    0.941 to 1.062    1.098
+Float64        1 fast-profile  0.698 to 0.892   0.907    0.931 to 1.084    1.144
+Float64        1 tuned         0.700 to 0.887   0.889    0.838 to 1.071    1.088
+Float64        8 profile       0.731 to 0.857   1.004    0.916 to 1.106    1.131
+Float64        8 fast-profile  0.754 to 0.884   0.893    0.936 to 1.057    1.063
+Float64        8 tuned         0.747 to 0.888   0.892    0.971 to 1.048    1.081
+Float32        1 profile       0.704 to 0.860   0.870    0.958 to 1.106    1.200
+Float32        1 fast-profile  0.697 to 0.883   0.894    0.953 to 1.064    1.124
+Float32        1 tuned         0.691 to 0.907   0.913    0.963 to 1.051    1.083
+Float32        8 profile       0.721 to 0.938   0.957    0.963 to 1.244    1.512
+Float32        8 fast-profile  0.741 to 0.908   0.911    0.961 to 1.036    1.084
+Float32        8 tuned         0.741 to 0.914   0.921    0.970 to 1.032    1.058
+```
+
+The tree `after3` (`b1`, `b2`, `c1`, `c2`; `DATA/verify/after3/`):
+
+```
+type     callers variant       rule cells       worst    outside the rule  worst
+Float64        1 profile       0.699 to 0.797   0.833    0.928 to 1.054    1.070
+Float64        1 fast-profile  0.683 to 0.862   0.906    0.935 to 1.068    1.124
+Float64        1 tuned         0.686 to 0.860   0.906    0.967 to 1.055    1.070
+Float64        8 profile       0.710 to 0.791   0.850    0.855 to 1.059    1.086
+Float64        8 fast-profile  0.745 to 0.864   0.911    0.930 to 1.036    1.063
+Float64        8 tuned         0.734 to 0.865   0.910    0.971 to 1.096    1.162
+Float32        1 profile       0.688 to 0.798   0.825    0.944 to 1.049    1.126
+Float32        1 fast-profile  0.685 to 0.867   0.868    0.949 to 1.071    1.352
+Float32        1 tuned         0.674 to 0.843   1.104    0.941 to 1.039    1.123
+Float32        8 profile       0.715 to 0.843   0.945    0.902 to 1.154    1.228
+Float32        8 fast-profile  0.736 to 0.863   0.925    0.945 to 1.028    1.357
+Float32        8 tuned         0.742 to 0.861   1.129    0.921 to 1.037    1.089
+```
+
+The form `after3` takes 0.67 to 0.87 of the time before in every rule
+cell, with 1 and 8 callers. Every build after is at least 5% below the
+least before with `profile` and `fast-profile`. The variant `tuned` runs
+the profile that its process measures, and the variant `profile` with 8
+callers at 256 steps differs between processes by more than the other
+cells (Float32, 8 rows: 0.869 and 1.149 µs in `c1` and `c2`, 1.230 and
+1.216 µs before; for `after2` Float64 with 4 rows: 0.956 and 1.121 µs
+after, 1.238 and 1.116 µs before, a worst pairing of 1.004), so a gain of
+at least 2% in every pairing of processes holds for `fast-profile` and not
+strictly for `profile`. With 8 callers at 8 × 8 × 4,096 the tree `after3`
+takes 1.05 to 1.08 times the time of MKL for the two types and variants,
+and the tree before 1.36 to 1.43 times.
+
+#### First calls with `Fast()` by builds
+
+`thin_gemm_first_call.jl` with the argument `fast` in six fresh processes
+per build and type, the builds alternating. The totals of the first calls
+in seconds, sorted, in the session of `after2` (`DATA/verify/first_fast.csv`):
+
+```
+Float64  b1  0.317 0.318 0.318 0.356 0.356 0.357
+Float64  b2  0.316 0.316 0.317 0.317 0.356 0.357
+Float64  a1  0.316 0.318 0.319 0.319 0.356 0.358
+Float64  a2  0.316 0.317 0.317 0.317 0.354 0.357
+Float32  b1  0.553 0.553 0.554 0.555 0.569 0.572
+Float32  b2  0.552 0.554 0.555 0.556 0.570 0.571
+Float32  a1  0.555 0.555 0.569 0.569 0.569 0.574
+Float32  a2  0.568 0.570 0.572 0.574 0.574 0.575
+```
+
+and in the session of `after3` (`DATA/verify/after3/first_fast.csv`):
+
+```
+Float64  b1  0.316 0.318 0.318 0.319 0.357 0.360
+Float64  b2  0.316 0.317 0.317 0.320 0.321 0.358
+Float64  c1  0.317 0.318 0.359 0.360 0.361 0.361
+Float64  c2  0.316 0.317 0.319 0.356 0.358 0.358
+Float32  b1  0.556 0.557 0.558 0.559 0.573 0.574
+Float32  b2  0.555 0.556 0.571 0.574 0.574 0.579
+Float32  c1  0.554 0.556 0.562 0.576 0.577 0.582
+Float32  c2  0.554 0.556 0.572 0.572 0.575 0.577
+```
+
+The total of a process has two levels in every build of every tree, 0.316
+to 0.321 s and 0.354 to 0.361 s for Float64 and 0.552 to 0.562 s and 0.568
+to 0.582 s for Float32, and the least total is equal in the trees: the pass
+adds no measurable first call with `Fast()`.
+
+#### The bound and the outcome
+
+The form `after3` is entered by the guard rule of this record: equal
+digests, and a geometric mean of the ratios outside the rule within 0.99
+to 1.01 for every variant. With three builds per tree the means are
+1.001 and 1.005 for Float64 and 1.006 and 1.010 for Float32 with `profile`
+and `fast-profile`, and 0.996 and 0.997 for the control `fast`; in the run of
+two builds 1.000 and 0.992 for Float64, 1.006 and 1.007 for Float32, and
+0.991 and 0.999 for `fast`. The digests are equal in both. The form
+`after2` is outside the rule (1.012 to 1.017).
+
+A comparison by cells with two builds per tree does not resolve the form.
+Its bound: no cell of the squares of orders 2 to 7 and of 32 × 8 × 8 with
+both builds after above both builds before by more than 2% of the least
+time, and no ratio of the least times above 1.03. The form `after3` is
+within it for Float64 and above it for Float32 in the cells of the table
+of two builds. With three builds per tree no cell has every build after
+above every build before, and two cells of Float32 stay above 1.03 by
+0.009 and 0.002. For Float32 that bound is below the differences between
+the builds of one source: with `fast`, whose code is equal in the trees,
+the builds `b2` and `b3` are above every pair of builds after by more than
+2% in 3 or 4 of the 7 cells of Float32, and with `fast-profile` the build
+`b3` is 13 ns above `b1` and `b2` at order 3. The compiled driver spills
+and reloads as before and runs one more test per call outside the rule. A
+cost of at most about 1 ns per call for Float32 calls of this driver
+outside the rule is neither shown nor excluded;
+`doc/implementation_plan.md` holds the question.
+
+### Inner-step bound of `a_rows`
+
+Under the profile a product with `op(A)` transposed and `op(B) = B` packs
+from the threshold `a_rows`, which has no bound on the inner steps for
+Float32 and ComplexF32. The packed driver is slow where the steps do not
+fill a block of rows of the tile (16 steps for Float32, 8 for ComplexF32).
+The unpacked driver against the selection of the table, ComplexF32:
+
+```
+ComplexF32 TN, 1024 rows: unpacked/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8    50/ 52    50/ 53    49/ 52   116/114    80/ 80   118/119
+    12    66/ 65    65/ 65    64/ 64   140/138    91/ 96   139/141
+    16    66/ 70    74/ 75    75/ 76   141/140   102/110   147/150
+    32    97/ 99   104/105   101/106   153/161   130/136   158/164
+    64   116/119   130/134   131/137   166/170   149/155   176/177
+   256   135/110   155/129   160/141   175/146   170/151   188/170
+  1024     -/  -   148/101     -/  -   173/108     -/  -     -/  -
+ComplexF32 TN, 4096 rows: unpacked/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8    50/ 52    50/ 54    50/ 55   104/111    75/ 79   114/106
+    12    63/ 66    65/ 68    66/ 69   134/131    91/ 93   133/119
+    16    70/ 71    76/ 80    79/ 83   134/134   100/103   140/129
+    32    99/100   109/110   110/112   149/141   126/119   156/146
+    64   107/ 93   125/109   129/118   158/133   145/124   176/158
+   256   114/100   142/ 98   149/105   161/106   166/121   187/175
+  1024     -/  -   139/100     -/  -     -/  -     -/  -     -/  -
+  4096     -/  -   135/100     -/  -     -/  -     -/  -     -/  -
+```
+
+The unpacked driver gains for 8 to 16 columns with 4 to 12 steps, loses at
+16 steps, and loses with one caller from 64 columns at every step count. A
+bound on the inner steps alone sends the wide outputs to the unpacked
+driver, so it needs a bound on the columns from above, which a
+`PackThreshold` does not hold. For Float32 the unpacked driver with the
+blocks of 16 steps of the table is slower at every shape, and with blocks
+of 4 steps it has the pattern of ComplexF32:
+
+```
+Float32 TN, 4096 rows: unpacked/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8   131/131   145/147   153/154   132/132   141/137   132/121
+    12   141/140   148/149   153/154   178/176   167/166   163/143
+    16   139/140   162/159   170/173   168/171   179/179   169/157
+    32   200/196   232/231   248/249   201/191   228/224   214/189
+    64   186/167   231/213   264/240   217/185   259/225   250/204
+   256   174/102   250/113   303/131   227/112   301/151   288/199
+  1024     -/  -   176/101     -/  -     -/  -     -/  -     -/  -
+  4096     -/  -   179/101     -/  -     -/  -     -/  -     -/  -
+```
+```
+Float32 TN, 4096 rows: unpacked KB=4/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8    66/ 68    65/ 66    65/ 70   124/124    90/ 94   120/113
+    12    87/ 89    84/ 87    83/ 91   157/158   115/117   142/133
+    16    85/ 87    90/ 90    91/ 92   155/151   124/123   154/147
+    32   116/120   128/129   128/128   175/177   156/160   190/173
+    64   125/117   146/132   150/141   190/168   181/163   218/186
+   256   126/100   160/102   180/104   201/107   211/121   253/183
+  1024     -/  -   130/ 97     -/  -     -/  -     -/  -     -/  -
+  4096     -/  -   127/101     -/  -     -/  -     -/  -     -/  -
+```
+
+The copy of `op(A)` on the same shapes gains for 4 to 12 steps and loses
+at 16 steps, where the packed driver runs whole blocks:
+
+```
+ComplexF32 TN, 128 rows: copy/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8   112/109    95/ 97    93/ 95    86/ 88    85/ 86    99/ 98
+    12   103/105    94/ 93    94/ 95    89/ 90    81/ 82   119/120
+    16    95/ 94    82/ 80    79/ 81    95/ 95    76/ 76   104/104
+    32    80/ 81    67/ 67    68/ 68    98/ 97    84/ 85   103/103
+    64    82/ 81    76/ 79    79/ 79   101/101    92/ 92   106/106
+   256    92/ 94    93/ 93    92/ 93   106/104    97/100   100/100
+ComplexF32 TN, 1024 rows: copy/table by columns (lines) and inner steps
+               4         8        12        16        24        64
+     8    55/ 56    46/ 47    51/ 52   107/107   100/100   101/ 98
+    12    68/ 68    58/ 58    61/ 63   131/132   100/100   100/ 99
+    16    61/ 63    58/ 58    62/ 63   110/111   100/100   102/ 99
+    32    76/ 76    72/ 72    74/ 75   109/112   100/100   101/100
+    64    85/ 88    86/ 90    89/ 96   100/100   101/100    99/100
+   256   100/101   102/103    99/100   100/ 99    99/100    99/ 99
+  1024     -/  -   107/ 99     -/  -   101/101     -/  -     -/  -
+```
+
+### Copy threshold `a_copy`
+
+The copy of `op(A)` against the selection of the table on squares and
+rectangles; the column `route` is the driver of the selection (`packed`,
+`unpacked`, or `copy` where the rule of the wide outputs already copies).
+ComplexF32:
+
+```
+case                                             table us     route      unpacked          copy           mkl
+ComplexF32 gemm! 8x8x8 TN                             0.2  unpacked        97/ 96        97/ 98       160/155
+ComplexF32 gemm! 8x8x8 CN                             0.2  unpacked       100/100       100/103       162/159
+ComplexF32 gemm! 12x12x12 TN                          0.4  unpacked        98/ 99        98/ 99       135/151
+ComplexF32 gemm! 12x12x12 CN                          0.4  unpacked       102/100       100/100       138/156
+ComplexF32 gemm! 16x16x16 TN                          0.5  unpacked       105/100        80/ 77       104/103
+ComplexF32 gemm! 16x16x16 CN                          0.5  unpacked       100/100        80/ 79       103/103
+ComplexF32 gemm! 20x20x20 TN                          1.1  unpacked       100/100        90/ 85        90/ 95
+ComplexF32 gemm! 20x20x20 CN                          1.2  unpacked        98/100        86/ 86        86/ 96
+ComplexF32 gemm! 24x24x24 TN                          1.4  unpacked       100/101        82/ 81        69/ 68
+ComplexF32 gemm! 24x24x24 CN                          1.4  unpacked       100/100        83/ 81        69/ 69
+ComplexF32 gemm! 28x28x28 TN                          3.0  unpacked        98/101        57/ 57        61/ 63
+ComplexF32 gemm! 28x28x28 CN                          2.9  unpacked       100/100        60/ 58        63/ 61
+ComplexF32 gemm! 30x30x30 TN                          3.6  unpacked       100/100        55/ 54        71/ 72
+ComplexF32 gemm! 30x30x30 CN                          3.8  unpacked       100/101        54/ 55        69/ 74
+ComplexF32 gemm! 32x32x32 TN                          2.5    packed       118/122        78/ 81        84/ 87
+ComplexF32 gemm! 32x32x32 CN                          2.4    packed       120/122        80/ 82        86/ 89
+ComplexF32 gemm! 40x40x40 TN                          5.6    packed       105/106        74/ 76        59/ 60
+ComplexF32 gemm! 40x40x40 CN                          5.6    packed       105/107        75/ 77        59/ 60
+ComplexF32 gemm! 48x48x48 TN                          6.9    packed       138/138        83/ 86        76/ 78
+ComplexF32 gemm! 48x48x48 CN                          6.9    packed       133/137        83/ 85        77/ 77
+ComplexF32 gemm! 60x60x60 TN                         13.5    packed       148/152        87/ 89        84/ 84
+ComplexF32 gemm! 60x60x60 CN                         13.7    packed       152/152        89/ 90        84/ 85
+ComplexF32 gemm! 64x64x64 TN                         13.6    packed       163/163        96/ 97        85/ 85
+ComplexF32 gemm! 64x64x64 CN                         13.4    packed       159/164        94/ 96        86/ 86
+ComplexF32 gemm! 72x72x72 TN                         21.6    packed       144/146        93/ 97        73/ 73
+ComplexF32 gemm! 72x72x72 CN                         21.3    packed       139/147        94/ 97        74/ 74
+ComplexF32 gemm! 80x80x80 TN                         27.1    packed       165/165        94/ 94        82/ 81
+ComplexF32 gemm! 80x80x80 CN                         26.5    packed       156/164        96/ 94        83/ 82
+ComplexF32 gemm! 90x90x90 TN                         38.6    packed       167/172       102/107        86/ 86
+ComplexF32 gemm! 90x90x90 CN                         38.7    packed       167/172       102/107        86/ 86
+ComplexF32 gemm! 95x95x95 TN                         45.0    packed       205/205       104/105        99/100
+ComplexF32 gemm! 95x95x95 CN                         44.5    packed       200/206        99/105       101/101
+ComplexF32 gemm! 16x64x32 TN                          3.2  unpacked        91/100        58/ 59        63/ 66
+ComplexF32 gemm! 32x16x64 TN                          2.8    packed       109/108        79/ 79        79/ 82
+ComplexF32 gemm! 64x32x16 TN                          2.4    packed       135/135        91/ 92        90/ 92
+ComplexF32 gemm! 32x64x32 TN                          4.2    packed       132/134        81/ 82        86/ 87
+ComplexF32 gemm! 64x64x32 TN                          7.2    packed       152/155        92/ 95        89/ 89
+ComplexF32 gemm! 32x32x64 TN                          4.6    packed       125/125        79/ 80        80/ 82
+ComplexF32 gemm! 64x16x64 TN                          4.7    packed       131/131        91/ 92        78/ 80
+ComplexF32 gemm! 16x16x64 TN                          1.6  unpacked       100/ 99        69/ 69        76/ 81
+ComplexF32 gemm! 48x24x24 TN                          2.4  unpacked       100/100        74/ 72        72/ 70
+ComplexF32 gemm! 24x48x24 TN                          2.8  unpacked       101/100        77/ 75        61/ 62
+ComplexF32 gemm! 24x24x48 TN                          2.6  unpacked       100/100        81/ 79        66/ 67
+ComplexF32 gemm! 48x96x48 TN                         12.1    packed       144/152        86/ 88        82/ 81
+ComplexF32 gemm! 1024x16x16 TN                       18.7    packed       141/139       111/111        90/ 90
+ComplexF32 gemm! 4096x8x8 TN                         62.9    packed        49/ 54       100/100        42/ 44
+```
+
+The copy takes 0.54 to 0.97 of the time for squares of orders 16 to 80 and
+for the rectangles of 16 to 64 rows, and 0.99 to 1.07 at orders 90 and 95
+and 1.11 for 1024 rows with 16 columns and steps, which a threshold of
+lower bounds admits: the threshold `a_columns` of the profile ends the
+copies only from 96 rows with a work of `96^3`. Float64:
+
+```
+case                                             table us     route      unpacked          copy           mkl
+Float64 gemm! 64x64x64 TN                             6.9    packed       169/167        90/ 94       131/129
+Float64 gemm! 80x80x80 TN                            13.7    packed       163/163        85/ 93       120/119
+Float64 gemm! 96x96x96 TN                            19.9    packed       189/179        96/ 96       126/118
+Float64 gemm! 100x100x100 TN                         26.0    packed       188/181       109/105       118/112
+Float64 gemm! 104x104x104 TN                         27.9    packed       175/170        89/ 93       115/111
+Float64 gemm! 112x112x112 TN                         33.5    packed       178/171        93/ 93       113/109
+Float64 gemm! 120x120x120 TN                         39.2    packed       186/177        96/ 94       115/108
+Float64 gemm! 126x126x126 TN                         46.7    packed       225/214       123/119       117/111
+Float64 gemm! 128x128x128 TN                         47.5    packed       198/196        99/ 98       116/111
+Float64 gemm! 64x256x64 TN                           21.2      copy       100/ 97       100/ 98       111/105
+Float64 gemm! 128x64x64 TN                           13.0    packed       183/178       104/104       103/100
+Float64 gemm! 64x64x128 TN                           13.9    packed       169/170        89/ 92       129/126
+Float64 gemm! 128x256x32 TN                          25.0    packed       192/193       100/ 99       103/ 99
+Float64 gemm! 32x128x128 TN                          10.9      copy       100/103       100/100       137/127
+Float64 gemm! 256x256x32 TN                          52.7    packed       190/172       102/ 93       105/ 95
+Float64 gemm! 128x128x64 TN                          23.9    packed       196/185       101/101       116/109
+Float64 gemm! 64x128x256 TN                          50.4    packed       187/179        87/ 85       109/101
+Float64 gemm! 96x48x96 TN                            10.9    packed       176/181       103/106       105/105
+Float64 gemm! 96x192x96 TN                           38.1    packed       199/190        96/ 96       107/102
+Float64 gemm! 120x120x60 TN                          19.9    packed       214/198        94/ 96       115/105
+Float64 gemm! 112x64x128 TN                          24.3    packed       168/170        91/ 96       127/127
+```
+
+The copy takes 0.85 to 0.99 of the time for the squares whose rows are a
+multiple of a vector, 1.05 to 1.23 at the orders 100 and 126, 1.03 to
+1.06 for 128 × 64 and 96 × 48 and 0.85 to 1.02 for the other rectangles
+that the wide rule does not copy. For Float32 it takes 0.73 to 0.98
+for most shapes and 1.08 with 8 callers at order 126 and 1.01 at order
+136; for ComplexF64 0.82 to 0.92 at orders 28 to 40, 1.04 to 1.21 at
+orders 8 to 16 and 1.16 at order 90. No type has a range of lower bounds
+in which every measured shape gains, so no entry is made, and a table of
+copy thresholds per register file is not added. The shapes were not timed
+with 16 callers, and the compositions that size an inner `gemm!` were not
+timed, because no entry is proposed.
+
+### Image, load and first calls of the thin routes
+
+`thin_gemm_first_call.jl` loads the package in a fresh process of one
+thread and calls `gemm!` with its pairs of flags on squares, outputs of
+few rows, thin outputs and views, the products on a triangle, `symm!` or
+`hemm!`, `trsm!` and `potrf!`, first with `Fast()` and then with the
+`:avx512` profile, whose tiles the first calls compile. Two processes per
+type and tree, `before` and `after2`; the least of the two, in seconds,
+and the bytes of the package image of the bench environment:
+
+| Type | Quantity | Before | After |
+| --- | --- | --- | --- |
+| Float64 | image bytes | 683890048 | 684282952 |
+| Float64 | load | 0.937 | 0.944 |
+| Float64 | fast gemm N N 100x100x100 | 0.017 | 0.017 |
+| Float64 | fast gemm N N 8x8x256 | 0.000 | 0.000 |
+| Float64 | fast potrf L 200 | 0.010 | 0.011 |
+| Float64 | fast total | 0.313 | 0.359 |
+| Float64 | fast avx512 gemm N N 100x100x100 | 0.017 | 0.017 |
+| Float64 | fast avx512 gemm N N 8x8x256 | 0.000 | 0.000 |
+| Float64 | fast avx512 potrf L 200 | 0.730 | 0.748 |
+| Float64 | fast avx512 total | 93.000 | 93.473 |
+| Float32 | image bytes | 683890048 | 684282952 |
+| Float32 | load | 0.944 | 0.929 |
+| Float32 | fast gemm N N 100x100x100 | 0.033 | 0.033 |
+| Float32 | fast gemm N N 8x8x256 | 0.000 | 0.000 |
+| Float32 | fast potrf L 200 | 0.011 | 0.011 |
+| Float32 | fast total | 0.545 | 0.546 |
+| Float32 | fast avx512 gemm N N 100x100x100 | 0.081 | 0.082 |
+| Float32 | fast avx512 gemm N N 8x8x256 | 0.000 | 0.000 |
+| Float32 | fast avx512 potrf L 200 | 0.750 | 0.736 |
+| Float32 | fast avx512 total | 201.352 | 199.621 |
+| ComplexF32 | image bytes | 683890048 | 684282952 |
+| ComplexF32 | load | 0.939 | 0.937 |
+| ComplexF32 | fast gemm N N 100x100x100 | 0.030 | 0.030 |
+| ComplexF32 | fast gemm N N 8x8x256 | 0.000 | 0.000 |
+| ComplexF32 | fast potrf L 200 | 0.011 | 0.011 |
+| ComplexF32 | fast total | 0.991 | 0.993 |
+| ComplexF32 | fast avx512 gemm N N 100x100x100 | 0.126 | 0.127 |
+| ComplexF32 | fast avx512 gemm N N 8x8x256 | 0.000 | 0.000 |
+| ComplexF32 | fast avx512 potrf L 200 | 0.747 | 0.744 |
+| ComplexF32 | fast avx512 total | 181.553 | 180.530 |
+| ComplexF64 | image bytes | 683890048 | 684282952 |
+| ComplexF64 | load | 0.939 | 0.937 |
+| ComplexF64 | fast gemm N N 100x100x100 | 0.017 | 0.017 |
+| ComplexF64 | fast gemm N N 8x8x256 | 0.000 | 0.000 |
+| ComplexF64 | fast potrf L 200 | 0.011 | 0.011 |
+| ComplexF64 | fast total | 0.575 | 0.573 |
+| ComplexF64 | fast avx512 gemm N N 100x100x100 | 0.020 | 0.056 |
+| ComplexF64 | fast avx512 gemm N N 8x8x256 | 0.000 | 0.000 |
+| ComplexF64 | fast avx512 potrf L 200 | 0.735 | 0.738 |
+| ComplexF64 | fast avx512 total | 82.207 | 83.133 |
+
+The image of `after2` grows by 392,904 bytes with the 2 tiles, 2 edges and
+4 stores of the pass, which the forms of the wide tile of `gemm!` in the
+image hold for Float32 and Float64 (1,453,864 bytes in the tree `after`,
+whose pass held three tiles). At the paths of the builds of "Verification
+of the pass", which are longer, the images of the tree before have
+684,143,928 and 684,148,224 bytes, that of `a2` 684,521,864 and those of
+`c1` to `c3` 684,567,152 to 684,587,936: the committed form adds 0.42 to
+0.44 MB. The first calls with the profile change by at most 1.2% of
+their total for `after2`. For `after3` one process each was timed for
+Float64 (93.6 s), Float32 (201.2 s) and ComplexF32 (181.0 s), and
+ComplexF64 was not timed. The total of Float64 with `Fast()` has two
+levels by the process in every build, 0.316 to 0.321 s and 0.354 to
+0.361 s; the processes of this table are 0.313 and 0.357 s before and
+0.363 and 0.359 s after, and the six processes per build of "First calls
+with `Fast()` by builds" show no difference between the trees.
+
+### Limits of the thin routes
+
+- One machine, with AVX-512 code. The pass is not timed with AVX2 code, on
+  Zen or on AArch64, where the profile can be named.
+- The schedule `eight` of the mode `columns` runs other column counts than
+  8 as two calls of the driver, which costs at 8 inner steps.
+- The explicit algorithms of the mode `columns` gained for one and a half
+  vectors of rows (0.84 to 0.91) and the routes of the tree `after` did not
+  from 256 steps. The cause is not found.
+- The least over the sets of operands follows single fast sets, as the
+  cells of 12 rows and of order 128 show, and a guard cell has two levels
+  by the process at fixed addresses.
+- Builds of one source differ by 2 to 4 ns for Float32 products of orders
+  2 to 7 at fixed addresses, and one build of the tree before by 13 ns at
+  order 3. A bound of 2% between two builds of each tree is below these
+  differences, so a cost of the test of the pass of at most about 1 ns
+  per call for Float32 calls of the driver outside the rule is neither
+  shown nor excluded. More builds per tree, or instruction and cycle
+  counts of the driver, would decide it.
+- The first calls of ComplexF64 with the profile are not timed for the
+  committed form.
+
+### Reproduction of the thin routes
+
+With a checkout of each tree at paths of equal length, the bench
+environment of each precompiled with `JULIA_IMAGE_THREADS=1`, and
+`JULIA_DEPOT_PATH` naming the depots of the trees:
+
+```
+sh thin_gemm_run.sh DATA TREE columns before PROCESS TYPE
+sh thin_gemm_run.sh DATA TREE rows before PROCESS TYPE
+sh thin_gemm_run.sh DATA TREE copy before PROCESS TYPE
+sh thin_gemm_run.sh DATA TREE eight LABEL PROCESS TYPE
+sh thin_gemm_run.sh DATA TREE check LABEL PROCESS all 'columns|guard' cg
+sh thin_gemm_run.sh DATA TREE check LABEL PROCESS Float64 'Float64.gemm!.(100x|128x|64x64)' g2
+julia -t 1 --project=TREE/bench thin_gemm_first_call.jl LABEL TYPE >> DATA/thin_gemm_first_call_LABEL.csv
+```
+
+`PROCESS` is 1 and 2 (3 and 4 for the last `check`), `TYPE` an element
+type (Float64 and Float32 for `columns` and `eight`, Float32 and
+ComplexF32 for `rows`). The tree `3752d909` does not hold the scripts:
+copy them into this directory of each tree. The trees `after` and
+`after2` are checkouts of `3752d909` with `git apply` of the patch, and
+`after3` is `3df88ddc`.
+
+For "Verification of the pass", with one copy of a tree per build (`b1`
+to `b3`, `a1` and `a2`, `c1` to `c3`), `PROCESS` 1 to 3 and one string of
+`JULIA_DEPOT_PATH` for all builds of a session:
+
+```
+setarch x86_64 -R taskset -c 7 julia -t 1 --project=TREE/bench thin_gemm_fixed.jl TREE DATA/verify/fixed_BUILD_pPROCESS.csv BUILD PROCESS all|gemm
+sh thin_gemm_run.sh DATA/verify TREE eight BUILD 1 TYPE
+julia -t 1 --project=TREE/bench thin_gemm_first_call.jl BUILD TYPE fast >> DATA/verify/first_fast.csv
+```

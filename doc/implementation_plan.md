@@ -314,23 +314,85 @@ explicit algorithm or an explicit `Fast` choice.
   - Measure orders for the default tile, for `:avx2` and for `:neon` before
     entering any.
 - Copy threshold of `BySize`: no algorithm or profile holds an `a_copy`.
-  On the Xeon W-2145, fit entries of `:avx512` for `gemm!` with a transposed
-  `A` and a stored `B`, with the copy, the packed and the unpacked driver
-  forced in turn and 1, 8 and 16 callers: Float64 and Float32 squares of
-  orders 64 to 128 (to 176 for Float32) and rectangles of 32 to 512 whose
-  `op(A)` takes at most 128 KiB, ComplexF32 and ComplexF64 squares of orders
-  8 to 95 and the thin products of 1024 × 16 and 4096 × 8. Enter the
-  smallest threshold for which the copy is at most 3% behind the route that
-  it replaces with 1 and 8 callers, and measure the products of the
-  compositions that it reaches (the updates of the blocked `trsm!`, LU and
-  QR). An entry raises the mandatory workspace of the kernels that size an
-  inner `gemm!` by `gemm_workspace_size` with dimensions and require their
-  own query (`gemm3!`, the congruences, the blocked LU and QR): state the
-  growth in NEWS and include these kernels in the acceptance. Decide where
-  the profiles hold the threshold (a key of the entries
-  of `GEMM_THRESHOLDS`), and whether `Fast` with such a profile takes the
-  workspace of the task for the copy below `TASK_WORKSPACE_WORK`, which is
-  a new condition of `task_workspace`: such a call does not copy now.
+  On the Xeon W-2145 the copy was timed against the selection of the
+  `:avx512` profile for `gemm!` with a transposed `A` and a stored `B`,
+  with 1 and 8 callers
+  ([Xeon record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#copy-threshold-a_copy)),
+  and no range of lower bounds, which is what a `PackThreshold` holds,
+  keeps every measured shape inside the bounds of the record. For
+  ComplexF32 the copy takes 0.54 to 0.97 of the time for squares of orders
+  16 to 80 and rectangles of 16 to 64 rows, and up to 1.07 at orders 90
+  and 95 and 1.11 for 1024 × 16 with 16 steps, which the lower bounds
+  admit; for Float64 0.85 to 0.99 for squares of 64 to 128 whose rows are
+  a multiple of 8 and 1.05 to 1.23 at orders 100 and 126; for Float32 0.73
+  to 0.98 with 1.08 at order 126 with 8 callers; for ComplexF64 0.82 to
+  0.92 at orders 28 to 40 and 1.16 at order 90. Give the threshold an
+  upper bound on the rows (ComplexF32: 16 to 80 rows) or on the bytes of
+  `op(A)` below `GEMM_COPY_A_BYTES`; find the cost of the rows that do not
+  fill a vector in the unpacked driver on the copy for the real types;
+  then fit entries with 1, 8 and 16 callers and measure the products of
+  the compositions that the threshold reaches (the updates of the blocked
+  `trsm!`, LU and QR). An entry raises the mandatory workspace of the
+  kernels that size an inner `gemm!` by `gemm_workspace_size` with
+  dimensions and require their own query (`gemm3!`, the congruences, the
+  blocked LU and QR): state the growth in NEWS and include these kernels
+  in the acceptance. Decide where the profiles hold the threshold (a
+  table per register file, as `TRIANGLE_ORDERS`, with an accessor and a
+  keyword of `gemm_profile` and `measure_gemm_profile`), whether a copy of
+  both operands serves `op(A)` and `op(B)` transposed, and whether `Fast`
+  with such a profile takes the workspace of the task for the copy below
+  `TASK_WORKSPACE_WORK`, which is a new condition of `task_workspace`:
+  such a call does not copy now, so the ComplexF32 products of orders 16
+  to 63 without a workspace would keep their time.
+- Thin products with `op(A)` transposed and few inner steps under the
+  `:avx512` profile
+  ([Xeon record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#inner-step-bound-of-a_rows)).
+  The packed driver that `a_rows` selects is slow where the steps do not
+  fill a block of rows of the tile (16 steps for Float32, 8 for
+  ComplexF32): for 1024 and 4096 rows of ComplexF32 with 8 to 16 columns
+  and 4 to 12 steps the unpacked driver takes 0.49 to 0.83 of its time,
+  and the copy of `op(A)` 0.46 to 0.68 for 1024 rows. A bound on the inner
+  steps of `a_rows` was measured and not entered: the unpacked driver
+  takes 1.04 to 1.41 times as long at 16 steps and 1.07 to 1.88 times
+  with one caller from 64 columns at every step count (4096 × 4096 with 8
+  steps: 1.35), and for Float32 it is slower at every shape with the
+  blocks of 16 steps of the table (1.3 to 3.0 times for 4096 rows) and
+  has the pattern of ComplexF32 with blocks of 4 steps. Candidates: a
+  threshold with an upper bound on the columns and the steps; halving
+  blocks of rows in the tiles for the steps that do not fill a block
+  (`kc < KB` and the last steps), which also removes the cost for the
+  portable default and for `Fast()` where the wide tile is not selected,
+  changes every row-panel tile on every architecture, adds block bodies to
+  the image and has no AArch64 measurement; and a clause of
+  `plain_wide_shape` for these shapes, which is a new timed route of
+  unprofiled `Fast()`. Check each on AVX2 code and on Zen.
+- Pass of 8 columns of the unpacked driver for outputs of few rows
+  ([Xeon record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#verification-of-the-pass)).
+  The first real tile of `:avx512` takes the pass for exactly 8 columns
+  and at most one vector of rows, and a call of its driver outside the
+  rule runs one more test. Open for Float32: a cost of at most about 1 ns
+  per call of the driver outside the rule is neither shown nor excluded,
+  because builds of one source differ by 2 to 4 ns for products of orders
+  2 to 7 at fixed addresses and two builds per tree do not resolve it
+  (Float64 shows none). Time more builds per tree, or count the
+  instructions and cycles of the driver. The shapes not served: 2 and 3
+  vectors of rows, for which a pass of the tile of 3 vectors by 8 columns
+  took 0.76 to 0.98 of the time, with 0.99 to 1.01 for Float64 with 16
+  rows and 4,096 steps in one process and 1.14 in one cell of 8 callers,
+  and one and a half vectors (12 rows of Float64, 24 of Float32), which
+  gained with the tile as an explicit algorithm (0.84 to 0.91) and not on
+  the routes of `BySize` and `Fast` from 256 steps (0.92 to 1.05): find
+  the cost of the masked tile of two vectors there before a rule for more
+  rows. Further: 13, 14 and 20 columns with one vector of rows, for which
+  a leading pass of 8 columns took 0.79 to 0.94 of the time from 64 inner
+  steps and 1.13 to 1.24 times with 8 steps as two calls of the driver,
+  so measure them inside the driver, with a bound on the inner steps if
+  the loss stays; 16 columns, 0.81 to 0.96 with one vector of rows; a
+  complex tile of 8 columns; a transposed `B`; and the shapes of
+  unprofiled `Fast()`, whose wide tile takes the pass only where
+  `plain_wide_shape` selects it (not for these outputs of one vector of
+  rows): a clause for them is a new timed route. Check the rule with AVX2
+  code and on Zen, and the profile on the Apple M1.
 - Left `trsm!` with a workspace, after the refit of the left thresholds
   of `TRSM_THRESHOLDS`
   ([Xeon record](../bench/results/2026-12-04_xeon_trsm_left/README.md)):
