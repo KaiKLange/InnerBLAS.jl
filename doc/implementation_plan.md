@@ -252,7 +252,10 @@ explicit algorithm or an explicit `Fast` choice.
   dimension below the first order of a range (64 to 128 steps, as in the
   updates of a factorization), which keep the blocks of the packed
   algorithm, and the profiles measured with another tile than the first of
-  `:avx512`, which take no rule of the two families. For the symmetric
+  `:avx512`, which take no rule of the two families. The entry `left` holds
+  in a measured profile with every tile and was fitted with the first tile
+  of `:avx512` only: measure it with the second and third tiles, or give it
+  the test of the tile (`measured_blocks`). For the symmetric
   products the left products with a wide output gained least (Float64
   192 × 384: 0.97 to 0.98 with 8 callers and 1.02 with one; Float32
   288 × 480, 288 × 512: 0.97 to 0.98), which ends the ranges; the squares of
@@ -290,9 +293,10 @@ explicit algorithm or an explicit `Fast` choice.
   0.93 with blocks of 512; a rule by the least and the largest dimension
   cannot select them without the squares of the same orders: measure a
   rule by the ratio of columns to rows. Repeat the structured-profile
-  record of the Apple M1 for the left `trmm!` of Float64, the products on a
-  triangle and the symmetric products with the `:avx512` profile, whose
-  blocks changed there as well. The dense copy of `symm!` and `hemm!` at a small order and the thin
+  record of the Apple M1, whose candidates include the `:avx512` profile:
+  its left `trmm!` of Float64, its products on a triangle and its symmetric
+  products take the blocks of the rules there, and its products on a
+  triangle the route of the triangle orders. The dense copy of `symm!` and `hemm!` at a small order and the thin
   products read no rule: measure the dense copy at order 256 for Float64
   and the complex types against the packed driver with the blocks of a
   rule. Measure rules for the default tile, for
@@ -312,6 +316,10 @@ explicit algorithm or an explicit `Fast` choice.
     `herk!` on padded operands gains 1 to 2%, at 96 and 128 the products
     gain nothing with 8 callers); ComplexF64 at 96 to 128 (`herk!` on the
     upper triangle and `gemmt!` gain 2% or less).
+    The orders above the entries were timed against the packed driver with
+    the blocks of `packed`; from order 288 for Float64 and 256 for Float32
+    that driver takes the blocks of `triangle_blocks`, so time the route
+    against those blocks there.
     One range serves both triangles and the three families; a rule by
     triangle or by family needs fields of its own and their measurement.
   - The products with `op(A)` transposed keep the selection by
@@ -345,9 +353,6 @@ explicit algorithm or an explicit `Fast` choice.
     triangle orders as well. Decide whether the query grows to the packed
     blocks at these orders or the rules stay those of a larger workspace,
     and state the choice in the docstrings of the queries.
-  - Repeat the structured-profile record of the Apple M1, whose candidates
-    include the `:avx512` profile: its products on a triangle take the
-    route at these orders there as well.
   - Measure orders for the default tile, for `:avx2` and for `:neon` before
     entering any.
 - Copy threshold of `BySize`: no algorithm or profile holds an `a_copy`.
@@ -379,7 +384,7 @@ explicit algorithm or an explicit `Fast` choice.
   both operands serves `op(A)` and `op(B)` transposed, and whether `Fast`
   with such a profile takes the workspace of the task for the copy below
   `TASK_WORKSPACE_WORK`, which is a new condition of `task_workspace`:
-  such a call does not copy now, so the ComplexF32 products of orders 16
+  such a call does not copy, so the ComplexF32 products of orders 16
   to 63 without a workspace would keep their time.
 - Thin products with `op(A)` transposed and few inner steps under the
   `:avx512` profile
@@ -395,12 +400,11 @@ explicit algorithm or an explicit `Fast` choice.
   steps: 1.35), and for Float32 it is slower at every shape with the
   blocks of 16 steps of the table (1.3 to 3.0 times for 4096 rows) and
   has the pattern of ComplexF32 with blocks of 4 steps. Candidates: a
-  threshold with an upper bound on the columns and the steps; halving
-  blocks of rows in the tiles for the steps that do not fill a block
-  (`kc < KB` and the last steps), which also removes the cost for the
-  portable default and for `Fast()` where the wide tile is not selected,
-  changes every row-panel tile on every architecture, adds block bodies to
-  the image and has no AArch64 measurement; and a clause of
+  threshold with an upper bound on the columns and the steps; the shorter
+  blocks for the steps that do not fill a block of the entry on the blocks
+  of the rows of `A` below, which also remove the cost for the portable
+  default and for `Fast()` where the wide tile is not selected; and a
+  clause of
   `plain_wide_shape` for these shapes, which is a new timed route of
   unprofiled `Fast()`. Check each on AVX2 code and on Zen.
 - Pass of 8 columns of the unpacked driver for outputs of few rows
@@ -417,7 +421,7 @@ explicit algorithm or an explicit `Fast` choice.
   took 0.76 to 0.98 of the time, with 0.99 to 1.01 for Float64 with 16
   rows and 4,096 steps in one process and 1.14 in one cell of 8 callers,
   and one and a half vectors (12 rows of Float64, 24 of Float32), which
-  gained with the tile as an explicit algorithm (0.84 to 0.91) and not on
+  gained with the tile as an explicit algorithm (0.82 to 0.92) and not on
   the routes of `BySize` and `Fast` from 256 steps (0.92 to 1.05): find
   the cost of the masked tile of two vectors there before a rule for more
   rows. Further: 13, 14 and 20 columns with one vector of rows, for which
@@ -494,10 +498,16 @@ explicit algorithm or an explicit `Fast` choice.
   `getrs!`, `trsm!`; 8 × 256 to 64 × 2048) take 1.8 to 3.8 times the time of
   MKL for `Float64` and the complex types on the Xeon W-2145 (10.7 against
   33 GF/s for a `Float64` `potrs!` of 16 × 1024), also with the `:avx512`
-  profile. `Float32` runs on the rows of `B` (`TRSM_LEFT_ROWS`); for
-  `Float64` the same form took 0.8 to 1.9 times the time of the left tile,
-  because the right tile reaches 24 GF/s only. Measure the register solve of orders 8 and 16 on x86-64, and extend
-  the M1 trials to other orders and double-precision complex solves.
+  profile, on the tiles on the columns of `B`. `Float32` runs on the rows
+  of `B` (`TRSM_LEFT_ROWS`). `Float64` does so with the first `:avx512`
+  tile from order 96 only (`TRSM_PROFILE_ROWS`); with the default right
+  tile, which reaches 24 GF/s only, the form took 0.8 to 1.9 times the time
+  of the left tile. A complex `B` runs on its rows under `Fast` with a
+  workspace for the orders of `TRSM_FAST_ROWS`, and not in `potrs!`,
+  `getrs!` or with an explicit algorithm: repeat the comparison with MKL
+  for the complex types. Measure the register solve of orders 8 and 16 on
+  x86-64, and extend the M1 trials to other orders and double-precision
+  complex solves.
 - The row form of left solves (`TRSM_LEFT_ROWS`) runs the tile of the
   algorithm only for the first `:avx512` tile on x86-64, with chunks of
   whole tiles. Measure the other tiles of `GEMM_TILES`, AArch64, and chunks
@@ -546,7 +556,7 @@ explicit algorithm or an explicit `Fast` choice.
   `trsm_thin_blocks`, by which the `:avx512` profile loses its 0.55 to
   0.75 there; or a rule that also tests the tile (`first_avx512_tile`), by
   which `Fast()` and a profile differ in bits at these shapes, where the
-  tests of `Fast` hold today that a profile gives the bits of `Fast()`
+  tests of `Fast` hold that a profile gives the bits of `Fast()`
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-against-the-solve-without-blocks)).
 - `getrf!` of orders 2 to 8 takes 1.5 to 3 times the time of MKL on the
   Xeon with the scalar panel (`GETRF_SCALAR_ORDER`): 54 ns at order 2 and
@@ -611,11 +621,17 @@ explicit algorithm or an explicit `Fast` choice.
   `Fast()` the complex `symm!`, `hemm!` and rank-k products run the default
   tile and take 1.45 to 2.0 times the time of MKL; the tuned profile takes
   0.89 to 1.31. Validate the setup-time structured profile choice for these
-  kernels with 8 and 16 callers on x86-64. With the tuned profile, `potrs!` takes 1.15 to 1.37
-  times the time of MKL, the rank-2k products 1.09 to 1.31, complex `trmm!`
-  1.16 to 1.31 (its left products pack by the tile of the profile since;
-  repeat them), and `gemm!` of 4096 × 8 with 8 inner steps and a transposed `A`
-  1.6 to 2.8 for the single-precision types. Repeat the tuned records of
+  kernels with 8 and 16 callers on x86-64. With the tuned profile of that
+  record, `potrs!` took 1.15 to 1.37 times the time of MKL, the rank-2k
+  products 1.09 to 1.31, complex `trmm!` 1.16 to 1.31, and `gemm!` of
+  4096 × 8 with 8 inner steps and a transposed `A` 1.6 to 2.8 for the
+  single-precision types. A profile with the first `:avx512` tile takes
+  other routes for the first three than that record timed: the row forms
+  and diagonal blocks of the left solves (`TRSM_LEFT_ROWS`,
+  `TRSM_PROFILE_ROWS`, `TRSM_FAST_DIAGONAL`), the triangle orders and block
+  rules of the rank-2k products (`TRIANGLE_ORDERS`, `PACKED_BLOCKS`) and
+  the packing of complex left `trmm!` by the tile (`TRMM_LEFT_TILE_PACK`).
+  Repeat them with 8 and 16 callers. Repeat the tuned records of
   `Float64` and `ComplexF64` with 8 callers, which were outside the drift
   threshold. Repeat the cases held in L1 with the busy period of the rounds
   and with pinned callers (`JULIA_EXCLUSIVE=1`): in that record their
@@ -633,8 +649,6 @@ explicit algorithm or an explicit `Fast` choice.
   it before a time of the current harness is compared with one of that
   record. The calibration of the harness starts its callers without a busy
   period; measure whether its results with several callers have the modes.
-  `tuned_profile(Float64)` chose two
-  row-block parameters of the unpacked tile in four processes.
 - Real `symv!` takes 1.2 to 1.7 times the time of MKL on the lower triangle
   for `Float64` at orders 17 to 384 on the Xeon W-2145, 1.1 to 1.6 times for
   `Float32` from order 33 and 1.1 to 1.5 times on the upper triangle, with
@@ -953,7 +967,9 @@ Group the experiments below into one session per machine
   padded images; the small `sycong!` and `hecong!` routes.
 - An AVX2 CPU: the x86-64 rules set on the Xeon (`fast_copy_order`,
   `symm_task_shape`, right TRSM and TRMM packing, `TRSM_LEFT_ROWS`,
-  `TRSV_FAST_ORDER`, `SYMV_STACK_BYTES`, `GETRF_SCALAR_ORDER`,
+  `TRSM_FAST_SINGLE`, `TRSM_FAST_THIN`, the default orders of
+  `TRSM_FAST_ROWS`, the store of padded tiles that skips columns without
+  lanes, `TRSV_FAST_ORDER`, `SYMV_STACK_BYTES`, `GETRF_SCALAR_ORDER`,
   `fused_by_blocks` with the x86-64 orders of `FAST_SYMV_DEFAULT_ORDERS`,
   whose blocks load `A` under masks); the `:avx2`
   profile's tiles, thresholds and stride rules; three-column narrow complex
@@ -964,7 +980,10 @@ Group the experiments below into one session per machine
   question; the placement limits on a second x86 CPU.
 - A second AVX-512 CPU (Sapphire Rapids, or one with a single FMA unit): the
   digests; the left TRSM thresholds of the default and of the `:avx512`
-  profile; `TRMM_WIDE_PROFILE_ORDERS`; the GEMM tile comparison.
+  profile; `TRMM_WIDE_PROFILE_ORDERS`; the rules of the first `:avx512`
+  tile (`TRMM_LEFT_TILE_PACK`, `TRIANGLE_ORDERS`, `PACKED_BLOCKS`,
+  `TRSM_PROFILE_ROWS`, `TRSM_FAST_DIAGONAL`, the pass of 8 columns); the
+  GEMM tile comparison.
 - Graviton 3 or 4, or another Neoverse CPU: the lowering of masked loads and
   stores to SVE; the NEON profile's cutoffs (ComplexF32, the Float64 NN
   packing boundary) and TRSM column-order thresholds; the narrow diagonal
