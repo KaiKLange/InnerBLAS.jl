@@ -7,3 +7,5 @@
 *.tsv
 *.txt
 *.log
+*.s
+*.route

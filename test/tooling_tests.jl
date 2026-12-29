@@ -430,7 +430,7 @@ end
     # branch `records`; a link to that branch names a path under
     # bench/results, which the branch holds where the repository has it.
     results = joinpath(root, "bench", "results")
-    data = r"\.(gz|csv|json|tsv|txt|log)$"
+    data = r"\.(gz|csv|json|tsv|txt|log|s|route)$"
     patterns = filter(l -> !isempty(l) && !startswith(l, '#'),
                       strip.(readlines(joinpath(results, ".gitignore"))))
     @test !isempty(patterns) && all(p -> occursin(data, replace(p, "*" => "x")), patterns)
