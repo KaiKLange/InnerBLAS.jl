@@ -1,0 +1,13 @@
+# with the pass (work tree source)
+Float32: product true; pass true; tile true; edge true
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{16, 3, 8, 1, 16}, Int64, Float32, Matrix{Float32}, Matrix{Float32}, Float32, Matrix{Float32}, Int64, Int64}
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{16, 3, 8, 1, 16}, Int64, Float32, SubArray{Float32, 2, InnerBLAS.PointerMatrix{Float32}, Tuple{Base.OneTo{Int64}, Base.OneTo{Int64}}, false}, SubArray{Float32, 2, InnerBLAS.PointerMatrix{Float32}, Tu
+Float64: product true; pass true; tile true; edge true
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{16, 3, 8, 1, 16}, Int64, Float32, Matrix{Float32}, Matrix{Float32}, Float32, Matrix{Float32}, Int64, Int64}
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{16, 3, 8, 1, 16}, Int64, Float32, SubArray{Float32, 2, InnerBLAS.PointerMatrix{Float32}, Tuple{Base.OneTo{Int64}, Base.OneTo{Int64}}, false}, SubArray{Float32, 2, InnerBLAS.PointerMatrix{Float32}, Tu
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{8, 3, 8, 1, 8}, Int64, Float64, Matrix{Float64}, Matrix{Float64}, Float64, Matrix{Float64}, Int64, Int64}
+  Tuple{typeof(InnerBLAS.gemm_few_rows!), InnerBLAS.Unpacked{8, 3, 8, 1, 8}, Int64, Float64, SubArray{Float64, 2, InnerBLAS.PointerMatrix{Float64}, Tuple{Base.OneTo{Int64}, Base.OneTo{Int64}}, false}, SubArray{Float64, 2, InnerBLAS.PointerMatrix{Float64}, Tupl
+# without the hunk in gemm_unpacked_blocks!
+Float32: product true; pass false; tile false; edge false
+Float64: product true; pass false; tile false; edge false
+# end 2026-12-29T01:36:02+01:00

@@ -1,0 +1,1148 @@
+## rules after:favx before:favx Float32
+# after:favx / before:favx: least / least per class; the largest ratio of one process
+Float32    getrs           1 callers   1 cases  0.641 to 0.641 (256x256 N)  process 0.690 (256x256 N)
+Float32    getrs           8 callers   1 cases  0.697 to 0.697 (256x256 N)  process 0.698 (256x256 N)
+Float32    in  op(A) = A   1 callers  35 cases  0.584 to 1.027 (9x32 LLNN)  process 1.042 (48x32 LLNN)
+Float32    in  op(A) = A   8 callers  35 cases  0.645 to 0.988 (16x32 LLNN)  process 0.991 (16x32 LLNN)
+Float32    in  transposed  1 callers  34 cases  0.555 to 1.018 (9x32 LUTU)  process 1.025 (9x32 LUTU)
+Float32    in  transposed  8 callers  34 cases  0.587 to 1.004 (9x32 LUTU)  process 1.067 (9x48 LUTU)
+Float32    out op(A) = A   1 callers   4 cases  0.972 to 1.057 (512x16 LLNN)  process 1.071 (512x16 LLNN)
+Float32    out op(A) = A   8 callers   4 cases  0.998 to 1.006 (128x16 LLNN)  process 1.041 (64x24 LLNN)
+Float32    out transposed  1 callers   3 cases  0.984 to 1.007 (128x16 LLTN)  process 1.007 (128x16 LLTN)
+Float32    out transposed  8 callers   3 cases  0.975 to 1.002 (256x31 LLTN)  process 1.002 (256x31 LLTN)
+Float32    potrs           1 callers   4 cases  0.623 to 0.668 (256x256 L)  process 0.672 (128x128 L)
+Float32    potrs           8 callers   4 cases  0.663 to 0.669 (256x256 L)  process 0.670 (256x256 L)
+Float32    right           1 callers   4 cases  0.838 to 1.046 (128x128 RLTN)  process 1.046 (128x128 RLTN)
+Float32    right           8 callers   4 cases  0.987 to 1.009 (128x128 RLNN)  process 1.012 (128x128 RLNN)
+## rules final:favx before:favx Float32
+# final:favx / before:favx: least / least per class; the largest ratio of one process
+## rules after:fast before:fast Float32
+# after:fast / before:fast: least / least per class; the largest ratio of one process
+Float32    getrs           1 callers   1 cases  0.974 to 0.974 (256x256 N)  process 0.982 (256x256 N)
+Float32    getrs           8 callers   1 cases  0.975 to 0.975 (256x256 N)  process 0.978 (256x256 N)
+Float32    in  op(A) = A   1 callers  35 cases  0.948 to 1.011 (64x2048 LLNN)  process 1.030 (64x2048 LLNN)
+Float32    in  op(A) = A   8 callers  35 cases  0.962 to 1.006 (48x32 LLNN)  process 1.058 (48x32 LLNN)
+Float32    in  transposed  1 callers  34 cases  0.999 to 1.080 (16x512 LUTU)  process 1.111 (16x512 LUTU)
+Float32    in  transposed  8 callers  34 cases  1.001 to 1.101 (16x512 LUTU)  process 1.213 (48x32 LUTU)
+Float32    out op(A) = A   1 callers   4 cases  0.986 to 1.084 (512x16 LLNN)  process 1.084 (512x16 LLNN)
+Float32    out op(A) = A   8 callers   4 cases  0.999 to 1.102 (512x16 LLNN)  process 1.122 (512x16 LLNN)
+Float32    out transposed  1 callers   3 cases  1.003 to 1.058 (256x31 LLTN)  process 1.059 (256x31 LLTN)
+Float32    out transposed  8 callers   3 cases  1.002 to 1.025 (256x31 LLTN)  process 1.025 (256x31 LLTN)
+Float32    potrs           1 callers   4 cases  0.991 to 1.002 (128x128 U)  process 1.009 (256x256 L)
+Float32    potrs           8 callers   4 cases  0.995 to 1.002 (128x128 U)  process 1.002 (128x128 U)
+Float32    right           1 callers   4 cases  0.979 to 1.012 (128x128 RLTN)  process 1.012 (128x128 RLTN)
+Float32    right           8 callers   4 cases  0.999 to 1.029 (256x256 RLTN)  process 1.030 (256x256 RLTN)
+## rules final:fast before:fast Float32
+# final:fast / before:fast: least / least per class; the largest ratio of one process
+## rules after:mkl before:mkl Float32
+# after:mkl / before:mkl: least / least per class; the largest ratio of one process
+Float32    getrs           1 callers   1 cases  1.003 to 1.003 (256x256 N)  process 1.020 (256x256 N)
+Float32    getrs           8 callers   1 cases  0.999 to 0.999 (256x256 N)  process 1.000 (256x256 N)
+Float32    in  op(A) = A   1 callers  35 cases  0.992 to 1.017 (192x192 LUNN)  process 1.025 (240x240 LUNN)
+Float32    in  op(A) = A   8 callers  35 cases  0.949 to 1.051 (9x64 LLNN)  process 1.182 (16x48 LLNN)
+Float32    in  transposed  1 callers  34 cases  0.985 to 1.011 (448x448 LLTN)  process 1.020 (320x320 LLTN)
+Float32    in  transposed  8 callers  34 cases  0.933 to 1.024 (48x64 LUTU)  process 1.173 (16x48 LUTU)
+Float32    out op(A) = A   1 callers   4 cases  0.973 to 1.002 (128x16 LLNN)  process 1.032 (128x16 LLNN)
+Float32    out op(A) = A   8 callers   4 cases  0.977 to 1.018 (128x16 LLNN)  process 1.018 (128x16 LLNN)
+Float32    out transposed  1 callers   3 cases  1.000 to 1.002 (256x31 LLTN)  process 1.049 (256x31 LLTN)
+Float32    out transposed  8 callers   3 cases  0.977 to 1.001 (64x24 LLTN)  process 1.014 (64x24 LLTN)
+Float32    potrs           1 callers   4 cases  0.987 to 0.999 (128x128 L)  process 1.015 (256x256 L)
+Float32    potrs           8 callers   4 cases  0.992 to 1.002 (256x256 L)  process 1.007 (128x128 L)
+Float32    right           1 callers   4 cases  0.980 to 1.004 (128x128 RLNN)  process 1.027 (256x256 RLNN)
+Float32    right           8 callers   4 cases  0.998 to 1.007 (256x256 RLTN)  process 1.014 (256x256 RLNN)
+## rules final:mkl before:mkl Float32
+# final:mkl / before:mkl: least / least per class; the largest ratio of one process
+## rules candidates Float32
+# before,before-low,tune:rows-avx512 / before,before-low,tune:favx: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  34 cases  0.611 to 0.872 (9x32 LLNN)  process 0.872 (9x32 LLNN)
+Float32    in  op(A) = A   8 callers  34 cases  0.602 to 0.843 (16x512 LLNN)  process 0.845 (16x512 LLNN)
+Float32    in  transposed  1 callers  34 cases  0.564 to 0.796 (9x32 LUTU)  process 0.805 (9x32 LUTU)
+Float32    in  transposed  8 callers  34 cases  0.575 to 0.770 (9x32 LUTU)  process 0.777 (9x32 LUTU)
+Float32    potrs           1 callers   4 cases  0.630 to 0.651 (256x256 L)  process 0.670 (256x256 L)
+Float32    potrs           8 callers   4 cases  0.635 to 0.661 (256x256 L)  process 0.668 (256x256 L)
+# before,before-low,tune:rows-default / before,before-low,tune:fast: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  34 cases  0.874 to 1.001 (448x448 LUNN)  process 1.025 (448x448 LUNN)
+Float32    in  op(A) = A   8 callers  34 cases  0.878 to 1.006 (448x32 LLNN)  process 1.083 (32x48 LLNN)
+Float32    in  transposed  1 callers  34 cases  0.942 to 1.061 (16x512 LUTU)  process 1.070 (16x512 LUTU)
+Float32    in  transposed  8 callers  34 cases  0.937 to 1.077 (16x512 LUTU)  process 1.088 (48x48 LUTU)
+Float32    potrs           1 callers   4 cases  0.992 to 1.002 (128x128 L)  process 1.020 (128x128 L)
+Float32    potrs           8 callers   4 cases  0.992 to 1.006 (128x128 U)  process 1.006 (128x128 U)
+## rules after:favx before,before-low:favx Float64
+# after:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.008 to 1.008 (256x256 N)  process 1.010 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.005 to 1.005 (256x256 N)  process 1.005 (256x256 N)
+Float64    in  op(A) = A   1 callers  12 cases  0.740 to 0.874 (96x32 LLNN)  process 0.890 (128x128 LLNN)
+Float64    in  op(A) = A   8 callers  12 cases  0.737 to 0.886 (96x32 LLNN)  process 0.890 (96x32 LLNN)
+Float64    in  transposed  1 callers  47 cases  0.587 to 0.928 (96x512 LLTN)  process 0.942 (160x512 LLTN)
+Float64    in  transposed  8 callers  47 cases  0.612 to 0.898 (96x512 LLTN)  process 1.192 (160x80 LLTN)
+Float64    out op(A) = A   1 callers  62 cases  0.810 to 1.100 (256x256 LLNN)  process 1.118 (320x640 LLNN)
+Float64    out op(A) = A   8 callers  62 cases  0.798 to 1.022 (320x640 LLNN)  process 1.270 (160x160 LLNN)
+Float64    out transposed  1 callers  35 cases  0.786 to 1.031 (24x32 LLTN)  process 1.141 (24x32 LLTN)
+Float64    out transposed  8 callers  35 cases  0.212 to 1.051 (24x32 LUTU)  process 1.399 (16x32 LUTU)
+Float64    potrs           1 callers   4 cases  0.743 to 0.978 (256x256 U)  process 1.018 (256x256 U)
+Float64    potrs           8 callers   4 cases  0.771 to 0.897 (256x256 U)  process 0.897 (256x256 U)
+Float64    right           1 callers   4 cases  0.928 to 1.030 (128x128 RLNN)  process 1.119 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.997 to 1.023 (256x256 RLTN)  process 1.378 (256x256 RLTN)
+## rules final:favx before,before-low:favx Float64
+# final:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.072 to 1.072 (256x256 N)  process 1.072 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.000 to 1.000 (256x256 N)  process 1.000 (256x256 N)
+Float64    in  op(A) = A   1 callers  12 cases  0.745 to 0.901 (128x128 LUNN)  process 0.901 (128x128 LUNN)
+Float64    in  op(A) = A   8 callers  12 cases  0.743 to 0.895 (96x32 LLNN)  process 0.895 (96x32 LLNN)
+Float64    in  transposed  1 callers  47 cases  0.592 to 0.940 (160x512 LLTN)  process 0.940 (160x512 LLTN)
+Float64    in  transposed  8 callers  47 cases  0.624 to 0.900 (96x512 LLTN)  process 0.900 (96x512 LLTN)
+Float64    out op(A) = A   1 callers  52 cases  0.864 to 1.113 (320x640 LLNN)  process 1.113 (320x640 LLNN)
+Float64    out op(A) = A   8 callers  52 cases  0.799 to 1.145 (160x160 LLNN)  process 1.145 (160x160 LLNN)
+Float64    out transposed  1 callers  15 cases  0.979 to 1.076 (256x31 LLTN)  process 1.076 (256x31 LLTN)
+Float64    out transposed  8 callers  15 cases  0.986 to 1.031 (64x32 LLTN)  process 1.031 (64x32 LLTN)
+Float64    potrs           1 callers   4 cases  0.745 to 1.016 (256x256 U)  process 1.016 (256x256 U)
+Float64    potrs           8 callers   4 cases  0.771 to 0.900 (256x256 U)  process 0.900 (256x256 U)
+Float64    right           1 callers   4 cases  0.940 to 1.135 (256x256 RLNN)  process 1.135 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.992 to 1.000 (256x256 RLNN)  process 1.000 (256x256 RLNN)
+## rules after:fast before,before-low:fast Float64
+# after:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.002 to 1.002 (256x256 N)  process 1.002 (256x256 N)
+Float64    getrs           8 callers   1 cases  0.998 to 0.998 (256x256 N)  process 0.998 (256x256 N)
+Float64    out op(A) = A   1 callers  74 cases  0.966 to 1.040 (512x16 LLNN)  process 1.215 (320x320 LUNN)
+Float64    out op(A) = A   8 callers  74 cases  0.951 to 1.008 (192x32 LLNN)  process 1.783 (160x160 LLNN)
+Float64    out transposed  1 callers  82 cases  0.953 to 1.032 (240x32 LLTN)  process 1.050 (240x32 LLTN)
+Float64    out transposed  8 callers  82 cases  0.982 to 1.024 (160x32 LLTN)  process 1.633 (160x80 LLTN)
+Float64    potrs           1 callers   4 cases  0.986 to 0.994 (128x128 U)  process 1.018 (256x256 U)
+Float64    potrs           8 callers   4 cases  0.988 to 1.001 (128x128 L)  process 1.006 (256x256 U)
+Float64    right           1 callers   4 cases  1.005 to 1.104 (128x128 RLNN)  process 1.122 (128x128 RLNN)
+Float64    right           8 callers   4 cases  1.000 to 1.085 (128x128 RLNN)  process 1.266 (256x256 RLTN)
+## rules final:fast before,before-low:fast Float64
+# final:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.007 to 1.007 (256x256 N)  process 1.007 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.022 to 1.022 (256x256 N)  process 1.022 (256x256 N)
+Float64    out op(A) = A   1 callers  64 cases  0.960 to 1.058 (512x16 LLNN)  process 1.058 (512x16 LLNN)
+Float64    out op(A) = A   8 callers  64 cases  0.951 to 1.036 (512x16 LLNN)  process 1.036 (512x16 LLNN)
+Float64    out transposed  1 callers  62 cases  0.984 to 1.046 (320x32 LLTN)  process 1.046 (320x32 LLTN)
+Float64    out transposed  8 callers  62 cases  0.989 to 1.029 (160x32 LLTN)  process 1.029 (160x32 LLTN)
+Float64    potrs           1 callers   4 cases  1.001 to 1.014 (256x256 L)  process 1.014 (256x256 L)
+Float64    potrs           8 callers   4 cases  0.998 to 1.011 (256x256 U)  process 1.011 (256x256 U)
+Float64    right           1 callers   4 cases  0.943 to 1.105 (256x256 RLNN)  process 1.105 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.980 to 1.013 (256x256 RLTN)  process 1.013 (256x256 RLTN)
+## rules after:mkl before,before-low:mkl Float64
+# after:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.002 to 1.002 (256x256 N)  process 1.018 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.006 to 1.006 (256x256 N)  process 1.009 (256x256 N)
+Float64    out op(A) = A   1 callers  74 cases  0.973 to 1.043 (16x64 LLNN)  process 1.079 (16x64 LLNN)
+Float64    out op(A) = A   8 callers  74 cases  0.933 to 1.030 (8x32 LLNN)  process 1.524 (160x32 LLNN)
+Float64    out transposed  1 callers  82 cases  0.971 to 1.033 (16x64 LLTN)  process 1.069 (240x120 LLTN)
+Float64    out transposed  8 callers  82 cases  0.923 to 1.061 (320x32 LLTN)  process 1.516 (160x80 LLTN)
+Float64    potrs           1 callers   4 cases  0.995 to 1.007 (256x256 U)  process 1.025 (128x128 L)
+Float64    potrs           8 callers   4 cases  0.996 to 1.009 (128x128 U)  process 1.014 (128x128 U)
+Float64    right           1 callers   4 cases  0.990 to 1.008 (256x256 RLNN)  process 1.008 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.975 to 1.001 (128x128 RLNN)  process 1.376 (256x256 RLTN)
+## rules final:mkl before,before-low:mkl Float64
+# final:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.005 to 1.005 (256x256 N)  process 1.005 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.003 to 1.003 (256x256 N)  process 1.003 (256x256 N)
+Float64    out op(A) = A   1 callers  64 cases  0.980 to 1.040 (320x160 LLNN)  process 1.040 (320x160 LLNN)
+Float64    out op(A) = A   8 callers  64 cases  0.986 to 1.031 (320x32 LLNN)  process 1.031 (320x32 LLNN)
+Float64    out transposed  1 callers  62 cases  0.987 to 1.093 (256x31 LLTN)  process 1.093 (256x31 LLTN)
+Float64    out transposed  8 callers  62 cases  0.993 to 1.074 (256x31 LLTN)  process 1.074 (256x31 LLTN)
+Float64    potrs           1 callers   4 cases  1.006 to 1.015 (256x256 U)  process 1.015 (256x256 U)
+Float64    potrs           8 callers   4 cases  1.004 to 1.030 (256x256 L)  process 1.030 (256x256 L)
+Float64    right           1 callers   4 cases  0.991 to 1.013 (256x256 RLNN)  process 1.013 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.999 to 1.033 (128x128 RLNN)  process 1.033 (128x128 RLNN)
+## rules candidates Float64
+# before,before-low,tune:rows-avx512 / before,before-low,tune:favx: least / least per class; the largest ratio of one process
+Float64    in  op(A) = A   1 callers  12 cases  0.710 to 0.899 (96x96 LUNN)  process 0.935 (96x96 LUNN)
+Float64    in  op(A) = A   8 callers  12 cases  0.719 to 0.902 (96x96 LUNN)  process 0.906 (96x96 LUNN)
+Float64    in  transposed  1 callers  47 cases  0.558 to 0.941 (96x512 LLTN)  process 0.949 (96x512 LLTN)
+Float64    in  transposed  8 callers  47 cases  0.585 to 0.915 (96x512 LLTN)  process 1.325 (96x96 LLTN)
+Float64    out op(A) = A   1 callers  57 cases  0.746 to 1.271 (8x512 LLNN)  process 1.303 (16x64 LLNN)
+Float64    out op(A) = A   8 callers  57 cases  0.770 to 1.257 (8x512 LLNN)  process 1.274 (8x512 LLNN)
+Float64    out transposed  1 callers  32 cases  0.653 to 1.279 (8x512 LLTN)  process 1.285 (8x512 LLTN)
+Float64    out transposed  8 callers  32 cases  0.240 to 1.232 (8x512 LLTN)  process 1.232 (8x512 LLTN)
+Float64    potrs           1 callers   4 cases  0.755 to 0.890 (256x256 U)  process 0.890 (256x256 U)
+Float64    potrs           8 callers   4 cases  0.779 to 0.821 (256x256 U)  process 0.825 (256x256 U)
+# before,before-low,tune:rows-default / before,before-low,tune:fast: least / least per class; the largest ratio of one process
+Float64    out op(A) = A   1 callers  69 cases  0.787 to 1.164 (16x64 LLNN)  process 1.334 (80x160 LLNN)
+Float64    out op(A) = A   8 callers  69 cases  0.788 to 1.173 (24x32 LLNN)  process 1.468 (24x32 LLNN)
+Float64    out transposed  1 callers  79 cases  0.600 to 1.149 (8x512 LUTU)  process 1.153 (8x512 LUTU)
+Float64    out transposed  8 callers  79 cases  0.605 to 1.161 (8x512 LUTU)  process 1.231 (24x32 LUTU)
+Float64    potrs           1 callers   4 cases  0.794 to 0.842 (256x256 L)  process 0.869 (256x256 L)
+Float64    potrs           8 callers   4 cases  0.814 to 0.846 (256x256 U)  process 0.847 (256x256 U)
+## rules after:favx before,before-low:favx ComplexF32
+# after:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+ComplexF32 getrs           1 callers   1 cases  1.059 to 1.059 (256x256 N)  process 1.084 (256x256 N)
+ComplexF32 getrs           8 callers   1 cases  0.998 to 0.998 (256x256 N)  process 1.003 (256x256 N)
+ComplexF32 in  op(A) = A   1 callers  62 cases  0.472 to 0.843 (320x32 LUNN)  process 0.892 (320x32 LUNN)
+ComplexF32 in  op(A) = A   8 callers  62 cases  0.480 to 0.880 (24x32 LLNN)  process 1.063 (64x32 LLNN)
+ComplexF32 in  transposed  1 callers 109 cases  0.400 to 0.822 (448x512 LUCU)  process 0.856 (448x512 LUCU)
+ComplexF32 in  transposed  8 callers 109 cases  0.402 to 0.859 (24x32 LLTN)  process 1.099 (64x32 LLCN)
+ComplexF32 out op(A) = A   1 callers  13 cases  0.846 to 1.057 (448x448 LLNN)  process 1.086 (448x512 LUNN)
+ComplexF32 out op(A) = A   8 callers  13 cases  0.990 to 1.027 (448x32 LLNN)  process 1.052 (448x32 LLNN)
+ComplexF32 out transposed  1 callers   7 cases  0.963 to 1.012 (512x64 LUCU)  process 1.051 (512x512 LUCU)
+ComplexF32 out transposed  8 callers   7 cases  0.960 to 1.006 (512x512 LUCU)  process 1.019 (512x512 LUCU)
+ComplexF32 potrs           1 callers   4 cases  1.001 to 1.103 (256x256 U)  process 1.103 (256x256 U)
+ComplexF32 potrs           8 callers   4 cases  0.999 to 1.004 (256x256 L)  process 1.006 (256x256 L)
+ComplexF32 right           1 callers   4 cases  0.943 to 1.060 (128x128 RLCN)  process 1.062 (128x128 RLCN)
+ComplexF32 right           8 callers   4 cases  0.971 to 1.001 (128x128 RLNN)  process 1.005 (128x128 RLCN)
+## rules final:favx before,before-low:favx ComplexF32
+# final:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  62 cases  0.479 to 0.895 (320x32 LUNN)  process 0.895 (320x32 LUNN)
+ComplexF32 in  op(A) = A   8 callers  62 cases  0.480 to 1.347 (64x32 LLNN)  process 1.347 (64x32 LLNN)
+ComplexF32 in  transposed  1 callers 109 cases  0.402 to 0.856 (448x512 LUCU)  process 0.856 (448x512 LUCU)
+ComplexF32 in  transposed  8 callers 109 cases  0.401 to 0.973 (64x32 LLCN)  process 0.973 (64x32 LLCN)
+ComplexF32 out op(A) = A   1 callers   8 cases  0.917 to 1.074 (448x32 LLNN)  process 1.074 (448x32 LLNN)
+ComplexF32 out op(A) = A   8 callers   8 cases  0.998 to 1.021 (448x32 LLNN)  process 1.021 (448x32 LLNN)
+ComplexF32 out transposed  1 callers   4 cases  0.949 to 1.019 (512x64 LUCU)  process 1.019 (512x64 LUCU)
+ComplexF32 out transposed  8 callers   4 cases  0.993 to 1.005 (512x512 LLTN)  process 1.005 (512x512 LLTN)
+ComplexF32 potrs           1 callers   4 cases  1.000 to 1.154 (256x256 U)  process 1.154 (256x256 U)
+ComplexF32 potrs           8 callers   4 cases  0.996 to 1.004 (256x256 L)  process 1.004 (256x256 L)
+## rules after:fast before,before-low:fast ComplexF32
+# after:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+ComplexF32 getrs           1 callers   1 cases  0.999 to 0.999 (256x256 N)  process 0.999 (256x256 N)
+ComplexF32 getrs           8 callers   1 cases  0.998 to 0.998 (256x256 N)  process 1.000 (256x256 N)
+ComplexF32 in  op(A) = A   1 callers  60 cases  0.503 to 0.982 (256x32 LLNN)  process 1.027 (256x32 LLNN)
+ComplexF32 in  op(A) = A   8 callers  60 cases  0.498 to 0.952 (320x320 LUNN)  process 0.966 (320x320 LUNN)
+ComplexF32 in  transposed  1 callers  96 cases  0.505 to 0.931 (320x32 LLCN)  process 0.943 (320x32 LLCN)
+ComplexF32 in  transposed  8 callers  96 cases  0.507 to 0.906 (320x32 LLCN)  process 0.917 (16x64 LUCU)
+ComplexF32 out op(A) = A   1 callers  15 cases  0.867 to 1.015 (448x512 LUNN)  process 1.077 (512x64 LLNN)
+ComplexF32 out op(A) = A   8 callers  15 cases  0.974 to 1.009 (448x448 LUNN)  process 1.010 (512x16 LLNN)
+ComplexF32 out transposed  1 callers  20 cases  0.925 to 1.041 (448x32 LLCN)  process 1.061 (448x32 LUCU)
+ComplexF32 out transposed  8 callers  20 cases  0.977 to 1.012 (448x32 LLTN)  process 1.012 (448x32 LLTN)
+ComplexF32 potrs           1 callers   4 cases  0.989 to 1.000 (128x128 L)  process 1.007 (256x256 L)
+ComplexF32 potrs           8 callers   4 cases  0.993 to 1.010 (128x128 L)  process 1.010 (128x128 L)
+ComplexF32 right           1 callers   4 cases  0.991 to 1.101 (128x128 RLCN)  process 1.122 (256x256 RLNN)
+ComplexF32 right           8 callers   4 cases  0.987 to 1.000 (256x256 RLCN)  process 1.106 (256x256 RLNN)
+## rules final:fast before,before-low:fast ComplexF32
+# final:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  60 cases  0.556 to 1.022 (256x32 LLNN)  process 1.022 (256x32 LLNN)
+ComplexF32 in  op(A) = A   8 callers  60 cases  0.550 to 0.934 (320x512 LUNN)  process 0.934 (320x512 LUNN)
+ComplexF32 in  transposed  1 callers  96 cases  0.555 to 0.914 (24x32 LUCU)  process 0.914 (24x32 LUCU)
+ComplexF32 in  transposed  8 callers  96 cases  0.557 to 1.130 (16x64 LUCU)  process 1.130 (16x64 LUCU)
+ComplexF32 out op(A) = A   1 callers  10 cases  0.953 to 1.041 (448x512 LUNN)  process 1.041 (448x512 LUNN)
+ComplexF32 out op(A) = A   8 callers  10 cases  0.989 to 1.008 (512x64 LLNN)  process 1.008 (512x64 LLNN)
+ComplexF32 out transposed  1 callers  17 cases  0.965 to 1.043 (448x512 LLCN)  process 1.043 (448x512 LLCN)
+ComplexF32 out transposed  8 callers  17 cases  0.987 to 1.007 (448x448 LUCU)  process 1.007 (448x448 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.999 to 1.004 (256x256 L)  process 1.004 (256x256 L)
+ComplexF32 potrs           8 callers   4 cases  0.999 to 1.007 (128x128 L)  process 1.007 (128x128 L)
+## rules after:mkl before,before-low:mkl ComplexF32
+# after:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+ComplexF32 getrs           1 callers   1 cases  1.004 to 1.004 (256x256 N)  process 1.005 (256x256 N)
+ComplexF32 getrs           8 callers   1 cases  1.008 to 1.008 (256x256 N)  process 1.008 (256x256 N)
+ComplexF32 in  op(A) = A   1 callers  60 cases  0.975 to 1.034 (240x32 LUNN)  process 1.034 (240x32 LUNN)
+ComplexF32 in  op(A) = A   8 callers  60 cases  0.967 to 1.056 (24x32 LLNN)  process 1.075 (16x64 LLNN)
+ComplexF32 in  transposed  1 callers  96 cases  0.967 to 1.030 (240x32 LLCN)  process 1.031 (240x32 LLCN)
+ComplexF32 in  transposed  8 callers  96 cases  0.968 to 1.018 (16x64 LUCU)  process 1.056 (16x64 LLTN)
+ComplexF32 out op(A) = A   1 callers  15 cases  0.991 to 1.057 (8x32 LLNN)  process 1.057 (8x32 LLNN)
+ComplexF32 out op(A) = A   8 callers  15 cases  0.989 to 1.014 (512x512 LLNN)  process 1.089 (8x32 LLNN)
+ComplexF32 out transposed  1 callers  20 cases  0.989 to 1.026 (8x32 LUCU)  process 1.026 (8x32 LUCU)
+ComplexF32 out transposed  8 callers  20 cases  0.989 to 1.127 (8x32 LUCU)  process 1.181 (8x32 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.992 to 1.007 (128x128 U)  process 1.008 (256x256 L)
+ComplexF32 potrs           8 callers   4 cases  0.993 to 1.002 (128x128 U)  process 1.003 (256x256 U)
+ComplexF32 right           1 callers   4 cases  0.996 to 1.008 (128x128 RLCN)  process 1.008 (128x128 RLCN)
+ComplexF32 right           8 callers   4 cases  0.992 to 1.003 (256x256 RLNN)  process 1.003 (256x256 RLNN)
+## rules final:mkl before,before-low:mkl ComplexF32
+# final:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  60 cases  0.978 to 1.026 (16x32 LLNN)  process 1.026 (16x32 LLNN)
+ComplexF32 in  op(A) = A   8 callers  60 cases  0.978 to 1.190 (16x32 LLNN)  process 1.190 (16x32 LLNN)
+ComplexF32 in  transposed  1 callers  96 cases  0.966 to 1.030 (128x128 LLCN)  process 1.030 (128x128 LLCN)
+ComplexF32 in  transposed  8 callers  96 cases  0.985 to 1.060 (16x32 LUCU)  process 1.060 (16x32 LUCU)
+ComplexF32 out op(A) = A   1 callers  10 cases  0.994 to 1.057 (8x32 LLNN)  process 1.057 (8x32 LLNN)
+ComplexF32 out op(A) = A   8 callers  10 cases  1.000 to 1.031 (8x32 LLNN)  process 1.031 (8x32 LLNN)
+ComplexF32 out transposed  1 callers  17 cases  0.987 to 1.041 (8x32 LUCU)  process 1.041 (8x32 LUCU)
+ComplexF32 out transposed  8 callers  17 cases  0.992 to 1.157 (8x32 LUCU)  process 1.157 (8x32 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.999 to 1.010 (128x128 U)  process 1.010 (128x128 U)
+ComplexF32 potrs           8 callers   4 cases  0.994 to 1.002 (256x256 L)  process 1.002 (256x256 L)
+## rules candidates ComplexF32
+# before,before-low,tune:rows-avx512 / before,before-low,tune:favx: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  62 cases  0.454 to 0.877 (320x32 LUNN)  process 0.960 (320x512 LUNN)
+ComplexF32 in  op(A) = A   8 callers  62 cases  0.431 to 0.854 (320x320 LUNN)  process 0.871 (320x320 LUNN)
+ComplexF32 in  transposed  1 callers 109 cases  0.403 to 0.819 (448x512 LUCU)  process 0.819 (448x512 LUCU)
+ComplexF32 in  transposed  8 callers 109 cases  0.395 to 0.771 (96x512 LUCU)  process 0.776 (96x512 LUCU)
+ComplexF32 out op(A) = A   1 callers   8 cases  0.592 to 1.337 (512x64 LLNN)  process 1.360 (512x64 LLNN)
+ComplexF32 out op(A) = A   8 callers   8 cases  0.631 to 1.392 (512x64 LLNN)  process 1.442 (512x64 LLNN)
+ComplexF32 out transposed  1 callers   4 cases  0.718 to 0.799 (512x512 LUCU)  process 0.799 (512x512 LUCU)
+ComplexF32 out transposed  8 callers   4 cases  0.725 to 0.776 (512x64 LLTN)  process 0.783 (512x64 LLTN)
+ComplexF32 potrs           1 callers   4 cases  0.588 to 0.763 (256x256 U)  process 0.763 (256x256 U)
+ComplexF32 potrs           8 callers   4 cases  0.584 to 0.665 (256x256 L)  process 0.684 (256x256 L)
+# before,before-low,tune:rows-default / before,before-low,tune:fast: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  60 cases  0.492 to 0.970 (256x32 LLNN)  process 0.970 (256x32 LLNN)
+ComplexF32 in  op(A) = A   8 callers  60 cases  0.497 to 0.913 (320x512 LUNN)  process 0.924 (320x512 LUNN)
+ComplexF32 in  transposed  1 callers  96 cases  0.502 to 0.887 (320x512 LUCU)  process 0.951 (320x320 LUCU)
+ComplexF32 in  transposed  8 callers  96 cases  0.503 to 0.892 (320x32 LLCN)  process 0.951 (320x32 LUCU)
+ComplexF32 out op(A) = A   1 callers  10 cases  0.459 to 1.761 (512x64 LLNN)  process 1.761 (512x64 LLNN)
+ComplexF32 out op(A) = A   8 callers  10 cases  0.459 to 1.784 (512x64 LLNN)  process 1.791 (512x64 LLNN)
+ComplexF32 out transposed  1 callers  17 cases  0.476 to 1.061 (512x64 LUCU)  process 1.115 (512x64 LUCU)
+ComplexF32 out transposed  8 callers  17 cases  0.477 to 1.135 (512x64 LUCU)  process 1.139 (512x64 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.748 to 0.795 (128x128 U)  process 0.812 (256x256 L)
+ComplexF32 potrs           8 callers   4 cases  0.787 to 0.808 (256x256 L)  process 0.811 (256x256 U)
+## rules after:favx before,before-low:favx ComplexF64
+# after:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+ComplexF64 getrs           1 callers   1 cases  0.832 to 0.832 (256x256 N)  process 0.857 (256x256 N)
+ComplexF64 getrs           8 callers   1 cases  1.009 to 1.009 (256x256 N)  process 1.028 (256x256 N)
+ComplexF64 in  op(A) = A   1 callers  24 cases  0.777 to 0.966 (192x32 LLNN)  process 1.002 (192x32 LLNN)
+ComplexF64 in  op(A) = A   8 callers  24 cases  0.859 to 0.930 (128x128 LUNN)  process 0.931 (128x128 LUNN)
+ComplexF64 in  transposed  1 callers  87 cases  0.578 to 0.901 (448x448 LUCU)  process 0.901 (448x448 LUCU)
+ComplexF64 in  transposed  8 callers  87 cases  0.527 to 0.915 (448x512 LLCN)  process 0.920 (448x448 LLCN)
+ComplexF64 out op(A) = A   1 callers  51 cases  0.802 to 1.096 (128x16 LLNN)  process 1.120 (8x32 LLNN)
+ComplexF64 out op(A) = A   8 callers  51 cases  0.946 to 1.061 (320x320 LUNN)  process 1.070 (256x256 LUNN)
+ComplexF64 out transposed  1 callers  29 cases  0.853 to 1.146 (512x512 LUCU)  process 1.198 (512x512 LUCU)
+ComplexF64 out transposed  8 callers  29 cases  0.851 to 1.046 (8x32 LLTN)  process 1.047 (16x32 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.973 to 1.094 (256x256 L)  process 1.117 (256x256 L)
+ComplexF64 potrs           8 callers   4 cases  0.995 to 1.013 (256x256 U)  process 1.013 (256x256 U)
+ComplexF64 right           1 callers   4 cases  0.979 to 1.073 (256x256 RLNN)  process 1.077 (256x256 RLNN)
+ComplexF64 right           8 callers   4 cases  0.974 to 0.995 (128x128 RLNN)  process 1.000 (128x128 RLNN)
+## rules final:favx before,before-low:favx ComplexF64
+# final:favx / before,before-low:favx: least / least per class; the largest ratio of one process
+ComplexF64 in  op(A) = A   1 callers  24 cases  0.797 to 0.981 (120x120 LLNN)  process 0.981 (120x120 LLNN)
+ComplexF64 in  op(A) = A   8 callers  24 cases  0.868 to 0.925 (96x32 LUNN)  process 0.925 (96x32 LUNN)
+ComplexF64 in  transposed  1 callers  87 cases  0.598 to 0.901 (448x512 LLCN)  process 0.901 (448x512 LLCN)
+ComplexF64 in  transposed  8 callers  87 cases  0.538 to 0.925 (448x448 LLCN)  process 0.925 (448x448 LLCN)
+ComplexF64 out op(A) = A   1 callers  46 cases  0.863 to 1.195 (256x512 LUNN)  process 1.195 (256x512 LUNN)
+ComplexF64 out op(A) = A   8 callers  46 cases  0.957 to 1.050 (448x512 LLNN)  process 1.050 (448x512 LLNN)
+ComplexF64 out transposed  1 callers  26 cases  0.978 to 1.236 (512x512 LUCU)  process 1.236 (512x512 LUCU)
+ComplexF64 out transposed  8 callers  26 cases  0.976 to 1.096 (16x32 LUCU)  process 1.096 (16x32 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.909 to 1.087 (256x256 L)  process 1.087 (256x256 L)
+ComplexF64 potrs           8 callers   4 cases  0.998 to 1.022 (256x256 L)  process 1.022 (256x256 L)
+## rules after:fast before,before-low:fast ComplexF64
+# after:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+ComplexF64 getrs           1 callers   1 cases  1.035 to 1.035 (256x256 N)  process 1.035 (256x256 N)
+ComplexF64 getrs           8 callers   1 cases  0.883 to 0.883 (256x256 N)  process 0.992 (256x256 N)
+ComplexF64 in  transposed  1 callers  63 cases  0.709 to 0.911 (96x32 LUCU)  process 0.950 (96x512 LUCU)
+ComplexF64 in  transposed  8 callers  63 cases  0.771 to 0.950 (96x512 LUCU)  process 0.950 (96x512 LUCU)
+ComplexF64 out op(A) = A   1 callers  75 cases  0.815 to 1.157 (320x320 LUNN)  process 1.194 (320x320 LUNN)
+ComplexF64 out op(A) = A   8 callers  75 cases  0.974 to 1.105 (256x32 LUNN)  process 1.136 (256x32 LUNN)
+ComplexF64 out transposed  1 callers  53 cases  0.929 to 1.083 (512x64 LUCU)  process 1.145 (448x512 LLCN)
+ComplexF64 out transposed  8 callers  53 cases  0.983 to 1.025 (448x32 LUCU)  process 1.036 (448x448 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.952 to 1.018 (256x256 L)  process 1.073 (128x128 U)
+ComplexF64 potrs           8 callers   4 cases  0.986 to 1.068 (256x256 L)  process 1.070 (256x256 L)
+ComplexF64 right           1 callers   4 cases  0.834 to 1.105 (128x128 RLNN)  process 1.109 (128x128 RLNN)
+ComplexF64 right           8 callers   4 cases  0.993 to 1.031 (128x128 RLNN)  process 1.031 (128x128 RLNN)
+## rules final:fast before,before-low:fast ComplexF64
+# final:fast / before,before-low:fast: least / least per class; the largest ratio of one process
+ComplexF64 in  transposed  1 callers  63 cases  0.718 to 0.915 (96x32 LUCU)  process 0.915 (96x32 LUCU)
+ComplexF64 in  transposed  8 callers  63 cases  0.769 to 0.952 (96x512 LUCU)  process 0.952 (96x512 LUCU)
+ComplexF64 out op(A) = A   1 callers  70 cases  0.866 to 1.118 (96x32 LLNN)  process 1.118 (96x32 LLNN)
+ComplexF64 out op(A) = A   8 callers  70 cases  0.983 to 1.161 (256x256 LLNN)  process 1.161 (256x256 LLNN)
+ComplexF64 out transposed  1 callers  50 cases  0.891 to 1.062 (448x512 LLCN)  process 1.062 (448x512 LLCN)
+ComplexF64 out transposed  8 callers  50 cases  0.980 to 1.026 (448x32 LUCU)  process 1.026 (448x32 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.950 to 1.039 (128x128 L)  process 1.039 (128x128 L)
+ComplexF64 potrs           8 callers   4 cases  1.002 to 1.097 (256x256 L)  process 1.097 (256x256 L)
+## rules after:mkl before,before-low:mkl ComplexF64
+# after:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+ComplexF64 getrs           1 callers   1 cases  1.022 to 1.022 (256x256 N)  process 1.024 (256x256 N)
+ComplexF64 getrs           8 callers   1 cases  1.014 to 1.014 (256x256 N)  process 1.014 (256x256 N)
+ComplexF64 in  transposed  1 callers  63 cases  0.975 to 1.019 (192x32 LLTN)  process 1.050 (320x32 LLCN)
+ComplexF64 in  transposed  8 callers  63 cases  0.941 to 1.028 (192x32 LUCU)  process 1.045 (320x32 LLTN)
+ComplexF64 out op(A) = A   1 callers  75 cases  0.977 to 1.020 (512x512 LLNN)  process 1.058 (320x32 LUNN)
+ComplexF64 out op(A) = A   8 callers  75 cases  0.962 to 1.017 (8x32 LLNN)  process 1.049 (320x32 LUNN)
+ComplexF64 out transposed  1 callers  53 cases  0.976 to 1.026 (64x32 LLCN)  process 1.028 (448x32 LLCN)
+ComplexF64 out transposed  8 callers  53 cases  0.962 to 1.107 (8x32 LLTN)  process 1.175 (8x32 LLTN)
+ComplexF64 potrs           1 callers   4 cases  0.989 to 1.004 (128x128 L)  process 1.020 (128x128 L)
+ComplexF64 potrs           8 callers   4 cases  0.986 to 1.004 (256x256 L)  process 1.004 (256x256 L)
+ComplexF64 right           1 callers   4 cases  0.995 to 1.008 (256x256 RLNN)  process 1.028 (256x256 RLNN)
+ComplexF64 right           8 callers   4 cases  0.991 to 1.009 (256x256 RLNN)  process 1.021 (256x256 RLNN)
+## rules final:mkl before,before-low:mkl ComplexF64
+# final:mkl / before,before-low:mkl: least / least per class; the largest ratio of one process
+ComplexF64 in  transposed  1 callers  63 cases  0.982 to 1.054 (320x32 LLTN)  process 1.054 (320x32 LLTN)
+ComplexF64 in  transposed  8 callers  63 cases  0.965 to 1.048 (256x32 LLTN)  process 1.048 (256x32 LLTN)
+ComplexF64 out op(A) = A   1 callers  70 cases  0.982 to 1.059 (320x32 LUNN)  process 1.059 (320x32 LUNN)
+ComplexF64 out op(A) = A   8 callers  70 cases  0.968 to 1.194 (8x32 LLNN)  process 1.194 (8x32 LLNN)
+ComplexF64 out transposed  1 callers  50 cases  0.989 to 1.031 (448x32 LLCN)  process 1.031 (448x32 LLCN)
+ComplexF64 out transposed  8 callers  50 cases  0.911 to 1.117 (8x32 LLTN)  process 1.117 (8x32 LLTN)
+ComplexF64 potrs           1 callers   4 cases  0.989 to 1.005 (256x256 L)  process 1.005 (256x256 L)
+ComplexF64 potrs           8 callers   4 cases  0.997 to 1.006 (256x256 L)  process 1.006 (256x256 L)
+## rules candidates ComplexF64
+# before,before-low,tune:rows-avx512 / before,before-low,tune:favx: least / least per class; the largest ratio of one process
+ComplexF64 in  op(A) = A   1 callers  24 cases  0.821 to 1.147 (96x32 LLNN)  process 1.220 (96x32 LLNN)
+ComplexF64 in  op(A) = A   8 callers  24 cases  0.850 to 1.111 (96x32 LUNN)  process 1.436 (96x32 LUNN)
+ComplexF64 in  transposed  1 callers  87 cases  0.568 to 1.020 (96x32 LLTN)  process 1.038 (96x32 LLTN)
+ComplexF64 in  transposed  8 callers  87 cases  0.527 to 0.975 (96x32 LLTN)  process 0.993 (96x32 LLTN)
+ComplexF64 out op(A) = A   1 callers  46 cases  0.801 to 1.721 (512x512 LLNN)  process 1.776 (512x512 LLNN)
+ComplexF64 out op(A) = A   8 callers  46 cases  0.775 to 2.729 (512x64 LLNN)  process 2.783 (512x64 LLNN)
+ComplexF64 out transposed  1 callers  26 cases  0.792 to 1.106 (16x32 LLTN)  process 1.137 (8x512 LUCU)
+ComplexF64 out transposed  8 callers  26 cases  0.716 to 1.199 (512x64 LLTN)  process 1.252 (8x32 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.880 to 0.979 (256x256 L)  process 0.979 (256x256 L)
+ComplexF64 potrs           8 callers   4 cases  0.827 to 0.860 (256x256 U)  process 0.873 (256x256 U)
+# before,before-low,tune:rows-default / before,before-low,tune:fast: least / least per class; the largest ratio of one process
+ComplexF64 in  transposed  1 callers  63 cases  0.707 to 0.928 (96x32 LUCU)  process 0.964 (96x96 LUCU)
+ComplexF64 in  transposed  8 callers  63 cases  0.779 to 0.949 (96x512 LUCU)  process 0.953 (96x512 LUCU)
+ComplexF64 out op(A) = A   1 callers  70 cases  0.773 to 1.970 (512x64 LLNN)  process 2.258 (512x64 LLNN)
+ComplexF64 out op(A) = A   8 callers  70 cases  0.912 to 3.417 (512x64 LLNN)  process 3.417 (512x64 LLNN)
+ComplexF64 out transposed  1 callers  50 cases  0.741 to 1.413 (16x32 LUCU)  process 1.474 (16x32 LUCU)
+ComplexF64 out transposed  8 callers  50 cases  0.833 to 1.546 (512x64 LLTN)  process 1.546 (512x64 LLTN)
+ComplexF64 potrs           1 callers   4 cases  0.874 to 0.994 (256x256 L)  process 1.059 (256x256 U)
+ComplexF64 potrs           8 callers   4 cases  0.897 to 1.044 (256x256 L)  process 1.047 (256x256 L)
+## Float64 repeat
+# repeat-after:favx / before:favx: least / least per class; the largest ratio of one process
+Float64    getrs           1 callers   1 cases  1.023 to 1.023 (256x256 N)  process 1.023 (256x256 N)
+Float64    getrs           8 callers   1 cases  1.005 to 1.005 (256x256 N)  process 1.005 (256x256 N)
+Float64    in  op(A) = A   1 callers  12 cases  0.721 to 0.879 (96x32 LLNN)  process 0.879 (96x32 LLNN)
+Float64    in  op(A) = A   8 callers  12 cases  0.736 to 0.918 (96x32 LLNN)  process 0.918 (96x32 LLNN)
+Float64    in  transposed  1 callers  47 cases  0.589 to 0.932 (96x512 LLTN)  process 0.932 (96x512 LLTN)
+Float64    in  transposed  8 callers  47 cases  0.616 to 1.098 (240x480 LLTN)  process 1.098 (240x480 LLTN)
+Float64    out op(A) = A   1 callers  52 cases  0.822 to 1.120 (320x640 LLNN)  process 1.120 (320x640 LLNN)
+Float64    out op(A) = A   8 callers  52 cases  0.807 to 1.385 (240x512 LLNN)  process 1.385 (240x512 LLNN)
+Float64    out transposed  1 callers  15 cases  0.792 to 1.015 (64x24 LLTN)  process 1.015 (64x24 LLTN)
+Float64    out transposed  8 callers  15 cases  0.805 to 1.717 (128x16 LLTN)  process 1.717 (128x16 LLTN)
+Float64    potrs           1 callers   4 cases  0.774 to 0.956 (256x256 U)  process 0.956 (256x256 U)
+Float64    potrs           8 callers   4 cases  0.771 to 0.899 (256x256 L)  process 0.899 (256x256 L)
+Float64    right           1 callers   4 cases  0.968 to 1.144 (256x256 RLNN)  process 1.144 (256x256 RLNN)
+Float64    right           8 callers   4 cases  0.992 to 1.018 (256x256 RLTN)  process 1.018 (256x256 RLTN)
+## 16 callers
+# after16:favx / before16:favx: least / least per class; the largest ratio of one process
+Float64    in  op(A) = A   1 callers  12 cases  0.446 to 0.830 (96x32 LLNN)  process 0.830 (96x32 LLNN)
+Float64    in  op(A) = A  16 callers  12 cases  0.381 to 0.841 (96x32 LLNN)  process 0.841 (96x32 LLNN)
+Float64    in  transposed  1 callers  47 cases  0.456 to 0.918 (160x512 LLTN)  process 0.918 (160x512 LLTN)
+Float64    in  transposed 16 callers  47 cases  0.313 to 0.886 (160x320 LLTN)  process 0.886 (160x320 LLTN)
+Float64    out op(A) = A   1 callers  47 cases  0.495 to 1.046 (16x512 LLNN)  process 1.046 (16x512 LLNN)
+Float64    out op(A) = A  16 callers  47 cases  0.367 to 1.075 (320x512 LLNN)  process 1.075 (320x512 LLNN)
+Float64    out transposed  1 callers  12 cases  0.601 to 0.968 (16x512 LLTN)  process 0.968 (16x512 LLTN)
+Float64    out transposed 16 callers  12 cases  0.313 to 1.026 (16x512 LLTN)  process 1.026 (16x512 LLTN)
+Float64    potrs           1 callers   4 cases  0.766 to 0.921 (256x256 L)  process 0.921 (256x256 L)
+Float64    potrs          16 callers   4 cases  0.746 to 0.943 (256x256 U)  process 0.943 (256x256 U)
+# after16:fast / before16:fast: least / least per class; the largest ratio of one process
+Float64    out op(A) = A   1 callers  59 cases  0.582 to 1.029 (16x512 LLNN)  process 1.029 (16x512 LLNN)
+Float64    out op(A) = A  16 callers  59 cases  0.401 to 1.036 (320x320 LLNN)  process 1.036 (320x320 LLNN)
+Float64    out transposed  1 callers  59 cases  0.555 to 1.045 (240x32 LLTN)  process 1.045 (240x32 LLTN)
+Float64    out transposed 16 callers  59 cases  0.399 to 1.021 (320x320 LUTU)  process 1.021 (320x320 LUTU)
+Float64    potrs           1 callers   4 cases  0.999 to 1.046 (256x256 L)  process 1.046 (256x256 L)
+Float64    potrs          16 callers   4 cases  0.977 to 0.997 (128x128 L)  process 0.997 (128x128 L)
+# after16:mkl / before16:mkl: least / least per class; the largest ratio of one process
+Float64    out op(A) = A   1 callers  59 cases  0.610 to 1.011 (240x480 LLNN)  process 1.011 (240x480 LLNN)
+Float64    out op(A) = A  16 callers  59 cases  0.227 to 1.139 (192x512 LLNN)  process 1.139 (192x512 LLNN)
+Float64    out transposed  1 callers  59 cases  0.620 to 1.014 (256x256 LLTN)  process 1.014 (256x256 LLTN)
+Float64    out transposed 16 callers  59 cases  0.223 to 1.140 (192x512 LLTN)  process 1.140 (192x512 LLTN)
+Float64    potrs           1 callers   4 cases  0.985 to 0.996 (256x256 L)  process 0.996 (256x256 L)
+Float64    potrs          16 callers   4 cases  0.973 to 1.010 (256x256 U)  process 1.010 (256x256 U)
+# after16:favx / before16:favx: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  52 cases  0.512 to 0.838 (320x32 LLNN)  process 0.838 (320x32 LLNN)
+ComplexF32 in  op(A) = A  16 callers  52 cases  0.314 to 1.011 (256x256 LUNN)  process 1.011 (256x256 LUNN)
+ComplexF32 in  transposed  1 callers  89 cases  0.484 to 0.786 (448x448 LUCU)  process 0.786 (448x448 LUCU)
+ComplexF32 in  transposed 16 callers  89 cases  0.415 to 0.799 (448x512 LLTN)  process 0.799 (448x512 LLTN)
+ComplexF32 out op(A) = A   1 callers   8 cases  0.798 to 1.243 (448x32 LUNN)  process 1.243 (448x32 LUNN)
+ComplexF32 out op(A) = A  16 callers   8 cases  0.988 to 1.032 (448x512 LLNN)  process 1.032 (448x512 LLNN)
+ComplexF32 out transposed  1 callers   4 cases  0.989 to 1.014 (512x64 LUCU)  process 1.014 (512x64 LUCU)
+ComplexF32 out transposed 16 callers   4 cases  1.003 to 1.026 (512x512 LUCU)  process 1.026 (512x512 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.975 to 1.001 (256x256 L)  process 1.001 (256x256 L)
+ComplexF32 potrs          16 callers   4 cases  1.001 to 1.009 (256x256 L)  process 1.009 (256x256 L)
+# after16:fast / before16:fast: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  52 cases  0.577 to 0.936 (320x512 LUNN)  process 0.936 (320x512 LUNN)
+ComplexF32 in  op(A) = A  16 callers  52 cases  0.609 to 1.057 (320x320 LUNN)  process 1.057 (320x320 LUNN)
+ComplexF32 in  transposed  1 callers  80 cases  0.595 to 0.878 (320x320 LLTN)  process 0.878 (320x320 LLTN)
+ComplexF32 in  transposed 16 callers  80 cases  0.604 to 0.890 (320x512 LLCN)  process 0.890 (320x512 LLCN)
+ComplexF32 out op(A) = A   1 callers   8 cases  0.937 to 1.023 (448x512 LUNN)  process 1.023 (448x512 LUNN)
+ComplexF32 out op(A) = A  16 callers   8 cases  0.997 to 1.018 (448x448 LUNN)  process 1.018 (448x448 LUNN)
+ComplexF32 out transposed  1 callers  13 cases  0.970 to 1.047 (448x32 LUCU)  process 1.047 (448x32 LUCU)
+ComplexF32 out transposed 16 callers  13 cases  0.993 to 1.062 (448x32 LLCN)  process 1.062 (448x32 LLCN)
+ComplexF32 potrs           1 callers   4 cases  0.995 to 1.003 (128x128 L)  process 1.003 (128x128 L)
+ComplexF32 potrs          16 callers   4 cases  0.996 to 1.003 (128x128 L)  process 1.003 (128x128 L)
+# after16:mkl / before16:mkl: least / least per class; the largest ratio of one process
+ComplexF32 in  op(A) = A   1 callers  52 cases  0.994 to 1.019 (16x512 LLNN)  process 1.019 (16x512 LLNN)
+ComplexF32 in  op(A) = A  16 callers  52 cases  0.973 to 1.022 (192x512 LLNN)  process 1.022 (192x512 LLNN)
+ComplexF32 in  transposed  1 callers  80 cases  0.973 to 1.057 (192x32 LLTN)  process 1.057 (192x32 LLTN)
+ComplexF32 in  transposed 16 callers  80 cases  0.962 to 1.031 (320x32 LLCN)  process 1.031 (320x32 LLCN)
+ComplexF32 out op(A) = A   1 callers   8 cases  0.991 to 1.002 (448x448 LUNN)  process 1.002 (448x448 LUNN)
+ComplexF32 out op(A) = A  16 callers   8 cases  0.996 to 1.013 (448x32 LUNN)  process 1.013 (448x32 LUNN)
+ComplexF32 out transposed  1 callers  13 cases  0.998 to 1.010 (448x32 LUCU)  process 1.010 (448x32 LUCU)
+ComplexF32 out transposed 16 callers  13 cases  0.980 to 1.020 (512x64 LUCU)  process 1.020 (512x64 LUCU)
+ComplexF32 potrs           1 callers   4 cases  0.997 to 1.003 (256x256 U)  process 1.003 (256x256 U)
+ComplexF32 potrs          16 callers   4 cases  0.993 to 1.003 (256x256 U)  process 1.003 (256x256 U)
+# after16:favx / before16:favx: least / least per class; the largest ratio of one process
+ComplexF64 in  op(A) = A   1 callers  24 cases  0.811 to 0.959 (128x32 LLNN)  process 0.959 (128x32 LLNN)
+ComplexF64 in  op(A) = A  16 callers  24 cases  0.857 to 1.152 (192x192 LUNN)  process 1.152 (192x192 LUNN)
+ComplexF64 in  transposed  1 callers  83 cases  0.585 to 0.907 (448x512 LLTN)  process 0.907 (448x512 LLTN)
+ComplexF64 in  transposed 16 callers  83 cases  0.519 to 1.336 (64x32 LLTN)  process 1.336 (64x32 LLTN)
+ComplexF64 out op(A) = A   1 callers  36 cases  0.711 to 1.121 (320x32 LLNN)  process 1.121 (320x32 LLNN)
+ComplexF64 out op(A) = A  16 callers  36 cases  0.872 to 1.037 (16x512 LLNN)  process 1.037 (16x512 LLNN)
+ComplexF64 out transposed  1 callers  10 cases  0.923 to 1.011 (16x512 LLTN)  process 1.011 (16x512 LLTN)
+ComplexF64 out transposed 16 callers  10 cases  0.769 to 1.021 (16x512 LUCU)  process 1.021 (16x512 LUCU)
+ComplexF64 potrs           1 callers   4 cases  0.983 to 1.045 (256x256 L)  process 1.045 (256x256 L)
+ComplexF64 potrs          16 callers   4 cases  1.000 to 1.009 (256x256 L)  process 1.009 (256x256 L)
+# after16:fast / before16:fast: least / least per class; the largest ratio of one process
+ComplexF64 in  transposed  1 callers  63 cases  0.747 to 0.955 (96x512 LUCU)  process 0.955 (96x512 LUCU)
+ComplexF64 in  transposed 16 callers  63 cases  0.833 to 1.059 (96x512 LUCU)  process 1.059 (96x512 LUCU)
+ComplexF64 out op(A) = A   1 callers  60 cases  0.821 to 1.194 (256x512 LUNN)  process 1.194 (256x512 LUNN)
+ComplexF64 out op(A) = A  16 callers  60 cases  0.945 to 1.069 (192x32 LLNN)  process 1.069 (192x32 LLNN)
+ComplexF64 out transposed  1 callers  30 cases  0.922 to 1.021 (48x48 LUCU)  process 1.021 (48x48 LUCU)
+ComplexF64 out transposed 16 callers  30 cases  0.978 to 1.012 (448x32 LLCN)  process 1.012 (448x32 LLCN)
+ComplexF64 potrs           1 callers   4 cases  0.996 to 1.071 (256x256 L)  process 1.071 (256x256 L)
+ComplexF64 potrs          16 callers   4 cases  0.979 to 1.042 (256x256 U)  process 1.042 (256x256 U)
+# after16:mkl / before16:mkl: least / least per class; the largest ratio of one process
+ComplexF64 in  transposed  1 callers  63 cases  0.942 to 1.013 (96x512 LLCN)  process 1.013 (96x512 LLCN)
+ComplexF64 in  transposed 16 callers  63 cases  0.941 to 1.093 (128x32 LLTN)  process 1.093 (128x32 LLTN)
+ComplexF64 out op(A) = A   1 callers  60 cases  0.945 to 1.016 (96x512 LUNN)  process 1.016 (96x512 LUNN)
+ComplexF64 out op(A) = A  16 callers  60 cases  0.917 to 1.054 (256x256 LLNN)  process 1.054 (256x256 LLNN)
+ComplexF64 out transposed  1 callers  30 cases  0.970 to 1.018 (48x48 LUCU)  process 1.018 (48x48 LUCU)
+ComplexF64 out transposed 16 callers  30 cases  0.964 to 1.036 (32x32 LLTN)  process 1.036 (32x32 LLTN)
+ComplexF64 potrs           1 callers   4 cases  0.993 to 1.004 (128x128 U)  process 1.004 (128x128 U)
+ComplexF64 potrs          16 callers   4 cases  0.995 to 1.014 (256x256 L)  process 1.014 (256x256 L)
+## blocks
+# before-blocks:favx / before-blocks:avx-plain: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  40 cases  0.628 to 0.920 (449x224 LLNN)  process 0.928 (449x224 LLNN)
+Float32    in  op(A) = A   8 callers  40 cases  0.589 to 0.937 (896x896 LUNN)  process 0.941 (896x896 LUNN)
+Float32    in  transposed  1 callers  40 cases  0.621 to 0.877 (896x896 LUTU)  process 0.880 (896x896 LUTU)
+Float32    in  transposed  8 callers  40 cases  0.661 to 0.943 (896x896 LUTU)  process 0.946 (896x896 LUTU)
+Float32    out op(A) = A   1 callers  12 cases  0.631 to 1.038 (1000x1000 LUNN)  process 1.053 (1000x1000 LUNN)
+Float32    out op(A) = A   8 callers  12 cases  0.734 to 1.010 (1024x1024 LLNN)  process 1.013 (1024x1024 LLNN)
+Float32    out transposed  1 callers  12 cases  0.580 to 1.035 (960x480 LUTU)  process 1.050 (1000x1000 LUTU)
+Float32    out transposed  8 callers  12 cases  0.671 to 1.005 (1000x500 LUTU)  process 1.010 (960x480 LUTU)
+# before-blocks:fast / before-blocks:default-plain: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  40 cases  0.668 to 0.951 (768x32 LLNN)  process 0.960 (768x32 LLNN)
+Float32    in  op(A) = A   8 callers  40 cases  0.650 to 1.180 (896x32 LLNN)  process 1.180 (896x32 LLNN)
+Float32    in  transposed  1 callers  40 cases  0.543 to 0.936 (449x449 LLTN)  process 0.942 (449x449 LLTN)
+Float32    in  transposed  8 callers  40 cases  0.507 to 0.939 (896x896 LUTU)  process 0.940 (896x896 LUTU)
+Float32    out op(A) = A   1 callers  12 cases  0.916 to 1.010 (1000x32 LLNN)  process 1.028 (960x32 LLNN)
+Float32    out op(A) = A   8 callers  12 cases  0.884 to 1.053 (1000x32 LLNN)  process 1.075 (1000x32 LLNN)
+Float32    out transposed  1 callers  12 cases  0.687 to 1.026 (1024x512 LUTU)  process 1.033 (1024x512 LUTU)
+Float32    out transposed  8 callers  12 cases  0.745 to 1.010 (960x480 LUTU)  process 1.018 (960x480 LUTU)
+# after-blocks:favx / after-blocks:avx-plain: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  40 cases  0.511 to 0.893 (896x896 LLNN)  process 0.899 (896x896 LLNN)
+Float32    in  op(A) = A   8 callers  40 cases  0.569 to 0.923 (896x896 LLNN)  process 1.167 (464x32 LLNN)
+Float32    in  transposed  1 callers  40 cases  0.628 to 0.849 (896x896 LUTU)  process 0.859 (896x896 LUTU)
+Float32    in  transposed  8 callers  40 cases  0.630 to 0.932 (896x896 LUTU)  process 0.935 (896x896 LUTU)
+Float32    out op(A) = A   1 callers  12 cases  0.671 to 1.043 (1024x1024 LLNN)  process 1.043 (1024x1024 LLNN)
+Float32    out op(A) = A   8 callers  12 cases  0.752 to 1.008 (960x960 LUNN)  process 1.024 (960x480 LLNN)
+Float32    out transposed  1 callers  12 cases  0.558 to 1.042 (1000x500 LUTU)  process 1.053 (1000x500 LUTU)
+Float32    out transposed  8 callers  12 cases  0.667 to 1.004 (960x960 LUTU)  process 1.012 (960x960 LUTU)
+# after-blocks:fast / after-blocks:default-plain: least / least per class; the largest ratio of one process
+Float32    in  op(A) = A   1 callers  40 cases  0.673 to 1.133 (896x32 LLNN)  process 1.145 (896x32 LLNN)
+Float32    in  op(A) = A   8 callers  40 cases  0.665 to 1.187 (896x32 LLNN)  process 1.187 (896x32 LLNN)
+Float32    in  transposed  1 callers  40 cases  0.493 to 0.905 (896x896 LLTN)  process 0.910 (500x500 LLTN)
+Float32    in  transposed  8 callers  40 cases  0.478 to 0.926 (896x896 LUTU)  process 0.926 (896x896 LUTU)
+Float32    out op(A) = A   1 callers  12 cases  0.910 to 1.028 (960x960 LUNN)  process 1.046 (1000x32 LLNN)
+Float32    out op(A) = A   8 callers  12 cases  0.967 to 1.073 (1000x32 LLNN)  process 1.073 (1000x32 LLNN)
+Float32    out transposed  1 callers  12 cases  0.678 to 1.007 (1024x512 LUTU)  process 1.032 (1024x512 LUTU)
+Float32    out transposed  8 callers  12 cases  0.740 to 1.001 (960x960 LUTU)  process 1.016 (1000x1000 LLTN)
+## columns
+# final:fast / final:default-plain: per process, then least / least; us of the least times
+Float32    trsm  704x32 LLNN       1  0.666 0.665              0.666      181.64     272.72
+Float32    trsm  704x32 LLNN       8  0.669 0.663              0.663      229.00     345.59
+Float32    trsm  704x32 LLTN       1  0.523 0.563              0.563      188.80     335.55
+Float32    trsm  704x32 LLTN       8  0.494 0.487              0.490      206.59     421.51
+Float32    trsm  704x32 LUNN       1  0.671 0.731              0.671      184.88     275.71
+Float32    trsm  704x32 LUNN       8  0.661 0.688              0.677      230.51     340.70
+Float32    trsm  704x48 LLNN       1  0.657 0.682              0.657      260.03     395.85
+Float32    trsm  704x48 LLNN       8  0.657 0.659              0.657      321.77     489.39
+Float32    trsm  704x48 LLTN       1  0.647 0.667              0.665      248.23     373.49
+Float32    trsm  704x48 LLTN       8  0.628 0.636              0.636      273.07     429.23
+Float32    trsm  704x48 LUNN       1  0.642 0.734              0.734      293.61     399.93
+Float32    trsm  704x48 LUNN       8  0.654 0.646              0.646      326.05     504.47
+Float32    trsm  704x64 LLNN       1  0.776 0.855              0.803      320.74     399.42
+Float32    trsm  704x64 LLNN       8  0.772 0.786              0.777      380.89     489.97
+Float32    trsm  704x64 LLTN       1  0.672 0.690              0.689      313.95     455.38
+Float32    trsm  704x64 LLTN       8  0.643 0.650              0.643      341.15     530.24
+Float32    trsm  704x64 LUNN       1  0.827 0.884              0.833      322.23     386.73
+Float32    trsm  704x64 LUNN       8  0.808 0.810              0.808      386.50     478.59
+Float32    trsm  704x96 LLNN       1  0.806 0.807              0.807      438.88     543.60
+Float32    trsm  704x96 LLNN       8  0.759 0.761              0.761      505.75     664.44
+Float32    trsm  704x96 LLTN       1  0.703 0.709              0.704      432.85     615.02
+Float32    trsm  704x96 LLTN       8  0.694 0.697              0.694      489.53     705.33
+Float32    trsm  704x96 LUNN       1  0.798 0.807              0.798      437.89     548.93
+Float32    trsm  704x96 LUNN       8  0.790 0.794              0.790      515.17     651.82
+Float32    trsm  704x128 LLNN      1  0.787 0.774              0.774      571.08     738.06
+Float32    trsm  704x128 LLNN      8  0.729 0.732              0.729      629.26     863.27
+Float32    trsm  704x128 LLTN      1  0.760 0.742              0.742      569.94     767.89
+Float32    trsm  704x128 LLTN      8  0.716 0.717              0.716      644.48     899.93
+Float32    trsm  704x128 LUNN      1  0.799 0.815              0.815      568.89     698.15
+Float32    trsm  704x128 LUNN      8  0.765 0.752              0.755      639.06     846.12
+Float32    trsm  704x176 LLNN      1  0.777 0.786              0.778      760.87     978.03
+Float32    trsm  704x176 LLNN      8  0.744 0.738              0.742      838.61    1130.27
+Float32    trsm  704x176 LLTN      1  0.758 0.786              0.781      774.81     992.57
+Float32    trsm  704x176 LLTN      8  0.753 0.753              0.753      882.87    1171.81
+Float32    trsm  704x176 LUNN      1  0.817 0.806              0.817      757.02     926.07
+Float32    trsm  704x176 LUNN      8  0.761 0.774              0.763      849.38    1112.77
+Float32    trsm  704x192 LLNN      1  0.808 0.791              0.808      809.98    1002.22
+Float32    trsm  704x192 LLNN      8  0.749 0.753              0.749      906.62    1209.70
+Float32    trsm  704x192 LLTN      1  0.762 0.761              0.762      826.02    1084.54
+Float32    trsm  704x192 LLTN      8  0.760 0.758              0.758      945.27    1246.98
+Float32    trsm  704x192 LUNN      1  0.795 0.802              0.795      811.35    1020.56
+Float32    trsm  704x192 LUNN      8  0.772 0.782              0.777      921.26    1186.42
+Float32    trsm  704x264 LLNN      1  0.839 0.840              0.839     1125.00    1341.06
+Float32    trsm  704x264 LLNN      8  0.777 0.782              0.782     1254.10    1604.09
+Float32    trsm  704x264 LLTN      1  0.789 0.796              0.791     1135.78    1436.63
+Float32    trsm  704x264 LLTN      8  0.786 0.790              0.789     1294.11    1639.37
+Float32    trsm  704x264 LUNN      1  0.827 0.818              0.818     1125.51    1376.13
+Float32    trsm  704x264 LUNN      8  0.795 0.797              0.795     1260.01    1584.49
+Float32    trsm  768x32 LLNN       1  0.880 1.077              0.958      215.22     224.59
+Float32    trsm  768x32 LLNN       8  1.053 1.043              1.052      286.43     272.39
+Float32    trsm  768x32 LLTN       1  0.594 0.613              0.606      226.59     374.01
+Float32    trsm  768x32 LLTN       8  0.555 0.541              0.549      253.70     462.48
+Float32    trsm  768x32 LUNN       1  1.020 0.969              0.969      222.77     229.91
+Float32    trsm  768x32 LUNN       8  1.105 1.060              1.080      316.56     293.16
+Float32    trsm  768x48 LLNN       1  1.094 0.976              0.976      300.87     308.13
+Float32    trsm  768x48 LLNN       8  1.051 1.050              1.051      386.47     367.72
+Float32    trsm  768x48 LLTN       1  0.669 0.666              0.666      297.29     446.63
+Float32    trsm  768x48 LLTN       8  0.606 0.602              0.606      335.02     553.00
+Float32    trsm  768x48 LUNN       1  0.935 0.990              0.990      306.86     310.11
+Float32    trsm  768x48 LUNN       8  1.101 1.084              1.101      430.77     391.20
+Float32    trsm  768x64 LLNN       1  0.772 0.789              0.789      368.55     467.21
+Float32    trsm  768x64 LLNN       8  0.755 0.753              0.755      447.47     592.62
+Float32    trsm  768x64 LLTN       1  0.669 0.691              0.689      371.90     539.62
+Float32    trsm  768x64 LLTN       8  0.639 0.634              0.634      415.98     656.13
+Float32    trsm  768x64 LUNN       1  0.835 0.859              0.835      378.21     453.21
+Float32    trsm  768x64 LUNN       8  0.817 0.815              0.815      474.72     582.13
+Float32    trsm  768x96 LLNN       1  0.819 0.805              0.819      517.57     632.14
+Float32    trsm  768x96 LLNN       8  0.751 0.755              0.755      598.93     793.55
+Float32    trsm  768x96 LLTN       1  0.718 0.737              0.734      518.36     706.53
+Float32    trsm  768x96 LLTN       8  0.702 0.701              0.701      607.01     866.08
+Float32    trsm  768x96 LUNN       1  0.807 0.830              0.807      518.46     642.74
+Float32    trsm  768x96 LUNN       8  0.779 0.792              0.784      619.10     790.10
+Float32    trsm  768x128 LLNN      1  0.783 0.793              0.783      672.36     858.45
+Float32    trsm  768x128 LLNN      8  0.731 0.738              0.733      752.01    1025.31
+Float32    trsm  768x128 LLTN      1  0.741 0.758              0.758      680.54     897.70
+Float32    trsm  768x128 LLTN      8  0.732 0.736              0.736      799.09    1085.18
+Float32    trsm  768x128 LUNN      1  0.816 0.797              0.816      668.96     819.79
+Float32    trsm  768x128 LUNN      8  0.756 0.760              0.757      771.07    1018.56
+Float32    trsm  768x192 LLNN      1  0.832 0.811              0.832      984.71    1183.84
+Float32    trsm  768x192 LLNN      8  0.766 0.759              0.763     1083.94    1420.99
+Float32    trsm  768x192 LLTN      1  0.796 0.799              0.798      984.31    1233.10
+Float32    trsm  768x192 LLTN      8  0.770 0.774              0.774     1144.74    1479.03
+Float32    trsm  768x192 LUNN      1  0.825 0.864              0.855      983.63    1150.67
+Float32    trsm  768x192 LUNN      8  0.785 0.778              0.778     1099.48    1412.55
+Float32    trsm  768x288 LLNN      1  0.822 0.867              0.859     1446.85    1685.08
+Float32    trsm  768x288 LLNN      8  0.781 0.791              0.781     1612.64    2064.59
+Float32    trsm  768x288 LLTN      1  0.824 0.830              0.830     1461.12    1759.41
+Float32    trsm  768x288 LLTN      8  0.785 0.797              0.788     1673.68    2125.21
+Float32    trsm  768x288 LUNN      1  0.843 0.862              0.862     1446.07    1678.47
+Float32    trsm  768x288 LUNN      8  0.795 0.787              0.790     1631.53    2064.15
+Float32    trsm  832x32 LLNN       1  0.905 0.968              0.968      255.33     263.66
+Float32    trsm  832x32 LLNN       8  1.210 1.193              1.193      411.26     344.67
+Float32    trsm  832x32 LLTN       1  0.619 0.628              0.623      266.70     427.96
+Float32    trsm  832x32 LLTN       8  0.576 0.583              0.576      315.54     548.04
+Float32    trsm  832x32 LUNN       1  0.911 0.979              0.979      260.42     265.94
+Float32    trsm  832x32 LUNN       8  1.181 1.174              1.181      428.73     362.94
+Float32    trsm  832x48 LLNN       1  1.004 1.095              1.004      357.76     356.17
+Float32    trsm  832x48 LLNN       8  1.142 1.161              1.161      523.96     451.26
+Float32    trsm  832x48 LLTN       1  0.670 0.678              0.678      345.00     508.56
+Float32    trsm  832x48 LLTN       8  0.621 0.633              0.622      406.89     653.84
+Float32    trsm  832x48 LUNN       1  0.994 1.104              1.004      359.02     357.60
+Float32    trsm  832x48 LUNN       8  1.129 1.124              1.129      543.94     481.72
+Float32    trsm  832x64 LLNN       1  0.833 0.841              0.833      449.11     538.99
+Float32    trsm  832x64 LLNN       8  0.829 0.829              0.829      565.24     682.14
+Float32    trsm  832x64 LLTN       1  0.703 0.690              0.699      433.31     620.06
+Float32    trsm  832x64 LLTN       8  0.664 0.657              0.662      512.69     774.95
+Float32    trsm  832x64 LUNN       1  0.871 0.886              0.886      463.49     523.11
+Float32    trsm  832x64 LUNN       8  0.843 0.843              0.843      581.62     689.65
+Float32    trsm  832x96 LLNN       1  0.800 0.826              0.826      598.45     724.68
+Float32    trsm  832x96 LLNN       8  0.794 0.792              0.792      725.02     915.66
+Float32    trsm  832x96 LLTN       1  0.734 0.744              0.739      596.54     807.73
+Float32    trsm  832x96 LLTN       8  0.718 0.731              0.718      727.67    1012.78
+Float32    trsm  832x96 LUNN       1  0.819 0.864              0.839      602.07     717.72
+Float32    trsm  832x96 LUNN       8  0.816 0.825              0.822      761.20     926.28
+Float32    trsm  832x128 LLNN      1  0.800 0.828              0.828      787.80     951.10
+Float32    trsm  832x128 LLNN      8  0.773 0.765              0.771      906.92    1176.33
+Float32    trsm  832x128 LLTN      1  0.747 0.767              0.766      789.89    1030.83
+Float32    trsm  832x128 LLTN      8  0.742 0.757              0.744      941.39    1264.67
+Float32    trsm  832x128 LUNN      1  0.821 0.860              0.843      792.73     940.67
+Float32    trsm  832x128 LUNN      8  0.795 0.793              0.795      935.79    1177.22
+Float32    trsm  832x192 LLNN      1  0.846 0.839              0.839     1120.08    1335.48
+Float32    trsm  832x192 LLNN      8  0.796 0.795              0.795     1296.70    1630.74
+Float32    trsm  832x192 LLTN      1  0.778 0.778              0.778     1129.78    1451.26
+Float32    trsm  832x192 LLTN      8  0.778 0.794              0.781     1338.61    1714.25
+Float32    trsm  832x192 LUNN      1  0.835 0.855              0.843     1119.37    1327.38
+Float32    trsm  832x192 LUNN      8  0.803 0.804              0.803     1306.67    1627.61
+Float32    trsm  832x208 LLNN      1  0.833 0.821              0.833     1224.58    1469.22
+Float32    trsm  832x208 LLNN      8  0.813 0.818              0.816     1428.19    1749.26
+Float32    trsm  832x208 LLTN      1  0.794 0.819              0.817     1244.79    1522.99
+Float32    trsm  832x208 LLTN      8  0.791 0.791              0.791     1459.05    1844.33
+Float32    trsm  832x208 LUNN      1  0.831 0.842              0.833     1229.35    1476.48
+Float32    trsm  832x208 LUNN      8  0.815 0.816              0.816     1431.09    1753.30
+Float32    trsm  832x312 LLNN      1  0.861 0.871              0.871     1828.27    2098.73
+Float32    trsm  832x312 LLNN      8  0.818 0.811              0.815     2083.88    2555.79
+Float32    trsm  832x312 LLTN      1  0.833 0.822              0.833     1834.26    2201.87
+Float32    trsm  832x312 LLTN      8  0.806 0.816              0.810     2140.28    2642.93
+Float32    trsm  832x312 LUNN      1  0.851 0.877              0.877     1826.72    2083.23
+Float32    trsm  832x312 LUNN      8  0.807 0.810              0.810     2072.14    2558.56
+Float32    trsm  896x32 LLNN       1  1.031 1.089              1.031      315.11     305.65
+Float32    trsm  896x32 LLNN       8  1.161 1.237              1.230      521.30     423.80
+Float32    trsm  896x32 LLTN       1  0.611 0.622              0.621      308.37     496.22
+Float32    trsm  896x32 LLTN       8  0.607 0.605              0.607      398.75     656.84
+Float32    trsm  896x32 LUNN       1  0.924 0.995              0.924      302.11     326.95
+Float32    trsm  896x32 LUNN       8  1.204 1.210              1.210      545.07     450.50
+Float32    trsm  896x48 LLNN       1  0.945 0.971              0.945      408.97     432.73
+Float32    trsm  896x48 LLNN       8  1.065 1.075              1.075      600.17     558.10
+Float32    trsm  896x48 LLTN       1  0.685 0.673              0.678      396.15     584.36
+Float32    trsm  896x48 LLTN       8  0.656 0.660              0.656      505.70     770.81
+Float32    trsm  896x48 LUNN       1  1.044 0.982              1.039      450.33     433.34
+Float32    trsm  896x48 LUNN       8  1.083 1.088              1.088      630.04     579.20
+Float32    trsm  896x64 LLNN       1  0.812 0.871              0.836      506.32     605.32
+Float32    trsm  896x64 LLNN       8  0.820 0.823              0.820      647.96     790.40
+Float32    trsm  896x64 LLTN       1  0.695 0.688              0.690      500.07     724.60
+Float32    trsm  896x64 LLTN       8  0.682 0.684              0.682      627.13     919.48
+Float32    trsm  896x64 LUNN       1  0.859 0.899              0.859      508.08     591.36
+Float32    trsm  896x64 LUNN       8  0.853 0.845              0.845      680.31     805.25
+Float32    trsm  896x96 LLNN       1  0.855 0.835              0.835      687.96     824.02
+Float32    trsm  896x96 LLNN       8  0.803 0.811              0.804      850.18    1057.47
+Float32    trsm  896x96 LLTN       1  0.726 0.719              0.719      686.12     953.65
+Float32    trsm  896x96 LLTN       8  0.742 0.743              0.742      870.16    1173.01
+Float32    trsm  896x96 LUNN       1  0.859 0.859              0.859      713.57     830.62
+Float32    trsm  896x96 LUNN       8  0.829 0.834              0.831      887.53    1067.66
+Float32    trsm  896x128 LLNN      1  0.824 0.843              0.843      909.60    1078.38
+Float32    trsm  896x128 LLNN      8  0.789 0.788              0.789     1060.09    1343.16
+Float32    trsm  896x128 LLTN      1  0.751 0.774              0.768      908.26    1182.13
+Float32    trsm  896x128 LLTN      8  0.768 0.766              0.766     1120.86    1462.76
+Float32    trsm  896x128 LUNN      1  0.849 0.862              0.849      905.37    1066.44
+Float32    trsm  896x128 LUNN      8  0.809 0.808              0.809     1088.90    1346.72
+Float32    trsm  896x192 LLNN      1  0.826 0.837              0.826     1292.04    1564.85
+Float32    trsm  896x192 LLNN      8  0.807 0.813              0.813     1506.48    1852.27
+Float32    trsm  896x192 LLTN      1  0.809 0.813              0.809     1305.56    1613.95
+Float32    trsm  896x192 LLTN      8  0.797 0.798              0.797     1577.12    1979.54
+Float32    trsm  896x192 LUNN      1  0.857 0.869              0.861     1299.34    1508.42
+Float32    trsm  896x192 LUNN      8  0.824 0.827              0.824     1530.75    1857.63
+Float32    trsm  896x224 LLNN      1  0.867 0.830              0.851     1516.83    1781.41
+Float32    trsm  896x224 LLNN      8  0.820 0.822              0.822     1767.02    2150.30
+Float32    trsm  896x224 LLTN      1  0.807 0.821              0.821     1533.76    1869.12
+Float32    trsm  896x224 LLTN      8  0.809 0.801              0.807     1833.02    2270.70
+Float32    trsm  896x224 LUNN      1  0.872 0.879              0.879     1544.02    1756.97
+Float32    trsm  896x224 LUNN      8  0.828 0.831              0.831     1781.12    2142.24
+Float32    trsm  896x336 LLNN      1  0.863 0.851              0.854     2256.26    2641.10
+Float32    trsm  896x336 LLNN      8  0.819 0.817              0.818     2567.38    3140.11
+Float32    trsm  896x336 LLTN      1  0.845 0.860              0.859     2261.76    2632.45
+Float32    trsm  896x336 LLTN      8  0.818 0.814              0.814     2637.42    3241.34
+Float32    trsm  896x336 LUNN      1  0.891 0.894              0.894     2271.46    2539.41
+Float32    trsm  896x336 LUNN      8  0.832 0.833              0.833     2572.99    3088.07
+# Float32 1 callers: 93 cases, geometric mean 0.806, range 0.563 to 1.039, 81 at most 0.90, 2 above 1.03: trsm 896x32 LLNN 1.031; trsm 896x48 LUNN 1.039
+# Float32 8 callers: 93 cases, geometric mean 0.789, range 0.490 to 1.230, 81 at most 0.90, 12 above 1.03: trsm 768x32 LLNN 1.052; trsm 768x32 LUNN 1.080; trsm 768x48 LLNN 1.051; trsm 768x48 LUNN 1.101; trsm 832x32 LLNN 1.193; trsm 832x32 LUNN 1.181; trsm 832x48 LLNN 1.161; trsm 832x48 LUNN 1.129; trsm 896x32 LLNN 1.230; trsm 896x32 LUNN 1.210 ...
+# final:favx / final:avx-plain: per process, then least / least; us of the least times
+Float32    trsm  704x32 LLNN       1  0.513 0.568              0.566      127.66     225.56
+Float32    trsm  704x32 LLNN       8  0.586 0.579              0.586      157.10     267.87
+Float32    trsm  704x32 LLTN       1  0.686 0.673              0.673      158.49     235.37
+Float32    trsm  704x32 LLTN       8  0.672 0.685              0.685      174.12     254.27
+Float32    trsm  704x32 LUNN       1  0.602 0.643              0.602      131.91     219.04
+Float32    trsm  704x32 LUNN       8  0.627 0.612              0.624      165.03     264.66
+Float32    trsm  704x48 LLNN       1  0.605 0.595              0.605      168.30     278.40
+Float32    trsm  704x48 LLNN       8  0.581 0.586              0.581      205.24     353.06
+Float32    trsm  704x48 LLTN       1  0.538 0.541              0.541      190.71     352.81
+Float32    trsm  704x48 LLTN       8  0.551 0.550              0.550      212.31     386.28
+Float32    trsm  704x48 LUNN       1  0.695 0.689              0.689      186.71     270.97
+Float32    trsm  704x48 LUNN       8  0.623 0.600              0.604      206.69     342.31
+Float32    trsm  704x64 LLNN       1  0.592 0.671              0.612      212.01     346.61
+Float32    trsm  704x64 LLNN       8  0.595 0.597              0.597      261.39     438.00
+Float32    trsm  704x64 LLTN       1  0.632 0.628              0.632      247.17     391.26
+Float32    trsm  704x64 LLTN       8  0.601 0.584              0.594      274.50     462.23
+Float32    trsm  704x64 LUNN       1  0.657 0.705              0.657      217.19     330.44
+Float32    trsm  704x64 LUNN       8  0.626 0.612              0.621      264.62     426.18
+Float32    trsm  704x96 LLNN       1  0.689 0.621              0.622      300.60     483.29
+Float32    trsm  704x96 LLNN       8  0.627 0.626              0.626      368.24     588.05
+Float32    trsm  704x96 LLTN       1  0.627 0.637              0.627      332.52     530.16
+Float32    trsm  704x96 LLTN       8  0.642 0.634              0.638      387.57     607.26
+Float32    trsm  704x96 LUNN       1  0.712 0.659              0.660      310.59     470.87
+Float32    trsm  704x96 LUNN       8  0.657 0.645              0.645      370.10     574.03
+Float32    trsm  704x128 LLNN      1  0.711 0.647              0.647      388.02     599.84
+Float32    trsm  704x128 LLNN      8  0.643 0.647              0.646      481.26     744.42
+Float32    trsm  704x128 LLTN      1  0.663 0.669              0.669      439.31     656.60
+Float32    trsm  704x128 LLTN      8  0.672 0.663              0.672      519.30     772.24
+Float32    trsm  704x128 LUNN      1  0.696 0.671              0.671      398.37     593.31
+Float32    trsm  704x128 LUNN      8  0.666 0.656              0.658      481.83     731.72
+Float32    trsm  704x176 LLNN      1  0.643 0.695              0.645      523.16     810.92
+Float32    trsm  704x176 LLNN      8  0.670 0.678              0.678      654.35     965.23
+Float32    trsm  704x176 LLTN      1  0.669 0.690              0.674      580.86     861.78
+Float32    trsm  704x176 LLTN      8  0.689 0.690              0.690      700.04    1013.94
+Float32    trsm  704x176 LUNN      1  0.686 0.709              0.686      528.75     770.94
+Float32    trsm  704x176 LUNN      8  0.688 0.674              0.686      658.89     960.64
+Float32    trsm  704x192 LLNN      1  0.674 0.696              0.674      565.95     840.09
+Float32    trsm  704x192 LLNN      8  0.682 0.678              0.678      704.18    1038.13
+Float32    trsm  704x192 LLTN      1  0.709 0.675              0.702      620.39     883.96
+Float32    trsm  704x192 LLTN      8  0.685 0.686              0.685      743.05    1085.23
+Float32    trsm  704x192 LUNN      1  0.688 0.714              0.688      569.21     827.08
+Float32    trsm  704x192 LUNN      8  0.697 0.694              0.694      716.21    1032.63
+Float32    trsm  704x264 LLNN      1  0.697 0.720              0.697      788.55    1132.08
+Float32    trsm  704x264 LLNN      8  0.718 0.716              0.718      999.30    1390.98
+Float32    trsm  704x264 LLTN      1  0.697 0.713              0.697      853.65    1225.23
+Float32    trsm  704x264 LLTN      8  0.719 0.721              0.721     1028.70    1426.47
+Float32    trsm  704x264 LUNN      1  0.727 0.729              0.729      848.96    1164.06
+Float32    trsm  704x264 LUNN      8  0.734 0.733              0.733     1000.87    1365.56
+Float32    trsm  768x32 LLNN       1  0.595 0.632              0.595      155.53     261.37
+Float32    trsm  768x32 LLNN       8  0.557 0.579              0.562      196.22     348.94
+Float32    trsm  768x32 LLTN       1  0.627 0.689              0.680      191.82     281.90
+Float32    trsm  768x32 LLTN       8  0.643 0.657              0.647      216.06     334.01
+Float32    trsm  768x32 LUNN       1  0.621 0.621              0.621      158.28     254.75
+Float32    trsm  768x32 LUNN       8  0.576 0.593              0.582      202.89     348.62
+Float32    trsm  768x48 LLNN       1  0.684 0.653              0.674      218.16     323.61
+Float32    trsm  768x48 LLNN       8  0.590 0.603              0.590      255.11     432.58
+Float32    trsm  768x48 LLTN       1  0.495 0.509              0.497      229.03     460.87
+Float32    trsm  768x48 LLTN       8  0.517 0.506              0.512      261.36     510.24
+Float32    trsm  768x48 LUNN       1  0.656 0.658              0.658      202.46     307.59
+Float32    trsm  768x48 LUNN       8  0.608 0.618              0.613      263.47     429.82
+Float32    trsm  768x64 LLNN       1  0.609 0.628              0.628      251.65     400.60
+Float32    trsm  768x64 LLNN       8  0.617 0.616              0.616      325.44     528.42
+Float32    trsm  768x64 LLTN       1  0.547 0.574              0.563      293.62     521.09
+Float32    trsm  768x64 LLTN       8  0.542 0.551              0.543      336.74     620.21
+Float32    trsm  768x64 LUNN       1  0.667 0.725              0.671      259.19     386.15
+Float32    trsm  768x64 LUNN       8  0.630 0.643              0.634      332.40     524.26
+Float32    trsm  768x96 LLNN       1  0.673 0.693              0.673      367.58     546.20
+Float32    trsm  768x96 LLNN       8  0.649 0.644              0.644      448.15     695.93
+Float32    trsm  768x96 LLTN       1  0.584 0.587              0.584      397.14     679.54
+Float32    trsm  768x96 LLTN       8  0.605 0.611              0.605      477.23     789.17
+Float32    trsm  768x96 LUNN       1  0.660 0.716              0.660      361.83     548.54
+Float32    trsm  768x96 LUNN       8  0.668 0.674              0.673      468.98     697.37
+Float32    trsm  768x128 LLNN      1  0.645 0.711              0.669      465.44     696.15
+Float32    trsm  768x128 LLNN      8  0.649 0.653              0.653      578.13     885.19
+Float32    trsm  768x128 LLTN      1  0.611 0.620              0.612      517.22     845.80
+Float32    trsm  768x128 LLTN      8  0.652 0.647              0.649      631.39     973.55
+Float32    trsm  768x128 LUNN      1  0.717 0.707              0.707      508.08     718.22
+Float32    trsm  768x128 LUNN      8  0.687 0.672              0.672      593.69     883.08
+Float32    trsm  768x192 LLNN      1  0.746 0.713              0.734      726.08     989.07
+Float32    trsm  768x192 LLNN      8  0.695 0.696              0.696      855.18    1228.98
+Float32    trsm  768x192 LLTN      1  0.694 0.650              0.675      737.19    1092.86
+Float32    trsm  768x192 LLTN      8  0.693 0.678              0.685      904.69    1320.69
+Float32    trsm  768x192 LUNN      1  0.740 0.729              0.729      734.16    1006.54
+Float32    trsm  768x192 LUNN      8  0.725 0.730              0.730      887.36    1216.38
+Float32    trsm  768x288 LLNN      1  0.699 0.757              0.706     1037.45    1469.70
+Float32    trsm  768x288 LLNN      8  0.746 0.732              0.740     1309.52    1770.28
+Float32    trsm  768x288 LLTN      1  0.735 0.712              0.731     1133.46    1549.78
+Float32    trsm  768x288 LLTN      8  0.704 0.704              0.704     1350.63    1919.86
+Float32    trsm  768x288 LUNN      1  0.713 0.735              0.713     1046.04    1466.09
+Float32    trsm  768x288 LUNN      8  0.713 0.740              0.718     1282.75    1787.67
+Float32    trsm  832x32 LLNN       1  0.611 0.609              0.610      177.96     291.90
+Float32    trsm  832x32 LLNN       8  0.613 0.602              0.604      247.89     410.73
+Float32    trsm  832x32 LLTN       1  0.643 0.694              0.683      224.92     329.47
+Float32    trsm  832x32 LLTN       8  0.652 0.696              0.695      269.41     387.69
+Float32    trsm  832x32 LUNN       1  0.623 0.661              0.647      179.55     277.42
+Float32    trsm  832x32 LUNN       8  0.626 0.622              0.622      257.70     414.27
+Float32    trsm  832x48 LLNN       1  0.713 0.641              0.641      233.52     364.10
+Float32    trsm  832x48 LLNN       8  0.651 0.664              0.652      326.27     500.03
+Float32    trsm  832x48 LLTN       1  0.542 0.503              0.535      268.00     500.61
+Float32    trsm  832x48 LLTN       8  0.532 0.527              0.532      327.02     614.39
+Float32    trsm  832x48 LUNN       1  0.676 0.695              0.676      236.62     349.77
+Float32    trsm  832x48 LUNN       8  0.649 0.674              0.659      332.26     503.96
+Float32    trsm  832x64 LLNN       1  0.650 0.624              0.637      293.35     460.85
+Float32    trsm  832x64 LLNN       8  0.675 0.674              0.675      409.61     606.86
+Float32    trsm  832x64 LLTN       1  0.625 0.623              0.623      344.07     551.88
+Float32    trsm  832x64 LLTN       8  0.630 0.620              0.627      419.92     669.39
+Float32    trsm  832x64 LUNN       1  0.717 0.731              0.731      321.50     439.90
+Float32    trsm  832x64 LUNN       8  0.683 0.686              0.683      422.07     618.09
+Float32    trsm  832x96 LLNN       1  0.716 0.677              0.677      417.47     616.89
+Float32    trsm  832x96 LLNN       8  0.714 0.721              0.714      571.66     800.14
+Float32    trsm  832x96 LLTN       1  0.663 0.672              0.665      460.29     692.15
+Float32    trsm  832x96 LLTN       8  0.687 0.687              0.687      594.29     865.06
+Float32    trsm  832x96 LUNN       1  0.671 0.735              0.674      419.44     622.78
+Float32    trsm  832x96 LUNN       8  0.744 0.727              0.727      582.54     801.62
+Float32    trsm  832x128 LLNN      1  0.707 0.648              0.648      532.08     821.41
+Float32    trsm  832x128 LLNN      8  0.714 0.713              0.713      727.77    1020.33
+Float32    trsm  832x128 LLTN      1  0.685 0.679              0.685      609.35     889.41
+Float32    trsm  832x128 LLTN      8  0.704 0.691              0.704      763.06    1084.33
+Float32    trsm  832x128 LUNN      1  0.729 0.759              0.756      585.79     775.02
+Float32    trsm  832x128 LUNN      8  0.742 0.726              0.728      741.11    1018.68
+Float32    trsm  832x192 LLNN      1  0.723 0.692              0.692      782.73    1130.98
+Float32    trsm  832x192 LLNN      8  0.754 0.743              0.753     1058.79    1405.73
+Float32    trsm  832x192 LLTN      1  0.736 0.695              0.734      867.19    1181.63
+Float32    trsm  832x192 LLTN      8  0.726 0.729              0.726     1074.13    1479.33
+Float32    trsm  832x192 LUNN      1  0.679 0.745              0.681      787.00    1155.88
+Float32    trsm  832x192 LUNN      8  0.775 0.760              0.764     1065.86    1395.07
+Float32    trsm  832x208 LLNN      1  0.697 0.713              0.697      855.99    1228.55
+Float32    trsm  832x208 LLNN      8  0.760 0.767              0.764     1157.26    1514.00
+Float32    trsm  832x208 LLTN      1  0.712 0.729              0.714      946.76    1325.45
+Float32    trsm  832x208 LLTN      8  0.744 0.734              0.739     1178.23    1594.68
+Float32    trsm  832x208 LUNN      1  0.752 0.768              0.768      921.79    1200.38
+Float32    trsm  832x208 LUNN      8  0.757 0.766              0.766     1160.50    1515.99
+Float32    trsm  832x312 LLNN      1  0.793 0.798              0.795     1410.77    1773.47
+Float32    trsm  832x312 LLNN      8  0.767 0.774              0.770     1699.14    2206.95
+Float32    trsm  832x312 LLTN      1  0.767 0.777              0.767     1412.94    1842.08
+Float32    trsm  832x312 LLTN      8  0.753 0.765              0.759     1733.90    2283.24
+Float32    trsm  832x312 LUNN      1  0.767 0.723              0.724     1317.58    1821.03
+Float32    trsm  832x312 LUNN      8  0.759 0.771              0.770     1696.25    2203.67
+Float32    trsm  896x32 LLNN       1  0.640 0.703              0.640      210.96     329.52
+Float32    trsm  896x32 LLNN       8  0.704 0.701              0.701      336.89     480.68
+Float32    trsm  896x32 LLTN       1  0.684 0.645              0.684      262.08     383.18
+Float32    trsm  896x32 LLTN       8  0.673 0.670              0.673      343.78     511.01
+Float32    trsm  896x32 LUNN       1  0.666 0.715              0.666      208.92     313.86
+Float32    trsm  896x32 LUNN       8  0.693 0.705              0.700      344.30     491.98
+Float32    trsm  896x48 LLNN       1  0.702 0.709              0.703      298.47     424.81
+Float32    trsm  896x48 LLNN       8  0.734 0.734              0.734      429.70     585.19
+Float32    trsm  896x48 LLTN       1  0.523 0.511              0.523      309.32     591.00
+Float32    trsm  896x48 LLTN       8  0.532 0.538              0.535      410.70     767.73
+Float32    trsm  896x48 LUNN       1  0.691 0.748              0.691      275.98     399.12
+Float32    trsm  896x48 LUNN       8  0.745 0.733              0.744      438.47     589.09
+Float32    trsm  896x64 LLNN       1  0.701 0.680              0.680      362.50     533.23
+Float32    trsm  896x64 LLNN       8  0.737 0.734              0.735      521.07     708.61
+Float32    trsm  896x64 LLTN       1  0.635 0.617              0.635      388.80     612.07
+Float32    trsm  896x64 LLTN       8  0.649 0.634              0.640      512.35     800.57
+Float32    trsm  896x64 LUNN       1  0.670 0.764              0.675      336.25     498.35
+Float32    trsm  896x64 LUNN       8  0.760 0.755              0.755      542.26     718.29
+Float32    trsm  896x96 LLNN       1  0.729 0.748              0.732      526.94     719.93
+Float32    trsm  896x96 LLNN       8  0.764 0.767              0.765      714.25     934.08
+Float32    trsm  896x96 LLTN       1  0.656 0.656              0.656      538.45     820.92
+Float32    trsm  896x96 LLTN       8  0.691 0.676              0.684      699.65    1022.42
+Float32    trsm  896x96 LUNN       1  0.750 0.777              0.753      527.74     701.09
+Float32    trsm  896x96 LUNN       8  0.784 0.797              0.794      737.26     928.52
+Float32    trsm  896x128 LLNN      1  0.770 0.700              0.724      648.49     895.92
+Float32    trsm  896x128 LLNN      8  0.779 0.773              0.779      902.20    1158.85
+Float32    trsm  896x128 LLTN      1  0.688 0.703              0.703      702.21     999.26
+Float32    trsm  896x128 LLTN      8  0.710 0.703              0.704      893.93    1270.64
+Float32    trsm  896x128 LUNN      1  0.733 0.770              0.765      671.30     877.88
+Float32    trsm  896x128 LUNN      8  0.799 0.800              0.800      928.85    1161.67
+Float32    trsm  896x192 LLNN      1  0.728 0.778              0.728      923.59    1269.17
+Float32    trsm  896x192 LLNN      8  0.797 0.805              0.800     1283.16    1603.58
+Float32    trsm  896x192 LLTN      1  0.749 0.739              0.749     1013.14    1352.81
+Float32    trsm  896x192 LLTN      8  0.732 0.732              0.732     1253.93    1713.43
+Float32    trsm  896x192 LUNN      1  0.725 0.813              0.725      906.25    1249.18
+Float32    trsm  896x192 LUNN      8  0.812 0.808              0.808     1290.71    1597.76
+Float32    trsm  896x224 LLNN      1  0.711 0.717              0.714     1085.31    1519.39
+Float32    trsm  896x224 LLNN      8  0.797 0.796              0.797     1479.63    1855.95
+Float32    trsm  896x224 LLTN      1  0.721 0.737              0.721     1174.06    1628.30
+Float32    trsm  896x224 LLTN      8  0.761 0.752              0.754     1479.66    1962.03
+Float32    trsm  896x224 LUNN      1  0.730 0.802              0.730     1076.68    1475.70
+Float32    trsm  896x224 LUNN      8  0.809 0.819              0.815     1510.09    1853.57
+Float32    trsm  896x336 LLNN      1  0.826 0.792              0.814     1720.87    2113.75
+Float32    trsm  896x336 LLNN      8  0.782 0.805              0.785     2113.55    2692.96
+Float32    trsm  896x336 LLTN      1  0.778 0.791              0.791     1757.74    2221.36
+Float32    trsm  896x336 LLTN      8  0.784 0.783              0.783     2179.49    2783.89
+Float32    trsm  896x336 LUNN      1  0.754 0.861              0.788     1663.53    2109.86
+Float32    trsm  896x336 LUNN      8  0.791 0.820              0.798     2152.74    2698.55
+# Float32 1 callers: 93 cases, geometric mean 0.674, range 0.497 to 0.814, 93 at most 0.90, 0 above 1.03: 
+# Float32 8 callers: 93 cases, geometric mean 0.681, range 0.512 to 0.815, 93 at most 0.90, 0 above 1.03: 
+## Float32 control
+# after:fast / before:fast: per process, then least / least; us of the least times
+Float32    potrs 128x128 L         1  1.000 0.979              0.999       53.78      53.84
+Float32    potrs 128x128 L         8  0.995 1.001              0.998       56.39      56.53
+Float32    potrs 128x128 U         1  1.003 1.001              1.002       54.48      54.37
+Float32    potrs 128x128 U         8  1.002 0.999              1.002       55.97      55.88
+Float32    potrs 256x256 L         1  0.989 1.009              0.998      356.54     357.24
+Float32    potrs 256x256 L         8  0.997 0.998              0.997      370.20     371.17
+Float32    potrs 256x256 U         1  0.991 0.994              0.991      356.67     359.90
+Float32    potrs 256x256 U         8  0.996 0.995              0.995      369.28     371.13
+Float32    trsm  9x32 LLNN         1  0.974 0.956              0.963        0.30       0.31
+Float32    trsm  9x32 LLNN         8  0.971 0.970              0.971        0.31       0.32
+Float32    trsm  9x32 LUTU         1  1.045 1.050              1.050        0.27       0.26
+Float32    trsm  9x32 LUTU         8  1.054 1.042              1.048        0.29       0.27
+Float32    trsm  9x48 LLNN         1  0.964 0.982              0.964        0.45       0.47
+Float32    trsm  9x48 LLNN         8  0.976 0.986              0.976        0.48       0.49
+Float32    trsm  9x48 LUTU         1  1.052 1.055              1.055        0.41       0.39
+Float32    trsm  9x48 LUTU         8  1.050 1.044              1.050        0.43       0.41
+Float32    trsm  9x64 LLNN         1  0.948 0.926              0.948        0.53       0.56
+Float32    trsm  9x64 LLNN         8  0.962 0.969              0.962        0.56       0.58
+Float32    trsm  9x64 LUTU         1  1.067 1.064              1.064        0.48       0.45
+Float32    trsm  9x64 LUTU         8  1.063 1.060              1.063        0.51       0.48
+Float32    trsm  16x32 LLNN        1  0.963 0.983              0.978        0.39       0.40
+Float32    trsm  16x32 LLNN        8  0.935 0.974              0.974        0.41       0.42
+Float32    trsm  16x32 LUTU        1  1.035 1.042              1.035        0.35       0.33
+Float32    trsm  16x32 LUTU        8  1.023 1.029              1.029        0.36       0.35
+Float32    trsm  16x48 LLNN        1  0.963 0.974              0.967        0.62       0.64
+Float32    trsm  16x48 LLNN        8  0.985 0.980              0.980        0.65       0.67
+Float32    trsm  16x48 LUTU        1  1.033 1.032              1.032        0.54       0.52
+Float32    trsm  16x48 LUTU        8  1.031 1.030              1.030        0.56       0.54
+Float32    trsm  16x64 LLNN        1  0.958 0.960              0.958        0.72       0.75
+Float32    trsm  16x64 LLNN        8  0.982 0.957              0.967        0.75       0.78
+Float32    trsm  16x64 LUTU        1  1.041 1.043              1.043        0.64       0.61
+Float32    trsm  16x64 LUTU        8  1.044 1.049              1.045        0.67       0.64
+Float32    trsm  16x512 LLNN       1  0.956 0.975              0.964        6.04       6.27
+Float32    trsm  16x512 LLNN       8  0.981 0.969              0.977        6.38       6.52
+Float32    trsm  16x512 LUTU       1  1.077 1.111              1.080        5.30       4.91
+Float32    trsm  16x512 LUTU       8  1.101 1.108              1.101        5.60       5.09
+Float32    trsm  32x32 LLNN        1  0.956 0.983              0.963        0.83       0.86
+Float32    trsm  32x32 LLNN        8  0.980 0.970              0.974        0.87       0.90
+Float32    trsm  32x32 LUTU        1  1.038 1.052              1.044        0.74       0.71
+Float32    trsm  32x32 LUTU        8  1.046 1.049              1.046        0.77       0.74
+Float32    trsm  32x48 LLNN        1  1.005 0.980              0.980        1.92       1.96
+Float32    trsm  32x48 LLNN        8  0.967 0.994              0.994        2.05       2.06
+Float32    trsm  32x48 LUTU        1  1.094 1.033              1.034        1.73       1.67
+Float32    trsm  32x48 LUTU        8  1.038 1.035              1.035        1.82       1.76
+Float32    trsm  32x64 LLNN        1  1.014 0.969              0.986        2.16       2.19
+Float32    trsm  32x64 LLNN        8  0.921 0.975              0.975        2.29       2.35
+Float32    trsm  32x64 LUTU        1  1.072 1.031              1.072        2.02       1.88
+Float32    trsm  32x64 LUTU        8  1.034 1.081              1.053        2.20       2.09
+Float32    trsm  48x32 LLNN        1  0.955 0.951              0.955        1.83       1.92
+Float32    trsm  48x32 LLNN        8  0.990 1.058              1.006        2.00       1.99
+Float32    trsm  48x32 LUTU        1  1.063 1.039              1.039        1.67       1.61
+Float32    trsm  48x32 LUTU        8  0.969 1.213              1.038        1.84       1.77
+Float32    trsm  48x48 LLNN        1  0.989 0.985              0.989        2.77       2.80
+Float32    trsm  48x48 LLNN        8  0.997 0.980              0.980        2.88       2.94
+Float32    trsm  48x48 LUTU        1  1.031 1.047              1.040        2.45       2.35
+Float32    trsm  48x48 LUTU        8  1.058 0.955              1.028        2.54       2.48
+Float32    trsm  48x64 LLNN        1  0.992 1.015              0.994        3.15       3.17
+Float32    trsm  48x64 LLNN        8  0.993 0.999              0.995        3.32       3.34
+Float32    trsm  48x64 LUTU        1  1.046 1.043              1.043        2.87       2.75
+Float32    trsm  48x64 LUTU        8  1.046 1.048              1.048        2.99       2.86
+Float32    trsm  64x64 LLNN        1  1.005 0.993              0.993        4.83       4.87
+Float32    trsm  64x64 LLNN        8  0.995 0.997              0.997        5.14       5.16
+Float32    trsm  64x64 LLTN        1  1.033 1.048              1.043        4.84       4.64
+Float32    trsm  64x64 LLTN        8  1.054 1.057              1.057        5.11       4.83
+Float32    trsm  64x64 LUNN        1  0.961 0.981              0.963        4.86       5.04
+Float32    trsm  64x64 LUNN        8  0.981 0.973              0.981        5.11       5.21
+Float32    trsm  64x64 LUTU        1  1.038 1.037              1.037        4.51       4.35
+Float32    trsm  64x64 LUTU        8  1.048 1.045              1.048        4.72       4.50
+Float32    trsm  64x2048 LLNN      1  1.005 1.030              1.011      139.73     138.15
+Float32    trsm  64x2048 LLNN      8  0.994 0.990              0.994      146.60     147.50
+Float32    trsm  64x2048 LUTU      1  1.046 1.038              1.038      127.65     122.92
+Float32    trsm  64x2048 LUTU      8  1.038 1.045              1.044      133.11     127.53
+Float32    trsm  96x96 LLNN        1  0.987 0.991              0.987       14.04      14.23
+Float32    trsm  96x96 LLNN        8  0.996 0.992              0.996       14.58      14.64
+Float32    trsm  96x96 LLTN        1  1.028 1.032              1.028       14.02      13.64
+Float32    trsm  96x96 LLTN        8  1.034 1.031              1.031       14.53      14.08
+Float32    trsm  96x96 LUNN        1  0.984 1.001              0.993       14.03      14.13
+Float32    trsm  96x96 LUNN        8  0.988 0.990              0.988       14.58      14.75
+Float32    trsm  96x96 LUTU        1  1.018 1.038              1.027       12.85      12.51
+Float32    trsm  96x96 LUTU        8  1.034 1.032              1.034       13.44      13.00
+Float32    trsm  120x120 LLNN      1  0.993 0.973              0.993       24.04      24.22
+Float32    trsm  120x120 LLNN      8  0.983 0.983              0.983       25.17      25.60
+Float32    trsm  120x120 LLTN      1  1.017 1.016              1.017       23.56      23.16
+Float32    trsm  120x120 LLTN      8  1.026 1.033              1.026       24.53      23.91
+Float32    trsm  120x120 LUNN      1  0.963 0.978              0.963       23.89      24.81
+Float32    trsm  120x120 LUNN      8  0.969 0.980              0.970       24.91      25.68
+Float32    trsm  120x120 LUTU      1  1.024 1.037              1.024       22.47      21.94
+Float32    trsm  120x120 LUTU      8  1.032 1.032              1.032       23.36      22.63
+Float32    trsm  128x32 LLNN       1  0.977 0.997              0.981        7.17       7.31
+Float32    trsm  128x32 LLNN       8  0.987 0.985              0.987        7.53       7.63
+Float32    trsm  128x32 LUTU       1  1.017 1.026              1.022        6.84       6.69
+Float32    trsm  128x32 LUTU       8  1.030 1.026              1.027        7.12       6.93
+Float32    trsm  128x128 LLNN      1  0.982 0.999              0.983       27.09      27.55
+Float32    trsm  128x128 LLNN      8  0.989 0.995              0.994       28.30      28.48
+Float32    trsm  128x128 LLTN      1  1.022 1.025              1.022       27.03      26.44
+Float32    trsm  128x128 LLTN      8  1.024 1.029              1.024       27.88      27.23
+Float32    trsm  128x128 LUNN      1  0.963 0.963              0.963       26.94      27.98
+Float32    trsm  128x128 LUNN      8  0.981 0.982              0.982       28.32      28.85
+Float32    trsm  128x128 LUTU      1  1.028 1.022              1.022       25.75      25.19
+Float32    trsm  128x128 LUTU      8  1.023 1.028              1.024       26.60      25.98
+Float32    trsm  192x192 LLNN      1  0.992 0.990              0.991       79.42      80.15
+Float32    trsm  192x192 LLNN      8  0.990 0.990              0.990       82.66      83.53
+Float32    trsm  192x192 LLTN      1  1.028 1.011              1.026       78.64      76.65
+Float32    trsm  192x192 LLTN      8  1.025 1.026              1.026       82.00      79.96
+Float32    trsm  192x192 LUNN      1  0.990 0.991              0.990       80.17      81.01
+Float32    trsm  192x192 LUNN      8  0.992 0.994              0.992       82.72      83.42
+Float32    trsm  192x192 LUTU      1  1.019 1.021              1.019       76.32      74.87
+Float32    trsm  192x192 LUTU      8  1.021 1.020              1.021       78.69      77.09
+Float32    trsm  240x240 LLNN      1  0.994 0.986              0.994      151.40     152.28
+Float32    trsm  240x240 LLNN      8  0.987 0.994              0.990      157.15     158.74
+Float32    trsm  240x240 LLTN      1  1.013 1.020              1.013      149.33     147.39
+Float32    trsm  240x240 LLTN      8  1.022 1.020              1.022      155.06     151.74
+Float32    trsm  240x240 LUNN      1  0.983 0.982              0.982      151.10     153.84
+Float32    trsm  240x240 LUNN      8  0.998 0.993              0.998      157.59     157.94
+Float32    trsm  240x240 LUTU      1  1.015 1.014              1.014      145.10     143.04
+Float32    trsm  240x240 LUTU      8  1.016 1.017              1.016      149.60     147.27
+Float32    trsm  256x256 LLNN      1  0.994 1.001              1.001      180.51     180.32
+Float32    trsm  256x256 LLNN      8  0.992 0.994              0.992      185.57     187.08
+Float32    trsm  256x256 LLTN      1  1.008 1.013              1.012      177.04     174.99
+Float32    trsm  256x256 LLTN      8  1.020 1.019              1.020      184.02     180.43
+Float32    trsm  256x256 LUNN      1  0.991 1.000              0.995      179.93     180.76
+Float32    trsm  256x256 LUNN      8  0.996 0.993              0.995      186.55     187.43
+Float32    trsm  256x256 LUTU      1  1.017 1.017              1.017      172.98     170.12
+Float32    trsm  256x256 LUTU      8  1.018 1.013              1.014      178.06     175.56
+Float32    trsm  320x320 LLNN      1  0.990 0.999              0.990      348.42     352.11
+Float32    trsm  320x320 LLNN      8  1.008 0.991              1.002      366.00     365.32
+Float32    trsm  320x320 LLTN      1  1.005 1.016              1.009      336.94     333.86
+Float32    trsm  320x320 LLTN      8  1.018 1.009              1.016      351.64     346.26
+Float32    trsm  320x320 LUNN      1  0.985 0.976              0.976      346.64     355.19
+Float32    trsm  320x320 LUNN      8  0.995 0.981              0.990      367.17     370.98
+Float32    trsm  320x320 LUTU      1  1.012 1.019              1.013      331.05     326.94
+Float32    trsm  320x320 LUTU      8  1.015 1.011              1.013      343.75     339.27
+Float32    trsm  448x32 LLNN       1  0.996 0.998              0.998       72.35      72.52
+Float32    trsm  448x32 LLNN       8  0.989 1.001              0.989       75.07      75.94
+Float32    trsm  448x32 LUTU       1  1.014 1.016              1.014       63.85      62.96
+Float32    trsm  448x32 LUTU       8  1.010 1.005              1.010       66.00      65.32
+Float32    trsm  448x448 LLNN      1  0.991 0.998              0.991     1006.47    1015.49
+Float32    trsm  448x448 LLNN      8  1.010 0.976              1.001     1096.61    1095.41
+Float32    trsm  448x448 LLTN      1  1.004 1.017              1.009      890.43     882.50
+Float32    trsm  448x448 LLTN      8  1.000 1.005              1.001      959.65     958.90
+Float32    trsm  448x448 LUNN      1  1.027 1.010              1.011     1014.66    1003.72
+Float32    trsm  448x448 LUNN      8  0.996 0.985              0.994     1109.98    1116.13
+Float32    trsm  448x448 LUTU      1  1.005 0.998              0.999      884.67     885.49
+Float32    trsm  448x448 LUTU      8  1.003 1.002              1.003      947.93     945.55
+# Float32 1 callers: 72 cases, geometric mean 1.005, range 0.948 to 1.080, 0 at most 0.90, 16 above 1.03: trsm 9x32 LUTU 1.050; trsm 9x48 LUTU 1.055; trsm 9x64 LUTU 1.064; trsm 16x32 LUTU 1.035; trsm 16x48 LUTU 1.032; trsm 16x64 LUTU 1.043; trsm 16x512 LUTU 1.080; trsm 32x32 LUTU 1.044; trsm 32x48 LUTU 1.034; trsm 32x64 LUTU 1.072 ...
+# Float32 8 callers: 72 cases, geometric mean 1.009, range 0.962 to 1.101, 0 at most 0.90, 16 above 1.03: trsm 9x32 LUTU 1.048; trsm 9x48 LUTU 1.050; trsm 9x64 LUTU 1.063; trsm 16x64 LUTU 1.045; trsm 16x512 LUTU 1.101; trsm 32x32 LUTU 1.046; trsm 32x48 LUTU 1.035; trsm 32x64 LUTU 1.053; trsm 48x32 LUTU 1.038; trsm 48x64 LUTU 1.048 ...
+# final:fast / before:fast: per process, then least / least; us of the least times
+## digests
+different outputs: ComplexF32 trsm 512x512 LLNN [['fast', 'favx', 'rows-avx512', 'rows-default'], ['fast', 'favx']]
+different outputs: ComplexF32 trsm 512x64 LLNN [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+different outputs: ComplexF32 trsm 512x64 LLTN [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+different outputs: ComplexF32 trsm 512x64 LUCU [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+different outputs: ComplexF64 trsm 512x512 LLNN [['fast', 'favx', 'rows-avx512', 'rows-default'], ['fast', 'favx']]
+different outputs: ComplexF64 trsm 512x64 LLNN [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+different outputs: ComplexF64 trsm 512x64 LLTN [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+different outputs: ComplexF64 trsm 512x64 LUCU [['fast', 'favx'], ['rows-avx512', 'rows-default']]
+# 558 cases, 8 with more than one output among the variants of InnerBLAS
+different outputs: ComplexF32 trsm 512x512 LLNN [['fast', 'favx'], ['fast', 'favx']]
+different outputs: ComplexF64 trsm 512x512 LLNN [['fast', 'favx'], ['fast', 'favx']]
+# 648 cases, 2 with more than one output among the variants of InnerBLAS
+different outputs: Float32 trsm 704x128 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x128 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x128 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x176 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x176 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x176 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x192 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x192 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x192 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x264 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x264 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x264 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x32 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x32 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x32 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x48 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x48 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x48 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x64 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x64 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x64 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x96 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x96 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 704x96 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x128 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x128 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x128 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x192 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain'], ['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x192 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain'], ['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x192 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain'], ['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x288 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x288 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x288 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x32 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x32 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x32 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x48 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x48 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x48 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x64 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x64 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x64 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x96 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x96 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 768x96 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x128 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x128 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x128 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x192 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x192 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x192 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x208 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x208 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x208 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x312 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x312 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x312 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x32 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x32 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x32 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x48 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x48 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x48 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x64 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x64 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x64 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x96 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x96 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 832x96 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x128 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x128 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x128 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x192 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x192 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x192 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x224 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x224 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x224 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x32 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x32 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x32 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x336 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x336 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x336 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x48 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x48 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x48 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x64 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x64 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x64 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x96 LLNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x96 LLTN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+different outputs: Float32 trsm 896x96 LUNN [['fast', 'favx'], ['avx-plain', 'default-plain']]
+# 602 cases, 93 with more than one output among the variants of InnerBLAS

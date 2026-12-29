@@ -1,0 +1,13 @@
+mode,process,type,kernel,flags,n,k,layout,ld,variant,callers,pass,slowest,least,batch,allocated,bytes,digest
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,old,16,1,5.730000e-06,5.399000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,tile,16,1,5.665000e-06,4.973000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,narrow,16,1,4.541000e-06,4.034000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,narrow+workspace,16,1,4.557000e-06,3.187000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,packed,16,1,8.472000e-06,7.539000e-06,1,false,21630,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,mkl,16,1,6.125000e-06,5.392000e-06,1,false,0,4302373f69a51739
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,mkl,16,2,6.165000e-06,5.338000e-06,1,false,0,4302373f69a51739
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,packed,16,2,8.195000e-06,7.375000e-06,1,false,21630,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,narrow+workspace,16,2,4.606000e-06,3.414000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,narrow,16,2,4.823000e-06,4.411000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,tile,16,2,5.708000e-06,4.157000e-06,1,false,0,9966264b9f37e297
+orders,10,ComplexF64,her2k,LN,24,24,dense,0,old,16,2,5.932000e-06,5.368000e-06,1,false,0,9966264b9f37e297

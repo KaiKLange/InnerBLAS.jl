@@ -1,0 +1,87 @@
+| callers | file | idle (s) | backend | busy (s) | slow | slow range (µs) | others (µs) |
+|--:|:--|--:|:--|--:|--:|--:|--:|
+| 16 | busy_idle_u16_p1.csv | 0 | innerblas-fast | 0.0 | 0/40 | – | 1.64–1.72 |
+| 16 | busy_idle_u16_p1.csv | 0 | innerblas-fast | 0.03 | 0/40 | – | 1.71–1.82 |
+| 16 | busy_idle_u16_p1.csv | 0 | mkl | 0.0 | 0/40 | – | 1.95–2.08 |
+| 16 | busy_idle_u16_p1.csv | 0 | mkl | 0.03 | 0/40 | – | 2.01–2.15 |
+| 16 | busy_idle_u16_p1.csv | 0.01 | innerblas-fast | 0.0 | 15/40 | 5.01–5.96 | 1.67–1.76 |
+| 16 | busy_idle_u16_p1.csv | 0.01 | innerblas-fast | 0.03 | 0/40 | – | 1.66–1.82 |
+| 16 | busy_idle_u16_p1.csv | 0.01 | mkl | 0.0 | 18/40 | 3.13–6.47 | 1.97–2.07 |
+| 16 | busy_idle_u16_p1.csv | 0.01 | mkl | 0.03 | 0/40 | – | 1.94–2.15 |
+| 16 | busy_idle_u16_p1.csv | 0.1 | innerblas-fast | 0.0 | 10/40 | 2.94–5.97 | 1.66–1.72 |
+| 16 | busy_idle_u16_p1.csv | 0.1 | innerblas-fast | 0.03 | 3/40 | 2.93–2.96 | 1.66–1.77 |
+| 16 | busy_idle_u16_p1.csv | 0.1 | mkl | 0.0 | 19/40 | 3.11–6.52 | 1.96–2.00 |
+| 16 | busy_idle_u16_p1.csv | 0.1 | mkl | 0.03 | 1/40 | 3.09–3.09 | 1.97–2.10 |
+| 16 | busy_idle_u16_p1.csv | 0.5 | innerblas-fast | 0.0 | 17/40 | 2.93–5.98 | 1.68–2.26 |
+| 16 | busy_idle_u16_p1.csv | 0.5 | innerblas-fast | 0.03 | 2/40 | 2.93–2.94 | 1.66–1.78 |
+| 16 | busy_idle_u16_p1.csv | 0.5 | mkl | 0.0 | 17/40 | 3.09–6.51 | 1.96–2.05 |
+| 16 | busy_idle_u16_p1.csv | 0.5 | mkl | 0.03 | 1/40 | 3.09–3.09 | 1.96–2.20 |
+| 16 | busy_idle_u16_p2.csv | 0 | innerblas-fast | 0.0 | 0/40 | – | 1.64–1.72 |
+| 16 | busy_idle_u16_p2.csv | 0 | innerblas-fast | 0.03 | 0/40 | – | 1.70–1.82 |
+| 16 | busy_idle_u16_p2.csv | 0 | mkl | 0.0 | 0/40 | – | 1.94–2.06 |
+| 16 | busy_idle_u16_p2.csv | 0 | mkl | 0.03 | 0/40 | – | 1.94–2.16 |
+| 16 | busy_idle_u16_p2.csv | 0.01 | innerblas-fast | 0.0 | 14/40 | 4.97–5.98 | 1.66–1.71 |
+| 16 | busy_idle_u16_p2.csv | 0.01 | innerblas-fast | 0.03 | 0/40 | – | 1.67–1.83 |
+| 16 | busy_idle_u16_p2.csv | 0.01 | mkl | 0.0 | 9/40 | 5.87–6.42 | 1.96–2.04 |
+| 16 | busy_idle_u16_p2.csv | 0.01 | mkl | 0.03 | 0/40 | – | 1.96–2.16 |
+| 16 | busy_idle_u16_p2.csv | 0.1 | innerblas-fast | 0.0 | 15/40 | 2.94–5.80 | 1.66–1.92 |
+| 16 | busy_idle_u16_p2.csv | 0.1 | innerblas-fast | 0.03 | 1/40 | 2.92–2.92 | 1.66–2.18 |
+| 16 | busy_idle_u16_p2.csv | 0.1 | mkl | 0.0 | 15/40 | 3.09–6.51 | 1.96–2.33 |
+| 16 | busy_idle_u16_p2.csv | 0.1 | mkl | 0.03 | 1/40 | 3.11–3.11 | 1.95–2.10 |
+| 16 | busy_idle_u16_p2.csv | 0.5 | innerblas-fast | 0.0 | 21/40 | 2.93–5.99 | 1.66–1.70 |
+| 16 | busy_idle_u16_p2.csv | 0.5 | innerblas-fast | 0.03 | 4/40 | 2.94–2.96 | 1.66–1.77 |
+| 16 | busy_idle_u16_p2.csv | 0.5 | mkl | 0.0 | 14/40 | 3.09–6.53 | 1.96–2.28 |
+| 16 | busy_idle_u16_p2.csv | 0.5 | mkl | 0.03 | 1/40 | 3.11–3.11 | 1.96–2.11 |
+| 8 | busy_idle_u8_p1.csv | 0 | innerblas-fast | 0.0 | 2/40 | 1.47–1.47 | 0.82–0.87 |
+| 8 | busy_idle_u8_p1.csv | 0 | innerblas-fast | 0.03 | 0/40 | – | 0.83–0.86 |
+| 8 | busy_idle_u8_p1.csv | 0 | mkl | 0.0 | 1/40 | 1.52–1.52 | 0.98–1.27 |
+| 8 | busy_idle_u8_p1.csv | 0 | mkl | 0.03 | 0/40 | – | 0.98–1.27 |
+| 8 | busy_idle_u8_p1.csv | 0.01 | innerblas-fast | 0.0 | 21/40 | 2.47–2.51 | 0.82–0.90 |
+| 8 | busy_idle_u8_p1.csv | 0.01 | innerblas-fast | 0.03 | 0/40 | – | 0.82–0.88 |
+| 8 | busy_idle_u8_p1.csv | 0.01 | mkl | 0.0 | 25/40 | 2.94–3.02 | 0.98–1.00 |
+| 8 | busy_idle_u8_p1.csv | 0.01 | mkl | 0.03 | 0/40 | – | 0.98–1.00 |
+| 8 | busy_idle_u8_p1.csv | 0.1 | innerblas-fast | 0.0 | 20/40 | 1.47–2.50 | 0.82–0.91 |
+| 8 | busy_idle_u8_p1.csv | 0.1 | innerblas-fast | 0.03 | 1/40 | 1.48–1.48 | 0.82–0.87 |
+| 8 | busy_idle_u8_p1.csv | 0.1 | mkl | 0.0 | 22/40 | 1.53–3.00 | 0.99–1.27 |
+| 8 | busy_idle_u8_p1.csv | 0.1 | mkl | 0.03 | 1/40 | 1.90–1.90 | 0.98–1.00 |
+| 8 | busy_idle_u8_p1.csv | 0.5 | innerblas-fast | 0.0 | 21/40 | 2.46–2.50 | 0.82–1.01 |
+| 8 | busy_idle_u8_p1.csv | 0.5 | innerblas-fast | 0.03 | 1/40 | 1.44–1.44 | 0.82–0.86 |
+| 8 | busy_idle_u8_p1.csv | 0.5 | mkl | 0.0 | 15/40 | 1.52–3.27 | 0.98–1.08 |
+| 8 | busy_idle_u8_p1.csv | 0.5 | mkl | 0.03 | 0/40 | – | 0.98–1.06 |
+| 8 | busy_idle_u8_p2.csv | 0 | innerblas-fast | 0.0 | 0/40 | – | 0.82–0.98 |
+| 8 | busy_idle_u8_p2.csv | 0 | innerblas-fast | 0.03 | 0/40 | – | 0.82–0.88 |
+| 8 | busy_idle_u8_p2.csv | 0 | mkl | 0.0 | 0/40 | – | 0.97–1.01 |
+| 8 | busy_idle_u8_p2.csv | 0 | mkl | 0.03 | 0/40 | – | 0.97–1.26 |
+| 8 | busy_idle_u8_p2.csv | 0.01 | innerblas-fast | 0.0 | 23/40 | 2.45–2.50 | 0.82–0.88 |
+| 8 | busy_idle_u8_p2.csv | 0.01 | innerblas-fast | 0.03 | 0/40 | – | 0.82–0.91 |
+| 8 | busy_idle_u8_p2.csv | 0.01 | mkl | 0.0 | 21/40 | 2.92–2.96 | 0.98–1.05 |
+| 8 | busy_idle_u8_p2.csv | 0.01 | mkl | 0.03 | 0/40 | – | 0.97–1.00 |
+| 8 | busy_idle_u8_p2.csv | 0.1 | innerblas-fast | 0.0 | 18/40 | 1.46–2.49 | 0.82–0.88 |
+| 8 | busy_idle_u8_p2.csv | 0.1 | innerblas-fast | 0.03 | 0/40 | – | 0.82–1.02 |
+| 8 | busy_idle_u8_p2.csv | 0.1 | mkl | 0.0 | 23/40 | 1.54–2.97 | 0.98–1.00 |
+| 8 | busy_idle_u8_p2.csv | 0.1 | mkl | 0.03 | 0/40 | – | 0.97–1.00 |
+| 8 | busy_idle_u8_p2.csv | 0.5 | innerblas-fast | 0.0 | 20/40 | 1.44–2.53 | 0.82–1.09 |
+| 8 | busy_idle_u8_p2.csv | 0.5 | innerblas-fast | 0.03 | 2/40 | 1.45–1.46 | 0.82–1.19 |
+| 8 | busy_idle_u8_p2.csv | 0.5 | mkl | 0.0 | 17/40 | 1.52–2.98 | 0.97–1.00 |
+| 8 | busy_idle_u8_p2.csv | 0.5 | mkl | 0.03 | 0/40 | – | 0.97–1.01 |
+
+All files:
+
+| callers | backend | busy (s) | start | slow | median of the others (µs) |
+|--:|:--|--:|:--|--:|--:|
+| 8 | innerblas-fast | 0.0 | after idle | 123/240 | 0.83 |
+| 8 | innerblas-fast | 0.0 | direct | 2/80 | 0.83 |
+| 8 | innerblas-fast | 0.03 | after idle | 4/240 | 0.83 |
+| 8 | innerblas-fast | 0.03 | direct | 0/80 | 0.84 |
+| 8 | mkl | 0.0 | after idle | 123/240 | 0.99 |
+| 8 | mkl | 0.0 | direct | 1/80 | 0.99 |
+| 8 | mkl | 0.03 | after idle | 1/240 | 0.99 |
+| 8 | mkl | 0.03 | direct | 0/80 | 0.99 |
+| 16 | innerblas-fast | 0.0 | after idle | 92/240 | 1.68 |
+| 16 | innerblas-fast | 0.0 | direct | 0/80 | 1.67 |
+| 16 | innerblas-fast | 0.03 | after idle | 10/240 | 1.76 |
+| 16 | innerblas-fast | 0.03 | direct | 0/80 | 1.77 |
+| 16 | mkl | 0.0 | after idle | 92/240 | 1.98 |
+| 16 | mkl | 0.0 | direct | 0/80 | 1.97 |
+| 16 | mkl | 0.03 | after idle | 4/240 | 2.08 |
+| 16 | mkl | 0.03 | direct | 0/80 | 2.08 |

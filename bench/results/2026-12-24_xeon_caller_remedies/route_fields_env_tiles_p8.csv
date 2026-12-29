@@ -1,0 +1,33 @@
+label,kernel,type,case,variant,callers,pass,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,workspace,digest
+afternone,gemmt,Float64,64 LNT,fast,1,1,1,7.4930,7.5720,7.4930,7.5720,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast avx512,1,1,1,5.7140,5.7670,5.7140,5.7670,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast,8,1,1,8.5830,8.6800,7.6890,8.1680,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast avx512,8,1,1,5.9320,5.9785,5.7020,5.9070,66686,bfe74cbf5cbec738
+afternone,herk,ComplexF32,64 UN,fast,1,1,1,17.1830,17.3310,17.1830,17.3310,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast avx512,1,1,1,11.0210,11.0920,11.0210,11.0920,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast,8,1,1,17.7400,17.8370,16.6330,17.7200,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast avx512,8,1,1,11.9810,12.0510,11.2760,11.8985,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,96 UC,fast,1,1,1,51.0010,51.1825,51.0010,51.1825,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast avx512,1,1,1,31.1670,31.3200,31.1670,31.3200,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast,8,1,1,52.4910,52.6310,47.9420,51.2925,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast avx512,8,1,1,32.2510,32.4050,31.7670,32.1930,147582,657359726184a173
+afternone,herk,ComplexF32,128 LN,fast,1,1,1,108.6630,109.0785,108.6630,109.0785,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast avx512,1,1,1,62.8010,63.0870,62.8010,63.0870,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast,8,1,1,111.4750,111.8080,100.7310,110.9600,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast avx512,8,1,1,65.3230,65.6255,63.5720,64.9350,266366,2e1575a81da657e7
+afternone,gemmt,Float64,64 LNT,fast avx512,1,2,1,5.6070,5.6760,5.6070,5.6760,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast,1,2,1,8.1150,8.1845,8.1150,8.1845,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast avx512,8,2,1,5.8660,5.9190,5.4280,5.7535,66686,bfe74cbf5cbec738
+afternone,gemmt,Float64,64 LNT,fast,8,2,1,8.3960,8.4785,7.6570,8.3630,66686,bfe74cbf5cbec738
+afternone,herk,ComplexF32,64 UN,fast avx512,1,2,1,11.5710,11.6440,11.5710,11.6440,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast,1,2,1,17.1820,17.3135,17.1820,17.3135,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast avx512,8,2,1,11.9000,11.9715,11.2880,11.8780,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,64 UN,fast,8,2,1,17.7270,17.8080,16.6520,17.7270,66686,432e1ec43bcc5c7c
+afternone,herk,ComplexF32,96 UC,fast avx512,1,2,1,31.1910,31.3425,31.1910,31.3425,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast,1,2,1,50.7650,51.0520,50.7650,51.0520,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast avx512,8,2,1,32.2990,32.4455,31.7200,32.1880,147582,657359726184a173
+afternone,herk,ComplexF32,96 UC,fast,8,2,1,52.5010,52.6360,48.0540,52.4875,147582,657359726184a173
+afternone,herk,ComplexF32,128 LN,fast avx512,1,2,1,63.0580,63.4390,63.0580,63.4390,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast,1,2,1,108.1590,108.5085,108.1590,108.5085,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast avx512,8,2,1,64.7880,65.0855,63.6620,64.7735,266366,2e1575a81da657e7
+afternone,herk,ComplexF32,128 LN,fast,8,2,1,111.5010,112.6225,103.1330,111.4645,266366,2e1575a81da657e7

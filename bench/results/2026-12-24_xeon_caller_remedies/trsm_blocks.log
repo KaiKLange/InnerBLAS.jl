@@ -1,0 +1,224 @@
+# start 2026-12-25T15:57:52+01:00 before ComplexF64 p1 right,thin,guard,potrs,getrs+candidates :  15:57:52 up 100 days, 22:18,  2 users,  load average: 6.32, 4.57, 3.44
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T16:07:47+01:00 before ComplexF64 p1 exit 0
+# start 2026-12-25T17:02:50+01:00 before ComplexF32 p1 right,thin,guard,potrs,getrs+candidates :  17:02:50 up 100 days, 23:23,  2 users,  load average: 7.95, 6.54, 5.71
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:10:41+01:00 before ComplexF32 p1 exit 0
+# start 2026-12-25T17:21:31+01:00 before Float64 p1 right,thin,guard+candidates :  17:21:31 up 100 days, 23:42,  2 users,  load average: 7.07, 5.54, 5.15
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:26:40+01:00 before Float64 p1 exit 0
+# start 2026-12-25T17:35:08+01:00 before Float32 p1 right,thin,square,guard+candidates :  17:35:08 up 100 days, 23:56,  2 users,  load average: 7.20, 5.44, 4.98
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:40:48+01:00 before Float32 p1 exit 0
+# start 2026-12-25T17:40:48+01:00 between ComplexF64 p1 between+candidates :  17:40:48 up 101 days, 1 min,  2 users,  load average: 4.50, 3.90, 4.32
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:43:37+01:00 between ComplexF64 p1 exit 0
+# start 2026-12-25T17:43:37+01:00 between ComplexF32 p1 between+candidates :  17:43:37 up 101 days, 4 min,  2 users,  load average: 4.54, 3.88, 4.22
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:46:42+01:00 between ComplexF32 p1 exit 0
+# start 2026-12-25T17:46:42+01:00 between Float64 p1 between+candidates :  17:46:42 up 101 days, 7 min,  2 users,  load average: 4.56, 3.49, 3.96
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:48:21+01:00 between Float64 p1 exit 0
+# start 2026-12-25T17:48:21+01:00 between Float32 p1 between+candidates :  17:48:21 up 101 days, 9 min,  2 users,  load average: 3.02, 3.11, 3.76
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T17:50:59+01:00 between Float32 p1 exit 0
+# start 2026-12-25T18:02:36+01:00 before ComplexF64 p2 right,thin,guard,potrs,getrs+candidates :  18:02:36 up 101 days, 23 min,  2 users,  load average: 1.25, 1.87, 2.86
+# other work:  100 ps;
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:12:32+01:00 before ComplexF64 p2 exit 0
+# start 2026-12-25T18:12:32+01:00 before ComplexF32 p2 right,thin,guard,potrs,getrs+candidates :  18:12:32 up 101 days, 33 min,  2 users,  load average: 3.95, 4.35, 3.76
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:20:20+01:00 before ComplexF32 p2 exit 0
+# start 2026-12-25T18:20:20+01:00 before Float64 p2 right,thin,guard+candidates :  18:20:20 up 101 days, 41 min,  2 users,  load average: 3.41, 3.85, 3.68
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:25:28+01:00 before Float64 p2 exit 0
+# start 2026-12-25T18:33:40+01:00 before Float32 p2 right,thin,square,guard+candidates :  18:33:40 up 101 days, 54 min,  2 users,  load average: 6.17, 5.67, 4.78
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:39:20+01:00 before Float32 p2 exit 0
+# start 2026-12-25T18:39:20+01:00 between ComplexF64 p2 between+candidates :  18:39:20 up 101 days,  1:00,  2 users,  load average: 4.79, 4.37, 4.36
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:42:08+01:00 between ComplexF64 p2 exit 0
+# start 2026-12-25T18:42:08+01:00 between ComplexF32 p2 between+candidates :  18:42:08 up 101 days,  1:03,  2 users,  load average: 5.27, 4.40, 4.34
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:45:13+01:00 between ComplexF32 p2 exit 0
+# start 2026-12-25T18:45:13+01:00 between Float64 p2 between+candidates :  18:45:13 up 101 days,  1:06,  2 users,  load average: 4.17, 3.61, 4.00
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:46:52+01:00 between Float64 p2 exit 0
+# start 2026-12-25T18:46:52+01:00 between Float32 p2 between+candidates :  18:46:52 up 101 days,  1:07,  2 users,  load average: 2.95, 3.20, 3.80
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T18:49:28+01:00 between Float32 p2 exit 0
+# start 2026-12-25T19:08:34+01:00 far ComplexF64 p1 far+candidates :  19:08:34 up 101 days,  1:29,  2 users,  load average: 7.72, 6.31, 5.14
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:11:58+01:00 far ComplexF64 p1 exit 0
+# start 2026-12-25T19:11:58+01:00 far ComplexF32 p1 far+candidates :  19:11:58 up 101 days,  1:33,  2 users,  load average: 2.69, 4.38, 4.59
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:15:54+01:00 far ComplexF32 p1 exit 0
+# start 2026-12-25T19:15:54+01:00 far Float64 p1 far+candidates :  19:15:54 up 101 days,  1:37,  2 users,  load average: 2.54, 3.28, 4.07
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:17:43+01:00 far Float64 p1 exit 0
+# start 2026-12-25T19:17:43+01:00 far ComplexF64 p2 far+candidates :  19:17:43 up 101 days,  1:38,  2 users,  load average: 2.67, 2.91, 3.83
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:21:06+01:00 far ComplexF64 p2 exit 0
+# start 2026-12-25T19:21:06+01:00 far ComplexF32 p2 far+candidates :  19:21:06 up 101 days,  1:42,  2 users,  load average: 2.39, 2.52, 3.48
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:25:05+01:00 far ComplexF32 p2 exit 0
+# start 2026-12-25T19:25:05+01:00 far Float64 p2 far+candidates :  19:25:05 up 101 days,  1:46,  2 users,  load average: 2.17, 2.15, 3.09
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-25T19:26:54+01:00 far Float64 p2 exit 0
+# start 2026-12-26T05:55:38+01:00 after ComplexF64 p1 right,thin,guard,potrs,getrs :  05:55:38 up 101 days, 12:16,  3 users,  load average: 2.69, 3.02, 3.06
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:03:08+01:00 after ComplexF64 p1 exit 0
+# start 2026-12-26T06:03:08+01:00 after ComplexF32 p1 right,thin,guard,potrs,getrs :  06:03:08 up 101 days, 12:24,  3 users,  load average: 5.16, 4.51, 3.73
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:08:59+01:00 after ComplexF32 p1 exit 0
+# start 2026-12-26T06:08:59+01:00 after Float64 p1 right,thin,guard :  06:08:59 up 101 days, 12:30,  3 users,  load average: 2.94, 3.89, 3.67
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:12:26+01:00 after Float64 p1 exit 0
+# start 2026-12-26T06:12:26+01:00 after Float32 p1 right,thin,square,guard :  06:12:26 up 101 days, 12:33,  3 users,  load average: 5.62, 4.66, 3.99
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:16:27+01:00 after Float32 p1 exit 0
+# start 2026-12-26T06:35:53+01:00 after ComplexF64 p2 right,thin,guard,potrs,getrs :  06:35:53 up 101 days, 12:57,  3 users,  load average: 1.66, 3.00, 3.37
+# other work:  100 python3;
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:43:23+01:00 after ComplexF64 p2 exit 0
+# start 2026-12-26T06:43:23+01:00 after ComplexF32 p2 right,thin,guard,potrs,getrs :  06:43:23 up 101 days, 13:04,  3 users,  load average: 6.07, 4.87, 4.05
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:49:15+01:00 after ComplexF32 p2 exit 0
+# start 2026-12-26T06:49:15+01:00 after Float64 p2 right,thin,guard :  06:49:15 up 101 days, 13:10,  3 users,  load average: 3.13, 3.97, 3.85
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:52:42+01:00 after Float64 p2 exit 0
+# start 2026-12-26T06:52:42+01:00 after Float32 p2 right,thin,square,guard :  06:52:42 up 101 days, 13:13,  3 users,  load average: 4.58, 4.05, 3.87
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T06:56:42+01:00 after Float32 p2 exit 0
+# start 2026-12-26T07:16:10+01:00 after-between ComplexF64 p1 between :  07:16:10 up 101 days, 13:37,  3 users,  load average: 1.45, 2.70, 3.15
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:18:25+01:00 after-between ComplexF64 p1 exit 0
+# start 2026-12-26T07:18:25+01:00 after-between ComplexF32 p1 between :  07:18:25 up 101 days, 13:39,  3 users,  load average: 4.71, 3.22, 3.26
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:21:10+01:00 after-between ComplexF32 p1 exit 0
+# start 2026-12-26T07:21:10+01:00 after-between Float64 p1 between :  07:21:10 up 101 days, 13:42,  3 users,  load average: 4.38, 3.12, 3.18
+# other work:  100 ps;
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:22:26+01:00 after-between Float64 p1 exit 0
+# start 2026-12-26T07:22:26+01:00 after-between Float32 p1 between :  07:22:26 up 101 days, 13:43,  3 users,  load average: 2.95, 2.88, 3.08
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:24:39+01:00 after-between Float32 p1 exit 0
+# start 2026-12-26T07:24:39+01:00 after-far ComplexF64 p1 far :  07:24:39 up 101 days, 13:45,  3 users,  load average: 2.82, 2.61, 2.94
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:27:34+01:00 after-far ComplexF64 p1 exit 0
+# start 2026-12-26T07:27:34+01:00 after-far ComplexF32 p1 far :  07:27:34 up 101 days, 13:48,  3 users,  load average: 2.35, 2.37, 2.78
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:31:09+01:00 after-far ComplexF32 p1 exit 0
+# start 2026-12-26T07:31:09+01:00 after-far Float64 p1 far :  07:31:09 up 101 days, 13:52,  3 users,  load average: 1.73, 1.86, 2.47
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:32:22+01:00 after-far Float64 p1 exit 0
+# start 2026-12-26T07:32:22+01:00 after-between ComplexF64 p2 between :  07:32:22 up 101 days, 13:53,  3 users,  load average: 2.28, 1.99, 2.47
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:34:38+01:00 after-between ComplexF64 p2 exit 0
+# start 2026-12-26T07:34:38+01:00 after-between ComplexF32 p2 between :  07:34:38 up 101 days, 13:55,  3 users,  load average: 3.87, 2.53, 2.59
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:37:22+01:00 after-between ComplexF32 p2 exit 0
+# start 2026-12-26T07:37:22+01:00 after-between Float64 p2 between :  07:37:22 up 101 days, 13:58,  3 users,  load average: 2.57, 2.28, 2.47
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:38:39+01:00 after-between Float64 p2 exit 0
+# start 2026-12-26T07:38:39+01:00 after-between Float32 p2 between :  07:38:39 up 101 days, 13:59,  3 users,  load average: 2.58, 2.30, 2.46
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:40:52+01:00 after-between Float32 p2 exit 0
+# start 2026-12-26T07:40:52+01:00 after-far ComplexF64 p2 far :  07:40:52 up 101 days, 14:01,  3 users,  load average: 2.25, 2.07, 2.34
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:43:49+01:00 after-far ComplexF64 p2 exit 0
+# start 2026-12-26T07:43:49+01:00 after-far ComplexF32 p2 far :  07:43:49 up 101 days, 14:04,  3 users,  load average: 2.55, 2.18, 2.32
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:47:22+01:00 after-far ComplexF32 p2 exit 0
+# start 2026-12-26T07:47:22+01:00 after-far Float64 p2 far :  07:47:22 up 101 days, 14:08,  3 users,  load average: 1.28, 1.70, 2.09
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T07:48:35+01:00 after-far Float64 p2 exit 0
+# start 2026-12-26T18:48:32+01:00 fixed Float64 p1 rows+candidates :  18:48:32 up 102 days,  1:09,  3 users,  load average: 1.18, 2.93, 3.44
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T18:50:11+01:00 fixed Float64 p1 exit 0
+# start 2026-12-26T18:50:11+01:00 fixed Float32 p1 rows+candidates :  18:50:11 up 102 days,  1:11,  3 users,  load average: 2.01, 2.64, 3.28
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T18:52:47+01:00 fixed Float32 p1 exit 0
+# start 2026-12-26T18:52:47+01:00 fixed ComplexF64 p1 rows+candidates :  18:52:47 up 102 days,  1:13,  3 users,  load average: 2.23, 2.27, 3.02
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T18:55:16+01:00 fixed ComplexF64 p1 exit 0
+# start 2026-12-26T18:55:16+01:00 fixed ComplexF32 p1 rows+candidates :  18:55:16 up 102 days,  1:16,  3 users,  load average: 4.64, 2.91, 3.13
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T18:58:14+01:00 fixed ComplexF32 p1 exit 0
+# start 2026-12-26T19:17:13+01:00 fixed Float64 p2 rows+candidates :  19:17:13 up 102 days,  1:38,  3 users,  load average: 1.47, 1.18, 1.60
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T19:18:52+01:00 fixed Float64 p2 exit 0
+# start 2026-12-26T19:18:52+01:00 fixed Float32 p2 rows+candidates :  19:18:52 up 102 days,  1:39,  3 users,  load average: 3.27, 1.73, 1.75
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T19:21:29+01:00 fixed Float32 p2 exit 0
+# start 2026-12-26T19:21:29+01:00 fixed ComplexF64 p2 rows+candidates :  19:21:29 up 102 days,  1:42,  3 users,  load average: 3.16, 2.22, 1.93
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T19:23:58+01:00 fixed ComplexF64 p2 exit 0
+# start 2026-12-26T19:23:58+01:00 fixed ComplexF32 p2 rows+candidates :  19:23:58 up 102 days,  1:45,  3 users,  load average: 5.15, 3.09, 2.27
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T19:26:55+01:00 fixed ComplexF32 p2 exit 0
+# start 2026-12-26T20:15:03+01:00 fixed-more Float64 p3 rows+candidates (640x640|576x640) R:  20:15:03 up 102 days,  2:36,  3 users,  load average: 1.13, 2.15, 2.72
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T20:16:27+01:00 fixed-more Float64 p3 exit 0
+# start 2026-12-26T20:16:27+01:00 fixed-more Float32 p3 rows+candidates (640x640|576x640) R:  20:16:27 up 102 days,  2:37,  3 users,  load average: 1.03, 1.87, 2.57
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T20:18:56+01:00 fixed-more Float32 p3 exit 0
+# start 2026-12-26T20:18:56+01:00 fixed-more Float64 p4 rows+candidates (640x640|576x640) R:  20:18:56 up 102 days,  2:40,  3 users,  load average: 1.77, 1.70, 2.39
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T20:20:19+01:00 fixed-more Float64 p4 exit 0
+# start 2026-12-26T20:20:19+01:00 fixed-more Float32 p4 rows+candidates (640x640|576x640) R:  20:20:19 up 102 days,  2:41,  3 users,  load average: 1.84, 1.68, 2.32
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T20:22:48+01:00 fixed-more Float32 p4 exit 0

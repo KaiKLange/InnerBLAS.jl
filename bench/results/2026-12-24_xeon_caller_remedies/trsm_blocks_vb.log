@@ -1,0 +1,96 @@
+# start 2026-12-26T10:55:31+01:00 vb ComplexF64 p1 right,between,thin,far,potrs,getrs,guard,extra+candidates ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  10:55:31 up 101 days, 17:16,  3 users,  load average: 5.15, 4.73, 3.80
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:00:03+01:00 vb ComplexF64 p1 exit 0
+# start 2026-12-26T11:00:03+01:00 va ComplexF64 p1 right,between,thin,far,potrs,getrs,guard,extra ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  11:00:03 up 101 days, 17:21,  3 users,  load average: 4.46, 4.43, 3.88
+# other work: 
+# end 2026-12-26T11:03:31+01:00 va ComplexF64 p1 exit 0
+# start 2026-12-26T11:06:27+01:00 vb Float32 p1 right,between,square,guard,extra+candidates ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (449|896|960)x[0-9]+ L|^trsm 500x500 L(LNN|LCN)$|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:06:27 up 101 days, 17:27,  3 users,  load average: 4.53, 4.35, 3.98
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:09:55+01:00 vb Float32 p1 exit 0
+# start 2026-12-26T11:09:55+01:00 va Float32 p1 right,between,square,guard,extra ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (449|896|960)x[0-9]+ L|^trsm 500x500 L(LNN|LCN)$|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:09:55 up 101 days, 17:31,  3 users,  load average: 3.16, 3.24, 3.57
+# other work: 
+# end 2026-12-26T11:12:28+01:00 va Float32 p1 exit 0
+# start 2026-12-26T11:14:22+01:00 vb Float64 p1 right,between,thin,far,guard,extra+candidates ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (448|500|1024)x(16|24|31) L(LNN|LCN|UCU)$|^trsm 1536x(24|31) L|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:14:22 up 101 days, 17:35,  3 users,  load average: 5.14, 3.50, 3.52
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:16:28+01:00 vb Float64 p1 exit 0
+# start 2026-12-26T11:16:28+01:00 va Float64 p1 right,between,thin,far,guard,extra ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (448|500|1024)x(16|24|31) L(LNN|LCN|UCU)$|^trsm 1536x(24|31) L|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:16:28 up 101 days, 17:37,  3 users,  load average: 3.23, 3.09, 3.35
+# other work: 
+# end 2026-12-26T11:17:51+01:00 va Float64 p1 exit 0
+# start 2026-12-26T11:19:04+01:00 vb ComplexF32 p1 right,between,thin,far,potrs,getrs,guard,extra+candidates ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  11:19:04 up 101 days, 17:40,  3 users,  load average: 4.96, 3.42, 3.40
+# other work:  100 ps;
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:23:43+01:00 vb ComplexF32 p1 exit 0
+# start 2026-12-26T11:23:43+01:00 va ComplexF32 p1 right,between,thin,far,potrs,getrs,guard,extra ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  11:23:43 up 101 days, 17:44,  3 users,  load average: 4.85, 3.37, 3.30
+# other work: 
+# end 2026-12-26T11:27:13+01:00 va ComplexF32 p1 exit 0
+# start 2026-12-26T11:30:07+01:00 vb ComplexF64 p2 right,between,thin,far,potrs,getrs,guard,extra+candidates ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  11:30:07 up 101 days, 17:51,  3 users,  load average: 5.18, 3.95, 3.48
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:34:39+01:00 vb ComplexF64 p2 exit 0
+# start 2026-12-26T11:41:36+01:00 vb Float32 p2 right,between,square,guard,extra+candidates ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (449|896|960)x[0-9]+ L|^trsm 500x500 L(LNN|LCN)$|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:41:36 up 101 days, 18:02,  3 users,  load average: 6.59, 5.65, 4.54
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:45:04+01:00 vb Float32 p2 exit 0
+# start 2026-12-26T11:48:00+01:00 vb Float64 p2 right,between,thin,far,guard,extra+candidates ^trsm (500x500|512x512|640x640|704x704) RLNN$|^trsm (448|500|1024)x(16|24|31) L(LNN|LCN|UCU)$|^trsm 1536x(24|31) L|^trsm (240x240|448x448) |^trsm (2048x512|1500x640|448x576) RLNN$:  11:48:00 up 101 days, 18:09,  3 users,  load average: 6.02, 4.72, 4.31
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:50:06+01:00 vb Float64 p2 exit 0
+# start 2026-12-26T11:52:00+01:00 vb ComplexF32 p2 right,between,thin,far,potrs,getrs,guard,extra+candidates ^trsm (448x448|500x500|640x640|704x704|896x896|960x960) R(LNN|LTN)$|^trsm (480x16|480x31|1000x8|1000x31|1024x16|1536x8|1536x31|2048x16|480x32|1000x32) LLNN$|^(potrs|getrs) (480x16|1000x16|1536x16) [LN]$|^trsm 240x240 |^trsm (1024x4|1536x2|1536x4|768x7|768x16|640x31) LLNN$|^trsm (2048x512|1500x640|448x896) R(LTN|LNN|UNN)$:  11:52:00 up 101 days, 18:13,  3 users,  load average: 4.00, 3.80, 3.98
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T11:56:38+01:00 vb ComplexF32 p2 exit 0
+# start 2026-12-26T16:42:27+01:00 vb Float64 p3 right,between,thin,far,extra+candidates ^trsm (448|1024|1280|1536)x(16|24|31) L(LTN|UTU)$|^trsm (2048x512|1500x640|448x576|640x640|512x512) R(LNN|UNN)$:  16:42:27 up 101 days, 23:03,  3 users,  load average: 3.68, 1.02, 0.34
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T16:44:34+01:00 vb Float64 p3 exit 0
+# start 2026-12-26T16:44:34+01:00 vb ComplexF64 p3 extra+candidates ^trsm (2048x512|1500x640) R(LNN|UNN|LTN|UCU)$:  16:44:34 up 101 days, 23:05,  3 users,  load average: 4.35, 1.81, 0.70
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T16:46:41+01:00 vb ComplexF64 p3 exit 0
+# start 2026-12-26T16:46:41+01:00 vb ComplexF32 p3 extra+candidates ^trsm (2048x512|1500x640) R(LNN|UNN|LTN|UCU)$:  16:46:41 up 101 days, 23:07,  3 users,  load average: 5.20, 2.61, 1.12
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T16:49:25+01:00 vb ComplexF32 p3 exit 0
+# start 2026-12-26T17:04:23+01:00 vb Float64 p4 right,between,thin,far,extra+candidates ^trsm (448|1024|1280|1536)x(16|24|31) L(LTN|UTU)$|^trsm (2048x512|1500x640|448x576|640x640|512x512) R(LNN|UNN)$:  17:04:23 up 101 days, 23:25,  3 users,  load average: 1.08, 1.15, 1.18
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:06:31+01:00 vb Float64 p4 exit 0
+# start 2026-12-26T17:06:31+01:00 vb ComplexF64 p4 extra+candidates ^trsm (2048x512|1500x640) R(LNN|UNN|LTN|UCU)$:  17:06:31 up 101 days, 23:27,  3 users,  load average: 3.55, 1.76, 1.38
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:08:38+01:00 vb ComplexF64 p4 exit 0
+# start 2026-12-26T17:08:38+01:00 vb ComplexF32 p4 extra+candidates ^trsm (2048x512|1500x640) R(LNN|UNN|LTN|UCU)$:  17:08:38 up 101 days, 23:29,  3 users,  load average: 4.42, 2.44, 1.66
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:11:21+01:00 vb ComplexF32 p4 exit 0
+# start 2026-12-26T17:11:59+01:00 gb Float64 p1 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:11:59 up 101 days, 23:33,  3 users,  load average: 2.12, 2.12, 1.66
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:12:59+01:00 gb Float64 p1 exit 0
+# start 2026-12-26T17:12:59+01:00 ga Float64 p1 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:12:59 up 101 days, 23:34,  3 users,  load average: 1.81, 2.04, 1.66
+# other work: 
+# end 2026-12-26T17:14:01+01:00 ga Float64 p1 exit 0
+# start 2026-12-26T17:14:11+01:00 gb Float64 p2 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:14:11 up 101 days, 23:35,  3 users,  load average: 1.99, 2.00, 1.67
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:15:10+01:00 gb Float64 p2 exit 0
+# start 2026-12-26T17:15:10+01:00 ga Float64 p2 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:15:10 up 101 days, 23:36,  3 users,  load average: 1.85, 1.97, 1.68
+# other work: 
+# end 2026-12-26T17:16:12+01:00 ga Float64 p2 exit 0
+# start 2026-12-26T17:16:22+01:00 gb Float64 p3 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:16:22 up 101 days, 23:37,  3 users,  load average: 1.09, 1.71, 1.61
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:17:22+01:00 gb Float64 p3 exit 0
+# start 2026-12-26T17:17:22+01:00 ga Float64 p3 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:17:22 up 101 days, 23:38,  3 users,  load average: 1.03, 1.58, 1.57
+# other work: 
+# end 2026-12-26T17:18:24+01:00 ga Float64 p3 exit 0
+# start 2026-12-26T17:18:36+01:00 gb Float64 p4 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:18:36 up 101 days, 23:39,  3 users,  load average: 1.44, 1.56, 1.56
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-26T17:19:36+01:00 gb Float64 p4 exit 0
+# start 2026-12-26T17:19:36+01:00 ga Float64 p4 thin,far,getrs,guard ^trsm 448x(8|12|16) L(UTU|UNN|LTN|LNN)$|^trsm 448x(24|31) L(UNN|LNN)$|^getrs 256x256 N$:  17:19:36 up 101 days, 23:40,  3 users,  load average: 1.90, 1.67, 1.59
+# other work: 
+# end 2026-12-26T17:20:38+01:00 ga Float64 p4 exit 0

@@ -1,0 +1,148 @@
+callers,pinned,n,backend,batch,repeat,window,from_ms,to_ms,rounds,slowest_min_us,slowest_median_us
+16,true,32,innerblas-fast,1,1,first 20,0,3.233,20,1.6750,1.7110
+16,true,32,innerblas-fast,1,1,window,3,4.000,198,1.6680,1.7020
+16,true,32,innerblas-fast,1,1,window,4,6.000,483,1.6590,1.6870
+16,true,32,innerblas-fast,1,1,window,6,8.000,482,1.6540,1.6870
+16,true,32,innerblas-fast,1,1,window,8,16.000,1933,1.6550,1.6860
+16,true,32,innerblas-fast,1,1,window,16,32.000,3833,1.6530,1.6870
+16,true,32,innerblas-fast,1,1,window,32,64.000,5071,1.6380,1.6850
+16,true,32,innerblas-fast,1,2,first 20,0,3.569,20,1.6820,1.6990
+16,true,32,innerblas-fast,1,2,window,3,4.000,119,1.6700,1.6920
+16,true,32,innerblas-fast,1,2,window,4,6.000,469,1.6590,1.6870
+16,true,32,innerblas-fast,1,2,window,6,8.000,467,1.6540,1.6860
+16,true,32,innerblas-fast,1,2,window,8,16.000,1859,1.6460,1.6850
+16,true,32,innerblas-fast,1,2,window,16,32.000,3786,1.6510,1.6830
+16,true,32,innerblas-fast,1,2,window,32,64.000,5300,1.6440,1.6830
+16,true,32,innerblas-fast,1,3,first 20,0,0.322,20,1.6680,1.7000
+16,true,32,innerblas-fast,1,3,window,0,0.500,62,1.6680,1.6935
+16,true,32,innerblas-fast,1,3,window,0.5,1.000,120,1.6650,1.6900
+16,true,32,innerblas-fast,1,3,window,1,2.000,243,1.6530,1.6850
+16,true,32,innerblas-fast,1,3,window,2,3.000,246,1.6560,1.6850
+16,true,32,innerblas-fast,1,3,window,3,4.000,226,1.6570,1.6850
+16,true,32,innerblas-fast,1,3,window,4,6.000,489,1.6560,1.6840
+16,true,32,innerblas-fast,1,3,window,6,8.000,488,1.6550,1.6850
+16,true,32,innerblas-fast,1,3,window,8,16.000,1953,1.6340,1.6840
+16,true,32,innerblas-fast,1,3,window,16,32.000,3895,1.6370,1.6840
+16,true,32,innerblas-fast,1,3,window,32,64.000,4278,1.6350,1.6840
+16,true,32,innerblas-fast,1,4,first 20,0,1.346,20,1.6860,1.7045
+16,true,32,innerblas-fast,1,4,window,1,2.000,171,1.6710,1.6970
+16,true,32,innerblas-fast,1,4,window,2,3.000,242,1.6650,1.6940
+16,true,32,innerblas-fast,1,4,window,3,4.000,233,1.6580,1.6870
+16,true,32,innerblas-fast,1,4,window,4,6.000,458,1.6550,1.6910
+16,true,32,innerblas-fast,1,4,window,6,8.000,484,1.6620,1.6890
+16,true,32,innerblas-fast,1,4,window,8,16.000,1944,1.6540,1.6870
+16,true,32,innerblas-fast,1,4,window,16,32.000,3874,1.6520,1.6880
+16,true,32,innerblas-fast,1,4,window,32,64.000,4594,1.6460,1.6870
+16,true,32,mkl,1,1,first 20,0,3.444,20,1.9620,2.0155
+16,true,32,mkl,1,1,window,3,4.000,137,1.9620,2.0110
+16,true,32,mkl,1,1,window,4,6.000,439,1.9560,2.0070
+16,true,32,mkl,1,1,window,6,8.000,439,1.9630,2.0060
+16,true,32,mkl,1,1,window,8,16.000,1752,1.9520,2.0090
+16,true,32,mkl,1,1,window,16,32.000,3492,1.9410,2.0080
+16,true,32,mkl,1,1,window,32,64.000,5741,1.9440,2.0060
+16,true,32,mkl,1,2,first 20,0,0.249,20,1.9790,2.0230
+16,true,32,mkl,1,2,window,0,0.500,75,1.9660,2.0090
+16,true,32,mkl,1,2,window,0.5,1.000,111,1.9590,2.0050
+16,true,32,mkl,1,2,window,1,2.000,225,1.9640,2.0060
+16,true,32,mkl,1,2,window,2,3.000,224,1.9610,2.0070
+16,true,32,mkl,1,2,window,3,4.000,224,1.9490,2.0120
+16,true,32,mkl,1,2,window,4,6.000,445,1.9540,2.0110
+16,true,32,mkl,1,2,window,6,8.000,444,1.9490,2.0110
+16,true,32,mkl,1,2,window,8,16.000,1779,1.9420,2.0070
+16,true,32,mkl,1,2,window,16,32.000,3554,1.9490,2.0080
+16,true,32,mkl,1,2,window,32,64.000,4919,1.9410,2.0070
+16,true,32,mkl,1,3,first 20,0,0.411,20,1.9810,2.0015
+16,true,32,mkl,1,3,window,0,0.500,42,1.9730,2.0060
+16,true,32,mkl,1,3,window,0.5,1.000,123,1.9640,2.0150
+16,true,32,mkl,1,3,window,1,2.000,249,1.9560,2.0100
+16,true,32,mkl,1,3,window,2,3.000,248,1.9630,2.0085
+16,true,32,mkl,1,3,window,3,4.000,227,1.9570,2.0080
+16,true,32,mkl,1,3,window,4,6.000,502,1.9550,2.0080
+16,true,32,mkl,1,3,window,6,8.000,503,1.9550,2.0070
+16,true,32,mkl,1,3,window,8,16.000,2013,1.9450,2.0040
+16,true,32,mkl,1,3,window,16,32.000,3999,1.9480,2.0080
+16,true,32,mkl,1,3,window,32,64.000,4094,1.9480,2.0080
+16,true,32,mkl,1,4,first 20,0,0.226,20,1.9850,2.0130
+16,true,32,mkl,1,4,window,0,0.500,77,1.9660,2.0070
+16,true,32,mkl,1,4,window,0.5,1.000,111,1.9530,2.0080
+16,true,32,mkl,1,4,window,1,2.000,225,1.9640,2.0110
+16,true,32,mkl,1,4,window,2,3.000,226,1.9480,2.0080
+16,true,32,mkl,1,4,window,3,4.000,225,1.9530,2.0110
+16,true,32,mkl,1,4,window,4,6.000,448,1.9480,2.0110
+16,true,32,mkl,1,4,window,6,8.000,449,1.9540,2.0120
+16,true,32,mkl,1,4,window,8,16.000,1792,1.9460,2.0110
+16,true,32,mkl,1,4,window,16,32.000,3609,1.9500,2.0100
+16,true,32,mkl,1,4,window,32,64.000,4838,1.9470,2.0100
+16,true,128,innerblas-fast,1,1,first 20,0,3.362,20,87.7870,88.3275
+16,true,128,innerblas-fast,1,1,window,1,2.000,7,87.9890,88.3880
+16,true,128,innerblas-fast,1,1,window,2,3.000,9,87.7870,88.3090
+16,true,128,innerblas-fast,1,1,window,3,4.000,10,87.6420,88.0175
+16,true,128,innerblas-fast,1,1,window,4,6.000,17,92.6320,92.9310
+16,true,128,innerblas-fast,1,1,window,6,8.000,18,92.5890,92.9395
+16,true,128,innerblas-fast,1,1,window,8,16.000,70,98.0560,98.4420
+16,true,128,innerblas-fast,1,1,window,16,32.000,142,92.4870,95.5570
+16,true,128,innerblas-fast,1,1,window,32,64.000,285,90.1720,95.5440
+16,true,128,innerblas-fast,1,1,window,64,128.000,564,90.2630,95.7630
+16,true,128,innerblas-fast,1,2,first 20,0,4.297,20,89.7050,90.4920
+16,true,128,innerblas-fast,1,2,window,2,3.000,8,90.4760,90.5825
+16,true,128,innerblas-fast,1,2,window,3,4.000,9,89.7050,89.9370
+16,true,128,innerblas-fast,1,2,window,4,6.000,18,89.8770,94.8445
+16,true,128,innerblas-fast,1,2,window,6,8.000,18,94.4750,94.7145
+16,true,128,innerblas-fast,1,2,window,8,16.000,69,94.1670,97.4720
+16,true,128,innerblas-fast,1,2,window,16,32.000,141,94.4280,97.4860
+16,true,128,innerblas-fast,1,2,window,32,64.000,281,94.4440,97.5640
+16,true,128,innerblas-fast,1,2,window,64,128.000,557,94.3630,97.6580
+16,true,128,innerblas-fast,1,3,first 20,0,4.257,20,88.4060,88.6790
+16,true,128,innerblas-fast,1,3,window,2,3.000,8,88.6280,89.1390
+16,true,128,innerblas-fast,1,3,window,3,4.000,9,88.4060,88.6190
+16,true,128,innerblas-fast,1,3,window,4,6.000,18,88.4420,93.3650
+16,true,128,innerblas-fast,1,3,window,6,8.000,18,93.1960,93.4685
+16,true,128,innerblas-fast,1,3,window,8,16.000,71,93.1330,96.1510
+16,true,128,innerblas-fast,1,3,window,16,32.000,141,93.1800,96.2260
+16,true,128,innerblas-fast,1,3,window,32,64.000,278,93.1020,96.4290
+16,true,128,innerblas-fast,1,3,window,64,128.000,558,93.2430,96.5425
+16,true,128,innerblas-fast,1,4,first 20,0,3.700,20,88.6890,88.9875
+16,true,128,innerblas-fast,1,4,window,1,2.000,4,88.7590,89.4080
+16,true,128,innerblas-fast,1,4,window,2,3.000,9,88.8150,88.9680
+16,true,128,innerblas-fast,1,4,window,3,4.000,9,88.6890,88.7910
+16,true,128,innerblas-fast,1,4,window,4,6.000,18,88.4050,93.8500
+16,true,128,innerblas-fast,1,4,window,6,8.000,18,93.4460,93.9160
+16,true,128,innerblas-fast,1,4,window,8,16.000,70,93.8230,96.6080
+16,true,128,innerblas-fast,1,4,window,16,32.000,140,93.6320,96.6540
+16,true,128,innerblas-fast,1,4,window,32,64.000,279,93.4590,96.7220
+16,true,128,innerblas-fast,1,4,window,64,128.000,548,91.0490,96.6550
+16,true,128,mkl,1,1,first 20,0,2.266,20,83.9360,85.2410
+16,true,128,mkl,1,1,window,0,0.500,3,85.0230,85.0630
+16,true,128,mkl,1,1,window,0.5,1.000,4,84.1400,91.0290
+16,true,128,mkl,1,1,window,1,2.000,10,83.9360,85.0340
+16,true,128,mkl,1,1,window,2,3.000,9,84.6750,86.8670
+16,true,128,mkl,1,1,window,3,4.000,9,94.1430,94.7930
+16,true,128,mkl,1,1,window,4,6.000,18,94.2150,94.5825
+16,true,128,mkl,1,1,window,6,8.000,18,94.2100,94.7030
+16,true,128,mkl,1,1,window,8,16.000,71,94.0120,94.6800
+16,true,128,mkl,1,1,window,16,32.000,142,91.2990,94.7000
+16,true,128,mkl,1,1,window,32,64.000,281,91.3340,95.0590
+16,true,128,mkl,1,1,window,64,128.000,566,91.3110,94.8645
+16,true,128,mkl,1,2,first 20,0,4.124,20,83.7270,84.8975
+16,true,128,mkl,1,2,window,2,3.000,9,83.9000,85.1030
+16,true,128,mkl,1,2,window,3,4.000,9,83.7270,84.9610
+16,true,128,mkl,1,2,window,4,6.000,18,84.1030,97.6730
+16,true,128,mkl,1,2,window,6,8.000,17,97.1550,97.7280
+16,true,128,mkl,1,2,window,8,16.000,69,96.9760,97.7570
+16,true,128,mkl,1,2,window,16,32.000,140,91.4060,94.9250
+16,true,128,mkl,1,2,window,32,64.000,279,89.3210,94.9980
+16,true,128,mkl,1,2,window,64,128.000,560,91.2720,95.0290
+16,true,128,mkl,1,3,first 20,0,46.875,20,84.8850,85.9590
+16,true,128,mkl,1,3,window,32,64.000,171,84.8850,95.4310
+16,true,128,mkl,1,3,window,64,128.000,565,92.2040,95.4640
+16,true,128,mkl,1,4,first 20,0,2.691,20,84.3250,84.8935
+16,true,128,mkl,1,4,window,0.5,1.000,3,84.9880,86.4880
+16,true,128,mkl,1,4,window,1,2.000,10,84.3250,84.7785
+16,true,128,mkl,1,4,window,2,3.000,9,84.3540,84.8880
+16,true,128,mkl,1,4,window,3,4.000,9,86.7420,94.8300
+16,true,128,mkl,1,4,window,4,6.000,18,94.3030,94.8095
+16,true,128,mkl,1,4,window,6,8.000,18,94.4940,94.7735
+16,true,128,mkl,1,4,window,8,16.000,69,94.2300,94.9310
+16,true,128,mkl,1,4,window,16,32.000,142,91.6010,94.9220
+16,true,128,mkl,1,4,window,32,64.000,281,91.5580,94.9300
+16,true,128,mkl,1,4,window,64,128.000,564,91.6010,94.9440

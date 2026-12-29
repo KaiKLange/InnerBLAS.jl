@@ -1,0 +1,160 @@
+after,Float64,image bytes,678032696
+after,Float64,load,0.943453616
+after,Float64,fast rank-k L N,0.006983302
+after,Float64,fast rank-k U N,0.005888137
+after,Float64,fast rank-k U T,0.006090046
+after,Float64,fast rank-2k L N,0.008917165
+after,Float64,fast gemmt L N T,0.006822006
+after,Float64,fast gemmt L T N,0.006414516
+after,Float64,fast symmetric L L,0.007906264
+after,Float64,fast symmetric R U,0.008237212
+after,Float64,fast total,0.057258648
+after,Float64,fast avx512 rank-k L N,4.08443956
+after,Float64,fast avx512 rank-k U N,0.006444115
+after,Float64,fast avx512 rank-k U T,0.005965657
+after,Float64,fast avx512 rank-2k L N,0.060184004
+after,Float64,fast avx512 gemmt L N T,3.376535738
+after,Float64,fast avx512 gemmt L T N,0.0067436
+after,Float64,fast avx512 symmetric L L,39.928292157
+after,Float64,fast avx512 symmetric R U,0.008275641
+after,Float64,fast avx512 total,47.476880472
+after,Float32,image bytes,678032696
+after,Float32,load,0.975414957
+after,Float32,fast rank-k L N,0.005711177
+after,Float32,fast rank-k U N,0.004490682
+after,Float32,fast rank-k U T,0.004657913
+after,Float32,fast rank-2k L N,0.006268579
+after,Float32,fast gemmt L N T,0.005282168
+after,Float32,fast gemmt L T N,0.005043664
+after,Float32,fast symmetric L L,0.005639836
+after,Float32,fast symmetric R U,0.005734921
+after,Float32,fast total,0.042828939999999996
+after,Float32,fast avx512 rank-k L N,4.741007331
+after,Float32,fast avx512 rank-k U N,0.005383011
+after,Float32,fast avx512 rank-k U T,0.004915067
+after,Float32,fast avx512 rank-2k L N,0.057961064
+after,Float32,fast avx512 gemmt L N T,3.424734397
+after,Float32,fast avx512 gemmt L T N,0.005696008
+after,Float32,fast avx512 symmetric L L,71.801645235
+after,Float32,fast avx512 symmetric R U,0.00648821
+after,Float32,fast avx512 total,80.047830323
+after,ComplexF32,image bytes,678032696
+after,ComplexF32,load,0.948477962
+after,ComplexF32,fast rank-k L N,0.010959963
+after,ComplexF32,fast rank-k U N,0.009934828
+after,ComplexF32,fast rank-k U C,0.010255259
+after,ComplexF32,fast rank-2k L N,0.017377097
+after,ComplexF32,fast gemmt L N C,0.014536343
+after,ComplexF32,fast gemmt L C N,0.010434114
+after,ComplexF32,fast symmetric L L,0.103364245
+after,ComplexF32,fast symmetric R U,0.016582243
+after,ComplexF32,fast total,0.19344409199999998
+after,ComplexF32,fast avx512 rank-k L N,4.304111627
+after,ComplexF32,fast avx512 rank-k U N,0.007853175
+after,ComplexF32,fast avx512 rank-k U C,0.007486174
+after,ComplexF32,fast avx512 rank-2k L N,0.618687783
+after,ComplexF32,fast avx512 gemmt L N C,11.240801802
+after,ComplexF32,fast avx512 gemmt L C N,0.00853778
+after,ComplexF32,fast avx512 symmetric L L,29.203405145
+after,ComplexF32,fast avx512 symmetric R U,0.010959887
+after,ComplexF32,fast avx512 total,45.401843373000005
+after,ComplexF64,image bytes,678032696
+after,ComplexF64,load,0.941315123
+after,ComplexF64,fast rank-k L N,0.018081162
+after,ComplexF64,fast rank-k U N,0.017396693
+after,ComplexF64,fast rank-k U C,0.017350458
+after,ComplexF64,fast rank-2k L N,0.031847242
+after,ComplexF64,fast gemmt L N C,0.018423222
+after,ComplexF64,fast gemmt L C N,0.017869216
+after,ComplexF64,fast symmetric L L,0.11629348
+after,ComplexF64,fast symmetric R U,0.030383038
+after,ComplexF64,fast total,0.267644511
+after,ComplexF64,fast avx512 rank-k L N,3.959397722
+after,ComplexF64,fast avx512 rank-k U N,0.011334476
+after,ComplexF64,fast avx512 rank-k U C,0.010955554
+after,ComplexF64,fast avx512 rank-2k L N,0.614568551
+after,ComplexF64,fast avx512 gemmt L N C,10.184605634
+after,ComplexF64,fast avx512 gemmt L C N,0.011650872
+after,ComplexF64,fast avx512 symmetric L L,19.732735744
+after,ComplexF64,fast avx512 symmetric R U,0.017040053
+after,ComplexF64,fast avx512 total,34.542288606
+after,Float64,image bytes,678032696
+after,Float64,load,0.93857359
+after,Float64,fast rank-k L N,0.006967797
+after,Float64,fast rank-k U N,0.005870819
+after,Float64,fast rank-k U T,0.006070929
+after,Float64,fast rank-2k L N,0.008976786
+after,Float64,fast gemmt L N T,0.010746493
+after,Float64,fast gemmt L T N,0.006490645
+after,Float64,fast symmetric L L,0.007843439
+after,Float64,fast symmetric R U,0.008145116
+after,Float64,fast total,0.061112024
+after,Float64,fast avx512 rank-k L N,4.063145025
+after,Float64,fast avx512 rank-k U N,0.006363693
+after,Float64,fast avx512 rank-k U T,0.005872908
+after,Float64,fast avx512 rank-2k L N,0.059082464
+after,Float64,fast avx512 gemmt L N T,3.386915097
+after,Float64,fast avx512 gemmt L T N,0.006704118
+after,Float64,fast avx512 symmetric L L,39.866988743
+after,Float64,fast avx512 symmetric R U,0.007980828
+after,Float64,fast avx512 total,47.403052876000004
+after,Float32,image bytes,678032696
+after,Float32,load,0.937445433
+after,Float32,fast rank-k L N,0.005731542
+after,Float32,fast rank-k U N,0.004558342
+after,Float32,fast rank-k U T,0.004692777
+after,Float32,fast rank-2k L N,0.006106872
+after,Float32,fast gemmt L N T,0.005226352
+after,Float32,fast gemmt L T N,0.00505983
+after,Float32,fast symmetric L L,0.005613074
+after,Float32,fast symmetric R U,0.005706652
+after,Float32,fast total,0.042695441
+after,Float32,fast avx512 rank-k L N,4.731639379
+after,Float32,fast avx512 rank-k U N,0.005593886
+after,Float32,fast avx512 rank-k U T,0.004879957
+after,Float32,fast avx512 rank-2k L N,0.057242632
+after,Float32,fast avx512 gemmt L N T,3.415223534
+after,Float32,fast avx512 gemmt L T N,0.005717897
+after,Float32,fast avx512 symmetric L L,71.905788727
+after,Float32,fast avx512 symmetric R U,0.006310967
+after,Float32,fast avx512 total,80.132396979
+after,ComplexF32,image bytes,678032696
+after,ComplexF32,load,0.938423035
+after,ComplexF32,fast rank-k L N,0.010481561
+after,ComplexF32,fast rank-k U N,0.009560201
+after,ComplexF32,fast rank-k U C,0.009682215
+after,ComplexF32,fast rank-2k L N,0.016427078
+after,ComplexF32,fast gemmt L N C,0.014059478
+after,ComplexF32,fast gemmt L C N,0.009917725
+after,ComplexF32,fast symmetric L L,0.101409746
+after,ComplexF32,fast symmetric R U,0.015733286
+after,ComplexF32,fast total,0.18727128999999998
+after,ComplexF32,fast avx512 rank-k L N,4.223324516
+after,ComplexF32,fast avx512 rank-k U N,0.007830694
+after,ComplexF32,fast avx512 rank-k U C,0.007368953
+after,ComplexF32,fast avx512 rank-2k L N,0.610497728
+after,ComplexF32,fast avx512 gemmt L N C,11.21143992
+after,ComplexF32,fast avx512 gemmt L C N,0.008135898
+after,ComplexF32,fast avx512 symmetric L L,28.980801838
+after,ComplexF32,fast avx512 symmetric R U,0.010756188
+after,ComplexF32,fast avx512 total,45.060155735
+after,ComplexF64,image bytes,678032696
+after,ComplexF64,load,0.937308331
+after,ComplexF64,fast rank-k L N,0.018098187
+after,ComplexF64,fast rank-k U N,0.017374385
+after,ComplexF64,fast rank-k U C,0.017331302
+after,ComplexF64,fast rank-2k L N,0.031273051
+after,ComplexF64,fast gemmt L N C,0.017694928
+after,ComplexF64,fast gemmt L C N,0.016974154
+after,ComplexF64,fast symmetric L L,0.115795796
+after,ComplexF64,fast symmetric R U,0.030248256
+after,ComplexF64,fast total,0.26479005899999997
+after,ComplexF64,fast avx512 rank-k L N,3.97558867
+after,ComplexF64,fast avx512 rank-k U N,0.011346831
+after,ComplexF64,fast avx512 rank-k U C,0.010881371
+after,ComplexF64,fast avx512 rank-2k L N,0.617623295
+after,ComplexF64,fast avx512 gemmt L N C,10.181085332
+after,ComplexF64,fast avx512 gemmt L C N,0.011366141
+after,ComplexF64,fast avx512 symmetric L L,19.66266408
+after,ComplexF64,fast avx512 symmetric R U,0.016913745
+after,ComplexF64,fast avx512 total,34.487469465

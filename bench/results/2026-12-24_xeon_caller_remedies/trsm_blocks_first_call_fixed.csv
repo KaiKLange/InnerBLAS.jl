@@ -1,0 +1,256 @@
+fixed,Float64,image bytes,679423184
+fixed,Float64,load,0.966524755
+fixed,Float64,fast left N 520x40,0.195565973
+fixed,Float64,fast left T 520x40,0.000358893
+fixed,Float64,fast left N 480x480,0.002224657
+fixed,Float64,fast left T 480x480,0.002145439
+fixed,Float64,fast left N 512x16,0.000140092
+fixed,Float64,fast left T 512x16,0.000146066
+fixed,Float64,fast right N 480x480,0.010358192
+fixed,Float64,fast right T 480x480,0.001900083
+fixed,Float64,fast right T 40x520,0.000365666
+fixed,Float64,fast left N 480x480 on matrices,0.012250705
+fixed,Float64,fast potrs L 512x16,0.048563261
+fixed,Float64,fast potrs U 480x480,0.013768032
+fixed,Float64,fast getrs N 512x16,0.015713084
+fixed,Float64,fast getrs T 480x480,0.019324242
+fixed,Float64,fast total,0.32282438499999994
+fixed,Float64,fast avx512 left N 520x40,41.901537336
+fixed,Float64,fast avx512 left T 520x40,0.000388543
+fixed,Float64,fast avx512 left N 480x480,0.002011938
+fixed,Float64,fast avx512 left T 480x480,0.001807446
+fixed,Float64,fast avx512 left N 512x16,0.000192058
+fixed,Float64,fast avx512 left T 512x16,0.00010812
+fixed,Float64,fast avx512 right N 480x480,0.010746369
+fixed,Float64,fast avx512 right T 480x480,0.001531205
+fixed,Float64,fast avx512 right T 40x520,0.000389919
+fixed,Float64,fast avx512 left N 480x480 on matrices,0.695411545
+fixed,Float64,fast avx512 potrs L 512x16,0.104292967
+fixed,Float64,fast avx512 potrs U 480x480,0.334949975
+fixed,Float64,fast avx512 getrs N 512x16,0.116320697
+fixed,Float64,fast avx512 getrs T 480x480,0.018406803
+fixed,Float64,fast avx512 total,43.188094921
+fixed,Float32,image bytes,679423184
+fixed,Float32,load,0.940578825
+fixed,Float32,fast left N 520x40,0.25153954
+fixed,Float32,fast left T 520x40,0.000198804
+fixed,Float32,fast left N 480x480,0.00118769
+fixed,Float32,fast left T 480x480,0.001063297
+fixed,Float32,fast left N 512x16,9.0285e-5
+fixed,Float32,fast left T 512x16,8.7207e-5
+fixed,Float32,fast right N 480x480,0.008872533
+fixed,Float32,fast right T 480x480,0.000951484
+fixed,Float32,fast right T 40x520,0.00015923
+fixed,Float32,fast left N 480x480 on matrices,0.046337357
+fixed,Float32,fast potrs L 512x16,0.046651262
+fixed,Float32,fast potrs U 480x480,0.010634713
+fixed,Float32,fast getrs N 512x16,0.014427654
+fixed,Float32,fast getrs T 480x480,0.016406183
+fixed,Float32,fast total,0.39860723900000017
+fixed,Float32,fast avx512 left N 520x40,113.360437719
+fixed,Float32,fast avx512 left T 520x40,0.000193585
+fixed,Float32,fast avx512 left N 480x480,0.000930387
+fixed,Float32,fast avx512 left T 480x480,0.000847049
+fixed,Float32,fast avx512 left N 512x16,8.6652e-5
+fixed,Float32,fast avx512 left T 512x16,6.224e-5
+fixed,Float32,fast avx512 right N 480x480,0.010079705
+fixed,Float32,fast avx512 right T 480x480,0.000758888
+fixed,Float32,fast avx512 right T 40x520,0.000113993
+fixed,Float32,fast avx512 left N 480x480 on matrices,0.710765383
+fixed,Float32,fast avx512 potrs L 512x16,0.106547025
+fixed,Float32,fast avx512 potrs U 480x480,0.32674741
+fixed,Float32,fast avx512 getrs N 512x16,0.11679856
+fixed,Float32,fast avx512 getrs T 480x480,0.015550865
+fixed,Float32,fast avx512 total,114.64991946099998
+fixed,ComplexF32,image bytes,679423184
+fixed,ComplexF32,load,0.94677815
+fixed,ComplexF32,fast left N 520x40,0.376115983
+fixed,ComplexF32,fast left C 520x40,0.000874211
+fixed,ComplexF32,fast left N 480x480,0.006847578
+fixed,ComplexF32,fast left T 480x480,0.006692081
+fixed,ComplexF32,fast left N 512x16,0.000366673
+fixed,ComplexF32,fast left C 512x16,0.000315112
+fixed,ComplexF32,fast right N 480x480,0.012597989
+fixed,ComplexF32,fast right T 480x480,0.004023222
+fixed,ComplexF32,fast right C 40x520,0.000648753
+fixed,ComplexF32,fast left N 480x480 on matrices,0.057785836
+fixed,ComplexF32,fast potrs L 512x16,0.047280822
+fixed,ComplexF32,fast potrs U 480x480,0.022761968
+fixed,ComplexF32,fast getrs N 512x16,0.124901687
+fixed,ComplexF32,fast getrs C 480x480,0.028406396
+fixed,ComplexF32,fast total,0.689618311
+fixed,ComplexF32,fast avx512 left N 520x40,113.11245631
+fixed,ComplexF32,fast avx512 left C 520x40,0.000570154
+fixed,ComplexF32,fast avx512 left N 480x480,0.003438038
+fixed,ComplexF32,fast avx512 left T 480x480,0.003342115
+fixed,ComplexF32,fast avx512 left N 512x16,0.000196045
+fixed,ComplexF32,fast avx512 left C 512x16,0.000225069
+fixed,ComplexF32,fast avx512 right N 480x480,0.01267317
+fixed,ComplexF32,fast avx512 right T 480x480,0.002763378
+fixed,ComplexF32,fast avx512 right C 40x520,0.000513656
+fixed,ComplexF32,fast avx512 left N 480x480 on matrices,0.757811943
+fixed,ComplexF32,fast avx512 potrs L 512x16,0.129009844
+fixed,ComplexF32,fast avx512 potrs U 480x480,0.388222371
+fixed,ComplexF32,fast avx512 getrs N 512x16,0.402222269
+fixed,ComplexF32,fast avx512 getrs C 480x480,0.020422419
+fixed,ComplexF32,fast avx512 total,114.83386678099997
+fixed,ComplexF64,image bytes,679423184
+fixed,ComplexF64,load,0.939969176
+fixed,ComplexF64,fast left N 520x40,0.284571197
+fixed,ComplexF64,fast left C 520x40,0.001418329
+fixed,ComplexF64,fast left N 480x480,0.012379158
+fixed,ComplexF64,fast left T 480x480,0.012678556
+fixed,ComplexF64,fast left N 512x16,0.000661383
+fixed,ComplexF64,fast left C 512x16,0.000569335
+fixed,ComplexF64,fast right N 480x480,0.01660566
+fixed,ComplexF64,fast right T 480x480,0.007987124
+fixed,ComplexF64,fast right C 40x520,0.001660884
+fixed,ComplexF64,fast left N 480x480 on matrices,0.024229718
+fixed,ComplexF64,fast potrs L 512x16,0.048026938
+fixed,ComplexF64,fast potrs U 480x480,0.034014308
+fixed,ComplexF64,fast getrs N 512x16,0.123710058
+fixed,ComplexF64,fast getrs C 480x480,0.038793268
+fixed,ComplexF64,fast total,0.6073059160000001
+fixed,ComplexF64,fast avx512 left N 520x40,40.210046949
+fixed,ComplexF64,fast avx512 left C 520x40,0.000896536
+fixed,ComplexF64,fast avx512 left N 480x480,0.00626814
+fixed,ComplexF64,fast avx512 left T 480x480,0.006657077
+fixed,ComplexF64,fast avx512 left N 512x16,0.000385503
+fixed,ComplexF64,fast avx512 left C 512x16,0.000410617
+fixed,ComplexF64,fast avx512 right N 480x480,0.015534714
+fixed,ComplexF64,fast avx512 right T 480x480,0.005634895
+fixed,ComplexF64,fast avx512 right C 40x520,0.001142053
+fixed,ComplexF64,fast avx512 left N 480x480 on matrices,0.989374818
+fixed,ComplexF64,fast avx512 potrs L 512x16,0.130395157
+fixed,ComplexF64,fast avx512 potrs U 480x480,0.349177856
+fixed,ComplexF64,fast avx512 getrs N 512x16,0.357770194
+fixed,ComplexF64,fast avx512 getrs C 480x480,0.028043698
+fixed,ComplexF64,fast avx512 total,42.101738207
+fixed,Float64,image bytes,679423184
+fixed,Float64,load,0.940144719
+fixed,Float64,fast left N 520x40,0.194920412
+fixed,Float64,fast left T 520x40,0.000346838
+fixed,Float64,fast left N 480x480,0.002212815
+fixed,Float64,fast left T 480x480,0.002156685
+fixed,Float64,fast left N 512x16,0.00014123
+fixed,Float64,fast left T 512x16,0.000148963
+fixed,Float64,fast right N 480x480,0.010438877
+fixed,Float64,fast right T 480x480,0.001889394
+fixed,Float64,fast right T 40x520,0.000347024
+fixed,Float64,fast left N 480x480 on matrices,0.012376196
+fixed,Float64,fast potrs L 512x16,0.047991155
+fixed,Float64,fast potrs U 480x480,0.013661829
+fixed,Float64,fast getrs N 512x16,0.125342554
+fixed,Float64,fast getrs T 480x480,0.019920904
+fixed,Float64,fast total,0.431894876
+fixed,Float64,fast avx512 left N 520x40,41.941260028
+fixed,Float64,fast avx512 left T 520x40,0.000373168
+fixed,Float64,fast avx512 left N 480x480,0.002005795
+fixed,Float64,fast avx512 left T 480x480,0.00181558
+fixed,Float64,fast avx512 left N 512x16,0.000208799
+fixed,Float64,fast avx512 left T 512x16,0.000106665
+fixed,Float64,fast avx512 right N 480x480,0.010667988
+fixed,Float64,fast avx512 right T 480x480,0.001530725
+fixed,Float64,fast avx512 right T 40x520,0.000378456
+fixed,Float64,fast avx512 left N 480x480 on matrices,0.706889125
+fixed,Float64,fast avx512 potrs L 512x16,0.104326314
+fixed,Float64,fast avx512 potrs U 480x480,0.339381175
+fixed,Float64,fast avx512 getrs N 512x16,0.117968938
+fixed,Float64,fast avx512 getrs T 480x480,0.018499493
+fixed,Float64,fast avx512 total,43.245412249000005
+fixed,Float32,image bytes,679423184
+fixed,Float32,load,0.949505989
+fixed,Float32,fast left N 520x40,0.250221834
+fixed,Float32,fast left T 520x40,0.000194945
+fixed,Float32,fast left N 480x480,0.001186662
+fixed,Float32,fast left T 480x480,0.001059546
+fixed,Float32,fast left N 512x16,8.735e-5
+fixed,Float32,fast left T 512x16,8.6699e-5
+fixed,Float32,fast right N 480x480,0.009053422
+fixed,Float32,fast right T 480x480,0.000946752
+fixed,Float32,fast right T 40x520,0.000162779
+fixed,Float32,fast left N 480x480 on matrices,0.047079422
+fixed,Float32,fast potrs L 512x16,0.046724159
+fixed,Float32,fast potrs U 480x480,0.010680814
+fixed,Float32,fast getrs N 512x16,0.014633274
+fixed,Float32,fast getrs T 480x480,0.016164327
+fixed,Float32,fast total,0.3982819849999999
+fixed,Float32,fast avx512 left N 520x40,114.156091451
+fixed,Float32,fast avx512 left T 520x40,0.000203331
+fixed,Float32,fast avx512 left N 480x480,0.000975867
+fixed,Float32,fast avx512 left T 480x480,0.000872425
+fixed,Float32,fast avx512 left N 512x16,8.5453e-5
+fixed,Float32,fast avx512 left T 512x16,6.4257e-5
+fixed,Float32,fast avx512 right N 480x480,0.010063224
+fixed,Float32,fast avx512 right T 480x480,0.000827209
+fixed,Float32,fast avx512 right T 40x520,0.000122515
+fixed,Float32,fast avx512 left N 480x480 on matrices,0.712199888
+fixed,Float32,fast avx512 potrs L 512x16,0.107610575
+fixed,Float32,fast avx512 potrs U 480x480,0.329696321
+fixed,Float32,fast avx512 getrs N 512x16,0.117527363
+fixed,Float32,fast avx512 getrs T 480x480,0.015801889
+fixed,Float32,fast avx512 total,115.45214176799998
+fixed,ComplexF32,image bytes,679423184
+fixed,ComplexF32,load,0.943345784
+fixed,ComplexF32,fast left N 520x40,0.37053892
+fixed,ComplexF32,fast left C 520x40,0.000869908
+fixed,ComplexF32,fast left N 480x480,0.006873903
+fixed,ComplexF32,fast left T 480x480,0.006701604
+fixed,ComplexF32,fast left N 512x16,0.000367218
+fixed,ComplexF32,fast left C 512x16,0.000315814
+fixed,ComplexF32,fast right N 480x480,0.012793122
+fixed,ComplexF32,fast right T 480x480,0.004004116
+fixed,ComplexF32,fast right C 40x520,0.000641745
+fixed,ComplexF32,fast left N 480x480 on matrices,0.057419295
+fixed,ComplexF32,fast potrs L 512x16,0.047132122
+fixed,ComplexF32,fast potrs U 480x480,0.022745907
+fixed,ComplexF32,fast getrs N 512x16,0.016434292
+fixed,ComplexF32,fast getrs C 480x480,0.028080523
+fixed,ComplexF32,fast total,0.574918489
+fixed,ComplexF32,fast avx512 left N 520x40,111.886745894
+fixed,ComplexF32,fast avx512 left C 520x40,0.000563536
+fixed,ComplexF32,fast avx512 left N 480x480,0.00351735
+fixed,ComplexF32,fast avx512 left T 480x480,0.003393389
+fixed,ComplexF32,fast avx512 left N 512x16,0.000202594
+fixed,ComplexF32,fast avx512 left C 512x16,0.000235512
+fixed,ComplexF32,fast avx512 right N 480x480,0.012801695
+fixed,ComplexF32,fast avx512 right T 480x480,0.002750901
+fixed,ComplexF32,fast avx512 right C 40x520,0.00050581
+fixed,ComplexF32,fast avx512 left N 480x480 on matrices,0.761206212
+fixed,ComplexF32,fast avx512 potrs L 512x16,0.129965405
+fixed,ComplexF32,fast avx512 potrs U 480x480,0.387888729
+fixed,ComplexF32,fast avx512 getrs N 512x16,0.394302528
+fixed,ComplexF32,fast avx512 getrs C 480x480,0.020551853
+fixed,ComplexF32,fast avx512 total,113.60463140799999
+fixed,ComplexF64,image bytes,679423184
+fixed,ComplexF64,load,0.961220269
+fixed,ComplexF64,fast left N 520x40,0.284427229
+fixed,ComplexF64,fast left C 520x40,0.001443864
+fixed,ComplexF64,fast left N 480x480,0.012473991
+fixed,ComplexF64,fast left T 480x480,0.012742582
+fixed,ComplexF64,fast left N 512x16,0.000669178
+fixed,ComplexF64,fast left C 512x16,0.000566599
+fixed,ComplexF64,fast right N 480x480,0.016679883
+fixed,ComplexF64,fast right T 480x480,0.008008642
+fixed,ComplexF64,fast right C 40x520,0.001680739
+fixed,ComplexF64,fast left N 480x480 on matrices,0.023866999
+fixed,ComplexF64,fast potrs L 512x16,0.048370949
+fixed,ComplexF64,fast potrs U 480x480,0.034114153
+fixed,ComplexF64,fast getrs N 512x16,0.016992834
+fixed,ComplexF64,fast getrs C 480x480,0.040414162
+fixed,ComplexF64,fast total,0.502451804
+fixed,ComplexF64,fast avx512 left N 520x40,40.228934471
+fixed,ComplexF64,fast avx512 left C 520x40,0.000924094
+fixed,ComplexF64,fast avx512 left N 480x480,0.006317649
+fixed,ComplexF64,fast avx512 left T 480x480,0.006759583
+fixed,ComplexF64,fast avx512 left N 512x16,0.000400465
+fixed,ComplexF64,fast avx512 left C 512x16,0.00040993
+fixed,ComplexF64,fast avx512 right N 480x480,0.015390499
+fixed,ComplexF64,fast avx512 right T 480x480,0.005665741
+fixed,ComplexF64,fast avx512 right C 40x520,0.001161826
+fixed,ComplexF64,fast avx512 left N 480x480 on matrices,1.001498516
+fixed,ComplexF64,fast avx512 potrs L 512x16,0.12790491
+fixed,ComplexF64,fast avx512 potrs U 480x480,0.34253301
+fixed,ComplexF64,fast avx512 getrs N 512x16,0.35237276
+fixed,ComplexF64,fast avx512 getrs C 480x480,0.028144523
+fixed,ComplexF64,fast avx512 total,42.11841797699999

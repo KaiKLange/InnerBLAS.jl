@@ -1,0 +1,10 @@
+ComplexF32 256x256 L L N N: takes_task_workspace=true | Fast() with workspace 1017.76 us | Fast() without 1021.48 us | default algorithm with workspace 1300.36 us | without/with 1.004
+ComplexF32 256x256 L L C N: takes_task_workspace=true | Fast() with workspace 949.93 us | Fast() without 950.92 us | default algorithm with workspace 1343.19 us | without/with 1.001
+ComplexF32 128x64 L L T N: takes_task_workspace=true | Fast() with workspace 65.67 us | Fast() without 65.55 us | default algorithm with workspace 85.81 us | without/with 0.998
+ComplexF32 64x32 L L T N: takes_task_workspace=false | Fast() with workspace 9.68 us | Fast() without 14.38 us | default algorithm with workspace 14.37 us | without/with 1.486
+ComplexF32 64x64 L L C N: takes_task_workspace=true | Fast() with workspace 19.01 us | Fast() without 19.08 us | default algorithm with workspace 27.6 us | without/with 1.004
+ComplexF64 256x256 L L N N: takes_task_workspace=true | Fast() with workspace 2402.27 us | Fast() without 2326.84 us | default algorithm with workspace 2326.04 us | without/with 0.969
+ComplexF64 256x256 L L C N: takes_task_workspace=true | Fast() with workspace 1742.54 us | Fast() without 1753.88 us | default algorithm with workspace 2279.45 us | without/with 1.007
+ComplexF64 128x64 L L T N: takes_task_workspace=true | Fast() with workspace 118.75 us | Fast() without 114.48 us | default algorithm with workspace 140.65 us | without/with 0.964
+ComplexF64 64x32 L L T N: takes_task_workspace=false | Fast() with workspace 20.28 us | Fast() without 20.22 us | default algorithm with workspace 20.27 us | without/with 0.997
+ComplexF64 64x64 L L C N: takes_task_workspace=true | Fast() with workspace 39.24 us | Fast() without 39.45 us | default algorithm with workspace 39.22 us | without/with 1.005

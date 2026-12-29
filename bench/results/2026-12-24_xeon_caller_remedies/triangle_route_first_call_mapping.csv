@@ -1,0 +1,192 @@
+mapping,Float64,image bytes,677934336
+mapping,Float64,load,0.936672677
+mapping,Float64,fast rank-k L N,0.004123201
+mapping,Float64,fast rank-k U N,0.003250854
+mapping,Float64,fast rank-k L N without a workspace,0.003381617
+mapping,Float64,fast rank-2k L N,0.003501182
+mapping,Float64,fast gemmt L N T,0.003683514
+mapping,Float64,fast gemmt L N N,0.003579136
+mapping,Float64,fast rank-k U T,0.003353949
+mapping,Float64,fast syrk L N on views,1.585373434
+mapping,Float64,fast gemm T N,0.004026948
+mapping,Float64,fast total on a triangle,1.6102468870000002
+mapping,Float64,fast avx512 rank-k L N,4.107882706
+mapping,Float64,fast avx512 rank-k U N,0.004529866
+mapping,Float64,fast avx512 rank-k L N without a workspace,0.042618851
+mapping,Float64,fast avx512 rank-2k L N,0.055149018
+mapping,Float64,fast avx512 gemmt L N T,3.423465151
+mapping,Float64,fast avx512 gemmt L N N,0.004408304
+mapping,Float64,fast avx512 rank-k U T,0.00377553
+mapping,Float64,fast avx512 syrk L N on views,0.840367359
+mapping,Float64,fast avx512 gemm T N,0.004105039
+mapping,Float64,fast avx512 total on a triangle,8.482196785000001
+mapping,Float64,tiles of the unpacked driver,6
+mapping,Float64,tiles of 8 columns of the unpacked driver,1
+mapping,Float32,image bytes,677934336
+mapping,Float32,load,0.934701822
+mapping,Float32,fast rank-k L N,0.003599012
+mapping,Float32,fast rank-k U N,0.003141082
+mapping,Float32,fast rank-k L N without a workspace,0.003372022
+mapping,Float32,fast rank-2k L N,0.003522883
+mapping,Float32,fast gemmt L N T,0.003864951
+mapping,Float32,fast gemmt L N N,0.003604955
+mapping,Float32,fast rank-k U T,0.003285678
+mapping,Float32,fast syrk L N on views,1.750908867
+mapping,Float32,fast gemm T N,0.004016503
+mapping,Float32,fast total on a triangle,1.77529945
+mapping,Float32,fast avx512 rank-k L N,4.718121884
+mapping,Float32,fast avx512 rank-k U N,0.004206184
+mapping,Float32,fast avx512 rank-k L N without a workspace,0.04154106
+mapping,Float32,fast avx512 rank-2k L N,0.054157339
+mapping,Float32,fast avx512 gemmt L N T,3.371372479
+mapping,Float32,fast avx512 gemmt L N N,0.004836239
+mapping,Float32,fast avx512 rank-k U T,0.004169181
+mapping,Float32,fast avx512 syrk L N on views,0.898036765
+mapping,Float32,fast avx512 gemm T N,0.00422699
+mapping,Float32,fast avx512 total on a triangle,9.096441131
+mapping,Float32,tiles of the unpacked driver,6
+mapping,Float32,tiles of 8 columns of the unpacked driver,1
+mapping,ComplexF32,image bytes,677934336
+mapping,ComplexF32,load,0.93857498
+mapping,ComplexF32,fast rank-k L N,0.003717686
+mapping,ComplexF32,fast rank-k U N,0.003256056
+mapping,ComplexF32,fast rank-k L N without a workspace,0.003591022
+mapping,ComplexF32,fast rank-2k L N,0.003849464
+mapping,ComplexF32,fast gemmt L N C,0.007019846
+mapping,ComplexF32,fast gemmt L N N,0.003659723
+mapping,ComplexF32,fast rank-k U C,0.003479706
+mapping,ComplexF32,fast syrk L N on views,2.467561926
+mapping,ComplexF32,fast gemm C N,0.004355539
+mapping,ComplexF32,fast total on a triangle,2.496135429
+mapping,ComplexF32,fast avx512 rank-k L N,4.286509536
+mapping,ComplexF32,fast avx512 rank-k U N,0.004324536
+mapping,ComplexF32,fast avx512 rank-k L N without a workspace,0.043771306
+mapping,ComplexF32,fast avx512 rank-2k L N,0.610468923
+mapping,ComplexF32,fast avx512 gemmt L N C,11.121773608
+mapping,ComplexF32,fast avx512 gemmt L N N,0.004826035
+mapping,ComplexF32,fast avx512 rank-k U C,0.004068632
+mapping,ComplexF32,fast avx512 syrk L N on views,0.839791873
+mapping,ComplexF32,fast avx512 gemm C N,0.006538557
+mapping,ComplexF32,fast avx512 total on a triangle,16.915534449
+mapping,ComplexF32,tiles of the unpacked driver,6
+mapping,ComplexF32,tiles of 8 columns of the unpacked driver,1
+mapping,ComplexF64,image bytes,677934336
+mapping,ComplexF64,load,0.937416139
+mapping,ComplexF64,fast rank-k L N,0.00383246
+mapping,ComplexF64,fast rank-k U N,0.003419475
+mapping,ComplexF64,fast rank-k L N without a workspace,0.003828426
+mapping,ComplexF64,fast rank-2k L N,0.00421256
+mapping,ComplexF64,fast gemmt L N C,0.003954301
+mapping,ComplexF64,fast gemmt L N N,0.003865572
+mapping,ComplexF64,fast rank-k U C,0.0036317
+mapping,ComplexF64,fast syrk L N on views,2.482452469
+mapping,ComplexF64,fast gemm C N,0.004508189
+mapping,ComplexF64,fast total on a triangle,2.509196963
+mapping,ComplexF64,fast avx512 rank-k L N,3.922996129
+mapping,ComplexF64,fast avx512 rank-k U N,0.004369057
+mapping,ComplexF64,fast avx512 rank-k L N without a workspace,0.044015895
+mapping,ComplexF64,fast avx512 rank-2k L N,0.604561203
+mapping,ComplexF64,fast avx512 gemmt L N C,10.115743946
+mapping,ComplexF64,fast avx512 gemmt L N N,0.004784453
+mapping,ComplexF64,fast avx512 rank-k U C,0.004071562
+mapping,ComplexF64,fast avx512 syrk L N on views,0.743770411
+mapping,ComplexF64,fast avx512 gemm C N,0.006780394
+mapping,ComplexF64,fast avx512 total on a triangle,15.444312656
+mapping,ComplexF64,tiles of the unpacked driver,6
+mapping,ComplexF64,tiles of 8 columns of the unpacked driver,1
+mapping,Float64,image bytes,677934336
+mapping,Float64,load,0.94965629
+mapping,Float64,fast rank-k L N,0.003689797
+mapping,Float64,fast rank-k U N,0.003120033
+mapping,Float64,fast rank-k L N without a workspace,0.003313509
+mapping,Float64,fast rank-2k L N,0.003488417
+mapping,Float64,fast gemmt L N T,0.003649285
+mapping,Float64,fast gemmt L N N,0.003537096
+mapping,Float64,fast rank-k U T,0.003295917
+mapping,Float64,fast syrk L N on views,1.61011786
+mapping,Float64,fast gemm T N,0.004173333
+mapping,Float64,fast total on a triangle,1.634211914
+mapping,Float64,fast avx512 rank-k L N,4.119659363
+mapping,Float64,fast avx512 rank-k U N,0.00419981
+mapping,Float64,fast avx512 rank-k L N without a workspace,0.042313503
+mapping,Float64,fast avx512 rank-2k L N,0.054801103
+mapping,Float64,fast avx512 gemmt L N T,3.349273442
+mapping,Float64,fast avx512 gemmt L N N,0.004666811
+mapping,Float64,fast avx512 rank-k U T,0.003914451
+mapping,Float64,fast avx512 syrk L N on views,0.845247328
+mapping,Float64,fast avx512 gemm T N,0.004269388
+mapping,Float64,fast avx512 total on a triangle,8.424075811
+mapping,Float64,tiles of the unpacked driver,6
+mapping,Float64,tiles of 8 columns of the unpacked driver,1
+mapping,Float32,image bytes,677934336
+mapping,Float32,load,0.937011851
+mapping,Float32,fast rank-k L N,0.003607382
+mapping,Float32,fast rank-k U N,0.003083197
+mapping,Float32,fast rank-k L N without a workspace,0.003289283
+mapping,Float32,fast rank-2k L N,0.003432124
+mapping,Float32,fast gemmt L N T,0.003642917
+mapping,Float32,fast gemmt L N N,0.003550232
+mapping,Float32,fast rank-k U T,0.003267183
+mapping,Float32,fast syrk L N on views,1.751446695
+mapping,Float32,fast gemm T N,0.00410972
+mapping,Float32,fast total on a triangle,1.775319013
+mapping,Float32,fast avx512 rank-k L N,4.715260916
+mapping,Float32,fast avx512 rank-k U N,0.004210198
+mapping,Float32,fast avx512 rank-k L N without a workspace,0.04091901
+mapping,Float32,fast avx512 rank-2k L N,0.054728285
+mapping,Float32,fast avx512 gemmt L N T,3.358195771
+mapping,Float32,fast avx512 gemmt L N N,0.004638599
+mapping,Float32,fast avx512 rank-k U T,0.003935175
+mapping,Float32,fast avx512 syrk L N on views,0.895122993
+mapping,Float32,fast avx512 gemm T N,0.004161961
+mapping,Float32,fast avx512 total on a triangle,9.077010947
+mapping,Float32,tiles of the unpacked driver,6
+mapping,Float32,tiles of 8 columns of the unpacked driver,1
+mapping,ComplexF32,image bytes,677934336
+mapping,ComplexF32,load,0.961719915
+mapping,ComplexF32,fast rank-k L N,0.003687392
+mapping,ComplexF32,fast rank-k U N,0.003228076
+mapping,ComplexF32,fast rank-k L N without a workspace,0.0035537
+mapping,ComplexF32,fast rank-2k L N,0.003802528
+mapping,ComplexF32,fast gemmt L N C,0.007002488
+mapping,ComplexF32,fast gemmt L N N,0.003620908
+mapping,ComplexF32,fast rank-k U C,0.003446634
+mapping,ComplexF32,fast syrk L N on views,2.465636351
+mapping,ComplexF32,fast gemm C N,0.00438007
+mapping,ComplexF32,fast total on a triangle,2.493978077
+mapping,ComplexF32,fast avx512 rank-k L N,4.280058472
+mapping,ComplexF32,fast avx512 rank-k U N,0.004608187
+mapping,ComplexF32,fast avx512 rank-k L N without a workspace,0.043771479
+mapping,ComplexF32,fast avx512 rank-2k L N,0.608403832
+mapping,ComplexF32,fast avx512 gemmt L N C,11.153238398
+mapping,ComplexF32,fast avx512 gemmt L N N,0.004827116
+mapping,ComplexF32,fast avx512 rank-k U C,0.004109812
+mapping,ComplexF32,fast avx512 syrk L N on views,0.841314919
+mapping,ComplexF32,fast avx512 gemm C N,0.006882443
+mapping,ComplexF32,fast avx512 total on a triangle,16.940332214999998
+mapping,ComplexF32,tiles of the unpacked driver,6
+mapping,ComplexF32,tiles of 8 columns of the unpacked driver,1
+mapping,ComplexF64,image bytes,677934336
+mapping,ComplexF64,load,0.934172687
+mapping,ComplexF64,fast rank-k L N,0.003834903
+mapping,ComplexF64,fast rank-k U N,0.00335868
+mapping,ComplexF64,fast rank-k L N without a workspace,0.003794314
+mapping,ComplexF64,fast rank-2k L N,0.004129394
+mapping,ComplexF64,fast gemmt L N C,0.003912931
+mapping,ComplexF64,fast gemmt L N N,0.003824076
+mapping,ComplexF64,fast rank-k U C,0.003617218
+mapping,ComplexF64,fast syrk L N on views,2.501368774
+mapping,ComplexF64,fast gemm C N,0.004620359
+mapping,ComplexF64,fast total on a triangle,2.52784029
+mapping,ComplexF64,fast avx512 rank-k L N,3.911918029
+mapping,ComplexF64,fast avx512 rank-k U N,0.00432549
+mapping,ComplexF64,fast avx512 rank-k L N without a workspace,0.043739842
+mapping,ComplexF64,fast avx512 rank-2k L N,0.603287891
+mapping,ComplexF64,fast avx512 gemmt L N C,10.133042224
+mapping,ComplexF64,fast avx512 gemmt L N N,0.004848238
+mapping,ComplexF64,fast avx512 rank-k U C,0.004320208
+mapping,ComplexF64,fast avx512 syrk L N on views,0.746273804
+mapping,ComplexF64,fast avx512 gemm C N,0.006815035
+mapping,ComplexF64,fast avx512 total on a triangle,15.451755725999998
+mapping,ComplexF64,tiles of the unpacked driver,6
+mapping,ComplexF64,tiles of 8 columns of the unpacked driver,1

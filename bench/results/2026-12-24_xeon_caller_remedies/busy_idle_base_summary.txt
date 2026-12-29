@@ -1,0 +1,31 @@
+| callers | file | idle (s) | backend | busy (s) | slow | slow range (µs) | others (µs) |
+|--:|:--|--:|:--|--:|--:|--:|--:|
+| 16 | busy_idle_c16_base.csv | 0 | innerblas-fast | none | 0/40 | – | 1.64–1.68 |
+| 16 | busy_idle_c16_base.csv | 0 | mkl | none | 0/40 | – | 1.94–2.00 |
+| 16 | busy_idle_c16_base.csv | 0.01 | innerblas-fast | none | 8/40 | 5.00–5.08 | 1.66–1.70 |
+| 16 | busy_idle_c16_base.csv | 0.01 | mkl | none | 11/40 | 5.87–5.98 | 1.96–2.02 |
+| 16 | busy_idle_c16_base.csv | 0.1 | innerblas-fast | none | 9/40 | 4.99–5.09 | 1.65–1.72 |
+| 16 | busy_idle_c16_base.csv | 0.1 | mkl | none | 6/40 | 5.85–5.96 | 1.96–2.02 |
+| 16 | busy_idle_c16_base.csv | 0.5 | innerblas-fast | none | 7/40 | 4.99–5.06 | 1.65–1.76 |
+| 16 | busy_idle_c16_base.csv | 0.5 | mkl | none | 5/40 | 5.87–5.97 | 1.95–2.02 |
+| 8 | busy_idle_c8_base.csv | 0 | innerblas-fast | none | 22/40 | 1.55–1.72 | 0.88–0.91 |
+| 8 | busy_idle_c8_base.csv | 0 | mkl | none | 9/40 | 1.68–2.17 | 1.03–1.52 |
+| 8 | busy_idle_c8_base.csv | 0.01 | innerblas-fast | none | 23/40 | 2.44–2.67 | 0.81–0.88 |
+| 8 | busy_idle_c8_base.csv | 0.01 | mkl | none | 23/40 | 1.60–3.12 | 1.03–1.04 |
+| 8 | busy_idle_c8_base.csv | 0.1 | innerblas-fast | none | 22/40 | 2.44–2.48 | 0.81–1.02 |
+| 8 | busy_idle_c8_base.csv | 0.1 | mkl | none | 22/40 | 1.68–3.18 | 1.03–1.35 |
+| 8 | busy_idle_c8_base.csv | 0.5 | innerblas-fast | none | 17/40 | 2.43–2.48 | 0.81–0.89 |
+| 8 | busy_idle_c8_base.csv | 0.5 | mkl | none | 17/40 | 3.10–5.43 | 1.03–1.34 |
+
+All files:
+
+| callers | backend | busy (s) | start | slow | median of the others (µs) |
+|--:|:--|--:|:--|--:|--:|
+| 8 | innerblas-fast | none | after idle | 62/120 | 0.82 |
+| 8 | innerblas-fast | none | direct | 22/40 | 0.89 |
+| 8 | mkl | none | after idle | 62/120 | 1.04 |
+| 8 | mkl | none | direct | 9/40 | 1.37 |
+| 16 | innerblas-fast | none | after idle | 24/120 | 1.68 |
+| 16 | innerblas-fast | none | direct | 0/40 | 1.67 |
+| 16 | mkl | none | after idle | 22/120 | 1.99 |
+| 16 | mkl | none | direct | 0/40 | 1.97 |

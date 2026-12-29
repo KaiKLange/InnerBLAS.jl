@@ -1,0 +1,77 @@
+# fixa_Float32_LLNN_128x128 us=28.49 samples=17683 distinct=480
+  loop 711c6f2029f0..711c6f202a42 bytes=83 start%64=48 share=0.57 jump cmp+jle at 711c6f202a3e..711c6f202a42 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 711c6f2028dc..711c6f202a9c bytes=449 start%64=28 share=0.57 jump test+jg at 711c6f202a94..711c6f202a9c (%32: 20..28) inside one 32-byte block body-md5=1b584858
+  loop 711c6f2029bd..711c6f202b75 bytes=441 start%64=61 share=0.57 jump test+jg at 711c6f202b6d..711c6f202b75 (%32: 13..21) inside one 32-byte block body-md5=fc37be3c
+# fixa_Float32_LLNN_512x16 us=117.75 samples=8829 distinct=762
+  loop 711c6ec251c0..711c6ec25206 bytes=71 start%64=0 share=0.55 jump cmp+jle at 711c6ec25202..711c6ec25206 (%32: 2..6) inside one 32-byte block body-md5=aa1314e5
+  loop 711c6ec250b2..711c6ec25256 bytes=421 start%64=50 share=0.55 jump test+jg at 711c6ec2524e..711c6ec25256 (%32: 14..22) inside one 32-byte block body-md5=ed4429fa
+  loop 711c6ec25189..711c6ec25346 bytes=446 start%64=9 share=0.55 jump test+jg at 711c6ec2533e..711c6ec25346 (%32: 30..6) CROSSES/ENDS at 32-byte boundary body-md5=7c6af924
+  loop 711c6ec1d500..711c6ec1d52e bytes=47 start%64=0 share=0.19 jump cmp+jle at 711c6ec1d52a..711c6ec1d52e (%32: 10..14) inside one 32-byte block body-md5=7fb6a9bd
+  loop 711c6ec1d419..711c6ec1d562 bytes=330 start%64=25 share=0.19 jump test+jg at 711c6ec1d55a..711c6ec1d562 (%32: 26..2) CROSSES/ENDS at 32-byte boundary body-md5=76c124c9
+  loop 711c6ec1d488..711c6ec1d570 bytes=233 start%64=8 share=0.19 jump cmp+jg at 711c6ec1d568..711c6ec1d570 (%32: 8..16) inside one 32-byte block body-md5=b9d0ab51
+  loop 711c6ec1d4d5..711c6ec1d615 bytes=321 start%64=21 share=0.19 jump test+jg at 711c6ec1d60d..711c6ec1d615 (%32: 13..21) inside one 32-byte block body-md5=df535d23
+# fixa_Float32_LLTN_256x256 us=185.31 samples=18313 distinct=403
+  loop 711c6f2029f0..711c6f202a42 bytes=83 start%64=48 share=0.74 jump cmp+jle at 711c6f202a3e..711c6f202a42 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 711c6f2028dc..711c6f202a9c bytes=449 start%64=28 share=0.74 jump test+jg at 711c6f202a94..711c6f202a9c (%32: 20..28) inside one 32-byte block body-md5=1b584858
+  loop 711c6f2029bd..711c6f202b75 bytes=441 start%64=61 share=0.74 jump test+jg at 711c6f202b6d..711c6f202b75 (%32: 13..21) inside one 32-byte block body-md5=fc37be3c
+# fixa_Float32_LUTU_128x128 us=44.63 samples=11210 distinct=442
+  loop 711c6f2029f0..711c6f202a42 bytes=83 start%64=48 share=0.63 jump cmp+jle at 711c6f202a3e..711c6f202a42 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 711c6f2028dc..711c6f202a9c bytes=449 start%64=28 share=0.63 jump test+jg at 711c6f202a94..711c6f202a9c (%32: 20..28) inside one 32-byte block body-md5=1b584858
+  loop 711c6f2029bd..711c6f202b75 bytes=441 start%64=61 share=0.64 jump test+jg at 711c6f202b6d..711c6f202b75 (%32: 13..21) inside one 32-byte block body-md5=fc37be3c
+# fixa_Float32_LUTU_16x512 us=5.83 samples=14960 distinct=677
+  loop 711c6ef7c8b0..711c6ef7c906 bytes=87 start%64=48 share=0.09 jump cmp+jne at 711c6ef7c901..711c6ef7c906 (%32: 1..6) inside one 32-byte block body-md5=fd612934
+  loop 711c6f2029f0..711c6f202a42 bytes=83 start%64=48 share=0.11 jump cmp+jle at 711c6f202a3e..711c6f202a42 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 711c6f2028dc..711c6f202a9c bytes=449 start%64=28 share=0.11 jump test+jg at 711c6f202a94..711c6f202a9c (%32: 20..28) inside one 32-byte block body-md5=1b584858
+  loop 711c6f2029bd..711c6f202b75 bytes=441 start%64=61 share=0.12 jump test+jg at 711c6f202b6d..711c6f202b75 (%32: 13..21) inside one 32-byte block body-md5=fc37be3c
+  loop 711cb9398a6c..711cb9398c6f bytes=516 start%64=44 share=0.11 jump cmp+jb at 711cb9398c67..711cb9398c6f (%32: 7..15) inside one 32-byte block body-md5=76a1e5a7
+  loop 711cb9398a86..711cb9398c7b bytes=502 start%64=6 share=0.11 jump cmp+ja at 711cb9398c73..711cb9398c7b (%32: 19..27) inside one 32-byte block body-md5=62c95552
+  loop 711cb93993f0..711cb9399408 bytes=25 start%64=48 share=0.07 jump cmp+ja at 711cb9399400..711cb9399408 (%32: 0..8) inside one 32-byte block body-md5=005a5f20
+  loop 711cb93993a8..711cb939941e bytes=119 start%64=40 share=0.07 jump cmp+jbe at 711cb9399416..711cb939941e (%32: 22..30) inside one 32-byte block body-md5=c1d43e4f
+# fixa_Float32_LUTU_64x2048 us=241.04 samples=15376 distinct=481
+  loop 711c6f2029f0..711c6f202a42 bytes=83 start%64=48 share=0.46 jump cmp+jle at 711c6f202a3e..711c6f202a42 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 711c6f2028dc..711c6f202a9c bytes=449 start%64=28 share=0.46 jump test+jg at 711c6f202a94..711c6f202a9c (%32: 20..28) inside one 32-byte block body-md5=1b584858
+  loop 711c6f2029bd..711c6f202b75 bytes=441 start%64=61 share=0.48 jump test+jg at 711c6f202b6d..711c6f202b75 (%32: 13..21) inside one 32-byte block body-md5=fc37be3c
+  loop 711cb9398b25..711cb9398c0e bytes=234 start%64=37 share=0.12 jump cmp+jb at 711cb9398c06..711cb9398c0e (%32: 6..14) inside one 32-byte block body-md5=6f48b401
+  loop 711cb9398bc7..711cb9398c23 bytes=93 start%64=7 share=0.12 jump testb+je at 711cb9398c1b..711cb9398c23 (%32: 27..3) CROSSES/ENDS at 32-byte boundary body-md5=a8f65b4a
+  loop 711cb9398a86..711cb9398c2c bytes=423 start%64=6 share=0.12 jump cmp+ja at 711cb9398c24..711cb9398c2c (%32: 4..12) inside one 32-byte block body-md5=9f93e35f
+  loop 711cb9398a6c..711cb9398c6f bytes=516 start%64=44 share=0.12 jump cmp+jb at 711cb9398c67..711cb9398c6f (%32: 7..15) inside one 32-byte block body-md5=76a1e5a7
+  loop 711cb9398a86..711cb9398c7b bytes=502 start%64=6 share=0.12 jump cmp+ja at 711cb9398c73..711cb9398c7b (%32: 19..27) inside one 32-byte block body-md5=62c95552
+# fixb_Float32_LLNN_128x128 us=26.25 samples=14956 distinct=405
+  loop 765bf46bd690..765bf46bd6e2 bytes=83 start%64=16 share=0.53 jump cmp+jle at 765bf46bd6de..765bf46bd6e2 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 765bf46bd57c..765bf46bd73c bytes=449 start%64=60 share=0.53 jump test+jg at 765bf46bd734..765bf46bd73c (%32: 20..28) inside one 32-byte block body-md5=f2e872b3
+  loop 765bf46bd65d..765bf46bd815 bytes=441 start%64=29 share=0.53 jump test+jg at 765bf46bd80d..765bf46bd815 (%32: 13..21) inside one 32-byte block body-md5=ebc6e0cf
+# fixb_Float32_LLNN_512x16 us=68.77 samples=15133 distinct=941
+  loop 765bf44a3b70..765bf44a3bb6 bytes=71 start%64=48 share=0.55 jump cmp+jle at 765bf44a3bb2..765bf44a3bb6 (%32: 18..22) inside one 32-byte block body-md5=aa1314e5
+  loop 765bf44a3a62..765bf44a3c06 bytes=421 start%64=34 share=0.55 jump test+jg at 765bf44a3bfe..765bf44a3c06 (%32: 30..6) CROSSES/ENDS at 32-byte boundary body-md5=39684a08
+  loop 765bf44a3b39..765bf44a3cf6 bytes=446 start%64=57 share=0.55 jump test+jg at 765bf44a3cee..765bf44a3cf6 (%32: 14..22) inside one 32-byte block body-md5=7c6af924
+  loop 765bf449beb0..765bf449bede bytes=47 start%64=48 share=0.21 jump cmp+jle at 765bf449beda..765bf449bede (%32: 26..30) inside one 32-byte block body-md5=7fb6a9bd
+  loop 765bf449bdc9..765bf449bf12 bytes=330 start%64=9 share=0.21 jump test+jg at 765bf449bf0a..765bf449bf12 (%32: 10..18) inside one 32-byte block body-md5=695f5ae1
+  loop 765bf449be38..765bf449bf20 bytes=233 start%64=56 share=0.21 jump cmp+jg at 765bf449bf18..765bf449bf20 (%32: 24..0) CROSSES/ENDS at 32-byte boundary body-md5=1b104ad2
+  loop 765bf449be85..765bf449bfc5 bytes=321 start%64=5 share=0.21 jump test+jg at 765bf449bfbd..765bf449bfc5 (%32: 29..5) CROSSES/ENDS at 32-byte boundary body-md5=df535d23
+# fixb_Float32_LLTN_256x256 us=165.44 samples=14936 distinct=358
+  loop 765bf46bd690..765bf46bd6e2 bytes=83 start%64=16 share=0.74 jump cmp+jle at 765bf46bd6de..765bf46bd6e2 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 765bf46bd57c..765bf46bd73c bytes=449 start%64=60 share=0.74 jump test+jg at 765bf46bd734..765bf46bd73c (%32: 20..28) inside one 32-byte block body-md5=f2e872b3
+  loop 765bf46bd65d..765bf46bd815 bytes=441 start%64=29 share=0.74 jump test+jg at 765bf46bd80d..765bf46bd815 (%32: 13..21) inside one 32-byte block body-md5=ebc6e0cf
+# fixb_Float32_LUTU_128x128 us=24.94 samples=14798 distinct=446
+  loop 765bf46bd690..765bf46bd6e2 bytes=83 start%64=16 share=0.56 jump cmp+jle at 765bf46bd6de..765bf46bd6e2 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 765bf46bd57c..765bf46bd73c bytes=449 start%64=60 share=0.56 jump test+jg at 765bf46bd734..765bf46bd73c (%32: 20..28) inside one 32-byte block body-md5=f2e872b3
+  loop 765bf46bd65d..765bf46bd815 bytes=441 start%64=29 share=0.57 jump test+jg at 765bf46bd80d..765bf46bd815 (%32: 13..21) inside one 32-byte block body-md5=ebc6e0cf
+# fixb_Float32_LUTU_16x512 us=6.46 samples=642 distinct=194
+  loop 765bf46bc080..765bf46bc0d6 bytes=87 start%64=0 share=0.08 jump cmp+jne at 765bf46bc0d1..765bf46bc0d6 (%32: 17..22) inside one 32-byte block body-md5=fd612934
+  loop 765bf46bcf80..765bf46bcfa0 bytes=33 start%64=0 share=0.05 jump cmp+jle at 765bf46bcf9c..765bf46bcfa0 (%32: 28..0) CROSSES/ENDS at 32-byte boundary body-md5=3607db35
+  loop 765bf46bceba..765bf46bcfe0 bytes=295 start%64=58 share=0.05 jump test+jg at 765bf46bcfd8..765bf46bcfe0 (%32: 24..0) CROSSES/ENDS at 32-byte boundary body-md5=fbaa5e4c
+  loop 765bf46bcf53..765bf46bd068 bytes=278 start%64=19 share=0.05 jump test+jg at 765bf46bd060..765bf46bd068 (%32: 0..8) inside one 32-byte block body-md5=590b45da
+  loop 765bf46bd690..765bf46bd6e2 bytes=83 start%64=16 share=0.09 jump cmp+jle at 765bf46bd6de..765bf46bd6e2 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 765bf46bd57c..765bf46bd73c bytes=449 start%64=60 share=0.09 jump test+jg at 765bf46bd734..765bf46bd73c (%32: 20..28) inside one 32-byte block body-md5=f2e872b3
+  loop 765bf46bd65d..765bf46bd815 bytes=441 start%64=29 share=0.10 jump test+jg at 765bf46bd80d..765bf46bd815 (%32: 13..21) inside one 32-byte block body-md5=ebc6e0cf
+  loop 765c3e798a6c..765c3e798c6f bytes=516 start%64=44 share=0.12 jump cmp+jb at 765c3e798c67..765c3e798c6f (%32: 7..15) inside one 32-byte block body-md5=cd35aa8d
+  loop 765c3e798a86..765c3e798c7b bytes=502 start%64=6 share=0.12 jump cmp+ja at 765c3e798c73..765c3e798c7b (%32: 19..27) inside one 32-byte block body-md5=cfd2a07e
+# fixb_Float32_LUTU_64x2048 us=144.05 samples=8017 distinct=389
+  loop 765bf46bd690..765bf46bd6e2 bytes=83 start%64=16 share=0.37 jump cmp+jle at 765bf46bd6de..765bf46bd6e2 (%32: 30..2) CROSSES/ENDS at 32-byte boundary body-md5=e1372372
+  loop 765bf46bd57c..765bf46bd73c bytes=449 start%64=60 share=0.37 jump test+jg at 765bf46bd734..765bf46bd73c (%32: 20..28) inside one 32-byte block body-md5=f2e872b3
+  loop 765bf46bd65d..765bf46bd815 bytes=441 start%64=29 share=0.39 jump test+jg at 765bf46bd80d..765bf46bd815 (%32: 13..21) inside one 32-byte block body-md5=ebc6e0cf
+  loop 765c3e798b25..765c3e798c0e bytes=234 start%64=37 share=0.12 jump cmp+jb at 765c3e798c06..765c3e798c0e (%32: 6..14) inside one 32-byte block body-md5=6f48b401
+  loop 765c3e798bc7..765c3e798c23 bytes=93 start%64=7 share=0.12 jump testb+je at 765c3e798c1b..765c3e798c23 (%32: 27..3) CROSSES/ENDS at 32-byte boundary body-md5=a8f65b4a
+  loop 765c3e798a86..765c3e798c2c bytes=423 start%64=6 share=0.12 jump cmp+ja at 765c3e798c24..765c3e798c2c (%32: 4..12) inside one 32-byte block body-md5=9f93e35f
+  loop 765c3e798a6c..765c3e798c6f bytes=516 start%64=44 share=0.12 jump cmp+jb at 765c3e798c67..765c3e798c6f (%32: 7..15) inside one 32-byte block body-md5=76a1e5a7
+  loop 765c3e798a86..765c3e798c7b bytes=502 start%64=6 share=0.12 jump cmp+ja at 765c3e798c73..765c3e798c7b (%32: 19..27) inside one 32-byte block body-md5=62c95552

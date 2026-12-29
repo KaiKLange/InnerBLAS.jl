@@ -1,0 +1,28 @@
+final,image bytes,676398376
+final,load,0.939816005
+final,syrk fast first call,0.004408516
+final,syrk fast second call,0.000356883
+final,symm fast first call,0.004147794
+final,symm fast second call,0.000567645
+final,trmm fast first call,0.006162824
+final,trmm fast second call,0.000407162
+final,syrk fast avx512 first call,2.470033084
+final,syrk fast avx512 second call,0.000292694
+final,symm fast avx512 first call,40.217550249
+final,symm fast avx512 second call,0.000454927
+final,trmm fast avx512 first call,13.482525879
+final,trmm fast avx512 second call,0.000259314
+final,image bytes,676398376
+final,load,0.942933399
+final,syrk fast first call,0.004201186
+final,syrk fast second call,0.00034644
+final,symm fast first call,0.003869769
+final,symm fast second call,0.000537486
+final,trmm fast first call,0.005923366
+final,trmm fast second call,0.000364657
+final,syrk fast avx512 first call,2.471184057
+final,syrk fast avx512 second call,0.000291661
+final,symm fast avx512 first call,40.019566026
+final,symm fast avx512 second call,0.00046018
+final,trmm fast avx512 first call,13.43975099
+final,trmm fast avx512 second call,0.000259505

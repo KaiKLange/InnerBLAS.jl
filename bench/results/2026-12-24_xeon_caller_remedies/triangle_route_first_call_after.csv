@@ -1,0 +1,192 @@
+after,Float64,image bytes,677993752
+after,Float64,load,0.957002767
+after,Float64,fast rank-k L N,0.003670622
+after,Float64,fast rank-k U N,0.003121433
+after,Float64,fast rank-k L N without a workspace,0.003315882
+after,Float64,fast rank-2k L N,0.003472431
+after,Float64,fast gemmt L N T,0.003663753
+after,Float64,fast gemmt L N N,0.003910084
+after,Float64,fast rank-k U T,0.003338458
+after,Float64,fast syrk L N on views,1.607717363
+after,Float64,fast gemm T N,0.004219519
+after,Float64,fast total on a triangle,1.6322100259999999
+after,Float64,fast avx512 rank-k L N,4.114706215
+after,Float64,fast avx512 rank-k U N,0.004176056
+after,Float64,fast avx512 rank-k L N without a workspace,0.042963362
+after,Float64,fast avx512 rank-2k L N,0.054934287
+after,Float64,fast avx512 gemmt L N T,3.358240868
+after,Float64,fast avx512 gemmt L N N,0.004608117
+after,Float64,fast avx512 rank-k U T,0.003896083
+after,Float64,fast avx512 syrk L N on views,0.840404629
+after,Float64,fast avx512 gemm T N,0.004325097
+after,Float64,fast avx512 total on a triangle,8.423929617
+after,Float64,tiles of the unpacked driver,6
+after,Float64,tiles of 8 columns of the unpacked driver,1
+after,Float32,image bytes,677993752
+after,Float32,load,0.933414818
+after,Float32,fast rank-k L N,0.003627912
+after,Float32,fast rank-k U N,0.003095069
+after,Float32,fast rank-k L N without a workspace,0.003270444
+after,Float32,fast rank-2k L N,0.003410219
+after,Float32,fast gemmt L N T,0.003644913
+after,Float32,fast gemmt L N N,0.003537021
+after,Float32,fast rank-k U T,0.003263234
+after,Float32,fast syrk L N on views,1.742039306
+after,Float32,fast gemm T N,0.004094015
+after,Float32,fast total on a triangle,1.765888118
+after,Float32,fast avx512 rank-k L N,4.691519929
+after,Float32,fast avx512 rank-k U N,0.004244848
+after,Float32,fast avx512 rank-k L N without a workspace,0.041122013
+after,Float32,fast avx512 rank-2k L N,0.055173228
+after,Float32,fast avx512 gemmt L N T,3.357520462
+after,Float32,fast avx512 gemmt L N N,0.00466528
+after,Float32,fast avx512 rank-k U T,0.003900873
+after,Float32,fast avx512 syrk L N on views,0.893278765
+after,Float32,fast avx512 gemm T N,0.004220141
+after,Float32,fast avx512 total on a triangle,9.051425398
+after,Float32,tiles of the unpacked driver,6
+after,Float32,tiles of 8 columns of the unpacked driver,1
+after,ComplexF32,image bytes,677993752
+after,ComplexF32,load,0.931642915
+after,ComplexF32,fast rank-k L N,0.00372668
+after,ComplexF32,fast rank-k U N,0.003238448
+after,ComplexF32,fast rank-k L N without a workspace,0.003487775
+after,ComplexF32,fast rank-2k L N,0.00381125
+after,ComplexF32,fast gemmt L N C,0.007022156
+after,ComplexF32,fast gemmt L N N,0.003635912
+after,ComplexF32,fast rank-k U C,0.003464254
+after,ComplexF32,fast syrk L N on views,2.456464789
+after,ComplexF32,fast gemm C N,0.004459235
+after,ComplexF32,fast total on a triangle,2.484851264
+after,ComplexF32,fast avx512 rank-k L N,4.261968542
+after,ComplexF32,fast avx512 rank-k U N,0.00430286
+after,ComplexF32,fast avx512 rank-k L N without a workspace,0.043979259
+after,ComplexF32,fast avx512 rank-2k L N,0.61130404
+after,ComplexF32,fast avx512 gemmt L N C,11.12289105
+after,ComplexF32,fast avx512 gemmt L N N,0.00478894
+after,ComplexF32,fast avx512 rank-k U C,0.004133233
+after,ComplexF32,fast avx512 syrk L N on views,0.870533706
+after,ComplexF32,fast avx512 gemm C N,0.006752429
+after,ComplexF32,fast avx512 total on a triangle,16.923901630000003
+after,ComplexF32,tiles of the unpacked driver,6
+after,ComplexF32,tiles of 8 columns of the unpacked driver,1
+after,ComplexF64,image bytes,677993752
+after,ComplexF64,load,0.933317234
+after,ComplexF64,fast rank-k L N,0.003827704
+after,ComplexF64,fast rank-k U N,0.003360565
+after,ComplexF64,fast rank-k L N without a workspace,0.003798344
+after,ComplexF64,fast rank-2k L N,0.004132661
+after,ComplexF64,fast gemmt L N C,0.00394228
+after,ComplexF64,fast gemmt L N N,0.003827264
+after,ComplexF64,fast rank-k U C,0.003643615
+after,ComplexF64,fast syrk L N on views,2.491989648
+after,ComplexF64,fast gemm C N,0.004609464
+after,ComplexF64,fast total on a triangle,2.518522081
+after,ComplexF64,fast avx512 rank-k L N,3.91320448
+after,ComplexF64,fast avx512 rank-k U N,0.004267218
+after,ComplexF64,fast avx512 rank-k L N without a workspace,0.043879712
+after,ComplexF64,fast avx512 rank-2k L N,0.602498788
+after,ComplexF64,fast avx512 gemmt L N C,10.123325054
+after,ComplexF64,fast avx512 gemmt L N N,0.004843682
+after,ComplexF64,fast avx512 rank-k U C,0.004138954
+after,ComplexF64,fast avx512 syrk L N on views,0.8415996
+after,ComplexF64,fast avx512 gemm C N,0.006857733
+after,ComplexF64,fast avx512 total on a triangle,15.537757488
+after,ComplexF64,tiles of the unpacked driver,6
+after,ComplexF64,tiles of 8 columns of the unpacked driver,1
+after,Float64,image bytes,677993752
+after,Float64,load,0.933137562
+after,Float64,fast rank-k L N,0.00369178
+after,Float64,fast rank-k U N,0.003150305
+after,Float64,fast rank-k L N without a workspace,0.00333556
+after,Float64,fast rank-2k L N,0.003481906
+after,Float64,fast gemmt L N T,0.003714206
+after,Float64,fast gemmt L N N,0.003583021
+after,Float64,fast rank-k U T,0.003310132
+after,Float64,fast syrk L N on views,1.601389265
+after,Float64,fast gemm T N,0.004051089
+after,Float64,fast total on a triangle,1.6256561749999998
+after,Float64,fast avx512 rank-k L N,4.107049887
+after,Float64,fast avx512 rank-k U N,0.004184549
+after,Float64,fast avx512 rank-k L N without a workspace,0.041609721
+after,Float64,fast avx512 rank-2k L N,0.054502929
+after,Float64,fast avx512 gemmt L N T,3.35110523
+after,Float64,fast avx512 gemmt L N N,0.004614609
+after,Float64,fast avx512 rank-k U T,0.003923168
+after,Float64,fast avx512 syrk L N on views,0.839015671
+after,Float64,fast avx512 gemm T N,0.004308037
+after,Float64,fast avx512 total on a triangle,8.406005764
+after,Float64,tiles of the unpacked driver,6
+after,Float64,tiles of 8 columns of the unpacked driver,1
+after,Float32,image bytes,677993752
+after,Float32,load,0.935258622
+after,Float32,fast rank-k L N,0.003588532
+after,Float32,fast rank-k U N,0.003073208
+after,Float32,fast rank-k L N without a workspace,0.003259321
+after,Float32,fast rank-2k L N,0.003413733
+after,Float32,fast gemmt L N T,0.003611742
+after,Float32,fast gemmt L N N,0.003522213
+after,Float32,fast rank-k U T,0.003252018
+after,Float32,fast syrk L N on views,1.747999417
+after,Float32,fast gemm T N,0.004116964
+after,Float32,fast total on a triangle,1.7717201839999999
+after,Float32,fast avx512 rank-k L N,4.708462842
+after,Float32,fast avx512 rank-k U N,0.004189587
+after,Float32,fast avx512 rank-k L N without a workspace,0.041042039
+after,Float32,fast avx512 rank-2k L N,0.054665804
+after,Float32,fast avx512 gemmt L N T,3.362622623
+after,Float32,fast avx512 gemmt L N N,0.004614787
+after,Float32,fast avx512 rank-k U T,0.003933037
+after,Float32,fast avx512 syrk L N on views,0.893968976
+after,Float32,fast avx512 gemm T N,0.004323092
+after,Float32,fast avx512 total on a triangle,9.073499694999999
+after,Float32,tiles of the unpacked driver,6
+after,Float32,tiles of 8 columns of the unpacked driver,1
+after,ComplexF32,image bytes,677993752
+after,ComplexF32,load,0.947255375
+after,ComplexF32,fast rank-k L N,0.003700479
+after,ComplexF32,fast rank-k U N,0.003233725
+after,ComplexF32,fast rank-k L N without a workspace,0.003605912
+after,ComplexF32,fast rank-2k L N,0.003820058
+after,ComplexF32,fast gemmt L N C,0.007024735
+after,ComplexF32,fast gemmt L N N,0.003655684
+after,ComplexF32,fast rank-k U C,0.003463301
+after,ComplexF32,fast syrk L N on views,2.53651224
+after,ComplexF32,fast gemm C N,0.004449181
+after,ComplexF32,fast total on a triangle,2.565016134
+after,ComplexF32,fast avx512 rank-k L N,4.173466429
+after,ComplexF32,fast avx512 rank-k U N,0.004473356
+after,ComplexF32,fast avx512 rank-k L N without a workspace,0.044897515
+after,ComplexF32,fast avx512 rank-2k L N,0.612601609
+after,ComplexF32,fast avx512 gemmt L N C,11.170998989
+after,ComplexF32,fast avx512 gemmt L N N,0.004722557
+after,ComplexF32,fast avx512 rank-k U C,0.00402994
+after,ComplexF32,fast avx512 syrk L N on views,0.752861334
+after,ComplexF32,fast avx512 gemm C N,0.006626036
+after,ComplexF32,fast avx512 total on a triangle,16.768051729
+after,ComplexF32,tiles of the unpacked driver,6
+after,ComplexF32,tiles of 8 columns of the unpacked driver,1
+after,ComplexF64,image bytes,677993752
+after,ComplexF64,load,0.932857573
+after,ComplexF64,fast rank-k L N,0.003845538
+after,ComplexF64,fast rank-k U N,0.003398311
+after,ComplexF64,fast rank-k L N without a workspace,0.003803208
+after,ComplexF64,fast rank-2k L N,0.00416031
+after,ComplexF64,fast gemmt L N C,0.003944003
+after,ComplexF64,fast gemmt L N N,0.003843637
+after,ComplexF64,fast rank-k U C,0.003683347
+after,ComplexF64,fast syrk L N on views,2.490419091
+after,ComplexF64,fast gemm C N,0.0046445
+after,ComplexF64,fast total on a triangle,2.517097445
+after,ComplexF64,fast avx512 rank-k L N,3.917660675
+after,ComplexF64,fast avx512 rank-k U N,0.004415006
+after,ComplexF64,fast avx512 rank-k L N without a workspace,0.043751686
+after,ComplexF64,fast avx512 rank-2k L N,0.607941679
+after,ComplexF64,fast avx512 gemmt L N C,10.125368999
+after,ComplexF64,fast avx512 gemmt L N N,0.004785508
+after,ComplexF64,fast avx512 rank-k U C,0.004145652
+after,ComplexF64,fast avx512 syrk L N on views,0.818417738
+after,ComplexF64,fast avx512 gemm C N,0.006962557
+after,ComplexF64,fast avx512 total on a triangle,15.526486943000002
+after,ComplexF64,tiles of the unpacked driver,6
+after,ComplexF64,tiles of 8 columns of the unpacked driver,1

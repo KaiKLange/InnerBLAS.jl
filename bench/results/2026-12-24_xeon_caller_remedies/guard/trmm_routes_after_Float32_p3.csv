@@ -1,0 +1,85 @@
+mode,label,process,type,flags,m,n,variant,placement,callers,pass,slowest,least,batch,allocated,bytes,digest
+routes,after,3,Float32,RLTN,64,64,fast backend,0,1,1,2.260000e-06,2.260000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,Fast(table),0,1,1,2.337000e-06,2.337000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,BySize,0,1,1,2.257000e-06,2.257000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,BySize,0,1,2,2.208000e-06,2.208000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,Fast(table),0,1,2,2.261000e-06,2.261000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,fast backend,0,1,2,2.303000e-06,2.303000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,fast backend,0,8,1,2.434000e-06,2.281000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,Fast(table),0,8,1,2.505000e-06,2.327000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,BySize,0,8,1,2.381000e-06,2.277000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,BySize,0,8,2,2.393000e-06,2.261000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,Fast(table),0,8,2,2.516000e-06,2.383000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLTN,64,64,fast backend,0,8,2,2.386000e-06,2.269000e-06,1,false,0,b18ab03c66c06df9
+routes,after,3,Float32,RLNN,256,256,fast backend,0,1,1,9.700200e-05,9.700200e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,Fast(table),0,1,1,9.707900e-05,9.707900e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,BySize,0,1,1,9.718000e-05,9.718000e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,BySize,0,1,2,9.726300e-05,9.726300e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,Fast(table),0,1,2,9.766200e-05,9.766200e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,fast backend,0,1,2,9.745300e-05,9.745300e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,fast backend,0,8,1,1.042190e-04,9.145300e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,Fast(table),0,8,1,1.041880e-04,9.218300e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,BySize,0,8,1,1.035160e-04,9.200000e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,BySize,0,8,2,1.035900e-04,1.022960e-04,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,Fast(table),0,8,2,1.064670e-04,9.401800e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLNN,256,256,fast backend,0,8,2,1.081570e-04,9.426200e-05,1,false,0,a1c16d3d1dbae5e8
+routes,after,3,Float32,RLTN,256,256,fast backend,0,1,1,1.040980e-04,1.040980e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,Fast(table),0,1,1,1.066940e-04,1.066940e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,BySize,0,1,1,1.107110e-04,1.107110e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,BySize,0,1,2,1.083870e-04,1.083870e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,Fast(table),0,1,2,1.090490e-04,1.090490e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,fast backend,0,1,2,1.091440e-04,1.091440e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,fast backend,0,8,1,1.216340e-04,1.112550e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,Fast(table),0,8,1,1.221520e-04,1.131170e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,BySize,0,8,1,1.195380e-04,1.102200e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,BySize,0,8,2,1.235960e-04,1.130550e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,Fast(table),0,8,2,1.219570e-04,1.128880e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,RLTN,256,256,fast backend,0,8,2,1.258970e-04,1.170420e-04,1,false,0,59c34543cb50704b
+routes,after,3,Float32,LUTU,384,384,fast backend,0,1,1,6.269540e-04,6.269540e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,Fast(table),0,1,1,4.708290e-04,4.708290e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,BySize,0,1,1,1.458509e-03,1.458509e-03,1,false,805053,154f5658380d2b53
+routes,after,3,Float32,LUTU,384,384,BySize,0,1,2,1.385264e-03,1.385264e-03,1,false,805053,154f5658380d2b53
+routes,after,3,Float32,LUTU,384,384,Fast(table),0,1,2,4.722250e-04,4.722250e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,fast backend,0,1,2,6.259970e-04,6.259970e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,fast backend,0,8,1,6.705060e-04,6.588100e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,Fast(table),0,8,1,5.087270e-04,4.944720e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,BySize,0,8,1,1.518046e-03,1.428250e-03,1,false,805053,154f5658380d2b53
+routes,after,3,Float32,LUTU,384,384,BySize,0,8,2,1.518047e-03,1.422169e-03,1,false,805053,154f5658380d2b53
+routes,after,3,Float32,LUTU,384,384,Fast(table),0,8,2,5.061500e-04,4.872150e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,384,384,fast backend,0,8,2,6.740180e-04,6.510440e-04,1,false,805053,a388ee81813c359e
+routes,after,3,Float32,LUTU,512,512,fast backend,0,1,1,1.407315e-03,1.407315e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,Fast(table),0,1,1,1.113371e-03,1.113371e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,BySize,0,1,1,2.832326e-03,2.832326e-03,1,false,940221,ce9f1dbcbaf39f50
+routes,after,3,Float32,LUTU,512,512,BySize,0,1,2,2.819339e-03,2.819339e-03,1,false,940221,ce9f1dbcbaf39f50
+routes,after,3,Float32,LUTU,512,512,Fast(table),0,1,2,1.125677e-03,1.125677e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,fast backend,0,1,2,1.411829e-03,1.411829e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,fast backend,0,8,1,1.633484e-03,1.558605e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,Fast(table),0,8,1,1.337419e-03,1.224492e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,BySize,0,8,1,3.063057e-03,2.982115e-03,1,false,940221,ce9f1dbcbaf39f50
+routes,after,3,Float32,LUTU,512,512,BySize,0,8,2,3.006564e-03,2.762341e-03,1,false,940221,ce9f1dbcbaf39f50
+routes,after,3,Float32,LUTU,512,512,Fast(table),0,8,2,1.321584e-03,1.224948e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,LUTU,512,512,fast backend,0,8,2,1.639646e-03,1.556838e-03,1,false,940221,42f6d3280c8edb78
+routes,after,3,Float32,RLNN,512,512,fast backend,0,1,1,1.105347e-03,1.105347e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,Fast(table),0,1,1,1.147659e-03,1.147659e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,BySize,0,1,1,1.160114e-03,1.160114e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,BySize,0,1,2,1.144204e-03,1.144204e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,Fast(table),0,1,2,1.148833e-03,1.148833e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,fast backend,0,1,2,9.804480e-04,9.804480e-04,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,fast backend,0,8,1,1.361337e-03,1.057350e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,Fast(table),0,8,1,1.362632e-03,1.132210e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,BySize,0,8,1,1.398997e-03,1.128090e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,BySize,0,8,2,1.364186e-03,1.158845e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,Fast(table),0,8,2,1.362154e-03,9.843230e-04,1,false,921789,25527c472020b63c
+routes,after,3,Float32,RLNN,512,512,fast backend,0,8,2,1.412375e-03,1.173855e-03,1,false,921789,25527c472020b63c
+routes,after,3,Float32,LUTU,1024,1024,fast backend,0,1,1,9.707699e-03,9.707699e-03,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,Fast(table),0,1,1,7.930833e-03,7.930833e-03,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,BySize,0,1,1,1.553729e-02,1.553729e-02,1,false,1462461,ca1ba11e64379d8a
+routes,after,3,Float32,LUTU,1024,1024,BySize,0,1,2,1.436964e-02,1.436964e-02,1,false,1462461,ca1ba11e64379d8a
+routes,after,3,Float32,LUTU,1024,1024,Fast(table),0,1,2,7.966163e-03,7.966163e-03,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,fast backend,0,1,2,9.742596e-03,9.742596e-03,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,fast backend,0,8,1,1.426828e-02,1.305219e-02,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,Fast(table),0,8,1,1.237544e-02,1.152208e-02,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,BySize,0,8,1,1.767187e-02,1.592310e-02,1,false,1462461,ca1ba11e64379d8a
+routes,after,3,Float32,LUTU,1024,1024,BySize,0,8,2,1.749375e-02,1.608798e-02,1,false,1462461,ca1ba11e64379d8a
+routes,after,3,Float32,LUTU,1024,1024,Fast(table),0,8,2,1.221822e-02,1.130827e-02,1,false,1462461,c1d40e1f7c0be9f5
+routes,after,3,Float32,LUTU,1024,1024,fast backend,0,8,2,1.420609e-02,1.334238e-02,1,false,1462461,c1d40e1f7c0be9f5

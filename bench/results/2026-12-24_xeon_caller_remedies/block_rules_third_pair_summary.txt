@@ -1,0 +1,100 @@
+build before_copy: 400 cells, 2 processes
+build after_again: 400 cells, 2 processes
+cells: 400; cells with another digest or workspace than before_copy: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 100 | 1.003 | 0.906 | 1.130 | 25 |
+| after / before, trees | fast | 8 | 100 | 1.000 | 0.971 | 1.037 | 7 |
+| after / before, trees | fast avx512 | 1 | 100 | 1.003 | 0.875 | 1.107 | 29 |
+| after / before, trees | fast avx512 | 8 | 100 | 0.999 | 0.933 | 1.021 | 6 |
+| after_again / before_copy | fast | 1 | 100 | 1.003 | 0.906 | 1.130 | 25 |
+| after_again / before_copy | fast | 8 | 100 | 1.000 | 0.971 | 1.037 | 7 |
+| after_again / before_copy | fast avx512 | 1 | 100 | 1.003 | 0.875 | 1.107 | 29 |
+| after_again / before_copy | fast avx512 | 8 | 100 | 0.999 | 0.933 | 1.021 | 6 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+  1.090  1.090      206.57   gemmt ComplexF64 128 LNT fast 1
+  0.935  0.935    13349.33   gemmt ComplexF64 512 LNT fast 1
+  0.924  0.924       30.31   gemmt ComplexF64 64 LNT fast 1
+  1.049  1.049        5.28   gemmt Float64 64 LNT fast avx512 1
+  0.922  0.922      387.71   hemm ComplexF64 128 LL fast 1
+  1.090  1.090     2872.65   hemm ComplexF64 256 LL fast 1
+  1.080  1.080     2908.48   hemm ComplexF64 256 RU fast 1
+  0.973  0.973     2125.29   hemm ComplexF64 256 RU fast avx512 8
+  0.934  0.934    19920.30   hemm ComplexF64 480 LL fast 1
+  1.080  1.080    23129.21   hemm ComplexF64 512 RU fast 1
+  0.979  0.979       26.30   hemm ComplexF64 64 LL fast avx512 8
+  0.979  0.979       26.25   hemm ComplexF64 64 RU fast avx512 8
+  1.080  1.080     9879.78   herk ComplexF64 480 LN fast 1
+  0.948  0.948       45.95   symm Float64 128 LL fast avx512 1
+  1.021  1.021     3751.43   symm Float64 480 LL fast avx512 8
+  1.026  1.026     2967.11   symm Float64 512 RU fast avx512 1
+  1.034  1.034       10.75   symm Float64 64 RU fast 1
+  1.037  1.037       11.16   symm Float64 64 RU fast 8
+  0.921  0.921      440.57   syr2k ComplexF64 128 LN fast 1
+  1.078  1.078    20170.97   syr2k ComplexF64 480 LN fast 1
+  1.022  1.022      531.89   syr2k Float64 256 LN fast avx512 1
+  0.959  0.959       11.13   syr2k Float64 64 LN fast avx512 1
+  1.020  1.020       34.24   syrk Float64 128 UT fast avx512 1
+  0.977  0.977      266.85   syrk Float64 256 UT fast avx512 1
+  1.025  1.025     1460.01   syrk Float64 480 LN fast avx512 1
+  0.968  0.968     1791.37   syrk Float64 512 LN fast avx512 1
+  1.035  1.035        4.67   syrk Float64 64 LN fast avx512 1
+  0.952  0.952      158.64   trmm ComplexF64 128 LLTN fast 1
+  0.968  0.968      159.10   trmm ComplexF64 128 LLTN fast avx512 1
+  1.022  1.022     1133.91   trmm ComplexF64 256 LLTN fast 1
+  1.042  1.042     1196.64   trmm ComplexF64 256 LLTN fast avx512 1
+  1.051  1.051     1204.73   trmm ComplexF64 256 RUTN fast 1
+  0.875  0.875     1238.98   trmm ComplexF64 256 RUTN fast avx512 1
+  0.970  0.970     7204.08   trmm ComplexF64 480 LLNN fast 1
+  1.061  1.061     6965.79   trmm ComplexF64 480 LLNN fast avx512 1
+  1.046  1.046     4972.83   trmm ComplexF64 480 RLNN fast avx512 1
+  1.130  1.130     8398.01   trmm ComplexF64 512 LLNN fast 1
+  1.068  1.068     8634.03   trmm ComplexF64 512 LLNN fast avx512 1
+  0.922  0.922    10313.64   trmm ComplexF64 512 LLTN fast 1
+  0.979  0.979    16174.03   trmm ComplexF64 512 LLTN fast 8
+  0.941  0.941    10246.02   trmm ComplexF64 512 LLTN fast avx512 1
+  0.917  0.917    11908.92   trmm ComplexF64 512 RLNN fast 1
+  0.968  0.968     6357.64   trmm ComplexF64 512 RLNN fast avx512 1
+  0.906  0.906    11960.06   trmm ComplexF64 512 RUTN fast 1
+  0.965  0.965       20.31   trmm ComplexF64 64 LLNN fast 1
+  1.027  1.027       23.53   trmm ComplexF64 64 LLTN fast avx512 1
+  1.024  1.024       13.21   trmm ComplexF64 64 RLNN fast avx512 1
+  0.971  0.971       14.42   trmm ComplexF64 64 RUTN fast 8
+  0.977  0.977       13.99   trmm ComplexF64 64 RUTN fast avx512 1
+  0.979  0.979       14.42   trmm ComplexF64 64 RUTN fast avx512 8
+  0.976  0.976       26.84   trmm Float64 128 RLNN fast 8
+  1.069  1.069       25.84   trmm Float64 128 RUTN fast 1
+  1.058  1.058       26.23   trmm Float64 128 RUTN fast avx512 1
+  0.979  0.979      364.96   trmm Float64 256 LLNN fast 1
+  0.975  0.975      385.98   trmm Float64 256 LLNN fast 8
+  1.115  1.115      184.23   trmm Float64 256 RLNN fast 1
+  1.107  1.107      187.41   trmm Float64 256 RLNN fast avx512 1
+  1.034  1.034     1582.07   trmm Float64 480 LLNN fast avx512 1
+  1.029  1.029     1510.34   trmm Float64 480 LLTN fast avx512 1
+  1.089  1.089     1656.62   trmm Float64 480 RLNN fast 1
+  0.980  0.980     2438.19   trmm Float64 480 RLNN fast 8
+  1.050  1.050     1753.01   trmm Float64 480 RLNN fast avx512 1
+  0.933  0.933     2417.33   trmm Float64 480 RLNN fast avx512 8
+  0.972  0.972     3935.59   trmm Float64 512 LLNN fast 8
+  1.042  1.042     2031.43   trmm Float64 512 LLNN fast avx512 1
+  0.965  0.965     1726.05   trmm Float64 512 RLNN fast avx512 1
+  1.033  1.033     1722.96   trmm Float64 512 RUTN fast avx512 1
+
+| quantity | before_copy | after_again |
+|:--|--:|--:|
+| image bytes | 679060160 | 676318824 |
+| load (s) | 0.9364 | 0.9327 |
+| syrk fast first call (s) | 0.004119 | 0.004198 |
+| syrk fast second call (s) | 0.00034 | 0.0003443 |
+| symm fast first call (s) | 0.003826 | 0.003833 |
+| symm fast second call (s) | 0.0005353 | 0.0005372 |
+| trmm fast first call (s) | 0.00587 | 0.005877 |
+| trmm fast second call (s) | 0.0003733 | 0.0003591 |
+| syrk fast avx512 first call (s) | 2.41 | 2.448 |
+| syrk fast avx512 second call (s) | 0.0002916 | 0.0002959 |
+| symm fast avx512 first call (s) | 39.68 | 39.7 |
+| symm fast avx512 second call (s) | 0.0004662 | 0.0004556 |
+| trmm fast avx512 first call (s) | 13.29 | 12.89 |
+| trmm fast avx512 second call (s) | 0.0002552 | 0.0002602 |

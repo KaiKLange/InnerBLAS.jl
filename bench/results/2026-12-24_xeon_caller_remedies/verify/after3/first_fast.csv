@@ -1,0 +1,1104 @@
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.955217803
+b1,Float64,fast gemm N N 100x100x100,0.017400136
+b1,Float64,fast gemm N N 8x8x256,2.5345e-5
+b1,Float64,fast gemm N N 24x14x64,4.984e-6
+b1,Float64,fast gemm T N 100x100x100,8.3003e-5
+b1,Float64,fast gemm T N 24x24x24,6.98e-6
+b1,Float64,fast gemm T N 256x8x8,1.0116e-5
+b1,Float64,fast gemm N T 100x100x100,6.8395e-5
+b1,Float64,fast gemm T T 100x100x100,6.4848e-5
+b1,Float64,fast gemm N N 300x300x300,0.00174375
+b1,Float64,fast gemm N N 16x20x64 on views,0.26702231
+b1,Float64,fast gemm T N 128x128x128 on views,0.000141487
+b1,Float64,fast rank-k L N 100x100,0.00714082
+b1,Float64,fast rank-k U T 100x100,0.00697103
+b1,Float64,fast rank-k L N 200x200,0.007289794
+b1,Float64,fast rank-2k L N 100x100,0.008206015
+b1,Float64,fast gemmt L N N 100x100,0.008345564
+b1,Float64,fast symmetric L L 100x100,0.008155895
+b1,Float64,fast trsm L L N 200x200,0.006433162
+b1,Float64,fast trsm R U T 100x200,0.007828802
+b1,Float64,fast potrf L 200,0.010508683
+b1,Float64,fast total,0.3574511190000001
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.954278669
+b1,Float32,fast gemm N N 100x100x100,0.033637098
+b1,Float32,fast gemm N N 8x8x256,1.0294e-5
+b1,Float32,fast gemm N N 24x14x64,3.096e-6
+b1,Float32,fast gemm T N 100x100x100,7.8759e-5
+b1,Float32,fast gemm T N 24x24x24,6.963e-6
+b1,Float32,fast gemm T N 256x8x8,1.0363e-5
+b1,Float32,fast gemm N T 100x100x100,4.4043e-5
+b1,Float32,fast gemm T T 100x100x100,3.6301e-5
+b1,Float32,fast gemm N N 300x300x300,0.000669328
+b1,Float32,fast gemm N N 16x20x64 on views,0.232425826
+b1,Float32,fast gemm T N 128x128x128 on views,7.5758e-5
+b1,Float32,fast rank-k L N 100x100,0.044254722
+b1,Float32,fast rank-k U T 100x100,0.007085697
+b1,Float32,fast rank-k L N 200x200,0.007041833
+b1,Float32,fast rank-2k L N 100x100,0.042115289
+b1,Float32,fast gemmt L N N 100x100,0.056864549
+b1,Float32,fast symmetric L L 100x100,0.042239726
+b1,Float32,fast trsm L L N 200x200,0.044820236
+b1,Float32,fast trsm R U T 100x200,0.036556683
+b1,Float32,fast potrf L 200,0.011273841
+b1,Float32,fast total,0.5592504049999999
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.963408652
+c1,Float64,fast gemm N N 100x100x100,0.01760086
+c1,Float64,fast gemm N N 8x8x256,3.3617e-5
+c1,Float64,fast gemm N N 24x14x64,5.605e-6
+c1,Float64,fast gemm T N 100x100x100,8.5581e-5
+c1,Float64,fast gemm T N 24x24x24,9.152e-6
+c1,Float64,fast gemm T N 256x8x8,1.2774e-5
+c1,Float64,fast gemm N T 100x100x100,6.3613e-5
+c1,Float64,fast gemm T T 100x100x100,6.3423e-5
+c1,Float64,fast gemm N N 300x300x300,0.001498463
+c1,Float64,fast gemm N N 16x20x64 on views,0.232580356
+c1,Float64,fast gemm T N 128x128x128 on views,0.000147634
+c1,Float64,fast rank-k L N 100x100,0.007299732
+c1,Float64,fast rank-k U T 100x100,0.044603109
+c1,Float64,fast rank-k L N 200x200,0.007311254
+c1,Float64,fast rank-2k L N 100x100,0.008239615
+c1,Float64,fast gemmt L N N 100x100,0.008342834
+c1,Float64,fast symmetric L L 100x100,0.008121632
+c1,Float64,fast trsm L L N 200x200,0.006393198
+c1,Float64,fast trsm R U T 100x200,0.007800793
+c1,Float64,fast potrf L 200,0.010537069
+c1,Float64,fast total,0.36075031399999996
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.956666528
+c1,Float32,fast gemm N N 100x100x100,0.033586804
+c1,Float32,fast gemm N N 8x8x256,9.556e-6
+c1,Float32,fast gemm N N 24x14x64,3.266e-6
+c1,Float32,fast gemm T N 100x100x100,8.9983e-5
+c1,Float32,fast gemm T N 24x24x24,9.513e-6
+c1,Float32,fast gemm T N 256x8x8,1.0634e-5
+c1,Float32,fast gemm N T 100x100x100,3.4648e-5
+c1,Float32,fast gemm T T 100x100x100,3.5509e-5
+c1,Float32,fast gemm N N 300x300x300,0.000694004
+c1,Float32,fast gemm N N 16x20x64 on views,0.230942886
+c1,Float32,fast gemm T N 128x128x128 on views,8.811e-5
+c1,Float32,fast rank-k L N 100x100,0.044217261
+c1,Float32,fast rank-k U T 100x100,0.007058614
+c1,Float32,fast rank-k L N 200x200,0.0069854
+c1,Float32,fast rank-2k L N 100x100,0.041205447
+c1,Float32,fast gemmt L N N 100x100,0.056770842
+c1,Float32,fast symmetric L L 100x100,0.04041914
+c1,Float32,fast trsm L L N 200x200,0.067545823
+c1,Float32,fast trsm R U T 100x200,0.035422528
+c1,Float32,fast potrf L 200,0.010741568
+c1,Float32,fast total,0.575871536
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.957400712
+b2,Float64,fast gemm N N 100x100x100,0.017461789
+b2,Float64,fast gemm N N 8x8x256,1.6965e-5
+b2,Float64,fast gemm N N 24x14x64,6.999e-6
+b2,Float64,fast gemm T N 100x100x100,8.3578e-5
+b2,Float64,fast gemm T N 24x24x24,7.873e-6
+b2,Float64,fast gemm T N 256x8x8,1.0099e-5
+b2,Float64,fast gemm N T 100x100x100,7.8245e-5
+b2,Float64,fast gemm T T 100x100x100,6.9196e-5
+b2,Float64,fast gemm N N 300x300x300,0.001482875
+b2,Float64,fast gemm N N 16x20x64 on views,0.226532969
+b2,Float64,fast gemm T N 128x128x128 on views,0.000148349
+b2,Float64,fast rank-k L N 100x100,0.007295707
+b2,Float64,fast rank-k U T 100x100,0.006972464
+b2,Float64,fast rank-k L N 200x200,0.007084877
+b2,Float64,fast rank-2k L N 100x100,0.008198695
+b2,Float64,fast gemmt L N N 100x100,0.008323423
+b2,Float64,fast symmetric L L 100x100,0.008197019
+b2,Float64,fast trsm L L N 200x200,0.006598498
+b2,Float64,fast trsm R U T 100x200,0.007893795
+b2,Float64,fast potrf L 200,0.010763905
+b2,Float64,fast total,0.31722732
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.962949223
+b2,Float32,fast gemm N N 100x100x100,0.032892254
+b2,Float32,fast gemm N N 8x8x256,8.841e-6
+b2,Float32,fast gemm N N 24x14x64,2.853e-6
+b2,Float32,fast gemm T N 100x100x100,6.5044e-5
+b2,Float32,fast gemm T N 24x24x24,7.389e-6
+b2,Float32,fast gemm T N 256x8x8,8.713e-6
+b2,Float32,fast gemm N T 100x100x100,3.8276e-5
+b2,Float32,fast gemm T T 100x100x100,3.3617e-5
+b2,Float32,fast gemm N N 300x300x300,0.000653985
+b2,Float32,fast gemm N N 16x20x64 on views,0.230478004
+b2,Float32,fast gemm T N 128x128x128 on views,8.3127e-5
+b2,Float32,fast rank-k L N 100x100,0.044634406
+b2,Float32,fast rank-k U T 100x100,0.007375944
+b2,Float32,fast rank-k L N 200x200,0.007118345
+b2,Float32,fast rank-2k L N 100x100,0.041237629
+b2,Float32,fast gemmt L N N 100x100,0.080158795
+b2,Float32,fast symmetric L L 100x100,0.039119703
+b2,Float32,fast trsm L L N 200x200,0.043924038
+b2,Float32,fast trsm R U T 100x200,0.035541842
+b2,Float32,fast potrf L 200,0.010756285
+b2,Float32,fast total,0.5741390900000001
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.95777093
+c2,Float64,fast gemm N N 100x100x100,0.017172262
+c2,Float64,fast gemm N N 8x8x256,1.6555e-5
+c2,Float64,fast gemm N N 24x14x64,5.364e-6
+c2,Float64,fast gemm T N 100x100x100,9.0528e-5
+c2,Float64,fast gemm T N 24x24x24,3.296e-6
+c2,Float64,fast gemm T N 256x8x8,1.6088e-5
+c2,Float64,fast gemm N T 100x100x100,7.4091e-5
+c2,Float64,fast gemm T T 100x100x100,6.8342e-5
+c2,Float64,fast gemm N N 300x300x300,0.001611874
+c2,Float64,fast gemm N N 16x20x64 on views,0.267683714
+c2,Float64,fast gemm T N 128x128x128 on views,0.000141182
+c2,Float64,fast rank-k L N 100x100,0.007238063
+c2,Float64,fast rank-k U T 100x100,0.006983814
+c2,Float64,fast rank-k L N 200x200,0.007070506
+c2,Float64,fast rank-2k L N 100x100,0.008192608
+c2,Float64,fast gemmt L N N 100x100,0.00832489
+c2,Float64,fast symmetric L L 100x100,0.008188204
+c2,Float64,fast trsm L L N 200x200,0.00642406
+c2,Float64,fast trsm R U T 100x200,0.007786919
+c2,Float64,fast potrf L 200,0.010630943
+c2,Float64,fast total,0.35772330299999994
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.960130911
+c2,Float32,fast gemm N N 100x100x100,0.032996151
+c2,Float32,fast gemm N N 8x8x256,9.688e-6
+c2,Float32,fast gemm N N 24x14x64,3.179e-6
+c2,Float32,fast gemm T N 100x100x100,7.8967e-5
+c2,Float32,fast gemm T N 24x24x24,3.565e-6
+c2,Float32,fast gemm T N 256x8x8,1.4311e-5
+c2,Float32,fast gemm N T 100x100x100,4.232e-5
+c2,Float32,fast gemm T T 100x100x100,4.0124e-5
+c2,Float32,fast gemm N N 300x300x300,0.000650682
+c2,Float32,fast gemm N N 16x20x64 on views,0.23159013
+c2,Float32,fast gemm T N 128x128x128 on views,8.5932e-5
+c2,Float32,fast rank-k L N 100x100,0.044270581
+c2,Float32,fast rank-k U T 100x100,0.007141395
+c2,Float32,fast rank-k L N 200x200,0.006998767
+c2,Float32,fast rank-2k L N 100x100,0.04226884
+c2,Float32,fast gemmt L N N 100x100,0.057165343
+c2,Float32,fast symmetric L L 100x100,0.040577684
+c2,Float32,fast trsm L L N 200x200,0.044601132
+c2,Float32,fast trsm R U T 100x200,0.036504975
+c2,Float32,fast potrf L 200,0.010872012
+c2,Float32,fast total,0.555915778
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.953885792
+b1,Float64,fast gemm N N 100x100x100,0.017796527
+b1,Float64,fast gemm N N 8x8x256,2.4771e-5
+b1,Float64,fast gemm N N 24x14x64,5.289e-6
+b1,Float64,fast gemm T N 100x100x100,8.1853e-5
+b1,Float64,fast gemm T N 24x24x24,7.431e-6
+b1,Float64,fast gemm T N 256x8x8,1.0307e-5
+b1,Float64,fast gemm N T 100x100x100,7.4786e-5
+b1,Float64,fast gemm T T 100x100x100,6.794e-5
+b1,Float64,fast gemm N N 300x300x300,0.001744452
+b1,Float64,fast gemm N N 16x20x64 on views,0.269368459
+b1,Float64,fast gemm T N 128x128x128 on views,0.000144522
+b1,Float64,fast rank-k L N 100x100,0.007313311
+b1,Float64,fast rank-k U T 100x100,0.007007238
+b1,Float64,fast rank-k L N 200x200,0.007091064
+b1,Float64,fast rank-2k L N 100x100,0.008214102
+b1,Float64,fast gemmt L N N 100x100,0.008366262
+b1,Float64,fast symmetric L L 100x100,0.008121292
+b1,Float64,fast trsm L L N 200x200,0.00636516
+b1,Float64,fast trsm R U T 100x200,0.007861613
+b1,Float64,fast potrf L 200,0.010523855
+b1,Float64,fast total,0.360190234
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.956636024
+b1,Float32,fast gemm N N 100x100x100,0.033425257
+b1,Float32,fast gemm N N 8x8x256,9.751e-6
+b1,Float32,fast gemm N N 24x14x64,3.209e-6
+b1,Float32,fast gemm T N 100x100x100,8.0254e-5
+b1,Float32,fast gemm T N 24x24x24,6.906e-6
+b1,Float32,fast gemm T N 256x8x8,1.0189e-5
+b1,Float32,fast gemm N T 100x100x100,3.7714e-5
+b1,Float32,fast gemm T T 100x100x100,3.4277e-5
+b1,Float32,fast gemm N N 300x300x300,0.000679951
+b1,Float32,fast gemm N N 16x20x64 on views,0.231271925
+b1,Float32,fast gemm T N 128x128x128 on views,7.3083e-5
+b1,Float32,fast rank-k L N 100x100,0.044359582
+b1,Float32,fast rank-k U T 100x100,0.007500705
+b1,Float32,fast rank-k L N 200x200,0.007065489
+b1,Float32,fast rank-2k L N 100x100,0.041871491
+b1,Float32,fast gemmt L N N 100x100,0.057044947
+b1,Float32,fast symmetric L L 100x100,0.041246348
+b1,Float32,fast trsm L L N 200x200,0.04472237
+b1,Float32,fast trsm R U T 100x200,0.036305235
+b1,Float32,fast potrf L 200,0.010928583
+b1,Float32,fast total,0.556677266
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.958703213
+c1,Float64,fast gemm N N 100x100x100,0.017174338
+c1,Float64,fast gemm N N 8x8x256,3.3088e-5
+c1,Float64,fast gemm N N 24x14x64,5.785e-6
+c1,Float64,fast gemm T N 100x100x100,7.8817e-5
+c1,Float64,fast gemm T N 24x24x24,8.406e-6
+c1,Float64,fast gemm T N 256x8x8,1.229e-5
+c1,Float64,fast gemm N T 100x100x100,7.2396e-5
+c1,Float64,fast gemm T T 100x100x100,6.5467e-5
+c1,Float64,fast gemm N N 300x300x300,0.001625939
+c1,Float64,fast gemm N N 16x20x64 on views,0.231906478
+c1,Float64,fast gemm T N 128x128x128 on views,0.000150293
+c1,Float64,fast rank-k L N 100x100,0.043951818
+c1,Float64,fast rank-k U T 100x100,0.007910955
+c1,Float64,fast rank-k L N 200x200,0.00729648
+c1,Float64,fast rank-2k L N 100x100,0.008240418
+c1,Float64,fast gemmt L N N 100x100,0.008349798
+c1,Float64,fast symmetric L L 100x100,0.008100232
+c1,Float64,fast trsm L L N 200x200,0.00634985
+c1,Float64,fast trsm R U T 100x200,0.007830752
+c1,Float64,fast potrf L 200,0.010547492
+c1,Float64,fast total,0.35971109199999995
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.960695478
+c1,Float32,fast gemm N N 100x100x100,0.032980822
+c1,Float32,fast gemm N N 8x8x256,9.486e-6
+c1,Float32,fast gemm N N 24x14x64,2.7e-6
+c1,Float32,fast gemm T N 100x100x100,7.3314e-5
+c1,Float32,fast gemm T N 24x24x24,8.715e-6
+c1,Float32,fast gemm T N 256x8x8,1.1724e-5
+c1,Float32,fast gemm N T 100x100x100,3.3199e-5
+c1,Float32,fast gemm T T 100x100x100,3.3727e-5
+c1,Float32,fast gemm N N 300x300x300,0.000672919
+c1,Float32,fast gemm N N 16x20x64 on views,0.233188539
+c1,Float32,fast gemm T N 128x128x128 on views,8.413e-5
+c1,Float32,fast rank-k L N 100x100,0.044415858
+c1,Float32,fast rank-k U T 100x100,0.007134774
+c1,Float32,fast rank-k L N 200x200,0.007009165
+c1,Float32,fast rank-2k L N 100x100,0.041793323
+c1,Float32,fast gemmt L N N 100x100,0.056837154
+c1,Float32,fast symmetric L L 100x100,0.041404688
+c1,Float32,fast trsm L L N 200x200,0.048589062
+c1,Float32,fast trsm R U T 100x200,0.036354387
+c1,Float32,fast potrf L 200,0.010899677
+c1,Float32,fast total,0.5615373630000001
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.958360154
+b2,Float64,fast gemm N N 100x100x100,0.017261274
+b2,Float64,fast gemm N N 8x8x256,2.3624e-5
+b2,Float64,fast gemm N N 24x14x64,7.265e-6
+b2,Float64,fast gemm T N 100x100x100,8.482e-5
+b2,Float64,fast gemm T N 24x24x24,8.003e-6
+b2,Float64,fast gemm T N 256x8x8,1.0642e-5
+b2,Float64,fast gemm N T 100x100x100,7.7633e-5
+b2,Float64,fast gemm T T 100x100x100,6.978e-5
+b2,Float64,fast gemm N N 300x300x300,0.001668549
+b2,Float64,fast gemm N N 16x20x64 on views,0.229532317
+b2,Float64,fast gemm T N 128x128x128 on views,0.000145616
+b2,Float64,fast rank-k L N 100x100,0.007268638
+b2,Float64,fast rank-k U T 100x100,0.007049415
+b2,Float64,fast rank-k L N 200x200,0.007435716
+b2,Float64,fast rank-2k L N 100x100,0.008255206
+b2,Float64,fast gemmt L N N 100x100,0.008391697
+b2,Float64,fast symmetric L L 100x100,0.008203077
+b2,Float64,fast trsm L L N 200x200,0.006429162
+b2,Float64,fast trsm R U T 100x200,0.007902577
+b2,Float64,fast potrf L 200,0.010977425
+b2,Float64,fast total,0.32080243599999997
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.961687037
+b2,Float32,fast gemm N N 100x100x100,0.03292255
+b2,Float32,fast gemm N N 8x8x256,9.589e-6
+b2,Float32,fast gemm N N 24x14x64,2.743e-6
+b2,Float32,fast gemm T N 100x100x100,7.1291e-5
+b2,Float32,fast gemm T N 24x24x24,7.386e-6
+b2,Float32,fast gemm T N 256x8x8,9.097e-6
+b2,Float32,fast gemm N T 100x100x100,3.8445e-5
+b2,Float32,fast gemm T T 100x100x100,3.4232e-5
+b2,Float32,fast gemm N N 300x300x300,0.000667962
+b2,Float32,fast gemm N N 16x20x64 on views,0.231695219
+b2,Float32,fast gemm T N 128x128x128 on views,8.3069e-5
+b2,Float32,fast rank-k L N 100x100,0.044057004
+b2,Float32,fast rank-k U T 100x100,0.007130165
+b2,Float32,fast rank-k L N 200x200,0.006993384
+b2,Float32,fast rank-2k L N 100x100,0.042936309
+b2,Float32,fast gemmt L N N 100x100,0.079791037
+b2,Float32,fast symmetric L L 100x100,0.040005728
+b2,Float32,fast trsm L L N 200x200,0.045547135
+b2,Float32,fast trsm R U T 100x200,0.036107771
+b2,Float32,fast potrf L 200,0.010797799
+b2,Float32,fast total,0.5789079149999999
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.962503268
+c2,Float64,fast gemm N N 100x100x100,0.017743254
+c2,Float64,fast gemm N N 8x8x256,1.7312e-5
+c2,Float64,fast gemm N N 24x14x64,6.552e-6
+c2,Float64,fast gemm T N 100x100x100,0.000102288
+c2,Float64,fast gemm T N 24x24x24,4.224e-6
+c2,Float64,fast gemm T N 256x8x8,1.6161e-5
+c2,Float64,fast gemm N T 100x100x100,8.1788e-5
+c2,Float64,fast gemm T T 100x100x100,7.0378e-5
+c2,Float64,fast gemm N N 300x300x300,0.001697022
+c2,Float64,fast gemm N N 16x20x64 on views,0.228073586
+c2,Float64,fast gemm T N 128x128x128 on views,0.000142698
+c2,Float64,fast rank-k L N 100x100,0.007231945
+c2,Float64,fast rank-k U T 100x100,0.006963766
+c2,Float64,fast rank-k L N 200x200,0.007074929
+c2,Float64,fast rank-2k L N 100x100,0.008147392
+c2,Float64,fast gemmt L N N 100x100,0.008444498
+c2,Float64,fast symmetric L L 100x100,0.008198247
+c2,Float64,fast trsm L L N 200x200,0.006379408
+c2,Float64,fast trsm R U T 100x200,0.007878069
+c2,Float64,fast potrf L 200,0.010736111
+c2,Float64,fast total,0.31900962799999993
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.9608319
+c2,Float32,fast gemm N N 100x100x100,0.032810888
+c2,Float32,fast gemm N N 8x8x256,9.178e-6
+c2,Float32,fast gemm N N 24x14x64,3.405e-6
+c2,Float32,fast gemm T N 100x100x100,8.0086e-5
+c2,Float32,fast gemm T N 24x24x24,3.725e-6
+c2,Float32,fast gemm T N 256x8x8,1.4897e-5
+c2,Float32,fast gemm N T 100x100x100,4.0437e-5
+c2,Float32,fast gemm T T 100x100x100,3.9335e-5
+c2,Float32,fast gemm N N 300x300x300,0.000674421
+c2,Float32,fast gemm N N 16x20x64 on views,0.229311332
+c2,Float32,fast gemm T N 128x128x128 on views,7.8458e-5
+c2,Float32,fast rank-k L N 100x100,0.044135067
+c2,Float32,fast rank-k U T 100x100,0.007105229
+c2,Float32,fast rank-k L N 200x200,0.006983498
+c2,Float32,fast rank-2k L N 100x100,0.041268272
+c2,Float32,fast gemmt L N N 100x100,0.061222493
+c2,Float32,fast symmetric L L 100x100,0.063054904
+c2,Float32,fast trsm L L N 200x200,0.043499542
+c2,Float32,fast trsm R U T 100x200,0.035519865
+c2,Float32,fast potrf L 200,0.010793864
+c2,Float32,fast total,0.5766488960000001
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.95880305
+b1,Float64,fast gemm N N 100x100x100,0.01736085
+b1,Float64,fast gemm N N 8x8x256,2.5237e-5
+b1,Float64,fast gemm N N 24x14x64,5.849e-6
+b1,Float64,fast gemm T N 100x100x100,8.7649e-5
+b1,Float64,fast gemm T N 24x24x24,7.367e-6
+b1,Float64,fast gemm T N 256x8x8,1.0253e-5
+b1,Float64,fast gemm N T 100x100x100,8.406e-5
+b1,Float64,fast gemm T T 100x100x100,6.8142e-5
+b1,Float64,fast gemm N N 300x300x300,0.001578753
+b1,Float64,fast gemm N N 16x20x64 on views,0.228429083
+b1,Float64,fast gemm T N 128x128x128 on views,0.000141168
+b1,Float64,fast rank-k L N 100x100,0.00721527
+b1,Float64,fast rank-k U T 100x100,0.006950902
+b1,Float64,fast rank-k L N 200x200,0.007310924
+b1,Float64,fast rank-2k L N 100x100,0.00827895
+b1,Float64,fast gemmt L N N 100x100,0.008455822
+b1,Float64,fast symmetric L L 100x100,0.008193612
+b1,Float64,fast trsm L L N 200x200,0.006385988
+b1,Float64,fast trsm R U T 100x200,0.007878784
+b1,Float64,fast potrf L 200,0.010760672
+b1,Float64,fast total,0.319229335
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.953568796
+b1,Float32,fast gemm N N 100x100x100,0.033467485
+b1,Float32,fast gemm N N 8x8x256,9.541e-6
+b1,Float32,fast gemm N N 24x14x64,2.671e-6
+b1,Float32,fast gemm T N 100x100x100,8.6004e-5
+b1,Float32,fast gemm T N 24x24x24,7.317e-6
+b1,Float32,fast gemm T N 256x8x8,1.1816e-5
+b1,Float32,fast gemm N T 100x100x100,4.0016e-5
+b1,Float32,fast gemm T T 100x100x100,3.3575e-5
+b1,Float32,fast gemm N N 300x300x300,0.000675097
+b1,Float32,fast gemm N N 16x20x64 on views,0.232493185
+b1,Float32,fast gemm T N 128x128x128 on views,7.3118e-5
+b1,Float32,fast rank-k L N 100x100,0.044447763
+b1,Float32,fast rank-k U T 100x100,0.007102743
+b1,Float32,fast rank-k L N 200x200,0.006996466
+b1,Float32,fast rank-2k L N 100x100,0.042327737
+b1,Float32,fast gemmt L N N 100x100,0.057058038
+b1,Float32,fast symmetric L L 100x100,0.041428829
+b1,Float32,fast trsm L L N 200x200,0.044788767
+b1,Float32,fast trsm R U T 100x200,0.036479161
+b1,Float32,fast potrf L 200,0.010810819
+b1,Float32,fast total,0.558340148
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.960945559
+c1,Float64,fast gemm N N 100x100x100,0.017091018
+c1,Float64,fast gemm N N 8x8x256,3.8003e-5
+c1,Float64,fast gemm N N 24x14x64,6.2e-6
+c1,Float64,fast gemm T N 100x100x100,8.1435e-5
+c1,Float64,fast gemm T N 24x24x24,8.52e-6
+c1,Float64,fast gemm T N 256x8x8,1.2494e-5
+c1,Float64,fast gemm N T 100x100x100,6.5439e-5
+c1,Float64,fast gemm T T 100x100x100,6.4318e-5
+c1,Float64,fast gemm N N 300x300x300,0.00147965
+c1,Float64,fast gemm N N 16x20x64 on views,0.268743495
+c1,Float64,fast gemm T N 128x128x128 on views,0.000146435
+c1,Float64,fast rank-k L N 100x100,0.007190828
+c1,Float64,fast rank-k U T 100x100,0.006958647
+c1,Float64,fast rank-k L N 200x200,0.007130638
+c1,Float64,fast rank-2k L N 100x100,0.008178049
+c1,Float64,fast gemmt L N N 100x100,0.0083484
+c1,Float64,fast symmetric L L 100x100,0.008114187
+c1,Float64,fast trsm L L N 200x200,0.006600739
+c1,Float64,fast trsm R U T 100x200,0.007848999
+c1,Float64,fast potrf L 200,0.010509292
+c1,Float64,fast total,0.358616786
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.979114578
+c1,Float32,fast gemm N N 100x100x100,0.033279478
+c1,Float32,fast gemm N N 8x8x256,1.0012e-5
+c1,Float32,fast gemm N N 24x14x64,3.217e-6
+c1,Float32,fast gemm T N 100x100x100,7.5676e-5
+c1,Float32,fast gemm T N 24x24x24,8.505e-6
+c1,Float32,fast gemm T N 256x8x8,1.101e-5
+c1,Float32,fast gemm N T 100x100x100,3.1775e-5
+c1,Float32,fast gemm T T 100x100x100,3.3008e-5
+c1,Float32,fast gemm N N 300x300x300,0.000663636
+c1,Float32,fast gemm N N 16x20x64 on views,0.229305965
+c1,Float32,fast gemm T N 128x128x128 on views,8.4189e-5
+c1,Float32,fast rank-k L N 100x100,0.044283645
+c1,Float32,fast rank-k U T 100x100,0.007070322
+c1,Float32,fast rank-k L N 200x200,0.006975729
+c1,Float32,fast rank-2k L N 100x100,0.04189124
+c1,Float32,fast gemmt L N N 100x100,0.057379104
+c1,Float32,fast symmetric L L 100x100,0.041270812
+c1,Float32,fast trsm L L N 200x200,0.044806158
+c1,Float32,fast trsm R U T 100x200,0.036331774
+c1,Float32,fast potrf L 200,0.010951847
+c1,Float32,fast total,0.5544671019999999
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.961251094
+b2,Float64,fast gemm N N 100x100x100,0.017139017
+b2,Float64,fast gemm N N 8x8x256,1.7937e-5
+b2,Float64,fast gemm N N 24x14x64,7.112e-6
+b2,Float64,fast gemm T N 100x100x100,8.6403e-5
+b2,Float64,fast gemm T N 24x24x24,8.867e-6
+b2,Float64,fast gemm T N 256x8x8,9.808e-6
+b2,Float64,fast gemm N T 100x100x100,8.2673e-5
+b2,Float64,fast gemm T T 100x100x100,6.5798e-5
+b2,Float64,fast gemm N N 300x300x300,0.001390872
+b2,Float64,fast gemm N N 16x20x64 on views,0.22744954
+b2,Float64,fast gemm T N 128x128x128 on views,0.00014792
+b2,Float64,fast rank-k L N 100x100,0.007190247
+b2,Float64,fast rank-k U T 100x100,0.006960821
+b2,Float64,fast rank-k L N 200x200,0.007040774
+b2,Float64,fast rank-2k L N 100x100,0.008188549
+b2,Float64,fast gemmt L N N 100x100,0.008322885
+b2,Float64,fast symmetric L L 100x100,0.008105533
+b2,Float64,fast trsm L L N 200x200,0.00648036
+b2,Float64,fast trsm R U T 100x200,0.007848959
+b2,Float64,fast potrf L 200,0.01087142
+b2,Float64,fast total,0.317415495
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.958614967
+b2,Float32,fast gemm N N 100x100x100,0.032968262
+b2,Float32,fast gemm N N 8x8x256,9.703e-6
+b2,Float32,fast gemm N N 24x14x64,3.502e-6
+b2,Float32,fast gemm T N 100x100x100,6.9189e-5
+b2,Float32,fast gemm T N 24x24x24,7.099e-6
+b2,Float32,fast gemm T N 256x8x8,8.505e-6
+b2,Float32,fast gemm N T 100x100x100,3.8787e-5
+b2,Float32,fast gemm T T 100x100x100,3.4158e-5
+b2,Float32,fast gemm N N 300x300x300,0.00067383
+b2,Float32,fast gemm N N 16x20x64 on views,0.229261273
+b2,Float32,fast gemm T N 128x128x128 on views,8.1691e-5
+b2,Float32,fast rank-k L N 100x100,0.044579432
+b2,Float32,fast rank-k U T 100x100,0.007118693
+b2,Float32,fast rank-k L N 200x200,0.006999031
+b2,Float32,fast rank-2k L N 100x100,0.041402222
+b2,Float32,fast gemmt L N N 100x100,0.080816022
+b2,Float32,fast symmetric L L 100x100,0.039385006
+b2,Float32,fast trsm L L N 200x200,0.043773892
+b2,Float32,fast trsm R U T 100x200,0.035489733
+b2,Float32,fast potrf L 200,0.011337726
+b2,Float32,fast total,0.5740577560000001
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.959904056
+c2,Float64,fast gemm N N 100x100x100,0.017159504
+c2,Float64,fast gemm N N 8x8x256,1.6758e-5
+c2,Float64,fast gemm N N 24x14x64,5.213e-6
+c2,Float64,fast gemm T N 100x100x100,9.0049e-5
+c2,Float64,fast gemm T N 24x24x24,3.212e-6
+c2,Float64,fast gemm T N 256x8x8,1.6035e-5
+c2,Float64,fast gemm N T 100x100x100,7.4347e-5
+c2,Float64,fast gemm T T 100x100x100,6.7131e-5
+c2,Float64,fast gemm N N 300x300x300,0.001760433
+c2,Float64,fast gemm N N 16x20x64 on views,0.267418161
+c2,Float64,fast gemm T N 128x128x128 on views,0.000142687
+c2,Float64,fast rank-k L N 100x100,0.007178937
+c2,Float64,fast rank-k U T 100x100,0.006953274
+c2,Float64,fast rank-k L N 200x200,0.007240592
+c2,Float64,fast rank-2k L N 100x100,0.008228659
+c2,Float64,fast gemmt L N N 100x100,0.008331647
+c2,Float64,fast symmetric L L 100x100,0.008127473
+c2,Float64,fast trsm L L N 200x200,0.006386032
+c2,Float64,fast trsm R U T 100x200,0.007866802
+c2,Float64,fast potrf L 200,0.010588077
+c2,Float64,fast total,0.3576550229999999
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.959261036
+c2,Float32,fast gemm N N 100x100x100,0.033222517
+c2,Float32,fast gemm N N 8x8x256,8.514e-6
+c2,Float32,fast gemm N N 24x14x64,3.907e-6
+c2,Float32,fast gemm T N 100x100x100,7.8992e-5
+c2,Float32,fast gemm T N 24x24x24,3.557e-6
+c2,Float32,fast gemm T N 256x8x8,1.4832e-5
+c2,Float32,fast gemm N T 100x100x100,4.062e-5
+c2,Float32,fast gemm T T 100x100x100,3.9904e-5
+c2,Float32,fast gemm N N 300x300x300,0.000676438
+c2,Float32,fast gemm N N 16x20x64 on views,0.230817238
+c2,Float32,fast gemm T N 128x128x128 on views,8.6884e-5
+c2,Float32,fast rank-k L N 100x100,0.04473292
+c2,Float32,fast rank-k U T 100x100,0.007244557
+c2,Float32,fast rank-k L N 200x200,0.007025478
+c2,Float32,fast rank-2k L N 100x100,0.041252561
+c2,Float32,fast gemmt L N N 100x100,0.056325056
+c2,Float32,fast symmetric L L 100x100,0.06299507
+c2,Float32,fast trsm L L N 200x200,0.043784627
+c2,Float32,fast trsm R U T 100x200,0.035366177
+c2,Float32,fast potrf L 200,0.011046217
+c2,Float32,fast total,0.5747660659999999
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.97033551
+b1,Float64,fast gemm N N 100x100x100,0.017300859
+b1,Float64,fast gemm N N 8x8x256,2.5801e-5
+b1,Float64,fast gemm N N 24x14x64,6.342e-6
+b1,Float64,fast gemm T N 100x100x100,9.1822e-5
+b1,Float64,fast gemm T N 24x24x24,7.605e-6
+b1,Float64,fast gemm T N 256x8x8,1.1182e-5
+b1,Float64,fast gemm N T 100x100x100,7.4563e-5
+b1,Float64,fast gemm T T 100x100x100,6.7736e-5
+b1,Float64,fast gemm N N 300x300x300,0.001436337
+b1,Float64,fast gemm N N 16x20x64 on views,0.227779884
+b1,Float64,fast gemm T N 128x128x128 on views,0.000140964
+b1,Float64,fast rank-k L N 100x100,0.007178647
+b1,Float64,fast rank-k U T 100x100,0.006941531
+b1,Float64,fast rank-k L N 200x200,0.007053965
+b1,Float64,fast rank-2k L N 100x100,0.008157476
+b1,Float64,fast gemmt L N N 100x100,0.008323262
+b1,Float64,fast symmetric L L 100x100,0.008066322
+b1,Float64,fast trsm L L N 200x200,0.006484707
+b1,Float64,fast trsm R U T 100x200,0.007815966
+b1,Float64,fast potrf L 200,0.010748334
+b1,Float64,fast total,0.317713305
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.954787034
+b1,Float32,fast gemm N N 100x100x100,0.033453289
+b1,Float32,fast gemm N N 8x8x256,9.719e-6
+b1,Float32,fast gemm N N 24x14x64,3.166e-6
+b1,Float32,fast gemm T N 100x100x100,7.7538e-5
+b1,Float32,fast gemm T N 24x24x24,7.19e-6
+b1,Float32,fast gemm T N 256x8x8,1.0368e-5
+b1,Float32,fast gemm N T 100x100x100,3.8361e-5
+b1,Float32,fast gemm T T 100x100x100,3.4552e-5
+b1,Float32,fast gemm N N 300x300x300,0.000688308
+b1,Float32,fast gemm N N 16x20x64 on views,0.229086283
+b1,Float32,fast gemm T N 128x128x128 on views,8.354e-5
+b1,Float32,fast rank-k L N 100x100,0.0447064
+b1,Float32,fast rank-k U T 100x100,0.007540525
+b1,Float32,fast rank-k L N 200x200,0.007093227
+b1,Float32,fast rank-2k L N 100x100,0.042267347
+b1,Float32,fast gemmt L N N 100x100,0.057058043
+b1,Float32,fast symmetric L L 100x100,0.041235783
+b1,Float32,fast trsm L L N 200x200,0.04553314
+b1,Float32,fast trsm R U T 100x200,0.036545798
+b1,Float32,fast potrf L 200,0.010809605
+b1,Float32,fast total,0.5562821819999999
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.958416487
+c1,Float64,fast gemm N N 100x100x100,0.017155768
+c1,Float64,fast gemm N N 8x8x256,3.3403e-5
+c1,Float64,fast gemm N N 24x14x64,5.475e-6
+c1,Float64,fast gemm T N 100x100x100,8.0224e-5
+c1,Float64,fast gemm T N 24x24x24,8.477e-6
+c1,Float64,fast gemm T N 256x8x8,1.277e-5
+c1,Float64,fast gemm N T 100x100x100,6.6649e-5
+c1,Float64,fast gemm T T 100x100x100,6.4825e-5
+c1,Float64,fast gemm N N 300x300x300,0.001734795
+c1,Float64,fast gemm N N 16x20x64 on views,0.232606304
+c1,Float64,fast gemm T N 128x128x128 on views,0.000146473
+c1,Float64,fast rank-k L N 100x100,0.04385327
+c1,Float64,fast rank-k U T 100x100,0.00804342
+c1,Float64,fast rank-k L N 200x200,0.007539238
+c1,Float64,fast rank-2k L N 100x100,0.008379498
+c1,Float64,fast gemmt L N N 100x100,0.00842898
+c1,Float64,fast symmetric L L 100x100,0.008138199
+c1,Float64,fast trsm L L N 200x200,0.006401591
+c1,Float64,fast trsm R U T 100x200,0.007838245
+c1,Float64,fast potrf L 200,0.010509686
+c1,Float64,fast total,0.36104729
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.956491861
+c1,Float32,fast gemm N N 100x100x100,0.032966797
+c1,Float32,fast gemm N N 8x8x256,1.1007e-5
+c1,Float32,fast gemm N N 24x14x64,2.939e-6
+c1,Float32,fast gemm T N 100x100x100,7.5371e-5
+c1,Float32,fast gemm T N 24x24x24,8.948e-6
+c1,Float32,fast gemm T N 256x8x8,1.1792e-5
+c1,Float32,fast gemm N T 100x100x100,3.2929e-5
+c1,Float32,fast gemm T T 100x100x100,3.4343e-5
+c1,Float32,fast gemm N N 300x300x300,0.000695913
+c1,Float32,fast gemm N N 16x20x64 on views,0.230218121
+c1,Float32,fast gemm T N 128x128x128 on views,8.7119e-5
+c1,Float32,fast rank-k L N 100x100,0.044100085
+c1,Float32,fast rank-k U T 100x100,0.007190191
+c1,Float32,fast rank-k L N 200x200,0.007454655
+c1,Float32,fast rank-2k L N 100x100,0.041950156
+c1,Float32,fast gemmt L N N 100x100,0.056672259
+c1,Float32,fast symmetric L L 100x100,0.041305201
+c1,Float32,fast trsm L L N 200x200,0.067774338
+c1,Float32,fast trsm R U T 100x200,0.035605288
+c1,Float32,fast potrf L 200,0.010727681
+c1,Float32,fast total,0.576925133
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.958086755
+b2,Float64,fast gemm N N 100x100x100,0.017171508
+b2,Float64,fast gemm N N 8x8x256,1.6096e-5
+b2,Float64,fast gemm N N 24x14x64,6.049e-6
+b2,Float64,fast gemm T N 100x100x100,7.9951e-5
+b2,Float64,fast gemm T N 24x24x24,8.72e-6
+b2,Float64,fast gemm T N 256x8x8,9.428e-6
+b2,Float64,fast gemm N T 100x100x100,7.441e-5
+b2,Float64,fast gemm T T 100x100x100,6.8965e-5
+b2,Float64,fast gemm N N 300x300x300,0.001456636
+b2,Float64,fast gemm N N 16x20x64 on views,0.229254451
+b2,Float64,fast gemm T N 128x128x128 on views,0.000158408
+b2,Float64,fast rank-k L N 100x100,0.007316621
+b2,Float64,fast rank-k U T 100x100,0.007115825
+b2,Float64,fast rank-k L N 200x200,0.007213224
+b2,Float64,fast rank-2k L N 100x100,0.008397105
+b2,Float64,fast gemmt L N N 100x100,0.008474048
+b2,Float64,fast symmetric L L 100x100,0.008149233
+b2,Float64,fast trsm L L N 200x200,0.006391144
+b2,Float64,fast trsm R U T 100x200,0.007765718
+b2,Float64,fast potrf L 200,0.010665063
+b2,Float64,fast total,0.319792603
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.957533751
+b2,Float32,fast gemm N N 100x100x100,0.033025879
+b2,Float32,fast gemm N N 8x8x256,1.0055e-5
+b2,Float32,fast gemm N N 24x14x64,3.006e-6
+b2,Float32,fast gemm T N 100x100x100,6.6015e-5
+b2,Float32,fast gemm T N 24x24x24,6.873e-6
+b2,Float32,fast gemm T N 256x8x8,8.604e-6
+b2,Float32,fast gemm N T 100x100x100,3.6268e-5
+b2,Float32,fast gemm T T 100x100x100,3.3468e-5
+b2,Float32,fast gemm N N 300x300x300,0.000675627
+b2,Float32,fast gemm N N 16x20x64 on views,0.230030939
+b2,Float32,fast gemm T N 128x128x128 on views,8.2273e-5
+b2,Float32,fast rank-k L N 100x100,0.044684728
+b2,Float32,fast rank-k U T 100x100,0.007085969
+b2,Float32,fast rank-k L N 200x200,0.006979383
+b2,Float32,fast rank-2k L N 100x100,0.041755552
+b2,Float32,fast gemmt L N N 100x100,0.058817957
+b2,Float32,fast symmetric L L 100x100,0.040532028
+b2,Float32,fast trsm L L N 200x200,0.044724838
+b2,Float32,fast trsm R U T 100x200,0.036380975
+b2,Float32,fast potrf L 200,0.010994
+b2,Float32,fast total,0.555934437
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.958745252
+c2,Float64,fast gemm N N 100x100x100,0.017059187
+c2,Float64,fast gemm N N 8x8x256,1.7965e-5
+c2,Float64,fast gemm N N 24x14x64,6.714e-6
+c2,Float64,fast gemm T N 100x100x100,9.9532e-5
+c2,Float64,fast gemm T N 24x24x24,4.332e-6
+c2,Float64,fast gemm T N 256x8x8,1.7172e-5
+c2,Float64,fast gemm N T 100x100x100,7.7546e-5
+c2,Float64,fast gemm T T 100x100x100,6.5585e-5
+c2,Float64,fast gemm N N 300x300x300,0.001618547
+c2,Float64,fast gemm N N 16x20x64 on views,0.226192606
+c2,Float64,fast gemm T N 128x128x128 on views,0.000138347
+c2,Float64,fast rank-k L N 100x100,0.007157183
+c2,Float64,fast rank-k U T 100x100,0.006899102
+c2,Float64,fast rank-k L N 200x200,0.00705265
+c2,Float64,fast rank-2k L N 100x100,0.008137687
+c2,Float64,fast gemmt L N N 100x100,0.008255986
+c2,Float64,fast symmetric L L 100x100,0.008066404
+c2,Float64,fast trsm L L N 200x200,0.006475077
+c2,Float64,fast trsm R U T 100x200,0.007848986
+c2,Float64,fast potrf L 200,0.010720433
+c2,Float64,fast total,0.31591104099999995
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.958663893
+c2,Float32,fast gemm N N 100x100x100,0.032913707
+c2,Float32,fast gemm N N 8x8x256,8.343e-6
+c2,Float32,fast gemm N N 24x14x64,1.1991e-5
+c2,Float32,fast gemm T N 100x100x100,8.1249e-5
+c2,Float32,fast gemm T N 24x24x24,3.562e-6
+c2,Float32,fast gemm T N 256x8x8,1.479e-5
+c2,Float32,fast gemm N T 100x100x100,3.9387e-5
+c2,Float32,fast gemm T T 100x100x100,3.9101e-5
+c2,Float32,fast gemm N N 300x300x300,0.000670085
+c2,Float32,fast gemm N N 16x20x64 on views,0.228771167
+c2,Float32,fast gemm T N 128x128x128 on views,7.8193e-5
+c2,Float32,fast rank-k L N 100x100,0.044131107
+c2,Float32,fast rank-k U T 100x100,0.007017988
+c2,Float32,fast rank-k L N 200x200,0.006965542
+c2,Float32,fast rank-2k L N 100x100,0.041624663
+c2,Float32,fast gemmt L N N 100x100,0.056378055
+c2,Float32,fast symmetric L L 100x100,0.062908788
+c2,Float32,fast trsm L L N 200x200,0.043612426
+c2,Float32,fast trsm R U T 100x200,0.036053975
+c2,Float32,fast potrf L 200,0.01079706
+c2,Float32,fast total,0.5721211789999999
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.968871052
+b1,Float64,fast gemm N N 100x100x100,0.017057358
+b1,Float64,fast gemm N N 8x8x256,2.5979e-5
+b1,Float64,fast gemm N N 24x14x64,5.962e-6
+b1,Float64,fast gemm T N 100x100x100,8.7424e-5
+b1,Float64,fast gemm T N 24x24x24,8.405e-6
+b1,Float64,fast gemm T N 256x8x8,1.1235e-5
+b1,Float64,fast gemm N T 100x100x100,7.3709e-5
+b1,Float64,fast gemm T T 100x100x100,7.029e-5
+b1,Float64,fast gemm N N 300x300x300,0.001662851
+b1,Float64,fast gemm N N 16x20x64 on views,0.226245146
+b1,Float64,fast gemm T N 128x128x128 on views,0.000149298
+b1,Float64,fast rank-k L N 100x100,0.007240904
+b1,Float64,fast rank-k U T 100x100,0.006957405
+b1,Float64,fast rank-k L N 200x200,0.007089208
+b1,Float64,fast rank-2k L N 100x100,0.008342043
+b1,Float64,fast gemmt L N N 100x100,0.008324075
+b1,Float64,fast symmetric L L 100x100,0.008068838
+b1,Float64,fast trsm L L N 200x200,0.006324168
+b1,Float64,fast trsm R U T 100x200,0.007895909
+b1,Float64,fast potrf L 200,0.010738294
+b1,Float64,fast total,0.31637850100000003
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.953618665
+b1,Float32,fast gemm N N 100x100x100,0.03292705
+b1,Float32,fast gemm N N 8x8x256,9.399e-6
+b1,Float32,fast gemm N N 24x14x64,2.807e-6
+b1,Float32,fast gemm T N 100x100x100,7.8327e-5
+b1,Float32,fast gemm T N 24x24x24,6.783e-6
+b1,Float32,fast gemm T N 256x8x8,1.0104e-5
+b1,Float32,fast gemm N T 100x100x100,3.7494e-5
+b1,Float32,fast gemm T T 100x100x100,3.3547e-5
+b1,Float32,fast gemm N N 300x300x300,0.00067793
+b1,Float32,fast gemm N N 16x20x64 on views,0.229360238
+b1,Float32,fast gemm T N 128x128x128 on views,7.2947e-5
+b1,Float32,fast rank-k L N 100x100,0.044250315
+b1,Float32,fast rank-k U T 100x100,0.007089419
+b1,Float32,fast rank-k L N 200x200,0.006982665
+b1,Float32,fast rank-2k L N 100x100,0.041376563
+b1,Float32,fast gemmt L N N 100x100,0.081457358
+b1,Float32,fast symmetric L L 100x100,0.039448402
+b1,Float32,fast trsm L L N 200x200,0.0438272
+b1,Float32,fast trsm R U T 100x200,0.035412304
+b1,Float32,fast potrf L 200,0.010742438
+b1,Float32,fast total,0.5738032899999999
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.958698555
+c1,Float64,fast gemm N N 100x100x100,0.017128718
+c1,Float64,fast gemm N N 8x8x256,3.5401e-5
+c1,Float64,fast gemm N N 24x14x64,5.952e-6
+c1,Float64,fast gemm T N 100x100x100,8.8618e-5
+c1,Float64,fast gemm T N 24x24x24,8.922e-6
+c1,Float64,fast gemm T N 256x8x8,1.2858e-5
+c1,Float64,fast gemm N T 100x100x100,7.1203e-5
+c1,Float64,fast gemm T T 100x100x100,6.9086e-5
+c1,Float64,fast gemm N N 300x300x300,0.00163416
+c1,Float64,fast gemm N N 16x20x64 on views,0.228139677
+c1,Float64,fast gemm T N 128x128x128 on views,0.000147273
+c1,Float64,fast rank-k L N 100x100,0.007194766
+c1,Float64,fast rank-k U T 100x100,0.006967907
+c1,Float64,fast rank-k L N 200x200,0.007054067
+c1,Float64,fast rank-2k L N 100x100,0.008172581
+c1,Float64,fast gemmt L N N 100x100,0.008367741
+c1,Float64,fast symmetric L L 100x100,0.008157275
+c1,Float64,fast trsm L L N 200x200,0.006521679
+c1,Float64,fast trsm R U T 100x200,0.007806464
+c1,Float64,fast potrf L 200,0.010730682
+c1,Float64,fast total,0.31831503000000005
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.956904431
+c1,Float32,fast gemm N N 100x100x100,0.033214427
+c1,Float32,fast gemm N N 8x8x256,1.0292e-5
+c1,Float32,fast gemm N N 24x14x64,2.797e-6
+c1,Float32,fast gemm T N 100x100x100,7.2686e-5
+c1,Float32,fast gemm T N 24x24x24,9.38e-6
+c1,Float32,fast gemm T N 256x8x8,1.1571e-5
+c1,Float32,fast gemm N T 100x100x100,3.3477e-5
+c1,Float32,fast gemm T T 100x100x100,3.3811e-5
+c1,Float32,fast gemm N N 300x300x300,0.000669511
+c1,Float32,fast gemm N N 16x20x64 on views,0.230850331
+c1,Float32,fast gemm T N 128x128x128 on views,8.5636e-5
+c1,Float32,fast rank-k L N 100x100,0.044201249
+c1,Float32,fast rank-k U T 100x100,0.007086881
+c1,Float32,fast rank-k L N 200x200,0.007025585
+c1,Float32,fast rank-2k L N 100x100,0.04174401
+c1,Float32,fast gemmt L N N 100x100,0.057312469
+c1,Float32,fast symmetric L L 100x100,0.041352312
+c1,Float32,fast trsm L L N 200x200,0.044812558
+c1,Float32,fast trsm R U T 100x200,0.036597144
+c1,Float32,fast potrf L 200,0.0111944
+c1,Float32,fast total,0.556320527
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.960342905
+b2,Float64,fast gemm N N 100x100x100,0.017216549
+b2,Float64,fast gemm N N 8x8x256,1.7917e-5
+b2,Float64,fast gemm N N 24x14x64,5.373e-6
+b2,Float64,fast gemm T N 100x100x100,7.5809e-5
+b2,Float64,fast gemm T N 24x24x24,8.215e-6
+b2,Float64,fast gemm T N 256x8x8,9.57e-6
+b2,Float64,fast gemm N T 100x100x100,6.8902e-5
+b2,Float64,fast gemm T T 100x100x100,6.666e-5
+b2,Float64,fast gemm N N 300x300x300,0.001732477
+b2,Float64,fast gemm N N 16x20x64 on views,0.267415349
+b2,Float64,fast gemm T N 128x128x128 on views,0.000153658
+b2,Float64,fast rank-k L N 100x100,0.007277775
+b2,Float64,fast rank-k U T 100x100,0.007036095
+b2,Float64,fast rank-k L N 200x200,0.007085173
+b2,Float64,fast rank-2k L N 100x100,0.008168626
+b2,Float64,fast gemmt L N N 100x100,0.008342524
+b2,Float64,fast symmetric L L 100x100,0.008114337
+b2,Float64,fast trsm L L N 200x200,0.006366256
+b2,Float64,fast trsm R U T 100x200,0.007754852
+b2,Float64,fast potrf L 200,0.01061925
+b2,Float64,fast total,0.35753536700000005
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.958143426
+b2,Float32,fast gemm N N 100x100x100,0.032887121
+b2,Float32,fast gemm N N 8x8x256,1.5454e-5
+b2,Float32,fast gemm N N 24x14x64,2.972e-6
+b2,Float32,fast gemm T N 100x100x100,6.8672e-5
+b2,Float32,fast gemm T N 24x24x24,7.238e-6
+b2,Float32,fast gemm T N 256x8x8,8.974e-6
+b2,Float32,fast gemm N T 100x100x100,3.9504e-5
+b2,Float32,fast gemm T T 100x100x100,3.498e-5
+b2,Float32,fast gemm N N 300x300x300,0.000659257
+b2,Float32,fast gemm N N 16x20x64 on views,0.229042595
+b2,Float32,fast gemm T N 128x128x128 on views,9.0244e-5
+b2,Float32,fast rank-k L N 100x100,0.044848097
+b2,Float32,fast rank-k U T 100x100,0.007261105
+b2,Float32,fast rank-k L N 200x200,0.007420296
+b2,Float32,fast rank-2k L N 100x100,0.041648543
+b2,Float32,fast gemmt L N N 100x100,0.05686341
+b2,Float32,fast symmetric L L 100x100,0.041241928
+b2,Float32,fast trsm L L N 200x200,0.044748393
+b2,Float32,fast trsm R U T 100x200,0.037112802
+b2,Float32,fast potrf L 200,0.010961809
+b2,Float32,fast total,0.5549633939999999
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.958906805
+c2,Float64,fast gemm N N 100x100x100,0.017160269
+c2,Float64,fast gemm N N 8x8x256,1.799e-5
+c2,Float64,fast gemm N N 24x14x64,6.175e-6
+c2,Float64,fast gemm T N 100x100x100,9.8435e-5
+c2,Float64,fast gemm T N 24x24x24,4.423e-6
+c2,Float64,fast gemm T N 256x8x8,1.6262e-5
+c2,Float64,fast gemm N T 100x100x100,7.602e-5
+c2,Float64,fast gemm T T 100x100x100,6.7906e-5
+c2,Float64,fast gemm N N 300x300x300,0.001537528
+c2,Float64,fast gemm N N 16x20x64 on views,0.22671637
+c2,Float64,fast gemm T N 128x128x128 on views,0.00014424
+c2,Float64,fast rank-k L N 100x100,0.007205541
+c2,Float64,fast rank-k U T 100x100,0.00694519
+c2,Float64,fast rank-k L N 200x200,0.007062846
+c2,Float64,fast rank-2k L N 100x100,0.008123067
+c2,Float64,fast gemmt L N N 100x100,0.008294698
+c2,Float64,fast symmetric L L 100x100,0.008128294
+c2,Float64,fast trsm L L N 200x200,0.006348358
+c2,Float64,fast trsm R U T 100x200,0.007796539
+c2,Float64,fast potrf L 200,0.010752069
+c2,Float64,fast total,0.3165022199999999
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.960417026
+c2,Float32,fast gemm N N 100x100x100,0.032924431
+c2,Float32,fast gemm N N 8x8x256,9.739e-6
+c2,Float32,fast gemm N N 24x14x64,3.343e-6
+c2,Float32,fast gemm T N 100x100x100,8.04e-5
+c2,Float32,fast gemm T N 24x24x24,3.619e-6
+c2,Float32,fast gemm T N 256x8x8,1.4647e-5
+c2,Float32,fast gemm N T 100x100x100,4.0849e-5
+c2,Float32,fast gemm T T 100x100x100,3.9052e-5
+c2,Float32,fast gemm N N 300x300x300,0.00067654
+c2,Float32,fast gemm N N 16x20x64 on views,0.228869441
+c2,Float32,fast gemm T N 128x128x128 on views,7.9975e-5
+c2,Float32,fast rank-k L N 100x100,0.04423224
+c2,Float32,fast rank-k U T 100x100,0.007046595
+c2,Float32,fast rank-k L N 200x200,0.006996602
+c2,Float32,fast rank-2k L N 100x100,0.042228726
+c2,Float32,fast gemmt L N N 100x100,0.056959354
+c2,Float32,fast symmetric L L 100x100,0.041166303
+c2,Float32,fast trsm L L N 200x200,0.044930515
+c2,Float32,fast trsm R U T 100x200,0.036667139
+c2,Float32,fast potrf L 200,0.010825245
+c2,Float32,fast total,0.553794755
+b1,Float64,image bytes,683890048
+b1,Float64,load,0.954542271
+b1,Float64,fast gemm N N 100x100x100,0.017374912
+b1,Float64,fast gemm N N 8x8x256,2.8476e-5
+b1,Float64,fast gemm N N 24x14x64,5.967e-6
+b1,Float64,fast gemm T N 100x100x100,9.0716e-5
+b1,Float64,fast gemm T N 24x24x24,8.189e-6
+b1,Float64,fast gemm T N 256x8x8,1.144e-5
+b1,Float64,fast gemm N T 100x100x100,7.7056e-5
+b1,Float64,fast gemm T T 100x100x100,6.5814e-5
+b1,Float64,fast gemm N N 300x300x300,0.001657836
+b1,Float64,fast gemm N N 16x20x64 on views,0.227564783
+b1,Float64,fast gemm T N 128x128x128 on views,0.000140055
+b1,Float64,fast rank-k L N 100x100,0.00726398
+b1,Float64,fast rank-k U T 100x100,0.006999041
+b1,Float64,fast rank-k L N 200x200,0.007071264
+b1,Float64,fast rank-2k L N 100x100,0.00819974
+b1,Float64,fast gemmt L N N 100x100,0.008353094
+b1,Float64,fast symmetric L L 100x100,0.008110178
+b1,Float64,fast trsm L L N 200x200,0.006342245
+b1,Float64,fast trsm R U T 100x200,0.007822113
+b1,Float64,fast potrf L 200,0.01055208
+b1,Float64,fast total,0.3177389790000001
+b1,Float32,image bytes,683890048
+b1,Float32,load,0.955755788
+b1,Float32,fast gemm N N 100x100x100,0.033223283
+b1,Float32,fast gemm N N 8x8x256,9.633e-6
+b1,Float32,fast gemm N N 24x14x64,3.033e-6
+b1,Float32,fast gemm T N 100x100x100,8.0389e-5
+b1,Float32,fast gemm T N 24x24x24,6.874e-6
+b1,Float32,fast gemm T N 256x8x8,1.033e-5
+b1,Float32,fast gemm N T 100x100x100,3.7872e-5
+b1,Float32,fast gemm T T 100x100x100,3.36e-5
+b1,Float32,fast gemm N N 300x300x300,0.000682448
+b1,Float32,fast gemm N N 16x20x64 on views,0.229374188
+b1,Float32,fast gemm T N 128x128x128 on views,7.4446e-5
+b1,Float32,fast rank-k L N 100x100,0.044127244
+b1,Float32,fast rank-k U T 100x100,0.007075085
+b1,Float32,fast rank-k L N 200x200,0.006973663
+b1,Float32,fast rank-2k L N 100x100,0.041360387
+b1,Float32,fast gemmt L N N 100x100,0.080214409
+b1,Float32,fast symmetric L L 100x100,0.039444143
+b1,Float32,fast trsm L L N 200x200,0.043644477
+b1,Float32,fast trsm R U T 100x200,0.035552392
+b1,Float32,fast potrf L 200,0.010855107
+b1,Float32,fast total,0.5727830030000001
+c1,Float64,image bytes,684567152
+c1,Float64,load,0.95749266
+c1,Float64,fast gemm N N 100x100x100,0.017136684
+c1,Float64,fast gemm N N 8x8x256,3.4182e-5
+c1,Float64,fast gemm N N 24x14x64,6.3e-6
+c1,Float64,fast gemm T N 100x100x100,9.031e-5
+c1,Float64,fast gemm T N 24x24x24,9.584e-6
+c1,Float64,fast gemm T N 256x8x8,1.2817e-5
+c1,Float64,fast gemm N T 100x100x100,7.0707e-5
+c1,Float64,fast gemm T T 100x100x100,6.6135e-5
+c1,Float64,fast gemm N N 300x300x300,0.001421473
+c1,Float64,fast gemm N N 16x20x64 on views,0.226886722
+c1,Float64,fast gemm T N 128x128x128 on views,0.000142755
+c1,Float64,fast rank-k L N 100x100,0.007155973
+c1,Float64,fast rank-k U T 100x100,0.006907155
+c1,Float64,fast rank-k L N 200x200,0.007043809
+c1,Float64,fast rank-2k L N 100x100,0.008150367
+c1,Float64,fast gemmt L N N 100x100,0.008290137
+c1,Float64,fast symmetric L L 100x100,0.008133809
+c1,Float64,fast trsm L L N 200x200,0.006494632
+c1,Float64,fast trsm R U T 100x200,0.007885647
+c1,Float64,fast potrf L 200,0.010776908
+c1,Float64,fast total,0.31671610599999994
+c1,Float32,image bytes,684567152
+c1,Float32,load,0.956542634
+c1,Float32,fast gemm N N 100x100x100,0.038385346
+c1,Float32,fast gemm N N 8x8x256,9.177e-6
+c1,Float32,fast gemm N N 24x14x64,3.207e-6
+c1,Float32,fast gemm T N 100x100x100,7.2883e-5
+c1,Float32,fast gemm T N 24x24x24,8.195e-6
+c1,Float32,fast gemm T N 256x8x8,1.2021e-5
+c1,Float32,fast gemm N T 100x100x100,3.3648e-5
+c1,Float32,fast gemm T T 100x100x100,3.4226e-5
+c1,Float32,fast gemm N N 300x300x300,0.00071036
+c1,Float32,fast gemm N N 16x20x64 on views,0.232873834
+c1,Float32,fast gemm T N 128x128x128 on views,8.5456e-5
+c1,Float32,fast rank-k L N 100x100,0.044039288
+c1,Float32,fast rank-k U T 100x100,0.007057184
+c1,Float32,fast rank-k L N 200x200,0.006955457
+c1,Float32,fast rank-2k L N 100x100,0.041619584
+c1,Float32,fast gemmt L N N 100x100,0.056404575
+c1,Float32,fast symmetric L L 100x100,0.040427795
+c1,Float32,fast trsm L L N 200x200,0.066945292
+c1,Float32,fast trsm R U T 100x200,0.035488339
+c1,Float32,fast potrf L 200,0.010718207
+c1,Float32,fast total,0.5818840740000001
+b2,Float64,image bytes,684143928
+b2,Float64,load,0.972131126
+b2,Float64,fast gemm N N 100x100x100,0.017081002
+b2,Float64,fast gemm N N 8x8x256,1.7282e-5
+b2,Float64,fast gemm N N 24x14x64,5.617e-6
+b2,Float64,fast gemm T N 100x100x100,8.0942e-5
+b2,Float64,fast gemm T N 24x24x24,8.658e-6
+b2,Float64,fast gemm T N 256x8x8,9.387e-6
+b2,Float64,fast gemm N T 100x100x100,7.4175e-5
+b2,Float64,fast gemm T T 100x100x100,6.8125e-5
+b2,Float64,fast gemm N N 300x300x300,0.001581448
+b2,Float64,fast gemm N N 16x20x64 on views,0.226500578
+b2,Float64,fast gemm T N 128x128x128 on views,0.000158663
+b2,Float64,fast rank-k L N 100x100,0.007182605
+b2,Float64,fast rank-k U T 100x100,0.006948087
+b2,Float64,fast rank-k L N 200x200,0.007084841
+b2,Float64,fast rank-2k L N 100x100,0.008170161
+b2,Float64,fast gemmt L N N 100x100,0.008294478
+b2,Float64,fast symmetric L L 100x100,0.008081533
+b2,Float64,fast trsm L L N 200x200,0.006482347
+b2,Float64,fast trsm R U T 100x200,0.007781498
+b2,Float64,fast potrf L 200,0.010725229
+b2,Float64,fast total,0.316336656
+b2,Float32,image bytes,684143928
+b2,Float32,load,0.958674256
+b2,Float32,fast gemm N N 100x100x100,0.032773153
+b2,Float32,fast gemm N N 8x8x256,1.0215e-5
+b2,Float32,fast gemm N N 24x14x64,3.286e-6
+b2,Float32,fast gemm T N 100x100x100,6.68e-5
+b2,Float32,fast gemm T N 24x24x24,6.944e-6
+b2,Float32,fast gemm T N 256x8x8,8.533e-6
+b2,Float32,fast gemm N T 100x100x100,3.706e-5
+b2,Float32,fast gemm T T 100x100x100,3.349e-5
+b2,Float32,fast gemm N N 300x300x300,0.000660252
+b2,Float32,fast gemm N N 16x20x64 on views,0.228950375
+b2,Float32,fast gemm T N 128x128x128 on views,8.1211e-5
+b2,Float32,fast rank-k L N 100x100,0.044280676
+b2,Float32,fast rank-k U T 100x100,0.00707368
+b2,Float32,fast rank-k L N 200x200,0.006967712
+b2,Float32,fast rank-2k L N 100x100,0.04122778
+b2,Float32,fast gemmt L N N 100x100,0.08001796
+b2,Float32,fast symmetric L L 100x100,0.039098996
+b2,Float32,fast trsm L L N 200x200,0.043612996
+b2,Float32,fast trsm R U T 100x200,0.035458945
+b2,Float32,fast potrf L 200,0.010712377
+b2,Float32,fast total,0.5710824410000002
+c2,Float64,image bytes,684574640
+c2,Float64,load,0.972280541
+c2,Float64,fast gemm N N 100x100x100,0.017184177
+c2,Float64,fast gemm N N 8x8x256,1.7452e-5
+c2,Float64,fast gemm N N 24x14x64,5.536e-6
+c2,Float64,fast gemm T N 100x100x100,9.0907e-5
+c2,Float64,fast gemm T N 24x24x24,3.476e-6
+c2,Float64,fast gemm T N 256x8x8,2.0963e-5
+c2,Float64,fast gemm N T 100x100x100,7.4053e-5
+c2,Float64,fast gemm T T 100x100x100,6.5813e-5
+c2,Float64,fast gemm N N 300x300x300,0.001642058
+c2,Float64,fast gemm N N 16x20x64 on views,0.266491647
+c2,Float64,fast gemm T N 128x128x128 on views,0.000144762
+c2,Float64,fast rank-k L N 100x100,0.007227228
+c2,Float64,fast rank-k U T 100x100,0.006976277
+c2,Float64,fast rank-k L N 200x200,0.007092863
+c2,Float64,fast rank-2k L N 100x100,0.008158144
+c2,Float64,fast gemmt L N N 100x100,0.008331276
+c2,Float64,fast symmetric L L 100x100,0.008105629
+c2,Float64,fast trsm L L N 200x200,0.006371559
+c2,Float64,fast trsm R U T 100x200,0.007801113
+c2,Float64,fast potrf L 200,0.010532804
+c2,Float64,fast total,0.356337737
+c2,Float32,image bytes,684574640
+c2,Float32,load,0.971366831
+c2,Float32,fast gemm N N 100x100x100,0.033004326
+c2,Float32,fast gemm N N 8x8x256,9.504e-6
+c2,Float32,fast gemm N N 24x14x64,2.616e-6
+c2,Float32,fast gemm T N 100x100x100,8.33e-5
+c2,Float32,fast gemm T N 24x24x24,3.169e-6
+c2,Float32,fast gemm T N 256x8x8,1.4004e-5
+c2,Float32,fast gemm N T 100x100x100,4.076e-5
+c2,Float32,fast gemm T T 100x100x100,3.9369e-5
+c2,Float32,fast gemm N N 300x300x300,0.000675092
+c2,Float32,fast gemm N N 16x20x64 on views,0.229684939
+c2,Float32,fast gemm T N 128x128x128 on views,7.8538e-5
+c2,Float32,fast rank-k L N 100x100,0.044152836
+c2,Float32,fast rank-k U T 100x100,0.007005194
+c2,Float32,fast rank-k L N 200x200,0.006992612
+c2,Float32,fast rank-2k L N 100x100,0.041223416
+c2,Float32,fast gemmt L N N 100x100,0.056358402
+c2,Float32,fast symmetric L L 100x100,0.062977947
+c2,Float32,fast trsm L L N 200x200,0.043679999
+c2,Float32,fast trsm R U T 100x200,0.035439708
+c2,Float32,fast potrf L 200,0.010739681
+c2,Float32,fast total,0.572205412

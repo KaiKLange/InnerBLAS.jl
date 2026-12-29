@@ -1,0 +1,256 @@
+fixed-matrices,Float64,image bytes,679423184
+fixed-matrices,Float64,load,0.95104341
+fixed-matrices,Float64,fast left N 520x40,0.00713217
+fixed-matrices,Float64,fast left T 520x40,0.000423333
+fixed-matrices,Float64,fast left N 480x480,0.002276697
+fixed-matrices,Float64,fast left T 480x480,0.002330774
+fixed-matrices,Float64,fast left N 512x16,0.000308572
+fixed-matrices,Float64,fast left T 512x16,0.000295243
+fixed-matrices,Float64,fast right N 480x480,0.008493215
+fixed-matrices,Float64,fast right T 480x480,0.00210962
+fixed-matrices,Float64,fast right T 40x520,0.000438123
+fixed-matrices,Float64,fast left N 480x480 on matrices,0.012065886
+fixed-matrices,Float64,fast potrs L 512x16,0.156435843
+fixed-matrices,Float64,fast potrs U 480x480,0.013421576
+fixed-matrices,Float64,fast getrs N 512x16,0.015459765
+fixed-matrices,Float64,fast getrs T 480x480,0.018859633
+fixed-matrices,Float64,fast total,0.24005044999999997
+fixed-matrices,Float64,fast avx512 left N 520x40,42.787306249
+fixed-matrices,Float64,fast avx512 left T 520x40,0.000403675
+fixed-matrices,Float64,fast avx512 left N 480x480,0.001931709
+fixed-matrices,Float64,fast avx512 left T 480x480,0.002051005
+fixed-matrices,Float64,fast avx512 left N 512x16,0.000441095
+fixed-matrices,Float64,fast avx512 left T 512x16,0.00018085
+fixed-matrices,Float64,fast avx512 right N 480x480,0.008906796
+fixed-matrices,Float64,fast avx512 right T 480x480,0.001673584
+fixed-matrices,Float64,fast avx512 right T 40x520,0.00049174
+fixed-matrices,Float64,fast avx512 left N 480x480 on matrices,0.012100119
+fixed-matrices,Float64,fast avx512 potrs L 512x16,0.13494698
+fixed-matrices,Float64,fast avx512 potrs U 480x480,0.108474335
+fixed-matrices,Float64,fast avx512 getrs N 512x16,0.120933531
+fixed-matrices,Float64,fast avx512 getrs T 480x480,0.018509213
+fixed-matrices,Float64,fast avx512 total,43.198350880999996
+fixed-matrices,Float32,image bytes,679423184
+fixed-matrices,Float32,load,0.953620974
+fixed-matrices,Float32,fast left N 520x40,0.063950347
+fixed-matrices,Float32,fast left T 520x40,0.000259653
+fixed-matrices,Float32,fast left N 480x480,0.001118608
+fixed-matrices,Float32,fast left T 480x480,0.001163235
+fixed-matrices,Float32,fast left N 512x16,0.000188291
+fixed-matrices,Float32,fast left T 512x16,0.000182231
+fixed-matrices,Float32,fast right N 480x480,0.007242489
+fixed-matrices,Float32,fast right T 480x480,0.00105278
+fixed-matrices,Float32,fast right T 40x520,0.000205615
+fixed-matrices,Float32,fast left N 480x480 on matrices,0.009871784
+fixed-matrices,Float32,fast potrs L 512x16,0.046511571
+fixed-matrices,Float32,fast potrs U 480x480,0.010627164
+fixed-matrices,Float32,fast getrs N 512x16,0.014616851
+fixed-matrices,Float32,fast getrs T 480x480,0.016260996
+fixed-matrices,Float32,fast total,0.173251615
+fixed-matrices,Float32,fast avx512 left N 520x40,114.130279039
+fixed-matrices,Float32,fast avx512 left T 520x40,0.000248541
+fixed-matrices,Float32,fast avx512 left N 480x480,0.00089386
+fixed-matrices,Float32,fast avx512 left T 480x480,0.000974865
+fixed-matrices,Float32,fast avx512 left N 512x16,0.000216271
+fixed-matrices,Float32,fast avx512 left T 512x16,0.000132993
+fixed-matrices,Float32,fast avx512 right N 480x480,0.00825417
+fixed-matrices,Float32,fast avx512 right T 480x480,0.000810368
+fixed-matrices,Float32,fast avx512 right T 40x520,0.000131279
+fixed-matrices,Float32,fast avx512 left N 480x480 on matrices,0.009711053
+fixed-matrices,Float32,fast avx512 potrs L 512x16,0.137513776
+fixed-matrices,Float32,fast avx512 potrs U 480x480,0.1103384
+fixed-matrices,Float32,fast avx512 getrs N 512x16,0.117268408
+fixed-matrices,Float32,fast avx512 getrs T 480x480,0.015694823
+fixed-matrices,Float32,fast avx512 total,114.53246784600003
+fixed-matrices,ComplexF32,image bytes,679423184
+fixed-matrices,ComplexF32,load,0.971528051
+fixed-matrices,ComplexF32,fast left N 520x40,0.083513395
+fixed-matrices,ComplexF32,fast left C 520x40,0.000876197
+fixed-matrices,ComplexF32,fast left N 480x480,0.006953528
+fixed-matrices,ComplexF32,fast left T 480x480,0.007070776
+fixed-matrices,ComplexF32,fast left N 512x16,0.000504825
+fixed-matrices,ComplexF32,fast left C 512x16,0.000423235
+fixed-matrices,ComplexF32,fast right N 480x480,0.010743447
+fixed-matrices,ComplexF32,fast right T 480x480,0.004369701
+fixed-matrices,ComplexF32,fast right C 40x520,0.00074414
+fixed-matrices,ComplexF32,fast left N 480x480 on matrices,0.017066687
+fixed-matrices,ComplexF32,fast potrs L 512x16,0.047150545
+fixed-matrices,ComplexF32,fast potrs U 480x480,0.022713483
+fixed-matrices,ComplexF32,fast getrs N 512x16,0.016528562
+fixed-matrices,ComplexF32,fast getrs C 480x480,0.02819432
+fixed-matrices,ComplexF32,fast total,0.246852841
+fixed-matrices,ComplexF32,fast avx512 left N 520x40,114.805971371
+fixed-matrices,ComplexF32,fast avx512 left C 520x40,0.000581649
+fixed-matrices,ComplexF32,fast avx512 left N 480x480,0.003544886
+fixed-matrices,ComplexF32,fast avx512 left T 480x480,0.003704894
+fixed-matrices,ComplexF32,fast avx512 left N 512x16,0.000336134
+fixed-matrices,ComplexF32,fast avx512 left C 512x16,0.000326826
+fixed-matrices,ComplexF32,fast avx512 right N 480x480,0.010552201
+fixed-matrices,ComplexF32,fast avx512 right T 480x480,0.002967235
+fixed-matrices,ComplexF32,fast avx512 right C 40x520,0.000540027
+fixed-matrices,ComplexF32,fast avx512 left N 480x480 on matrices,0.012968449
+fixed-matrices,ComplexF32,fast avx512 potrs L 512x16,0.162347222
+fixed-matrices,ComplexF32,fast avx512 potrs U 480x480,0.144491929
+fixed-matrices,ComplexF32,fast avx512 getrs N 512x16,0.149150016
+fixed-matrices,ComplexF32,fast avx512 getrs C 480x480,0.020695094
+fixed-matrices,ComplexF32,fast avx512 total,115.31817793299997
+fixed-matrices,ComplexF64,image bytes,679423184
+fixed-matrices,ComplexF64,load,0.951296129
+fixed-matrices,ComplexF64,fast left N 520x40,0.0086633
+fixed-matrices,ComplexF64,fast left C 520x40,0.001433434
+fixed-matrices,ComplexF64,fast left N 480x480,0.012705908
+fixed-matrices,ComplexF64,fast left T 480x480,0.012520985
+fixed-matrices,ComplexF64,fast left N 512x16,0.000763078
+fixed-matrices,ComplexF64,fast left C 512x16,0.000789604
+fixed-matrices,ComplexF64,fast right N 480x480,0.014747751
+fixed-matrices,ComplexF64,fast right T 480x480,0.008786219
+fixed-matrices,ComplexF64,fast right C 40x520,0.001749733
+fixed-matrices,ComplexF64,fast left N 480x480 on matrices,0.024036872
+fixed-matrices,ComplexF64,fast potrs L 512x16,0.048011328
+fixed-matrices,ComplexF64,fast potrs U 480x480,0.033964033
+fixed-matrices,ComplexF64,fast getrs N 512x16,0.017060248
+fixed-matrices,ComplexF64,fast getrs C 480x480,0.040583693
+fixed-matrices,ComplexF64,fast total,0.225816186
+fixed-matrices,ComplexF64,fast avx512 left N 520x40,41.589094746
+fixed-matrices,ComplexF64,fast avx512 left C 520x40,0.000913703
+fixed-matrices,ComplexF64,fast avx512 left N 480x480,0.00651717
+fixed-matrices,ComplexF64,fast avx512 left T 480x480,0.006575207
+fixed-matrices,ComplexF64,fast avx512 left N 512x16,0.000537502
+fixed-matrices,ComplexF64,fast avx512 left C 512x16,0.000671317
+fixed-matrices,ComplexF64,fast avx512 right N 480x480,0.013480742
+fixed-matrices,ComplexF64,fast avx512 right T 480x480,0.005935915
+fixed-matrices,ComplexF64,fast avx512 right C 40x520,0.001342553
+fixed-matrices,ComplexF64,fast avx512 left N 480x480 on matrices,0.016584234
+fixed-matrices,ComplexF64,fast avx512 potrs L 512x16,0.162162684
+fixed-matrices,ComplexF64,fast avx512 potrs U 480x480,0.1443644
+fixed-matrices,ComplexF64,fast avx512 getrs N 512x16,0.154404572
+fixed-matrices,ComplexF64,fast avx512 getrs C 480x480,0.028063757
+fixed-matrices,ComplexF64,fast avx512 total,42.130648502
+fixed-matrices,Float64,image bytes,679423184
+fixed-matrices,Float64,load,0.945359665
+fixed-matrices,Float64,fast left N 520x40,0.006647997
+fixed-matrices,Float64,fast left T 520x40,0.000413323
+fixed-matrices,Float64,fast left N 480x480,0.002258161
+fixed-matrices,Float64,fast left T 480x480,0.002310293
+fixed-matrices,Float64,fast left N 512x16,0.000335171
+fixed-matrices,Float64,fast left T 512x16,0.000269317
+fixed-matrices,Float64,fast right N 480x480,0.008389588
+fixed-matrices,Float64,fast right T 480x480,0.002049491
+fixed-matrices,Float64,fast right T 40x520,0.000416412
+fixed-matrices,Float64,fast left N 480x480 on matrices,0.012097017
+fixed-matrices,Float64,fast potrs L 512x16,0.04583728
+fixed-matrices,Float64,fast potrs U 480x480,0.01342247
+fixed-matrices,Float64,fast getrs N 512x16,0.01556534
+fixed-matrices,Float64,fast getrs T 480x480,0.018930939
+fixed-matrices,Float64,fast total,0.128942799
+fixed-matrices,Float64,fast avx512 left N 520x40,42.284362265
+fixed-matrices,Float64,fast avx512 left T 520x40,0.000405528
+fixed-matrices,Float64,fast avx512 left N 480x480,0.001871193
+fixed-matrices,Float64,fast avx512 left T 480x480,0.001983799
+fixed-matrices,Float64,fast avx512 left N 512x16,0.000440689
+fixed-matrices,Float64,fast avx512 left T 512x16,0.000169215
+fixed-matrices,Float64,fast avx512 right N 480x480,0.008841882
+fixed-matrices,Float64,fast avx512 right T 480x480,0.001701112
+fixed-matrices,Float64,fast avx512 right T 40x520,0.000568176
+fixed-matrices,Float64,fast avx512 left N 480x480 on matrices,0.012409139
+fixed-matrices,Float64,fast avx512 potrs L 512x16,0.134922693
+fixed-matrices,Float64,fast avx512 potrs U 480x480,0.108467714
+fixed-matrices,Float64,fast avx512 getrs N 512x16,0.116828979
+fixed-matrices,Float64,fast avx512 getrs T 480x480,0.018349369
+fixed-matrices,Float64,fast avx512 total,42.691321753
+fixed-matrices,Float32,image bytes,679423184
+fixed-matrices,Float32,load,0.954149311
+fixed-matrices,Float32,fast left N 520x40,0.064544742
+fixed-matrices,Float32,fast left T 520x40,0.000259663
+fixed-matrices,Float32,fast left N 480x480,0.001126802
+fixed-matrices,Float32,fast left T 480x480,0.001157543
+fixed-matrices,Float32,fast left N 512x16,0.000198167
+fixed-matrices,Float32,fast left T 512x16,0.000192711
+fixed-matrices,Float32,fast right N 480x480,0.007244968
+fixed-matrices,Float32,fast right T 480x480,0.001030494
+fixed-matrices,Float32,fast right T 40x520,0.000211941
+fixed-matrices,Float32,fast left N 480x480 on matrices,0.009614968
+fixed-matrices,Float32,fast potrs L 512x16,0.046326359
+fixed-matrices,Float32,fast potrs U 480x480,0.010614869
+fixed-matrices,Float32,fast getrs N 512x16,0.014646854
+fixed-matrices,Float32,fast getrs T 480x480,0.016289395
+fixed-matrices,Float32,fast total,0.17345947600000003
+fixed-matrices,Float32,fast avx512 left N 520x40,114.933523545
+fixed-matrices,Float32,fast avx512 left T 520x40,0.000260419
+fixed-matrices,Float32,fast avx512 left N 480x480,0.000953466
+fixed-matrices,Float32,fast avx512 left T 480x480,0.001030111
+fixed-matrices,Float32,fast avx512 left N 512x16,0.000262229
+fixed-matrices,Float32,fast avx512 left T 512x16,0.000150419
+fixed-matrices,Float32,fast avx512 right N 480x480,0.008261025
+fixed-matrices,Float32,fast avx512 right T 480x480,0.000907932
+fixed-matrices,Float32,fast avx512 right T 40x520,0.000142828
+fixed-matrices,Float32,fast avx512 left N 480x480 on matrices,0.009750934
+fixed-matrices,Float32,fast avx512 potrs L 512x16,0.137085586
+fixed-matrices,Float32,fast avx512 potrs U 480x480,0.110473854
+fixed-matrices,Float32,fast avx512 getrs N 512x16,0.117502527
+fixed-matrices,Float32,fast avx512 getrs T 480x480,0.01584652
+fixed-matrices,Float32,fast avx512 total,115.33615139499999
+fixed-matrices,ComplexF32,image bytes,679423184
+fixed-matrices,ComplexF32,load,0.948667131
+fixed-matrices,ComplexF32,fast left N 520x40,0.086378697
+fixed-matrices,ComplexF32,fast left C 520x40,0.000915478
+fixed-matrices,ComplexF32,fast left N 480x480,0.007115154
+fixed-matrices,ComplexF32,fast left T 480x480,0.007017339
+fixed-matrices,ComplexF32,fast left N 512x16,0.000504641
+fixed-matrices,ComplexF32,fast left C 512x16,0.000423857
+fixed-matrices,ComplexF32,fast right N 480x480,0.01079798
+fixed-matrices,ComplexF32,fast right T 480x480,0.00440309
+fixed-matrices,ComplexF32,fast right C 40x520,0.000741888
+fixed-matrices,ComplexF32,fast left N 480x480 on matrices,0.017232425
+fixed-matrices,ComplexF32,fast potrs L 512x16,0.04785901
+fixed-matrices,ComplexF32,fast potrs U 480x480,0.129638279
+fixed-matrices,ComplexF32,fast getrs N 512x16,0.016111869
+fixed-matrices,ComplexF32,fast getrs C 480x480,0.027977387
+fixed-matrices,ComplexF32,fast total,0.357117094
+fixed-matrices,ComplexF32,fast avx512 left N 520x40,113.615609711
+fixed-matrices,ComplexF32,fast avx512 left C 520x40,0.000591713
+fixed-matrices,ComplexF32,fast avx512 left N 480x480,0.0036727
+fixed-matrices,ComplexF32,fast avx512 left T 480x480,0.003808487
+fixed-matrices,ComplexF32,fast avx512 left N 512x16,0.00034278
+fixed-matrices,ComplexF32,fast avx512 left C 512x16,0.00037732
+fixed-matrices,ComplexF32,fast avx512 right N 480x480,0.010862941
+fixed-matrices,ComplexF32,fast avx512 right T 480x480,0.003037646
+fixed-matrices,ComplexF32,fast avx512 right C 40x520,0.000582046
+fixed-matrices,ComplexF32,fast avx512 left N 480x480 on matrices,0.013095771
+fixed-matrices,ComplexF32,fast avx512 potrs L 512x16,0.162939609
+fixed-matrices,ComplexF32,fast avx512 potrs U 480x480,0.141732007
+fixed-matrices,ComplexF32,fast avx512 getrs N 512x16,0.15003724
+fixed-matrices,ComplexF32,fast avx512 getrs C 480x480,0.020478044
+fixed-matrices,ComplexF32,fast avx512 total,114.12716801500001
+fixed-matrices,ComplexF64,image bytes,679423184
+fixed-matrices,ComplexF64,load,0.966690906
+fixed-matrices,ComplexF64,fast left N 520x40,0.008725614
+fixed-matrices,ComplexF64,fast left C 520x40,0.001428666
+fixed-matrices,ComplexF64,fast left N 480x480,0.012646725
+fixed-matrices,ComplexF64,fast left T 480x480,0.012556639
+fixed-matrices,ComplexF64,fast left N 512x16,0.000786628
+fixed-matrices,ComplexF64,fast left C 512x16,0.00078252
+fixed-matrices,ComplexF64,fast right N 480x480,0.014862179
+fixed-matrices,ComplexF64,fast right T 480x480,0.008940473
+fixed-matrices,ComplexF64,fast right C 40x520,0.0018566
+fixed-matrices,ComplexF64,fast left N 480x480 on matrices,0.023336962
+fixed-matrices,ComplexF64,fast potrs L 512x16,0.048004526
+fixed-matrices,ComplexF64,fast potrs U 480x480,0.035684189
+fixed-matrices,ComplexF64,fast getrs N 512x16,0.017851306
+fixed-matrices,ComplexF64,fast getrs C 480x480,0.040754231
+fixed-matrices,ComplexF64,fast total,0.22821725800000003
+fixed-matrices,ComplexF64,fast avx512 left N 520x40,41.771613087
+fixed-matrices,ComplexF64,fast avx512 left C 520x40,0.000924009
+fixed-matrices,ComplexF64,fast avx512 left N 480x480,0.006583161
+fixed-matrices,ComplexF64,fast avx512 left T 480x480,0.006714618
+fixed-matrices,ComplexF64,fast avx512 left N 512x16,0.000552879
+fixed-matrices,ComplexF64,fast avx512 left C 512x16,0.000588267
+fixed-matrices,ComplexF64,fast avx512 right N 480x480,0.014479155
+fixed-matrices,ComplexF64,fast avx512 right T 480x480,0.00600297
+fixed-matrices,ComplexF64,fast avx512 right C 40x520,0.001360694
+fixed-matrices,ComplexF64,fast avx512 left N 480x480 on matrices,0.018732966
+fixed-matrices,ComplexF64,fast avx512 potrs L 512x16,0.165518145
+fixed-matrices,ComplexF64,fast avx512 potrs U 480x480,0.146812967
+fixed-matrices,ComplexF64,fast avx512 getrs N 512x16,0.153092239
+fixed-matrices,ComplexF64,fast avx512 getrs C 480x480,0.029201144
+fixed-matrices,ComplexF64,fast avx512 total,42.32217630099999

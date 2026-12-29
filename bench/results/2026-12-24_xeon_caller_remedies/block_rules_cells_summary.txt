@@ -1,0 +1,51 @@
+build cell_trmm512_before: 4 cells, 6 processes
+build cell_trmm512_after: 4 cells, 6 processes
+cells: 4; cells with another digest or workspace than cell_trmm512_before: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 1 | 0.995 | 0.995 | 0.995 | 0 |
+| after / before, trees | fast | 8 | 1 | 0.981 | 0.981 | 0.981 | 0 |
+| after / before, trees | fast avx512 | 1 | 1 | 0.993 | 0.993 | 0.993 | 0 |
+| after / before, trees | fast avx512 | 8 | 1 | 0.975 | 0.975 | 0.975 | 1 |
+| cell_trmm512_after / cell_trmm512_before | fast | 1 | 1 | 0.995 | 0.995 | 0.995 | 0 |
+| cell_trmm512_after / cell_trmm512_before | fast | 8 | 1 | 0.981 | 0.981 | 0.981 | 0 |
+| cell_trmm512_after / cell_trmm512_before | fast avx512 | 1 | 1 | 0.993 | 0.993 | 0.993 | 0 |
+| cell_trmm512_after / cell_trmm512_before | fast avx512 | 8 | 1 | 0.975 | 0.975 | 0.975 | 1 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+  0.975  0.975    11217.75   trmm ComplexF64 512 LLNN fast avx512 8
+build cell_trmm256_before: 4 cells, 6 processes
+build cell_trmm256_after: 4 cells, 6 processes
+cells: 4; cells with another digest or workspace than cell_trmm256_before: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 1 | 1.000 | 1.000 | 1.000 | 0 |
+| after / before, trees | fast | 8 | 1 | 0.995 | 0.995 | 0.995 | 0 |
+| after / before, trees | fast avx512 | 1 | 1 | 0.999 | 0.999 | 0.999 | 0 |
+| after / before, trees | fast avx512 | 8 | 1 | 0.997 | 0.997 | 0.997 | 0 |
+| cell_trmm256_after / cell_trmm256_before | fast | 1 | 1 | 1.000 | 1.000 | 1.000 | 0 |
+| cell_trmm256_after / cell_trmm256_before | fast | 8 | 1 | 0.995 | 0.995 | 0.995 | 0 |
+| cell_trmm256_after / cell_trmm256_before | fast avx512 | 1 | 1 | 0.999 | 0.999 | 0.999 | 0 |
+| cell_trmm256_after / cell_trmm256_before | fast avx512 | 8 | 1 | 0.997 | 0.997 | 0.997 | 0 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+build cell_hemm64_before: 4 cells, 6 processes
+build cell_hemm64_after: 4 cells, 6 processes
+cells: 4; cells with another digest or workspace than cell_hemm64_before: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 1 | 0.999 | 0.999 | 0.999 | 0 |
+| after / before, trees | fast | 8 | 1 | 1.004 | 1.004 | 1.004 | 0 |
+| after / before, trees | fast avx512 | 1 | 1 | 0.978 | 0.978 | 0.978 | 1 |
+| after / before, trees | fast avx512 | 8 | 1 | 0.973 | 0.973 | 0.973 | 1 |
+| cell_hemm64_after / cell_hemm64_before | fast | 1 | 1 | 0.999 | 0.999 | 0.999 | 0 |
+| cell_hemm64_after / cell_hemm64_before | fast | 8 | 1 | 1.004 | 1.004 | 1.004 | 0 |
+| cell_hemm64_after / cell_hemm64_before | fast avx512 | 1 | 1 | 0.978 | 0.978 | 0.978 | 1 |
+| cell_hemm64_after / cell_hemm64_before | fast avx512 | 8 | 1 | 0.973 | 0.973 | 0.973 | 1 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+  0.978  0.978       24.55   hemm ComplexF64 64 RU fast avx512 1
+  0.973  0.973       26.20   hemm ComplexF64 64 RU fast avx512 8

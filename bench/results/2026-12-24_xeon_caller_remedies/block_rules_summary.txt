@@ -1,0 +1,92 @@
+build before: 400 cells, 4 processes
+build before_pad5: 400 cells, 2 processes
+build after: 400 cells, 4 processes
+build after_pad5: 400 cells, 2 processes
+cells: 400; cells with another digest or workspace than before: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 100 | 1.002 | 0.946 | 1.099 | 29 |
+| after / before, trees | fast | 8 | 100 | 1.000 | 0.979 | 1.021 | 2 |
+| after / before, trees | fast avx512 | 1 | 100 | 1.000 | 0.916 | 1.059 | 10 |
+| after / before, trees | fast avx512 | 8 | 100 | 0.999 | 0.964 | 1.023 | 4 |
+| after / before | fast | 1 | 100 | 1.005 | 0.929 | 1.108 | 20 |
+| after / before | fast | 8 | 100 | 1.002 | 0.964 | 1.037 | 6 |
+| after / before | fast avx512 | 1 | 100 | 0.998 | 0.908 | 1.099 | 19 |
+| after / before | fast avx512 | 8 | 100 | 0.999 | 0.964 | 1.026 | 8 |
+| after_pad5 / before_pad5 | fast | 1 | 100 | 0.999 | 0.903 | 1.100 | 31 |
+| after_pad5 / before_pad5 | fast | 8 | 100 | 0.999 | 0.935 | 1.032 | 2 |
+| after_pad5 / before_pad5 | fast avx512 | 1 | 100 | 1.002 | 0.887 | 1.115 | 21 |
+| after_pad5 / before_pad5 | fast avx512 | 8 | 100 | 1.000 | 0.963 | 1.022 | 7 |
+| before_pad5 / before, one tree | fast | 1 | 100 | 1.017 | 0.923 | 1.170 | 26 |
+| before_pad5 / before, one tree | fast | 8 | 100 | 1.004 | 0.962 | 1.083 | 4 |
+| before_pad5 / before, one tree | fast avx512 | 1 | 100 | 1.003 | 0.911 | 1.100 | 17 |
+| before_pad5 / before, one tree | fast avx512 | 8 | 100 | 1.004 | 0.979 | 1.045 | 9 |
+| after_pad5 / after, one tree | fast | 1 | 100 | 1.011 | 0.906 | 1.097 | 30 |
+| after_pad5 / after, one tree | fast | 8 | 100 | 1.002 | 0.967 | 1.030 | 4 |
+| after_pad5 / after, one tree | fast avx512 | 1 | 100 | 1.007 | 0.906 | 1.083 | 21 |
+| after_pad5 / after, one tree | fast avx512 | 8 | 100 | 1.005 | 0.973 | 1.029 | 5 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+  0.956  0.995 0.918      215.98   gemmt ComplexF64 128 LNT fast 1
+  0.979  1.029 0.931    12838.72   gemmt ComplexF64 512 LNT fast 1
+  1.044  1.005 1.085       28.09   gemmt ComplexF64 64 LNT fast 1
+  1.036  0.982 1.093        7.57   gemmt Float64 64 LNT fast 1
+  1.021  1.009 1.032        8.26   gemmt Float64 64 LNT fast 8
+  1.031  1.030 1.032    18643.64   hemm ComplexF64 480 LL fast 1
+  1.039  0.992 1.089    23109.77   hemm ComplexF64 512 RU fast 1
+  0.978  0.974 0.981       24.77   hemm ComplexF64 64 LL fast avx512 1
+  0.979  0.982 0.976       26.29   hemm ComplexF64 64 LL fast avx512 8
+  1.085  1.085 1.085       45.93   hemm ComplexF64 64 RU fast 1
+  1.038  1.001 1.075      197.24   herk ComplexF64 128 LN fast 1
+  0.946  0.989 0.905      207.98   herk ComplexF64 128 UC fast 1
+  1.054  1.076 1.032     1579.39   herk ComplexF64 256 LN fast 1
+  0.962  1.000 0.926    10321.31   herk ComplexF64 480 LN fast 1
+  1.036  1.006 1.066     9861.95   herk ComplexF64 480 UC fast 1
+  0.959  0.988 0.930    12608.33   herk ComplexF64 512 LN fast 1
+  0.971  1.000 0.943       29.23   herk ComplexF64 64 LN fast 1
+  1.023  1.052 0.995       28.54   herk ComplexF64 64 UC fast 1
+  1.022  1.034 1.009       43.92   symm Float64 128 LL fast avx512 1
+  1.022  1.044 0.999       10.67   symm Float64 64 RU fast 1
+  1.033  0.998 1.069    20226.83   syr2k ComplexF64 480 LN fast 1
+  0.963  0.995 0.933       58.32   syr2k ComplexF64 64 LN fast 1
+  0.963  0.979 0.948     1150.36   trmm ComplexF64 256 RLNN fast 1
+  0.972  0.971 0.973     1343.80   trmm ComplexF64 256 RLNN fast avx512 8
+  1.042  1.078 1.007     1163.25   trmm ComplexF64 256 RUTN fast 1
+  0.979  1.025 0.935     1442.14   trmm ComplexF64 256 RUTN fast 8
+  0.964  0.964 0.963     1451.38   trmm ComplexF64 256 RUTN fast avx512 8
+  1.042  1.000 1.085     6723.55   trmm ComplexF64 480 LLNN fast 1
+  1.059  1.006 1.115     6807.27   trmm ComplexF64 480 LLNN fast avx512 1
+  0.962  1.024 0.903     9278.58   trmm ComplexF64 480 RLNN fast 1
+  1.099  1.099 1.100     8281.77   trmm ComplexF64 512 LLNN fast 1
+  0.951  0.908 0.996     8759.46   trmm ComplexF64 512 LLNN fast avx512 1
+  0.977  0.981 0.973     9912.78   trmm ComplexF64 512 LLTN fast avx512 1
+  1.023  1.024 1.022    15908.71   trmm ComplexF64 512 LLTN fast avx512 8
+  1.054  1.108 1.002    10783.19   trmm ComplexF64 512 RLNN fast 1
+  0.950  0.995 0.907       25.16   trmm Float64 128 RLNN fast 1
+  0.953  1.000 0.908       25.23   trmm Float64 128 RLNN fast avx512 1
+  1.046  1.088 1.005      197.46   trmm Float64 256 RLNN fast 1
+  1.051  1.099 1.004      196.60   trmm Float64 256 RLNN fast avx512 1
+  0.977  0.934 1.022      245.57   trmm Float64 256 RUTN fast 1
+  1.029  1.057 1.001      242.70   trmm Float64 256 RUTN fast avx512 1
+  0.952  0.929 0.977     1674.75   trmm Float64 480 RLNN fast 1
+  0.916  0.945 0.887     1830.37   trmm Float64 480 RLNN fast avx512 1
+  0.967  0.962 0.972        3.69   trmm Float64 64 RUTN fast 1
+  0.972  0.966 0.978        3.78   trmm Float64 64 RUTN fast avx512 1
+
+| quantity | before | before_pad5 | after | after_pad5 |
+|:--|--:|--:|--:|--:|
+| image bytes | 676888656 | 678995216 | 676318824 | 678381304 |
+| load (s) | 0.9306 | 0.9403 | 0.9343 | 0.9599 |
+| syrk fast first call (s) | 0.00412 | 0.004147 | 0.004164 | 0.004189 |
+| syrk fast second call (s) | 0.0003447 | 0.0003524 | 0.0003488 | 0.0003387 |
+| symm fast first call (s) | 0.003813 | 0.003863 | 0.003829 | 0.003858 |
+| symm fast second call (s) | 0.0005353 | 0.0005365 | 0.0005416 | 0.0005347 |
+| trmm fast first call (s) | 0.005861 | 0.00586 | 0.005848 | 0.005856 |
+| trmm fast second call (s) | 0.0003558 | 0.0003672 | 0.0003565 | 0.000358 |
+| syrk fast avx512 first call (s) | 2.403 | 2.415 | 2.445 | 2.452 |
+| syrk fast avx512 second call (s) | 0.000291 | 0.0003046 | 0.0002932 | 0.000303 |
+| symm fast avx512 first call (s) | 39.63 | 39.73 | 39.7 | 39.59 |
+| symm fast avx512 second call (s) | 0.0004591 | 0.0004684 | 0.0004559 | 0.0004605 |
+| trmm fast avx512 first call (s) | 12.83 | 13.33 | 12.93 | 13.32 |
+| trmm fast avx512 second call (s) | 0.0002583 | 0.0002587 | 0.0002642 | 0.0002609 |

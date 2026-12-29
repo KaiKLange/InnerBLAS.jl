@@ -1,0 +1,8 @@
+# 2026-12-24T20:37:36+01:00 kb_fit_before_Float64_more_p1  20:37:36 up 100 days,  2:58,  2 users,  load average: 3.45, 2.71, 3.05
+# other work: 
+# Float32: profile unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 16}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 4}(row_span=262144, column_span=1048576)
+# Float64: profile unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576)
+# ComplexF32: profile unpacked InnerBLAS.Unpacked{16, 2, 6, 1, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 2, 6, 1, 2}(row_span=262144, column_span=1048576)
+# ComplexF64: profile unpacked InnerBLAS.Unpacked{8, 2, 6, 1, 4}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 2, 6, 1, 4}(row_span=262144, column_span=1048576)
+# outputs equal to those of Reference(): 24
+# 2026-12-24T20:38:17+01:00 end

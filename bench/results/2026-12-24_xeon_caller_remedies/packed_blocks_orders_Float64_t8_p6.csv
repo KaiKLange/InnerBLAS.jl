@@ -1,0 +1,1121 @@
+mode,process,type,family,kernel,flags,m,n,k,variant,callers,pass,slowest,least,batch,allocated,bytes,equal,digest
+orders,6,Float64,triangle,syrk,LN,480,480,480,base,1,1,1.456903e-03,1.456903e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,rule,1,1,1.471135e-03,1.471135e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mc-only,1,1,1.487500e-03,1.487500e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128,1,1,1.438604e-03,1.438604e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128 mc-only,1,1,1.485419e-03,1.485419e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,literal,1,1,1.426962e-03,1.426962e-03,1,false,647294,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mkl,1,1,1.276740e-03,1.276740e-03,1,false,0,,cea24e4bbe138edf
+orders,6,Float64,triangle,syrk,LN,480,480,480,mkl,1,2,1.274767e-03,1.274767e-03,1,false,0,,cea24e4bbe138edf
+orders,6,Float64,triangle,syrk,LN,480,480,480,literal,1,2,1.466606e-03,1.466606e-03,1,false,647294,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128 mc-only,1,2,1.482570e-03,1.482570e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128,1,2,1.437051e-03,1.437051e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mc-only,1,2,1.482356e-03,1.482356e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,rule,1,2,1.468994e-03,1.468994e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,base,1,2,1.504725e-03,1.504725e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,base,8,1,2.484931e-03,2.344600e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,rule,8,1,2.129444e-03,2.020030e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mc-only,8,1,2.384775e-03,2.326748e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128,8,1,2.095822e-03,1.976271e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128 mc-only,8,1,2.356164e-03,2.282180e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,literal,8,1,2.126361e-03,1.945878e-03,1,false,647294,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mkl,8,1,2.020211e-03,1.890388e-03,1,false,0,,cea24e4bbe138edf
+orders,6,Float64,triangle,syrk,LN,480,480,480,mkl,8,2,2.022804e-03,1.872394e-03,1,false,0,,cea24e4bbe138edf
+orders,6,Float64,triangle,syrk,LN,480,480,480,literal,8,2,2.137038e-03,2.029229e-03,1,false,647294,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128 mc-only,8,2,2.336456e-03,2.264208e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,a128,8,2,2.084862e-03,1.968733e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,mc-only,8,2,2.399734e-03,2.220695e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,rule,8,2,2.115330e-03,2.028369e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,LN,480,480,480,base,8,2,2.513105e-03,2.388448e-03,1,false,1376382,1,756da4ea1891714c
+orders,6,Float64,triangle,syrk,UN,480,480,480,base,1,1,1.452460e-03,1.452460e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,rule,1,1,1.498169e-03,1.498169e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mc-only,1,1,1.479529e-03,1.479529e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128,1,1,1.464184e-03,1.464184e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128 mc-only,1,1,1.496330e-03,1.496330e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,literal,1,1,1.459900e-03,1.459900e-03,1,false,647294,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mkl,1,1,1.325633e-03,1.325633e-03,1,false,0,,58f8a4d1a55a6c30
+orders,6,Float64,triangle,syrk,UN,480,480,480,mkl,1,2,1.326367e-03,1.326367e-03,1,false,0,,58f8a4d1a55a6c30
+orders,6,Float64,triangle,syrk,UN,480,480,480,literal,1,2,1.467610e-03,1.467610e-03,1,false,647294,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128 mc-only,1,2,1.491222e-03,1.491222e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128,1,2,1.471579e-03,1.471579e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mc-only,1,2,1.484825e-03,1.484825e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,rule,1,2,1.480603e-03,1.480603e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,base,1,2,1.483406e-03,1.483406e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,base,8,1,2.562714e-03,2.440664e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,rule,8,1,2.176399e-03,1.877773e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mc-only,8,1,2.427618e-03,2.368926e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128,8,1,2.155634e-03,2.077979e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128 mc-only,8,1,2.366862e-03,2.326333e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,literal,8,1,2.185279e-03,1.909201e-03,1,false,647294,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mkl,8,1,2.088678e-03,1.998011e-03,1,false,0,,58f8a4d1a55a6c30
+orders,6,Float64,triangle,syrk,UN,480,480,480,mkl,8,2,2.091943e-03,1.852899e-03,1,false,0,,58f8a4d1a55a6c30
+orders,6,Float64,triangle,syrk,UN,480,480,480,literal,8,2,2.153047e-03,2.056149e-03,1,false,647294,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128 mc-only,8,2,2.413145e-03,2.327687e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,a128,8,2,2.155133e-03,2.094363e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,mc-only,8,2,2.461198e-03,2.399296e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,rule,8,2,2.172899e-03,2.091174e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,UN,480,480,480,base,8,2,2.573922e-03,2.507794e-03,1,false,1376382,1,cfe9c12ced0b71c3
+orders,6,Float64,triangle,syrk,LT,480,480,480,base,1,1,1.473556e-03,1.473556e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,rule,1,1,1.495283e-03,1.495283e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mc-only,1,1,1.471924e-03,1.471924e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128,1,1,1.458600e-03,1.458600e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128 mc-only,1,1,1.478209e-03,1.478209e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,literal,1,1,1.486215e-03,1.486215e-03,1,false,647294,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mkl,1,1,1.308646e-03,1.308646e-03,1,false,0,,fe94a2a932c4ca9a
+orders,6,Float64,triangle,syrk,LT,480,480,480,mkl,1,2,1.308074e-03,1.308074e-03,1,false,0,,fe94a2a932c4ca9a
+orders,6,Float64,triangle,syrk,LT,480,480,480,literal,1,2,1.478370e-03,1.478370e-03,1,false,647294,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128 mc-only,1,2,1.476268e-03,1.476268e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128,1,2,1.460222e-03,1.460222e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mc-only,1,2,1.440807e-03,1.440807e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,rule,1,2,1.461398e-03,1.461398e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,base,1,2,1.473546e-03,1.473546e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,base,8,1,2.507767e-03,2.415706e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,rule,8,1,2.066986e-03,1.969546e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mc-only,8,1,2.377823e-03,2.311626e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128,8,1,1.991239e-03,1.926433e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128 mc-only,8,1,2.337971e-03,2.287631e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,literal,8,1,2.050843e-03,1.967685e-03,1,false,647294,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mkl,8,1,1.990777e-03,1.850033e-03,1,false,0,,fe94a2a932c4ca9a
+orders,6,Float64,triangle,syrk,LT,480,480,480,mkl,8,2,2.003703e-03,1.824492e-03,1,false,0,,fe94a2a932c4ca9a
+orders,6,Float64,triangle,syrk,LT,480,480,480,literal,8,2,2.034718e-03,1.978933e-03,1,false,647294,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128 mc-only,8,2,2.327899e-03,2.262182e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,a128,8,2,2.005070e-03,1.879035e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,mc-only,8,2,2.400767e-03,2.332041e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,rule,8,2,2.064858e-03,1.953059e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,LT,480,480,480,base,8,2,2.501691e-03,2.408373e-03,1,false,1376382,1,ea2e2622559d17d4
+orders,6,Float64,triangle,syrk,UT,480,480,480,base,1,1,1.478514e-03,1.478514e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,rule,1,1,1.513151e-03,1.513151e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mc-only,1,1,1.446324e-03,1.446324e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128,1,1,1.479318e-03,1.479318e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128 mc-only,1,1,1.435702e-03,1.435702e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,literal,1,1,1.482652e-03,1.482652e-03,1,false,647294,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mkl,1,1,1.318186e-03,1.318186e-03,1,false,0,,7b21b0b8a86bf457
+orders,6,Float64,triangle,syrk,UT,480,480,480,mkl,1,2,1.318784e-03,1.318784e-03,1,false,0,,7b21b0b8a86bf457
+orders,6,Float64,triangle,syrk,UT,480,480,480,literal,1,2,1.478208e-03,1.478208e-03,1,false,647294,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128 mc-only,1,2,1.493375e-03,1.493375e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128,1,2,1.448984e-03,1.448984e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mc-only,1,2,1.431666e-03,1.431666e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,rule,1,2,1.453436e-03,1.453436e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,base,1,2,1.434417e-03,1.434417e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,base,8,1,2.556315e-03,2.303728e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,rule,8,1,2.126537e-03,1.965223e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mc-only,8,1,2.405693e-03,2.315847e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128,8,1,2.088608e-03,1.911354e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128 mc-only,8,1,2.387181e-03,2.321409e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,literal,8,1,2.074217e-03,1.959165e-03,1,false,647294,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mkl,8,1,2.151946e-03,1.992869e-03,1,false,0,,7b21b0b8a86bf457
+orders,6,Float64,triangle,syrk,UT,480,480,480,mkl,8,2,2.176499e-03,1.974559e-03,1,false,0,,7b21b0b8a86bf457
+orders,6,Float64,triangle,syrk,UT,480,480,480,literal,8,2,2.084104e-03,2.007127e-03,1,false,647294,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128 mc-only,8,2,2.364085e-03,2.276839e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,a128,8,2,2.093664e-03,1.985971e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,mc-only,8,2,2.385254e-03,2.170561e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,rule,8,2,2.162712e-03,2.054510e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,syrk,UT,480,480,480,base,8,2,2.538802e-03,2.433709e-03,1,false,1376382,1,8883ad9ab4f0a5ee
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,base,1,1,1.536516e-03,1.536516e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,rule,1,1,1.473336e-03,1.473336e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mc-only,1,1,1.482102e-03,1.482102e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128,1,1,1.487529e-03,1.487529e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128 mc-only,1,1,1.479611e-03,1.479611e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,literal,1,1,1.482111e-03,1.482111e-03,1,false,647294,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mkl,1,1,1.335212e-03,1.335212e-03,1,false,0,,e22f2e3495bccc23
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mkl,1,2,1.312359e-03,1.312359e-03,1,false,0,,e22f2e3495bccc23
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,literal,1,2,1.495956e-03,1.495956e-03,1,false,647294,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128 mc-only,1,2,1.487983e-03,1.487983e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128,1,2,1.473709e-03,1.473709e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mc-only,1,2,1.540663e-03,1.540663e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,rule,1,2,1.538434e-03,1.538434e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,base,1,2,1.566625e-03,1.566625e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,base,8,1,2.549442e-03,2.276079e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,rule,8,1,2.345766e-03,2.167950e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mc-only,8,1,2.443056e-03,2.216885e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128,8,1,2.312383e-03,2.232580e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128 mc-only,8,1,2.399652e-03,2.333243e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,literal,8,1,2.343088e-03,2.171894e-03,1,false,647294,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mkl,8,1,2.160507e-03,1.972988e-03,1,false,0,,e22f2e3495bccc23
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mkl,8,2,2.155342e-03,2.014971e-03,1,false,0,,e22f2e3495bccc23
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,literal,8,2,2.348844e-03,2.243260e-03,1,false,647294,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128 mc-only,8,2,2.390555e-03,2.239691e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,a128,8,2,2.314072e-03,2.144536e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,mc-only,8,2,2.437772e-03,2.285524e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,rule,8,2,2.351069e-03,2.172447e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,LNT,480,480,480,base,8,2,2.557091e-03,2.373488e-03,1,false,1376382,1,c9038e17bd152b49
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,base,1,1,1.486017e-03,1.486017e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,rule,1,1,1.481002e-03,1.481002e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mc-only,1,1,1.521707e-03,1.521707e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128,1,1,1.500997e-03,1.500997e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128 mc-only,1,1,1.484374e-03,1.484374e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,literal,1,1,1.510455e-03,1.510455e-03,1,false,647294,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mkl,1,1,1.369720e-03,1.369720e-03,1,false,0,,6b13e7e54d79ab6
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mkl,1,2,1.349637e-03,1.349637e-03,1,false,0,,6b13e7e54d79ab6
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,literal,1,2,1.507920e-03,1.507920e-03,1,false,647294,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128 mc-only,1,2,1.512079e-03,1.512079e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128,1,2,1.516325e-03,1.516325e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mc-only,1,2,1.477432e-03,1.477432e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,rule,1,2,1.539531e-03,1.539531e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,base,1,2,1.554957e-03,1.554957e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,base,8,1,2.601135e-03,2.359892e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,rule,8,1,2.319012e-03,2.238156e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mc-only,8,1,2.443082e-03,2.343103e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128,8,1,2.300423e-03,2.234774e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128 mc-only,8,1,2.415140e-03,2.311675e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,literal,8,1,2.300919e-03,2.115078e-03,1,false,647294,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mkl,8,1,2.280660e-03,2.229526e-03,1,false,0,,6b13e7e54d79ab6
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mkl,8,2,2.287770e-03,2.218537e-03,1,false,0,,6b13e7e54d79ab6
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,literal,8,2,2.319806e-03,2.241156e-03,1,false,647294,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128 mc-only,8,2,2.414849e-03,2.351385e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,a128,8,2,2.286583e-03,2.174439e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,mc-only,8,2,2.444908e-03,2.291844e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,rule,8,2,2.353013e-03,2.228844e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,UNT,480,480,480,base,8,2,2.563189e-03,2.198492e-03,1,false,1376382,1,957ccfcf2a266a18
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,base,1,1,1.454030e-03,1.454030e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,rule,1,1,1.469081e-03,1.469081e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mc-only,1,1,1.489291e-03,1.489291e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128,1,1,1.500353e-03,1.500353e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128 mc-only,1,1,1.441130e-03,1.441130e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,literal,1,1,1.472960e-03,1.472960e-03,1,false,647294,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mkl,1,1,1.331351e-03,1.331351e-03,1,false,0,,dbcb4880f4c9eb17
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mkl,1,2,1.332983e-03,1.332983e-03,1,false,0,,dbcb4880f4c9eb17
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,literal,1,2,1.472516e-03,1.472516e-03,1,false,647294,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128 mc-only,1,2,1.445318e-03,1.445318e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128,1,2,1.458422e-03,1.458422e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mc-only,1,2,1.447787e-03,1.447787e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,rule,1,2,1.467804e-03,1.467804e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,base,1,2,1.455990e-03,1.455990e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,base,8,1,2.528309e-03,2.286142e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,rule,8,1,2.207096e-03,2.068231e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mc-only,8,1,2.410731e-03,2.310376e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128,8,1,2.169069e-03,2.025609e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128 mc-only,8,1,2.352931e-03,2.150775e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,literal,8,1,2.164100e-03,2.038024e-03,1,false,647294,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mkl,8,1,2.079800e-03,1.971105e-03,1,false,0,,dbcb4880f4c9eb17
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mkl,8,2,2.086364e-03,1.852970e-03,1,false,0,,dbcb4880f4c9eb17
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,literal,8,2,2.177826e-03,1.967742e-03,1,false,647294,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128 mc-only,8,2,2.331574e-03,2.215986e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,a128,8,2,2.140842e-03,2.025359e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,mc-only,8,2,2.384162e-03,2.161788e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,rule,8,2,2.227940e-03,2.073785e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,gemmt,LTN,480,480,480,base,8,2,2.568315e-03,2.458582e-03,1,false,1376382,1,922eecfd8297c25c
+orders,6,Float64,triangle,syr2k,LN,480,480,480,base,1,1,2.936273e-03,2.936273e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,rule,1,1,2.898517e-03,2.898517e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mc-only,1,1,2.898577e-03,2.898577e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128,1,1,2.943324e-03,2.943324e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128 mc-only,1,1,2.890857e-03,2.890857e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,literal,1,1,2.909723e-03,2.909723e-03,1,false,647294,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mkl,1,1,2.560093e-03,2.560093e-03,1,false,0,,613d32d56e306a69
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mkl,1,2,2.511303e-03,2.511303e-03,1,false,0,,613d32d56e306a69
+orders,6,Float64,triangle,syr2k,LN,480,480,480,literal,1,2,3.008067e-03,3.008067e-03,1,false,647294,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128 mc-only,1,2,2.989390e-03,2.989390e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128,1,2,2.858439e-03,2.858439e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mc-only,1,2,2.891652e-03,2.891652e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,rule,1,2,2.978159e-03,2.978159e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,base,1,2,3.012766e-03,3.012766e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,base,8,1,4.824398e-03,4.393314e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,rule,8,1,4.519403e-03,4.355307e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mc-only,8,1,4.650173e-03,4.426891e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128,8,1,4.488314e-03,4.294900e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128 mc-only,8,1,4.575507e-03,4.200120e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,literal,8,1,4.561272e-03,4.404032e-03,1,false,647294,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mkl,8,1,4.073457e-03,3.756543e-03,1,false,0,,613d32d56e306a69
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mkl,8,2,4.037004e-03,3.942910e-03,1,false,0,,613d32d56e306a69
+orders,6,Float64,triangle,syr2k,LN,480,480,480,literal,8,2,4.540279e-03,4.348558e-03,1,false,647294,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128 mc-only,8,2,4.572090e-03,4.283555e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,a128,8,2,4.460071e-03,4.276301e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,mc-only,8,2,4.657795e-03,4.433968e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,rule,8,2,4.506530e-03,4.347299e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,LN,480,480,480,base,8,2,4.927300e-03,4.757195e-03,1,false,1376382,1,387e90630009931
+orders,6,Float64,triangle,syr2k,UN,480,480,480,base,1,1,3.036196e-03,3.036196e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,rule,1,1,3.001365e-03,3.001365e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mc-only,1,1,3.017660e-03,3.017660e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128,1,1,2.883409e-03,2.883409e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128 mc-only,1,1,3.008835e-03,3.008835e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,literal,1,1,2.897289e-03,2.897289e-03,1,false,647294,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mkl,1,1,2.629020e-03,2.629020e-03,1,false,0,,947aba0d35c2e83b
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mkl,1,2,2.636878e-03,2.636878e-03,1,false,0,,947aba0d35c2e83b
+orders,6,Float64,triangle,syr2k,UN,480,480,480,literal,1,2,2.948868e-03,2.948868e-03,1,false,647294,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128 mc-only,1,2,2.912000e-03,2.912000e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128,1,2,2.955423e-03,2.955423e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mc-only,1,2,2.999580e-03,2.999580e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,rule,1,2,2.995196e-03,2.995196e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,base,1,2,3.038919e-03,3.038919e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,base,8,1,4.974559e-03,4.752909e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,rule,8,1,4.548119e-03,4.123710e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mc-only,8,1,4.719849e-03,4.565926e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128,8,1,4.455252e-03,4.332081e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128 mc-only,8,1,4.631894e-03,4.241670e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,literal,8,1,4.504057e-03,4.289986e-03,1,false,647294,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mkl,8,1,4.235045e-03,4.085530e-03,1,false,0,,947aba0d35c2e83b
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mkl,8,2,4.305033e-03,4.203733e-03,1,false,0,,947aba0d35c2e83b
+orders,6,Float64,triangle,syr2k,UN,480,480,480,literal,8,2,4.509333e-03,4.357543e-03,1,false,647294,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128 mc-only,8,2,4.675560e-03,4.371079e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,a128,8,2,4.423618e-03,4.248842e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,mc-only,8,2,4.653465e-03,4.226599e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,rule,8,2,4.506811e-03,4.311196e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,UN,480,480,480,base,8,2,4.939230e-03,4.734517e-03,1,false,1376382,1,6b6a4b689e900987
+orders,6,Float64,triangle,syr2k,LT,480,480,480,base,1,1,2.889365e-03,2.889365e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,rule,1,1,2.924694e-03,2.924694e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mc-only,1,1,2.869242e-03,2.869242e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128,1,1,2.978702e-03,2.978702e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128 mc-only,1,1,2.977637e-03,2.977637e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,literal,1,1,2.921321e-03,2.921321e-03,1,false,647294,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mkl,1,1,2.609070e-03,2.609070e-03,1,false,0,,b5e57986cbc267a1
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mkl,1,2,2.604923e-03,2.604923e-03,1,false,0,,b5e57986cbc267a1
+orders,6,Float64,triangle,syr2k,LT,480,480,480,literal,1,2,2.926893e-03,2.926893e-03,1,false,647294,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128 mc-only,1,2,2.969426e-03,2.969426e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128,1,2,2.973634e-03,2.973634e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mc-only,1,2,2.872530e-03,2.872530e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,rule,1,2,3.006075e-03,3.006075e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,base,1,2,3.017172e-03,3.017172e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,base,8,1,4.751962e-03,4.421492e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,rule,8,1,4.214632e-03,3.846089e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mc-only,8,1,4.556693e-03,4.335604e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128,8,1,4.108153e-03,3.964876e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128 mc-only,8,1,4.516714e-03,4.343979e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,literal,8,1,4.202764e-03,3.998277e-03,1,false,647294,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mkl,8,1,3.916933e-03,3.595477e-03,1,false,0,,b5e57986cbc267a1
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mkl,8,2,3.894515e-03,3.529993e-03,1,false,0,,b5e57986cbc267a1
+orders,6,Float64,triangle,syr2k,LT,480,480,480,literal,8,2,4.226861e-03,4.037572e-03,1,false,647294,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128 mc-only,8,2,4.472426e-03,4.303660e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,a128,8,2,4.138223e-03,3.881241e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,mc-only,8,2,4.589571e-03,4.447354e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,rule,8,2,4.216725e-03,3.894876e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syr2k,LT,480,480,480,base,8,2,4.761484e-03,4.565632e-03,1,false,1376382,1,c6ffa985a546689a
+orders,6,Float64,triangle,syrk,LN,500,500,500,base,1,1,1.664215e-03,1.664215e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,rule,1,1,1.625255e-03,1.625255e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mc-only,1,1,1.656139e-03,1.656139e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128,1,1,1.668590e-03,1.668590e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128 mc-only,1,1,1.657772e-03,1.657772e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,literal,1,1,1.672926e-03,1.672926e-03,1,false,647294,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mkl,1,1,1.514316e-03,1.514316e-03,1,false,0,,38fe6fcbb95aaeeb
+orders,6,Float64,triangle,syrk,LN,500,500,500,mkl,1,2,1.513043e-03,1.513043e-03,1,false,0,,38fe6fcbb95aaeeb
+orders,6,Float64,triangle,syrk,LN,500,500,500,literal,1,2,1.672426e-03,1.672426e-03,1,false,647294,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128 mc-only,1,2,1.715556e-03,1.715556e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128,1,2,1.666245e-03,1.666245e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mc-only,1,2,1.724838e-03,1.724838e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,rule,1,2,1.676092e-03,1.676092e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,base,1,2,1.736434e-03,1.736434e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,base,8,1,2.892949e-03,2.764575e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,rule,8,1,2.457247e-03,2.359759e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mc-only,8,1,2.762956e-03,2.712632e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128,8,1,2.412585e-03,2.285948e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128 mc-only,8,1,2.774706e-03,2.544628e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,literal,8,1,2.418252e-03,2.169059e-03,1,false,647294,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mkl,8,1,2.400076e-03,2.345448e-03,1,false,0,,38fe6fcbb95aaeeb
+orders,6,Float64,triangle,syrk,LN,500,500,500,mkl,8,2,2.414517e-03,2.225252e-03,1,false,0,,38fe6fcbb95aaeeb
+orders,6,Float64,triangle,syrk,LN,500,500,500,literal,8,2,2.415056e-03,2.225181e-03,1,false,647294,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128 mc-only,8,2,2.764574e-03,2.585215e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,a128,8,2,2.431998e-03,2.358256e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,mc-only,8,2,2.789914e-03,2.438964e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,rule,8,2,2.477681e-03,2.226261e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,LN,500,500,500,base,8,2,2.922851e-03,2.642782e-03,1,false,1425534,1,8e16c690a881bf11
+orders,6,Float64,triangle,syrk,UN,500,500,500,base,1,1,1.728448e-03,1.728448e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,rule,1,1,1.667336e-03,1.667336e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mc-only,1,1,1.684656e-03,1.684656e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128,1,1,1.687982e-03,1.687982e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128 mc-only,1,1,1.707194e-03,1.707194e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,literal,1,1,1.652499e-03,1.652499e-03,1,false,647294,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mkl,1,1,1.488402e-03,1.488402e-03,1,false,0,,519eef2317d3e4de
+orders,6,Float64,triangle,syrk,UN,500,500,500,mkl,1,2,1.509818e-03,1.509818e-03,1,false,0,,519eef2317d3e4de
+orders,6,Float64,triangle,syrk,UN,500,500,500,literal,1,2,1.655811e-03,1.655811e-03,1,false,647294,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128 mc-only,1,2,1.654009e-03,1.654009e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128,1,2,1.695715e-03,1.695715e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mc-only,1,2,1.702934e-03,1.702934e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,rule,1,2,1.667836e-03,1.667836e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,base,1,2,1.712872e-03,1.712872e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,base,8,1,2.920561e-03,2.824450e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,rule,8,1,2.548144e-03,2.444197e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mc-only,8,1,2.795266e-03,2.391076e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128,8,1,2.492980e-03,2.339657e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128 mc-only,8,1,2.760255e-03,2.291407e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,literal,8,1,2.491494e-03,2.133401e-03,1,false,647294,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mkl,8,1,2.453153e-03,2.150190e-03,1,false,0,,519eef2317d3e4de
+orders,6,Float64,triangle,syrk,UN,500,500,500,mkl,8,2,2.486767e-03,2.166287e-03,1,false,0,,519eef2317d3e4de
+orders,6,Float64,triangle,syrk,UN,500,500,500,literal,8,2,2.505967e-03,2.146943e-03,1,false,647294,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128 mc-only,8,2,2.786722e-03,2.618005e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,a128,8,2,2.481940e-03,2.381815e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,mc-only,8,2,2.791569e-03,2.578462e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,rule,8,2,2.542332e-03,2.243244e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,UN,500,500,500,base,8,2,2.930279e-03,2.851992e-03,1,false,1425534,1,5d4375fb296c45d4
+orders,6,Float64,triangle,syrk,LT,500,500,500,base,1,1,1.707322e-03,1.707322e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,rule,1,1,1.628023e-03,1.628023e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mc-only,1,1,1.656297e-03,1.656297e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128,1,1,1.626809e-03,1.626809e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128 mc-only,1,1,1.648539e-03,1.648539e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,literal,1,1,1.677335e-03,1.677335e-03,1,false,647294,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mkl,1,1,1.523057e-03,1.523057e-03,1,false,0,,3be53e920b101e57
+orders,6,Float64,triangle,syrk,LT,500,500,500,mkl,1,2,1.522159e-03,1.522159e-03,1,false,0,,3be53e920b101e57
+orders,6,Float64,triangle,syrk,LT,500,500,500,literal,1,2,1.686768e-03,1.686768e-03,1,false,647294,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128 mc-only,1,2,1.672463e-03,1.672463e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128,1,2,1.682524e-03,1.682524e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mc-only,1,2,1.709074e-03,1.709074e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,rule,1,2,1.704676e-03,1.704676e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,base,1,2,1.740879e-03,1.740879e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,base,8,1,2.921291e-03,2.686606e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,rule,8,1,2.393308e-03,2.207519e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mc-only,8,1,2.792831e-03,2.629953e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128,8,1,2.330565e-03,2.117659e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128 mc-only,8,1,2.721247e-03,2.633470e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,literal,8,1,2.308061e-03,2.065697e-03,1,false,647294,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mkl,8,1,2.399057e-03,2.189213e-03,1,false,0,,3be53e920b101e57
+orders,6,Float64,triangle,syrk,LT,500,500,500,mkl,8,2,2.395098e-03,2.226675e-03,1,false,0,,3be53e920b101e57
+orders,6,Float64,triangle,syrk,LT,500,500,500,literal,8,2,2.314639e-03,2.205733e-03,1,false,647294,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128 mc-only,8,2,2.731041e-03,2.619420e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,a128,8,2,2.334598e-03,2.135986e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,mc-only,8,2,2.811515e-03,2.666455e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,rule,8,2,2.366312e-03,2.246202e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,LT,500,500,500,base,8,2,2.924669e-03,2.794679e-03,1,false,1425534,1,59b6f71a7d2a66a6
+orders,6,Float64,triangle,syrk,UT,500,500,500,base,1,1,1.643168e-03,1.643168e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,rule,1,1,1.666744e-03,1.666744e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mc-only,1,1,1.697198e-03,1.697198e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128,1,1,1.658447e-03,1.658447e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128 mc-only,1,1,1.642742e-03,1.642742e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,literal,1,1,1.662843e-03,1.662843e-03,1,false,647294,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mkl,1,1,1.535789e-03,1.535789e-03,1,false,0,,ddf4a6e30c9832aa
+orders,6,Float64,triangle,syrk,UT,500,500,500,mkl,1,2,1.506389e-03,1.506389e-03,1,false,0,,ddf4a6e30c9832aa
+orders,6,Float64,triangle,syrk,UT,500,500,500,literal,1,2,1.665569e-03,1.665569e-03,1,false,647294,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128 mc-only,1,2,1.643628e-03,1.643628e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128,1,2,1.710657e-03,1.710657e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mc-only,1,2,1.636682e-03,1.636682e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,rule,1,2,1.666374e-03,1.666374e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,base,1,2,1.646685e-03,1.646685e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,base,8,1,2.919781e-03,2.805723e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,rule,8,1,2.426413e-03,2.329434e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mc-only,8,1,2.797528e-03,2.662603e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128,8,1,2.436211e-03,2.334117e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128 mc-only,8,1,2.754520e-03,2.527773e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,literal,8,1,2.458008e-03,2.396288e-03,1,false,647294,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mkl,8,1,2.566082e-03,2.212838e-03,1,false,0,,ddf4a6e30c9832aa
+orders,6,Float64,triangle,syrk,UT,500,500,500,mkl,8,2,2.494671e-03,2.294864e-03,1,false,0,,ddf4a6e30c9832aa
+orders,6,Float64,triangle,syrk,UT,500,500,500,literal,8,2,2.422921e-03,2.302373e-03,1,false,647294,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128 mc-only,8,2,2.765589e-03,2.431341e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,a128,8,2,2.360203e-03,2.195153e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,mc-only,8,2,2.786393e-03,2.617808e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,rule,8,2,2.462752e-03,2.350432e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,syrk,UT,500,500,500,base,8,2,2.946288e-03,2.750885e-03,1,false,1425534,1,4039b42bde2fac38
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,base,1,1,1.778475e-03,1.778475e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,rule,1,1,1.685376e-03,1.685376e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mc-only,1,1,1.769001e-03,1.769001e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128,1,1,1.720934e-03,1.720934e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128 mc-only,1,1,1.761497e-03,1.761497e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,literal,1,1,1.735352e-03,1.735352e-03,1,false,647294,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mkl,1,1,1.541676e-03,1.541676e-03,1,false,0,,ae7de931d2c25615
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mkl,1,2,1.575899e-03,1.575899e-03,1,false,0,,ae7de931d2c25615
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,literal,1,2,1.742071e-03,1.742071e-03,1,false,647294,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128 mc-only,1,2,1.760273e-03,1.760273e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128,1,2,1.721960e-03,1.721960e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mc-only,1,2,1.756035e-03,1.756035e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,rule,1,2,1.724576e-03,1.724576e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,base,1,2,1.761145e-03,1.761145e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,base,8,1,2.973006e-03,2.669078e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,rule,8,1,2.676299e-03,2.490788e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mc-only,8,1,2.794170e-03,2.695094e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128,8,1,2.647279e-03,2.343240e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128 mc-only,8,1,2.813351e-03,2.630286e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,literal,8,1,2.657242e-03,2.553367e-03,1,false,647294,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mkl,8,1,2.552019e-03,2.456791e-03,1,false,0,,ae7de931d2c25615
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mkl,8,2,2.566509e-03,2.356313e-03,1,false,0,,ae7de931d2c25615
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,literal,8,2,2.657211e-03,2.493267e-03,1,false,647294,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128 mc-only,8,2,2.806275e-03,2.666972e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,a128,8,2,2.640663e-03,2.516876e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,mc-only,8,2,2.837340e-03,2.737795e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,rule,8,2,2.687693e-03,2.494719e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,LNT,500,500,500,base,8,2,2.959071e-03,2.703539e-03,1,false,1425534,1,95675677cec3a3ec
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,base,1,1,1.714271e-03,1.714271e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,rule,1,1,1.774198e-03,1.774198e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mc-only,1,1,1.696875e-03,1.696875e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128,1,1,1.707149e-03,1.707149e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128 mc-only,1,1,1.696926e-03,1.696926e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,literal,1,1,1.734879e-03,1.734879e-03,1,false,647294,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mkl,1,1,1.563374e-03,1.563374e-03,1,false,0,,59987f13cc92fe92
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mkl,1,2,1.548600e-03,1.548600e-03,1,false,0,,59987f13cc92fe92
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,literal,1,2,1.734118e-03,1.734118e-03,1,false,647294,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128 mc-only,1,2,1.754649e-03,1.754649e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128,1,2,1.751570e-03,1.751570e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mc-only,1,2,1.756975e-03,1.756975e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,rule,1,2,1.722062e-03,1.722062e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,base,1,2,1.710152e-03,1.710152e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,base,8,1,2.950388e-03,2.762841e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,rule,8,1,2.722314e-03,2.619210e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mc-only,8,1,2.815423e-03,2.705621e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128,8,1,2.642622e-03,2.553003e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128 mc-only,8,1,2.769415e-03,2.689010e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,literal,8,1,2.647257e-03,2.545774e-03,1,false,647294,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mkl,8,1,2.578612e-03,2.462738e-03,1,false,0,,59987f13cc92fe92
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mkl,8,2,2.628410e-03,2.499960e-03,1,false,0,,59987f13cc92fe92
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,literal,8,2,2.634633e-03,2.490317e-03,1,false,647294,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128 mc-only,8,2,2.770310e-03,2.590152e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,a128,8,2,2.633942e-03,2.542621e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,mc-only,8,2,2.828516e-03,2.564605e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,rule,8,2,2.700442e-03,2.440111e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,UNT,500,500,500,base,8,2,2.949124e-03,2.551368e-03,1,false,1425534,1,9f61531e88c91cdf
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,base,1,1,1.771040e-03,1.771040e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,rule,1,1,1.668932e-03,1.668932e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mc-only,1,1,1.745712e-03,1.745712e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128,1,1,1.664493e-03,1.664493e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128 mc-only,1,1,1.664738e-03,1.664738e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,literal,1,1,1.667774e-03,1.667774e-03,1,false,647294,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mkl,1,1,1.580908e-03,1.580908e-03,1,false,0,,efaa3199537222a4
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mkl,1,2,1.545663e-03,1.545663e-03,1,false,0,,efaa3199537222a4
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,literal,1,2,1.727817e-03,1.727817e-03,1,false,647294,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128 mc-only,1,2,1.736161e-03,1.736161e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128,1,2,1.663263e-03,1.663263e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mc-only,1,2,1.740470e-03,1.740470e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,rule,1,2,1.747386e-03,1.747386e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,base,1,2,1.764421e-03,1.764421e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,base,8,1,2.929808e-03,2.787250e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,rule,8,1,2.524382e-03,2.309814e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mc-only,8,1,2.829214e-03,2.583204e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128,8,1,2.490906e-03,2.351560e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128 mc-only,8,1,2.776160e-03,2.543663e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,literal,8,1,2.500712e-03,2.412213e-03,1,false,647294,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mkl,8,1,2.453630e-03,2.335994e-03,1,false,0,,efaa3199537222a4
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mkl,8,2,2.454653e-03,2.243643e-03,1,false,0,,efaa3199537222a4
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,literal,8,2,2.495327e-03,2.293308e-03,1,false,647294,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128 mc-only,8,2,2.762286e-03,2.609435e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,a128,8,2,2.485495e-03,2.286568e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,mc-only,8,2,2.780076e-03,2.652410e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,rule,8,2,2.570167e-03,2.324409e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,gemmt,LTN,500,500,500,base,8,2,2.964606e-03,2.749409e-03,1,false,1425534,1,ddd0f8906bef1fd7
+orders,6,Float64,triangle,syr2k,LN,500,500,500,base,1,1,3.515950e-03,3.515950e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,rule,1,1,3.301398e-03,3.301398e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mc-only,1,1,3.475866e-03,3.475866e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128,1,1,3.425643e-03,3.425643e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128 mc-only,1,1,3.385747e-03,3.385747e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,literal,1,1,3.314229e-03,3.314229e-03,1,false,647294,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mkl,1,1,2.987949e-03,2.987949e-03,1,false,0,,e074f2c956860d4e
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mkl,1,2,3.044215e-03,3.044215e-03,1,false,0,,e074f2c956860d4e
+orders,6,Float64,triangle,syr2k,LN,500,500,500,literal,1,2,3.384137e-03,3.384137e-03,1,false,647294,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128 mc-only,1,2,3.478768e-03,3.478768e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128,1,2,3.382410e-03,3.382410e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mc-only,1,2,3.488698e-03,3.488698e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,rule,1,2,3.415998e-03,3.415998e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,base,1,2,3.384754e-03,3.384754e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,base,8,1,5.587905e-03,5.407237e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,rule,8,1,5.204331e-03,4.981252e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mc-only,8,1,5.444297e-03,5.285525e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128,8,1,5.117507e-03,4.955495e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128 mc-only,8,1,5.322781e-03,5.248238e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,literal,8,1,5.182752e-03,4.957764e-03,1,false,647294,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mkl,8,1,4.798652e-03,4.695314e-03,1,false,0,,e074f2c956860d4e
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mkl,8,2,4.824530e-03,4.643955e-03,1,false,0,,e074f2c956860d4e
+orders,6,Float64,triangle,syr2k,LN,500,500,500,literal,8,2,5.175865e-03,4.950083e-03,1,false,647294,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128 mc-only,8,2,5.379339e-03,5.219683e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,a128,8,2,5.155113e-03,4.889381e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,mc-only,8,2,5.412544e-03,5.222654e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,rule,8,2,5.238450e-03,5.120403e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,LN,500,500,500,base,8,2,5.677654e-03,5.447740e-03,1,false,1425534,1,41e50873e142d327
+orders,6,Float64,triangle,syr2k,UN,500,500,500,base,1,1,3.363338e-03,3.363338e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,rule,1,1,3.477036e-03,3.477036e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mc-only,1,1,3.345652e-03,3.345652e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128,1,1,3.416183e-03,3.416183e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128 mc-only,1,1,3.350660e-03,3.350660e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,literal,1,1,3.340656e-03,3.340656e-03,1,false,647294,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mkl,1,1,3.051288e-03,3.051288e-03,1,false,0,,b1b01ed086a33046
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mkl,1,2,3.047347e-03,3.047347e-03,1,false,0,,b1b01ed086a33046
+orders,6,Float64,triangle,syr2k,UN,500,500,500,literal,1,2,3.424131e-03,3.424131e-03,1,false,647294,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128 mc-only,1,2,3.449664e-03,3.449664e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128,1,2,3.428010e-03,3.428010e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mc-only,1,2,3.439548e-03,3.439548e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,rule,1,2,3.457673e-03,3.457673e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,base,1,2,3.439403e-03,3.439403e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,base,8,1,5.640723e-03,4.956808e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,rule,8,1,5.253055e-03,5.011340e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mc-only,8,1,5.472493e-03,5.297929e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128,8,1,5.151180e-03,4.936402e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128 mc-only,8,1,5.369174e-03,5.025239e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,literal,8,1,5.144785e-03,4.926341e-03,1,false,647294,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mkl,8,1,5.010232e-03,4.870435e-03,1,false,0,,b1b01ed086a33046
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mkl,8,2,4.894129e-03,4.456611e-03,1,false,0,,b1b01ed086a33046
+orders,6,Float64,triangle,syr2k,UN,500,500,500,literal,8,2,5.155923e-03,4.970875e-03,1,false,647294,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128 mc-only,8,2,5.439922e-03,5.231386e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,a128,8,2,5.151916e-03,4.998319e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,mc-only,8,2,5.476043e-03,5.188380e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,rule,8,2,5.252230e-03,5.140758e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,UN,500,500,500,base,8,2,5.677453e-03,5.145055e-03,1,false,1425534,1,b88f72b8136179dc
+orders,6,Float64,triangle,syr2k,LT,500,500,500,base,1,1,3.328393e-03,3.328393e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,rule,1,1,3.430230e-03,3.430230e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mc-only,1,1,3.322788e-03,3.322788e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128,1,1,3.297500e-03,3.297500e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128 mc-only,1,1,3.458734e-03,3.458734e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,literal,1,1,3.309043e-03,3.309043e-03,1,false,647294,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mkl,1,1,3.036468e-03,3.036468e-03,1,false,0,,7292d1c0689f6acc
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mkl,1,2,3.109376e-03,3.109376e-03,1,false,0,,7292d1c0689f6acc
+orders,6,Float64,triangle,syr2k,LT,500,500,500,literal,1,2,3.412734e-03,3.412734e-03,1,false,647294,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128 mc-only,1,2,3.446035e-03,3.446035e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128,1,2,3.413372e-03,3.413372e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mc-only,1,2,3.434283e-03,3.434283e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,rule,1,2,3.321048e-03,3.321048e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,base,1,2,3.449368e-03,3.449368e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,base,8,1,5.593120e-03,5.339320e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,rule,8,1,4.854643e-03,4.429190e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mc-only,8,1,5.367567e-03,5.087093e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128,8,1,4.842165e-03,4.736239e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128 mc-only,8,1,5.255634e-03,5.135573e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,literal,8,1,4.797996e-03,4.557487e-03,1,false,647294,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mkl,8,1,4.605227e-03,4.276676e-03,1,false,0,,7292d1c0689f6acc
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mkl,8,2,4.559033e-03,4.270486e-03,1,false,0,,7292d1c0689f6acc
+orders,6,Float64,triangle,syr2k,LT,500,500,500,literal,8,2,4.806267e-03,4.477239e-03,1,false,647294,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128 mc-only,8,2,5.290640e-03,5.025960e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,a128,8,2,4.845214e-03,4.599896e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,mc-only,8,2,5.350012e-03,5.046476e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,rule,8,2,4.924271e-03,4.684464e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syr2k,LT,500,500,500,base,8,2,5.512008e-03,5.232737e-03,1,false,1425534,1,f427c8556f597133
+orders,6,Float64,triangle,syrk,LN,512,512,512,base,1,1,1.744515e-03,1.744515e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,rule,1,1,1.781606e-03,1.781606e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mc-only,1,1,1.733793e-03,1.733793e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128,1,1,1.777261e-03,1.777261e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128 mc-only,1,1,1.802979e-03,1.802979e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,literal,1,1,1.812494e-03,1.812494e-03,1,false,647294,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,fast rule,1,1,1.841844e-03,1.841844e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mkl,1,1,1.611788e-03,1.611788e-03,1,false,0,,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mkl,1,2,1.607275e-03,1.607275e-03,1,false,0,,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,fast rule,1,2,1.768331e-03,1.768331e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,literal,1,2,1.859849e-03,1.859849e-03,1,false,647294,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128 mc-only,1,2,1.739347e-03,1.739347e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128,1,2,1.774937e-03,1.774937e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mc-only,1,2,1.792341e-03,1.792341e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,rule,1,2,1.830572e-03,1.830572e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,base,1,2,1.811149e-03,1.811149e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,base,8,1,3.129094e-03,2.550630e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,rule,8,1,2.701634e-03,2.578525e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mc-only,8,1,2.976004e-03,2.800783e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128,8,1,2.685763e-03,2.469016e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128 mc-only,8,1,2.944566e-03,2.785709e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,literal,8,1,2.679529e-03,2.536292e-03,1,false,647294,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,fast rule,8,1,2.691498e-03,2.555758e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mkl,8,1,2.856840e-03,2.708191e-03,1,false,0,,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mkl,8,2,2.818649e-03,2.691235e-03,1,false,0,,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,fast rule,8,2,2.714862e-03,2.518406e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,literal,8,2,2.671095e-03,2.505065e-03,1,false,647294,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128 mc-only,8,2,2.918547e-03,2.851064e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,a128,8,2,2.692768e-03,2.551025e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,mc-only,8,2,2.944240e-03,2.851816e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,rule,8,2,2.690389e-03,2.521364e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,LN,512,512,512,base,8,2,3.104466e-03,2.816088e-03,1,false,1450110,1,3ea5cd2fd4f7e448
+orders,6,Float64,triangle,syrk,UN,512,512,512,base,1,1,1.758595e-03,1.758595e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,rule,1,1,1.784214e-03,1.784214e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mc-only,1,1,1.816601e-03,1.816601e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128,1,1,1.840646e-03,1.840646e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128 mc-only,1,1,1.771242e-03,1.771242e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,literal,1,1,1.884492e-03,1.884492e-03,1,false,647294,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,fast rule,1,1,1.784322e-03,1.784322e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mkl,1,1,1.611895e-03,1.611895e-03,1,false,0,,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mkl,1,2,1.611188e-03,1.611188e-03,1,false,0,,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,fast rule,1,2,1.783398e-03,1.783398e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,literal,1,2,1.882915e-03,1.882915e-03,1,false,647294,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128 mc-only,1,2,1.763007e-03,1.763007e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128,1,2,1.839217e-03,1.839217e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mc-only,1,2,1.814051e-03,1.814051e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,rule,1,2,1.842547e-03,1.842547e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,base,1,2,1.816047e-03,1.816047e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,base,8,1,3.115010e-03,3.056470e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,rule,8,1,2.751652e-03,2.625763e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mc-only,8,1,2.998734e-03,2.880514e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128,8,1,2.738252e-03,2.610959e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128 mc-only,8,1,3.001906e-03,2.916469e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,literal,8,1,3.077005e-03,2.835128e-03,1,false,647294,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,fast rule,8,1,2.757732e-03,2.659919e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mkl,8,1,2.841236e-03,2.749272e-03,1,false,0,,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mkl,8,2,2.882976e-03,2.746591e-03,1,false,0,,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,fast rule,8,2,2.759599e-03,2.661819e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,literal,8,2,3.092279e-03,2.840321e-03,1,false,647294,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128 mc-only,8,2,2.944466e-03,2.827404e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,a128,8,2,2.721083e-03,2.626523e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,mc-only,8,2,2.992411e-03,2.897997e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,rule,8,2,2.725278e-03,2.334013e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,UN,512,512,512,base,8,2,3.154737e-03,2.753708e-03,1,false,1450110,1,56bcbb12eda81a8c
+orders,6,Float64,triangle,syrk,LT,512,512,512,base,1,1,1.722249e-03,1.722249e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,rule,1,1,1.757434e-03,1.757434e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mc-only,1,1,1.707624e-03,1.707624e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128,1,1,1.754573e-03,1.754573e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128 mc-only,1,1,1.767478e-03,1.767478e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,literal,1,1,1.828111e-03,1.828111e-03,1,false,647294,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,fast rule,1,1,1.746068e-03,1.746068e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mkl,1,1,1.652151e-03,1.652151e-03,1,false,0,,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mkl,1,2,1.632553e-03,1.632553e-03,1,false,0,,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,fast rule,1,2,1.750027e-03,1.750027e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,literal,1,2,1.766753e-03,1.766753e-03,1,false,647294,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128 mc-only,1,2,1.762326e-03,1.762326e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128,1,2,1.754210e-03,1.754210e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mc-only,1,2,1.781881e-03,1.781881e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,rule,1,2,1.802867e-03,1.802867e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,base,1,2,1.776288e-03,1.776288e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,base,8,1,3.064502e-03,2.872763e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,rule,8,1,2.546344e-03,2.390634e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mc-only,8,1,2.881869e-03,2.657350e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128,8,1,2.488577e-03,2.343512e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128 mc-only,8,1,2.839716e-03,2.518816e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,literal,8,1,2.499631e-03,2.402266e-03,1,false,647294,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,fast rule,8,1,2.554531e-03,2.456396e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mkl,8,1,2.652112e-03,2.477624e-03,1,false,0,,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mkl,8,2,2.655034e-03,2.444427e-03,1,false,0,,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,fast rule,8,2,2.537320e-03,2.426970e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,literal,8,2,2.495349e-03,2.388698e-03,1,false,647294,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128 mc-only,8,2,2.877522e-03,2.611183e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,a128,8,2,2.466713e-03,2.332608e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,mc-only,8,2,2.864104e-03,2.740000e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,rule,8,2,2.560350e-03,2.442665e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,LT,512,512,512,base,8,2,3.062129e-03,2.899243e-03,1,false,1450110,1,899791261e547d42
+orders,6,Float64,triangle,syrk,UT,512,512,512,base,1,1,1.736572e-03,1.736572e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,rule,1,1,1.809852e-03,1.809852e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mc-only,1,1,1.728276e-03,1.728276e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128,1,1,1.767642e-03,1.767642e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128 mc-only,1,1,1.734218e-03,1.734218e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,literal,1,1,1.933604e-03,1.933604e-03,1,false,647294,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,fast rule,1,1,1.819047e-03,1.819047e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mkl,1,1,1.629991e-03,1.629991e-03,1,false,0,,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mkl,1,2,1.629868e-03,1.629868e-03,1,false,0,,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,fast rule,1,2,1.810426e-03,1.810426e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,literal,1,2,1.935297e-03,1.935297e-03,1,false,647294,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128 mc-only,1,2,1.740251e-03,1.740251e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128,1,2,1.807456e-03,1.807456e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mc-only,1,2,1.788829e-03,1.788829e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,rule,1,2,1.822200e-03,1.822200e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,base,1,2,1.794609e-03,1.794609e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,base,8,1,3.055573e-03,2.982018e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,rule,8,1,2.611023e-03,2.528096e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mc-only,8,1,2.875032e-03,2.740221e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128,8,1,2.548071e-03,2.297501e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128 mc-only,8,1,2.869541e-03,2.648714e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,literal,8,1,2.882641e-03,2.698734e-03,1,false,647294,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,fast rule,8,1,2.577215e-03,2.424810e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mkl,8,1,2.762524e-03,2.649995e-03,1,false,0,,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mkl,8,2,2.803892e-03,2.702845e-03,1,false,0,,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,fast rule,8,2,2.615136e-03,2.550060e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,literal,8,2,2.922202e-03,2.815152e-03,1,false,647294,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128 mc-only,8,2,2.857477e-03,2.670961e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,a128,8,2,2.581491e-03,2.416307e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,mc-only,8,2,2.899397e-03,2.779009e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,rule,8,2,2.568521e-03,2.520676e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,syrk,UT,512,512,512,base,8,2,3.050654e-03,2.879299e-03,1,false,1450110,1,c6d9270f88e5f1b3
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,base,1,1,1.803142e-03,1.803142e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,rule,1,1,1.831535e-03,1.831535e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mc-only,1,1,1.779377e-03,1.779377e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128,1,1,1.831565e-03,1.831565e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128 mc-only,1,1,1.856490e-03,1.856490e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,literal,1,1,1.861446e-03,1.861446e-03,1,false,647294,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,fast rule,1,1,1.835955e-03,1.835955e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mkl,1,1,1.689973e-03,1.689973e-03,1,false,0,,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mkl,1,2,1.711274e-03,1.711274e-03,1,false,0,,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,fast rule,1,2,1.824806e-03,1.824806e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,literal,1,2,1.894834e-03,1.894834e-03,1,false,647294,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128 mc-only,1,2,1.797552e-03,1.797552e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128,1,2,1.880580e-03,1.880580e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mc-only,1,2,1.848184e-03,1.848184e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,rule,1,2,1.877372e-03,1.877372e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,base,1,2,1.859075e-03,1.859075e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,base,8,1,3.133182e-03,2.816429e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,rule,8,1,2.923270e-03,2.786680e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mc-only,8,1,3.057592e-03,2.797555e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128,8,1,2.930173e-03,2.745636e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128 mc-only,8,1,2.981006e-03,2.914756e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,literal,8,1,2.956709e-03,2.847875e-03,1,false,647294,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,fast rule,8,1,2.945923e-03,2.754954e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mkl,8,1,2.939531e-03,2.848221e-03,1,false,0,,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mkl,8,2,2.946597e-03,2.815345e-03,1,false,0,,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,fast rule,8,2,2.906495e-03,2.645290e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,literal,8,2,2.953907e-03,2.788589e-03,1,false,647294,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128 mc-only,8,2,3.017589e-03,2.840724e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,a128,8,2,2.934881e-03,2.692283e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,mc-only,8,2,3.016844e-03,2.774285e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,rule,8,2,2.949037e-03,2.766005e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,LNT,512,512,512,base,8,2,3.134387e-03,2.890588e-03,1,false,1450110,1,db2e213ba7c8ef3e
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,base,1,1,1.848674e-03,1.848674e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,rule,1,1,1.875441e-03,1.875441e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mc-only,1,1,1.893626e-03,1.893626e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128,1,1,1.880794e-03,1.880794e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128 mc-only,1,1,1.808094e-03,1.808094e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,literal,1,1,1.968522e-03,1.968522e-03,1,false,647294,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,fast rule,1,1,1.821228e-03,1.821228e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mkl,1,1,1.704625e-03,1.704625e-03,1,false,0,,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mkl,1,2,1.706078e-03,1.706078e-03,1,false,0,,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,fast rule,1,2,1.879431e-03,1.879431e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,literal,1,2,1.973965e-03,1.973965e-03,1,false,647294,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128 mc-only,1,2,1.816713e-03,1.816713e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128,1,2,1.883728e-03,1.883728e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mc-only,1,2,1.891172e-03,1.891172e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,rule,1,2,1.898484e-03,1.898484e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,base,1,2,1.919446e-03,1.919446e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,base,8,1,3.147932e-03,2.917781e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,rule,8,1,2.919549e-03,2.725383e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mc-only,8,1,3.029333e-03,2.680894e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128,8,1,2.867880e-03,2.789115e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128 mc-only,8,1,2.961486e-03,2.828234e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,literal,8,1,3.327958e-03,3.173688e-03,1,false,647294,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,fast rule,8,1,2.905328e-03,2.808630e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mkl,8,1,2.975234e-03,2.726895e-03,1,false,0,,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mkl,8,2,2.973039e-03,2.832264e-03,1,false,0,,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,fast rule,8,2,2.965906e-03,2.849166e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,literal,8,2,3.314931e-03,3.155576e-03,1,false,647294,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128 mc-only,8,2,2.993119e-03,2.896764e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,a128,8,2,2.868606e-03,2.790095e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,mc-only,8,2,3.014035e-03,2.853072e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,rule,8,2,2.901453e-03,2.759342e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,UNT,512,512,512,base,8,2,3.205697e-03,2.933613e-03,1,false,1450110,1,61f3617e6bcfb838
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,base,1,1,1.739946e-03,1.739946e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,rule,1,1,1.776664e-03,1.776664e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mc-only,1,1,1.788517e-03,1.788517e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128,1,1,1.818476e-03,1.818476e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128 mc-only,1,1,1.780971e-03,1.780971e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,literal,1,1,1.841440e-03,1.841440e-03,1,false,647294,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,fast rule,1,1,1.830157e-03,1.830157e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mkl,1,1,1.704729e-03,1.704729e-03,1,false,0,,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mkl,1,2,1.683582e-03,1.683582e-03,1,false,0,,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,fast rule,1,2,1.819237e-03,1.819237e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,literal,1,2,1.780495e-03,1.780495e-03,1,false,647294,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128 mc-only,1,2,1.731984e-03,1.731984e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128,1,2,1.823796e-03,1.823796e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mc-only,1,2,1.722858e-03,1.722858e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,rule,1,2,1.820786e-03,1.820786e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,base,1,2,1.730657e-03,1.730657e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,base,8,1,3.079484e-03,2.922145e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,rule,8,1,2.658545e-03,2.511912e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mc-only,8,1,2.841272e-03,2.760579e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128,8,1,2.585488e-03,2.506270e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128 mc-only,8,1,2.835451e-03,2.588184e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,literal,8,1,2.651889e-03,2.403658e-03,1,false,647294,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,fast rule,8,1,2.686862e-03,2.530913e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mkl,8,1,2.708653e-03,2.464028e-03,1,false,0,,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mkl,8,2,2.655511e-03,2.394081e-03,1,false,0,,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,fast rule,8,2,2.659513e-03,2.487865e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,literal,8,2,2.619203e-03,2.469162e-03,1,false,647294,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128 mc-only,8,2,2.827754e-03,2.615727e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,a128,8,2,2.640265e-03,2.530305e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,mc-only,8,2,2.940546e-03,2.646709e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,rule,8,2,2.644534e-03,2.483209e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,gemmt,LTN,512,512,512,base,8,2,3.087565e-03,2.948797e-03,1,false,1450110,1,597a41a80bfcfaf5
+orders,6,Float64,triangle,syr2k,LN,512,512,512,base,1,1,3.638628e-03,3.638628e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,rule,1,1,3.560007e-03,3.560007e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mc-only,1,1,3.600587e-03,3.600587e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128,1,1,3.588386e-03,3.588386e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128 mc-only,1,1,3.621442e-03,3.621442e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,literal,1,1,3.743219e-03,3.743219e-03,1,false,647294,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,fast rule,1,1,3.679409e-03,3.679409e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mkl,1,1,3.330130e-03,3.330130e-03,1,false,0,,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mkl,1,2,3.230393e-03,3.230393e-03,1,false,0,,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,fast rule,1,2,3.678942e-03,3.678942e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,literal,1,2,3.750486e-03,3.750486e-03,1,false,647294,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128 mc-only,1,2,3.651130e-03,3.651130e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128,1,2,3.689276e-03,3.689276e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mc-only,1,2,3.608378e-03,3.608378e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,rule,1,2,3.704460e-03,3.704460e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,base,1,2,3.641210e-03,3.641210e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,base,8,1,5.907896e-03,5.711729e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,rule,8,1,5.698642e-03,5.276248e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mc-only,8,1,5.777221e-03,5.504964e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128,8,1,5.602168e-03,5.405354e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128 mc-only,8,1,5.731941e-03,5.630135e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,literal,8,1,5.645885e-03,5.259418e-03,1,false,647294,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,fast rule,8,1,5.657023e-03,5.235309e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mkl,8,1,5.521776e-03,5.220079e-03,1,false,0,,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mkl,8,2,5.537523e-03,5.337885e-03,1,false,0,,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,fast rule,8,2,5.656888e-03,5.492633e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,literal,8,2,5.663867e-03,5.488749e-03,1,false,647294,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128 mc-only,8,2,5.744251e-03,5.473669e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,a128,8,2,5.643762e-03,5.475795e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,mc-only,8,2,5.771564e-03,5.551150e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,rule,8,2,5.660522e-03,5.501054e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,LN,512,512,512,base,8,2,6.045394e-03,5.774545e-03,1,false,1450110,1,ce6baf104c257390
+orders,6,Float64,triangle,syr2k,UN,512,512,512,base,1,1,3.556141e-03,3.556141e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,rule,1,1,3.708260e-03,3.708260e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mc-only,1,1,3.551925e-03,3.551925e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128,1,1,3.706883e-03,3.706883e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128 mc-only,1,1,3.677699e-03,3.677699e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,literal,1,1,3.779607e-03,3.779607e-03,1,false,647294,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,fast rule,1,1,3.604529e-03,3.604529e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mkl,1,1,3.237838e-03,3.237838e-03,1,false,0,,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mkl,1,2,3.309891e-03,3.309891e-03,1,false,0,,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,fast rule,1,2,3.709148e-03,3.709148e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,literal,1,2,3.899629e-03,3.899629e-03,1,false,647294,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128 mc-only,1,2,3.665624e-03,3.665624e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128,1,2,3.612212e-03,3.612212e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mc-only,1,2,3.679137e-03,3.679137e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,rule,1,2,3.621057e-03,3.621057e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,base,1,2,3.717011e-03,3.717011e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,base,8,1,5.939465e-03,5.782309e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,rule,8,1,5.680521e-03,5.460584e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mc-only,8,1,5.765468e-03,5.657891e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128,8,1,5.582160e-03,5.357123e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128 mc-only,8,1,5.760068e-03,5.200325e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,literal,8,1,6.427136e-03,6.072468e-03,1,false,647294,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,fast rule,8,1,5.684150e-03,5.417466e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mkl,8,1,5.589251e-03,5.423808e-03,1,false,0,,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mkl,8,2,5.663831e-03,5.101266e-03,1,false,0,,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,fast rule,8,2,5.627032e-03,5.146266e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,literal,8,2,6.481922e-03,6.236549e-03,1,false,647294,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128 mc-only,8,2,5.765116e-03,5.612639e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,a128,8,2,5.558231e-03,5.016247e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,mc-only,8,2,5.834407e-03,5.626788e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,rule,8,2,5.626247e-03,5.096655e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,UN,512,512,512,base,8,2,6.073987e-03,5.935231e-03,1,false,1450110,1,b7640384ea07e99b
+orders,6,Float64,triangle,syr2k,LT,512,512,512,base,1,1,3.455072e-03,3.455072e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,rule,1,1,3.631041e-03,3.631041e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mc-only,1,1,3.445201e-03,3.445201e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128,1,1,3.640919e-03,3.640919e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128 mc-only,1,1,3.429866e-03,3.429866e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,literal,1,1,3.658266e-03,3.658266e-03,1,false,647294,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,fast rule,1,1,3.510714e-03,3.510714e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mkl,1,1,3.260082e-03,3.260082e-03,1,false,0,,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mkl,1,2,3.340558e-03,3.340558e-03,1,false,0,,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,fast rule,1,2,3.518344e-03,3.518344e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,literal,1,2,3.674417e-03,3.674417e-03,1,false,647294,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128 mc-only,1,2,3.473916e-03,3.473916e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128,1,2,3.619481e-03,3.619481e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mc-only,1,2,3.543775e-03,3.543775e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,rule,1,2,3.635639e-03,3.635639e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,base,1,2,3.599129e-03,3.599129e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,base,8,1,5.694195e-03,5.379256e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,rule,8,1,5.065423e-03,4.902562e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mc-only,8,1,5.465587e-03,5.221489e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128,8,1,5.134706e-03,4.893842e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128 mc-only,8,1,5.460282e-03,5.198683e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,literal,8,1,5.121071e-03,4.755398e-03,1,false,647294,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,fast rule,8,1,5.117060e-03,5.040903e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mkl,8,1,5.064053e-03,4.915766e-03,1,false,0,,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mkl,8,2,5.075795e-03,4.846515e-03,1,false,0,,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,fast rule,8,2,5.167780e-03,4.862588e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,literal,8,2,5.136300e-03,4.794363e-03,1,false,647294,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128 mc-only,8,2,5.444946e-03,5.177842e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,a128,8,2,5.083342e-03,4.761403e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,mc-only,8,2,5.502560e-03,5.216788e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,rule,8,2,5.160619e-03,4.848902e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syr2k,LT,512,512,512,base,8,2,5.792509e-03,5.392699e-03,1,false,1450110,1,613b49620e5c07ba
+orders,6,Float64,triangle,syrk,LN,512,512,1536,base,1,1,5.421491e-03,5.421491e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,rule,1,1,5.680238e-03,5.680238e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mc-only,1,1,5.340470e-03,5.340470e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128,1,1,5.662012e-03,5.662012e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128 mc-only,1,1,5.379273e-03,5.379273e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,literal,1,1,5.776389e-03,5.776389e-03,1,false,647294,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mkl,1,1,5.047485e-03,5.047485e-03,1,false,0,,20af922ea9469c33
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mkl,1,2,5.073925e-03,5.073925e-03,1,false,0,,20af922ea9469c33
+orders,6,Float64,triangle,syrk,LN,512,512,1536,literal,1,2,5.797531e-03,5.797531e-03,1,false,647294,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128 mc-only,1,2,5.557439e-03,5.557439e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128,1,2,5.671123e-03,5.671123e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mc-only,1,2,5.543981e-03,5.543981e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,rule,1,2,5.689509e-03,5.689509e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,base,1,2,5.607153e-03,5.607153e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,base,8,1,8.498170e-03,8.255582e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,rule,8,1,7.641874e-03,7.370405e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mc-only,8,1,8.322102e-03,8.107708e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128,8,1,7.662576e-03,7.411645e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128 mc-only,8,1,8.236167e-03,8.036779e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,literal,8,1,7.642310e-03,7.432438e-03,1,false,647294,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mkl,8,1,8.295667e-03,7.888990e-03,1,false,0,,20af922ea9469c33
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mkl,8,2,8.329596e-03,8.033748e-03,1,false,0,,20af922ea9469c33
+orders,6,Float64,triangle,syrk,LN,512,512,1536,literal,8,2,7.795497e-03,7.468793e-03,1,false,647294,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128 mc-only,8,2,8.246500e-03,8.006737e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,a128,8,2,7.703550e-03,7.349598e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,mc-only,8,2,8.375874e-03,8.076168e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,rule,8,2,7.706205e-03,7.590599e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LN,512,512,1536,base,8,2,8.664382e-03,8.443834e-03,1,false,1450110,1,6f603b1f6fad0280
+orders,6,Float64,triangle,syrk,LT,512,512,1536,base,1,1,5.216524e-03,5.216524e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,rule,1,1,5.294113e-03,5.294113e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mc-only,1,1,5.359904e-03,5.359904e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128,1,1,5.472157e-03,5.472157e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128 mc-only,1,1,5.192223e-03,5.192223e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,literal,1,1,5.540843e-03,5.540843e-03,1,false,647294,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mkl,1,1,4.948998e-03,4.948998e-03,1,false,0,,28a02d404694510a
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mkl,1,2,4.974142e-03,4.974142e-03,1,false,0,,28a02d404694510a
+orders,6,Float64,triangle,syrk,LT,512,512,1536,literal,1,2,5.522143e-03,5.522143e-03,1,false,647294,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128 mc-only,1,2,5.241944e-03,5.241944e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128,1,2,5.302965e-03,5.302965e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mc-only,1,2,5.187368e-03,5.187368e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,rule,1,2,5.255654e-03,5.255654e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,base,1,2,5.530011e-03,5.530011e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,base,8,1,8.579340e-03,8.132320e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,rule,8,1,7.310165e-03,7.104563e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mc-only,8,1,8.194787e-03,7.922930e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128,8,1,7.258806e-03,6.967792e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128 mc-only,8,1,8.062204e-03,7.669632e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,literal,8,1,7.159755e-03,6.868070e-03,1,false,647294,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mkl,8,1,7.698495e-03,7.366080e-03,1,false,0,,28a02d404694510a
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mkl,8,2,7.700392e-03,7.328076e-03,1,false,0,,28a02d404694510a
+orders,6,Float64,triangle,syrk,LT,512,512,1536,literal,8,2,7.270539e-03,6.871966e-03,1,false,647294,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128 mc-only,8,2,8.039932e-03,7.736805e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,a128,8,2,7.270124e-03,6.959318e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,mc-only,8,2,8.161877e-03,7.749503e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,rule,8,2,7.384096e-03,6.879192e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LT,512,512,1536,base,8,2,8.594879e-03,8.096476e-03,1,false,1450110,1,761d66438e4bf1a5
+orders,6,Float64,triangle,syrk,LN,512,512,192,base,1,1,6.609660e-04,6.609660e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,rule,1,1,6.680640e-04,6.680640e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mc-only,1,1,6.657350e-04,6.657350e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128,1,1,6.695520e-04,6.695520e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128 mc-only,1,1,6.649800e-04,6.649800e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,literal,1,1,6.875310e-04,6.875310e-04,1,false,485502,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mkl,1,1,6.445050e-04,6.445050e-04,1,false,0,,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mkl,1,2,6.421430e-04,6.421430e-04,1,false,0,,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,literal,1,2,6.860620e-04,6.860620e-04,1,false,485502,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128 mc-only,1,2,6.650620e-04,6.650620e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128,1,2,6.691590e-04,6.691590e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mc-only,1,2,6.616150e-04,6.616150e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,rule,1,2,6.680010e-04,6.680010e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,base,1,2,6.613740e-04,6.613740e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,base,8,1,1.210926e-03,9.761290e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,rule,8,1,1.023569e-03,8.595370e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mc-only,8,1,1.148396e-03,8.806510e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128,8,1,1.001640e-03,9.426830e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128 mc-only,8,1,1.138078e-03,1.030290e-03,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,literal,8,1,1.019032e-03,9.429690e-04,1,false,485502,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mkl,8,1,1.149366e-03,9.681960e-04,1,false,0,,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mkl,8,2,1.177437e-03,1.043889e-03,1,false,0,,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,literal,8,2,1.018036e-03,9.278940e-04,1,false,485502,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128 mc-only,8,2,1.145753e-03,1.004374e-03,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,a128,8,2,1.012660e-03,9.643390e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,mc-only,8,2,1.144053e-03,1.088028e-03,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,rule,8,2,1.028758e-03,9.478830e-04,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LN,512,512,192,base,8,2,1.183035e-03,1.136930e-03,1,false,1087614,1,e5576fb998dbbf34
+orders,6,Float64,triangle,syrk,LT,512,512,192,base,1,1,6.641360e-04,6.641360e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,rule,1,1,6.538520e-04,6.538520e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mc-only,1,1,6.766560e-04,6.766560e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128,1,1,6.619630e-04,6.619630e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128 mc-only,1,1,6.752700e-04,6.752700e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,literal,1,1,6.688190e-04,6.688190e-04,1,false,485502,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mkl,1,1,6.222770e-04,6.222770e-04,1,false,0,,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mkl,1,2,6.273920e-04,6.273920e-04,1,false,0,,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,literal,1,2,6.684960e-04,6.684960e-04,1,false,485502,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128 mc-only,1,2,6.710040e-04,6.710040e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128,1,2,6.625180e-04,6.625180e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mc-only,1,2,6.668190e-04,6.668190e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,rule,1,2,6.604520e-04,6.604520e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,base,1,2,6.699640e-04,6.699640e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,base,8,1,1.154933e-03,1.116332e-03,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,rule,8,1,9.179950e-04,8.721170e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mc-only,8,1,1.121694e-03,9.685270e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128,8,1,9.139570e-04,8.864850e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128 mc-only,8,1,1.104114e-03,1.044378e-03,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,literal,8,1,9.260220e-04,8.877400e-04,1,false,485502,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mkl,8,1,1.048650e-03,1.020635e-03,1,false,0,,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mkl,8,2,1.035876e-03,9.110190e-04,1,false,0,,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,literal,8,2,9.147960e-04,8.389990e-04,1,false,485502,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128 mc-only,8,2,1.091014e-03,1.034429e-03,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,a128,8,2,9.110000e-04,8.739340e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,mc-only,8,2,1.099145e-03,1.052915e-03,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,rule,8,2,9.192930e-04,8.791290e-04,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,triangle,syrk,LT,512,512,192,base,8,2,1.156782e-03,1.084875e-03,1,false,1087614,1,899c9a3e6c65360d
+orders,6,Float64,symmetric,symm,LL,384,384,384,base,1,1,1.291409e-03,1.291409e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,rule,1,1,1.327674e-03,1.327674e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,a192,1,1,1.321143e-03,1.321143e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,mkl,1,1,1.211680e-03,1.211680e-03,1,false,0,,9a39b0484c2d476
+orders,6,Float64,symmetric,symm,LL,384,384,384,mkl,1,2,1.189265e-03,1.189265e-03,1,false,0,,9a39b0484c2d476
+orders,6,Float64,symmetric,symm,LL,384,384,384,a192,1,2,1.278825e-03,1.278825e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,rule,1,2,1.331144e-03,1.331144e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,base,1,2,1.260824e-03,1.260824e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,base,8,1,2.020514e-03,1.845401e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,rule,8,1,1.926449e-03,1.720735e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,a192,8,1,1.960245e-03,1.816394e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,mkl,8,1,1.808153e-03,1.722273e-03,1,false,0,,9a39b0484c2d476
+orders,6,Float64,symmetric,symm,LL,384,384,384,mkl,8,2,1.838043e-03,1.730104e-03,1,false,0,,9a39b0484c2d476
+orders,6,Float64,symmetric,symm,LL,384,384,384,a192,8,2,1.971897e-03,1.746430e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,rule,8,2,1.960804e-03,1.861255e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LL,384,384,384,base,8,2,2.014939e-03,1.795037e-03,1,false,1179774,1,44919b8014278c79
+orders,6,Float64,symmetric,symm,LU,384,384,384,base,1,1,1.308251e-03,1.308251e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,rule,1,1,1.321714e-03,1.321714e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,a192,1,1,1.324330e-03,1.324330e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,mkl,1,1,1.189642e-03,1.189642e-03,1,false,0,,96420e83c7b01665
+orders,6,Float64,symmetric,symm,LU,384,384,384,mkl,1,2,1.212407e-03,1.212407e-03,1,false,0,,96420e83c7b01665
+orders,6,Float64,symmetric,symm,LU,384,384,384,a192,1,2,1.285263e-03,1.285263e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,rule,1,2,1.291615e-03,1.291615e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,base,1,2,1.328529e-03,1.328529e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,base,8,1,1.999866e-03,1.806776e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,rule,8,1,1.924499e-03,1.784080e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,a192,8,1,1.960246e-03,1.839914e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,mkl,8,1,1.853791e-03,1.746906e-03,1,false,0,,96420e83c7b01665
+orders,6,Float64,symmetric,symm,LU,384,384,384,mkl,8,2,1.820975e-03,1.699098e-03,1,false,0,,96420e83c7b01665
+orders,6,Float64,symmetric,symm,LU,384,384,384,a192,8,2,1.970312e-03,1.816624e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,rule,8,2,1.920265e-03,1.837101e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,LU,384,384,384,base,8,2,1.993912e-03,1.846673e-03,1,false,1179774,1,e5f801d4fb4e4ade
+orders,6,Float64,symmetric,symm,RL,384,384,384,base,1,1,1.259282e-03,1.259282e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,rule,1,1,1.276383e-03,1.276383e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,a192,1,1,1.274556e-03,1.274556e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,mkl,1,1,1.199866e-03,1.199866e-03,1,false,0,,62d1bbda309b2d8f
+orders,6,Float64,symmetric,symm,RL,384,384,384,mkl,1,2,1.204906e-03,1.204906e-03,1,false,0,,62d1bbda309b2d8f
+orders,6,Float64,symmetric,symm,RL,384,384,384,a192,1,2,1.284715e-03,1.284715e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,rule,1,2,1.319576e-03,1.319576e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,base,1,2,1.254318e-03,1.254318e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,base,8,1,2.014674e-03,1.832858e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,rule,8,1,1.873223e-03,1.813739e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,a192,8,1,1.936249e-03,1.761745e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,mkl,8,1,1.881025e-03,1.741670e-03,1,false,0,,62d1bbda309b2d8f
+orders,6,Float64,symmetric,symm,RL,384,384,384,mkl,8,2,1.978258e-03,1.739925e-03,1,false,0,,62d1bbda309b2d8f
+orders,6,Float64,symmetric,symm,RL,384,384,384,a192,8,2,1.963516e-03,1.810601e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,rule,8,2,1.900227e-03,1.783932e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RL,384,384,384,base,8,2,1.996313e-03,1.886076e-03,1,false,1179774,1,5f194ba3614d4d22
+orders,6,Float64,symmetric,symm,RU,384,384,384,base,1,1,1.289285e-03,1.289285e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,rule,1,1,1.288168e-03,1.288168e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,a192,1,1,1.278963e-03,1.278963e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,mkl,1,1,1.180955e-03,1.180955e-03,1,false,0,,1bc3f6f0af0b11c1
+orders,6,Float64,symmetric,symm,RU,384,384,384,mkl,1,2,1.175288e-03,1.175288e-03,1,false,0,,1bc3f6f0af0b11c1
+orders,6,Float64,symmetric,symm,RU,384,384,384,a192,1,2,1.277587e-03,1.277587e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,rule,1,2,1.277204e-03,1.277204e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,base,1,2,1.265027e-03,1.265027e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,base,8,1,2.057252e-03,1.953938e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,rule,8,1,1.939895e-03,1.880229e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,a192,8,1,2.011190e-03,1.894438e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,mkl,8,1,1.856498e-03,1.733873e-03,1,false,0,,1bc3f6f0af0b11c1
+orders,6,Float64,symmetric,symm,RU,384,384,384,mkl,8,2,1.865427e-03,1.735035e-03,1,false,0,,1bc3f6f0af0b11c1
+orders,6,Float64,symmetric,symm,RU,384,384,384,a192,8,2,1.974028e-03,1.861489e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,rule,8,2,1.984379e-03,1.853866e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,RU,384,384,384,base,8,2,2.049335e-03,1.890981e-03,1,false,1179774,1,41d4298b90fe9d23
+orders,6,Float64,symmetric,symm,LL,480,480,480,base,1,1,2.435335e-03,2.435335e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,rule,1,1,2.445463e-03,2.445463e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,a192,1,1,2.512907e-03,2.512907e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,mkl,1,1,2.224212e-03,2.224212e-03,1,false,0,,fa72bfa905c6c683
+orders,6,Float64,symmetric,symm,LL,480,480,480,mkl,1,2,2.256002e-03,2.256002e-03,1,false,0,,fa72bfa905c6c683
+orders,6,Float64,symmetric,symm,LL,480,480,480,a192,1,2,2.449423e-03,2.449423e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,rule,1,2,2.465871e-03,2.465871e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,base,1,2,2.406919e-03,2.406919e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,base,8,1,3.843073e-03,3.718202e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,rule,8,1,3.683118e-03,3.520413e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,a192,8,1,3.729024e-03,3.530862e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,mkl,8,1,3.312374e-03,3.188769e-03,1,false,0,,fa72bfa905c6c683
+orders,6,Float64,symmetric,symm,LL,480,480,480,mkl,8,2,3.310088e-03,3.159827e-03,1,false,0,,fa72bfa905c6c683
+orders,6,Float64,symmetric,symm,LL,480,480,480,a192,8,2,3.711992e-03,3.613973e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,rule,8,2,3.709602e-03,3.619167e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LL,480,480,480,base,8,2,3.867804e-03,3.499255e-03,1,false,1376382,1,98dc42733389634
+orders,6,Float64,symmetric,symm,LU,480,480,480,base,1,1,2.422622e-03,2.422622e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,rule,1,1,2.438542e-03,2.438542e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,a192,1,1,2.519034e-03,2.519034e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,mkl,1,1,2.255312e-03,2.255312e-03,1,false,0,,bf1ea442c9e58456
+orders,6,Float64,symmetric,symm,LU,480,480,480,mkl,1,2,2.217110e-03,2.217110e-03,1,false,0,,bf1ea442c9e58456
+orders,6,Float64,symmetric,symm,LU,480,480,480,a192,1,2,2.419881e-03,2.419881e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,rule,1,2,2.456405e-03,2.456405e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,base,1,2,2.399772e-03,2.399772e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,base,8,1,3.813915e-03,3.664757e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,rule,8,1,3.637091e-03,3.393882e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,a192,8,1,3.763098e-03,3.520680e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,mkl,8,1,3.339421e-03,3.225159e-03,1,false,0,,bf1ea442c9e58456
+orders,6,Float64,symmetric,symm,LU,480,480,480,mkl,8,2,3.296609e-03,3.014517e-03,1,false,0,,bf1ea442c9e58456
+orders,6,Float64,symmetric,symm,LU,480,480,480,a192,8,2,3.730905e-03,3.536607e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,rule,8,2,3.712057e-03,3.523967e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,LU,480,480,480,base,8,2,3.766873e-03,3.719235e-03,1,false,1376382,1,8eafce864779c00c
+orders,6,Float64,symmetric,symm,RL,480,480,480,base,1,1,2.419331e-03,2.419331e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,rule,1,1,2.527219e-03,2.527219e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,a192,1,1,2.515576e-03,2.515576e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,mkl,1,1,2.245596e-03,2.245596e-03,1,false,0,,676e022c3b8a81d5
+orders,6,Float64,symmetric,symm,RL,480,480,480,mkl,1,2,2.211853e-03,2.211853e-03,1,false,0,,676e022c3b8a81d5
+orders,6,Float64,symmetric,symm,RL,480,480,480,a192,1,2,2.515555e-03,2.515555e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,rule,1,2,2.463863e-03,2.463863e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,base,1,2,2.436343e-03,2.436343e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,base,8,1,3.815530e-03,3.545122e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,rule,8,1,3.697250e-03,3.526729e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,a192,8,1,3.722811e-03,3.554814e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,mkl,8,1,3.354115e-03,3.224163e-03,1,false,0,,676e022c3b8a81d5
+orders,6,Float64,symmetric,symm,RL,480,480,480,mkl,8,2,3.332958e-03,3.229380e-03,1,false,0,,676e022c3b8a81d5
+orders,6,Float64,symmetric,symm,RL,480,480,480,a192,8,2,3.766847e-03,3.421568e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,rule,8,2,3.674804e-03,3.587534e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RL,480,480,480,base,8,2,3.875849e-03,3.613730e-03,1,false,1376382,1,2834791b2ae96f3c
+orders,6,Float64,symmetric,symm,RU,480,480,480,base,1,1,2.526822e-03,2.526822e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,rule,1,1,2.534970e-03,2.534970e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,a192,1,1,2.519012e-03,2.519012e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,mkl,1,1,2.246229e-03,2.246229e-03,1,false,0,,7fbb5c1e7d7acfe0
+orders,6,Float64,symmetric,symm,RU,480,480,480,mkl,1,2,2.240995e-03,2.240995e-03,1,false,0,,7fbb5c1e7d7acfe0
+orders,6,Float64,symmetric,symm,RU,480,480,480,a192,1,2,2.569812e-03,2.569812e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,rule,1,2,2.549711e-03,2.549711e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,base,1,2,2.547053e-03,2.547053e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,base,8,1,3.888509e-03,3.625044e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,rule,8,1,3.739789e-03,3.568208e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,a192,8,1,3.780995e-03,3.646939e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,mkl,8,1,3.339181e-03,3.208821e-03,1,false,0,,7fbb5c1e7d7acfe0
+orders,6,Float64,symmetric,symm,RU,480,480,480,mkl,8,2,3.328204e-03,3.270638e-03,1,false,0,,7fbb5c1e7d7acfe0
+orders,6,Float64,symmetric,symm,RU,480,480,480,a192,8,2,3.794121e-03,3.574736e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,rule,8,2,3.736011e-03,3.670528e-03,1,false,1376382,1,601d60a798900ce2
+orders,6,Float64,symmetric,symm,RU,480,480,480,base,8,2,3.864401e-03,3.684705e-03,1,false,1376382,1,601d60a798900ce2

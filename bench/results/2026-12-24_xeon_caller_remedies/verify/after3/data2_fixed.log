@@ -1,0 +1,72 @@
+# start 2026-12-29T04:13:45+01:00 fixed b1 p1:  04:13:45 up 104 days, 10:34,  3 users,  load average: 3.74, 2.32, 2.30
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:14:48+01:00 fixed b1 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:14:48+01:00 fixed c1 p1:  04:14:48 up 104 days, 10:35,  3 users,  load average: 1.92, 2.06, 2.21
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:15:50+01:00 fixed c1 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:15:50+01:00 fixed b2 p1:  04:15:50 up 104 days, 10:36,  3 users,  load average: 1.34, 1.86, 2.13
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:16:53+01:00 fixed b2 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:16:53+01:00 fixed c2 p1:  04:16:53 up 104 days, 10:37,  3 users,  load average: 1.16, 1.71, 2.05
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:17:55+01:00 fixed c2 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:17:55+01:00 fixed b3 p1:  04:17:55 up 104 days, 10:39,  3 users,  load average: 1.06, 1.58, 1.98
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:18:58+01:00 fixed b3 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:18:58+01:00 fixed c3 p1:  04:18:58 up 104 days, 10:40,  3 users,  load average: 1.02, 1.46, 1.91
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:20:00+01:00 fixed c3 p1 exit 0; images in dw: 0
+# start 2026-12-29T04:20:00+01:00 fixed c1 p2:  04:20:00 up 104 days, 10:41,  3 users,  load average: 1.07, 1.39, 1.86
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:21:02+01:00 fixed c1 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:21:02+01:00 fixed b1 p2:  04:21:02 up 104 days, 10:42,  3 users,  load average: 1.02, 1.32, 1.80
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:22:05+01:00 fixed b1 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:22:05+01:00 fixed c2 p2:  04:22:05 up 104 days, 10:43,  3 users,  load average: 1.01, 1.25, 1.75
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:23:07+01:00 fixed c2 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:23:07+01:00 fixed b2 p2:  04:23:07 up 104 days, 10:44,  3 users,  load average: 1.00, 1.20, 1.70
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:24:10+01:00 fixed b2 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:24:10+01:00 fixed c3 p2:  04:24:10 up 104 days, 10:45,  3 users,  load average: 1.00, 1.16, 1.65
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:25:12+01:00 fixed c3 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:25:12+01:00 fixed b3 p2:  04:25:12 up 104 days, 10:46,  3 users,  load average: 1.05, 1.14, 1.61
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:26:16+01:00 fixed b3 p2 exit 0; images in dw: 0
+# start 2026-12-29T04:33:29+01:00 fixed b3 p3:  04:33:29 up 104 days, 10:54,  3 users,  load average: 4.76, 2.67, 1.98
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:34:32+01:00 fixed b3 p3 exit 0; images in dw: 0
+# start 2026-12-29T04:34:32+01:00 fixed c3 p3:  04:34:32 up 104 days, 10:55,  3 users,  load average: 2.46, 2.38, 1.92
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:35:34+01:00 fixed c3 p3 exit 0; images in dw: 0
+# start 2026-12-29T04:35:34+01:00 fixed b2 p3:  04:35:34 up 104 days, 10:56,  3 users,  load average: 1.49, 2.11, 1.85
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:36:37+01:00 fixed b2 p3 exit 0; images in dw: 0
+# start 2026-12-29T04:36:37+01:00 fixed c2 p3:  04:36:37 up 104 days, 10:57,  3 users,  load average: 1.18, 1.90, 1.80
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:37:39+01:00 fixed c2 p3 exit 0; images in dw: 0
+# start 2026-12-29T04:37:39+01:00 fixed b1 p3:  04:37:39 up 104 days, 10:58,  3 users,  load average: 1.20, 1.77, 1.76
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:38:42+01:00 fixed b1 p3 exit 0; images in dw: 0
+# start 2026-12-29T04:38:42+01:00 fixed c1 p3:  04:38:42 up 104 days, 10:59,  3 users,  load average: 1.07, 1.63, 1.71
+# other work: 
+# compiled 414 cases
+# end 2026-12-29T04:39:44+01:00 fixed c1 p3 exit 0; images in dw: 0

@@ -1,0 +1,9 @@
+label,kernel,type,case,variant,callers,pass,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,workspace,digest
+before,trmm,ComplexF64,512 LLNN,fast,1,1,1,8995.0490,9105.5440,8995.0490,9105.5440,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast avx512,1,1,1,8878.6470,8897.2540,8878.6470,8897.2540,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast,8,1,1,11159.0840,11238.4040,10303.4460,10882.3105,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast avx512,8,1,1,11595.2580,11651.1340,10947.0160,11344.0795,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast avx512,1,2,1,9475.8670,9644.7250,9475.8670,9644.7250,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast,1,2,1,8812.7800,8829.3400,8812.7800,8829.3400,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast avx512,8,2,1,11495.9940,11584.7580,10402.4920,11004.1690,0,f03f3004ca8f19d4
+before,trmm,ComplexF64,512 LLNN,fast,8,2,1,11369.4050,11531.9520,10987.8420,11311.1855,0,f03f3004ca8f19d4

@@ -1,0 +1,22 @@
+| file | workload | samples | MHz of the CPUs, least–largest | median (MHz) | µs per call |
+|:--|:--|--:|--:|--:|--:|
+| busy_frequency_c16_p1.csv | integer | 27 | 3700–3700 | 3700 | 0.03–0.03 |
+| busy_frequency_c16_p1.csv | gemm! 32 innerblas-fast | 27 | 3300–3472 | 3400 | 2.14–2.22 |
+| busy_frequency_c16_p1.csv | gemm! 32 mkl | 27 | 3200–3481 | 3321 | 2.40–2.61 |
+| busy_frequency_c16_p1.csv | gemm! 128 innerblas-fast | 27 | 3100–3400 | 3200 | 108.09–121.17 |
+| busy_frequency_c16_p1.csv | gemm! 128 mkl | 27 | 3000–3242 | 3100 | 105.77–116.15 |
+| busy_frequency_c16_p2.csv | integer | 27 | 3700–3700 | 3700 | 0.02–0.03 |
+| busy_frequency_c16_p2.csv | gemm! 32 innerblas-fast | 27 | 3300–3443 | 3400 | 2.02–2.16 |
+| busy_frequency_c16_p2.csv | gemm! 32 mkl | 27 | 3200–3497 | 3384 | 2.43–2.55 |
+| busy_frequency_c16_p2.csv | gemm! 128 innerblas-fast | 27 | 3100–3338 | 3200 | 108.66–120.18 |
+| busy_frequency_c16_p2.csv | gemm! 128 mkl | 27 | 3008–3250 | 3100 | 106.21–117.60 |
+| busy_frequency_c8_p1.csv | integer | 27 | 3700–3700 | 3700 | 0.02–0.02 |
+| busy_frequency_c8_p1.csv | gemm! 32 innerblas-fast | 27 | 3500–3600 | 3600 | 1.03–1.06 |
+| busy_frequency_c8_p1.csv | gemm! 32 mkl | 27 | 3400–3600 | 3600 | 1.18–1.25 |
+| busy_frequency_c8_p1.csv | gemm! 128 innerblas-fast | 27 | 3200–3416 | 3215 | 50.12–52.90 |
+| busy_frequency_c8_p1.csv | gemm! 128 mkl | 27 | 3115–3366 | 3200 | 49.62–52.59 |
+| busy_frequency_c8_p2.csv | integer | 27 | 3700–3700 | 3700 | 0.02–0.02 |
+| busy_frequency_c8_p2.csv | gemm! 32 innerblas-fast | 27 | 3500–3600 | 3591 | 1.03–1.06 |
+| busy_frequency_c8_p2.csv | gemm! 32 mkl | 27 | 3400–3600 | 3600 | 1.19–1.27 |
+| busy_frequency_c8_p2.csv | gemm! 128 innerblas-fast | 27 | 3200–3413 | 3300 | 49.27–54.95 |
+| busy_frequency_c8_p2.csv | gemm! 128 mkl | 27 | 3100–3399 | 3200 | 49.45–51.75 |

@@ -1,0 +1,9 @@
+label,kernel,type,case,variant,callers,pass,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,workspace,digest
+after,hemm,ComplexF64,64 RU,fast,1,1,1,45.7440,46.0450,45.7440,46.0450,133246,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast avx512,1,1,1,24.1050,24.1985,24.1050,24.1985,198845,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast,8,1,1,51.7490,51.9080,47.0650,48.1345,133246,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast avx512,8,1,1,25.7580,25.8690,24.7380,25.0305,198845,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast avx512,1,2,1,24.8710,25.0270,24.8710,25.0270,198845,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast,1,2,1,49.8900,50.3335,49.8900,50.3335,133246,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast avx512,8,2,1,25.6710,26.4825,24.7620,25.6715,198845,a9e697a22c536e05
+after,hemm,ComplexF64,64 RU,fast,8,2,1,51.9230,52.1900,51.5910,51.9070,133246,a9e697a22c536e05

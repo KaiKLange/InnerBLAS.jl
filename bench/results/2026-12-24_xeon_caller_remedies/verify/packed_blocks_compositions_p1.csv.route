@@ -1,0 +1,41 @@
+label,kernel,type,case,variant,digest,workspace,written
+head,potrf,Float64,512 L,"fast avx512",725dec4ac3c0d4bc,328830,229282
+head,potrf,Float64,512 L,"fast avx512, no blocks",725dec4ac3c0d4bc,328830,229282
+head,potri,Float64,512 L,"fast avx512",4c714db4b3902c39,565437,526776
+head,potri,Float64,512 L,"fast avx512, no blocks",4c714db4b3902c39,565437,526776
+head,potrf,Float64,1024 L,"fast avx512",fcb1e7ff844113ca,589950,587547
+head,potrf,Float64,1024 L,"fast avx512, no blocks",fcb1e7ff844113ca,589950,587547
+head,potri,Float64,1024 L,"fast avx512",1f19a7fb0f5f8e67,1581182,1441596
+head,potri,Float64,1024 L,"fast avx512, no blocks",1f19a7fb0f5f8e67,1581182,1441596
+head,cong,Float64,384x384 N,"fast avx512",cd2f3d4923d66ef,2359485,2352424
+head,cong,Float64,384x384 N,"fast avx512, no blocks",cd2f3d4923d66ef,2359485,2352577
+head,potrf,Float32,512 L,"fast avx512",6ef65bac5bb6dd33,215741,212874
+head,potrf,Float32,512 L,"fast avx512, no blocks",6ef65bac5bb6dd33,215741,212874
+head,potri,Float32,512 L,"fast avx512",387913ba45a8b76,479421,410906
+head,potri,Float32,512 L,"fast avx512, no blocks",387913ba45a8b76,479421,410906
+head,potrf,Float32,1024 L,"fast avx512",34fac8df82341f3f,344190,343061
+head,potrf,Float32,1024 L,"fast avx512, no blocks",34fac8df82341f3f,344190,343061
+head,potri,Float32,1024 L,"fast avx512",9ddd755a0c03e64a,790654,459433
+head,potri,Float32,1024 L,"fast avx512, no blocks",9ddd755a0c03e64a,790654,459433
+head,cong,Float32,384x384 N,"fast avx512",330e89e1d8254dd6,1376445,1110800
+head,cong,Float32,384x384 N,"fast avx512, no blocks",330e89e1d8254dd6,1376445,1372152
+head,potrf,ComplexF32,512 L,"fast avx512",2ae0881436f2551f,328830,327671
+head,potrf,ComplexF32,512 L,"fast avx512, no blocks",2ae0881436f2551f,328830,327671
+head,potri,ComplexF32,512 L,"fast avx512",d8928f53527c60b,528510,522790
+head,potri,ComplexF32,512 L,"fast avx512, no blocks",d8928f53527c60b,528510,522790
+head,potrf,ComplexF32,1024 L,"fast avx512",8848d3d7f6213779,589950,588074
+head,potrf,ComplexF32,1024 L,"fast avx512, no blocks",8848d3d7f6213779,589950,588074
+head,potri,ComplexF32,1024 L,"fast avx512",3dfa44815cda1fd,1581182,1441700
+head,potri,ComplexF32,1024 L,"fast avx512, no blocks",3dfa44815cda1fd,1581182,1441700
+head,cong,ComplexF32,384x384 N,"fast avx512",1f8997081878399,2359485,2352480
+head,cong,ComplexF32,384x384 N,"fast avx512, no blocks",1f8997081878399,2359485,2352551
+head,potrf,ComplexF64,512 L,"fast avx512",bec8f2f740d82d4c,559230,556968
+head,potrf,ComplexF64,512 L,"fast avx512, no blocks",bec8f2f740d82d4c,559230,556968
+head,potri,ComplexF64,512 L,"fast avx512",5fd9f4e55952b219,1048702,1045556
+head,potri,ComplexF64,512 L,"fast avx512, no blocks",5fd9f4e55952b219,1048702,1045556
+head,potrf,ComplexF64,1024 L,"fast avx512",c6e7bd38cac35887,1081470,1078133
+head,potrf,ComplexF64,1024 L,"fast avx512, no blocks",c6e7bd38cac35887,1081470,1078133
+head,potri,ComplexF64,1024 L,"fast avx512",9b657a0c06a3f8e6,3162238,3152865
+head,potri,ComplexF64,1024 L,"fast avx512, no blocks",9b657a0c06a3f8e6,3162238,3152865
+head,cong,ComplexF64,384x384 N,"fast avx512",f183eafa9e871007,4325565,4312733
+head,cong,ComplexF64,384x384 N,"fast avx512, no blocks",f183eafa9e871007,4325565,4312733

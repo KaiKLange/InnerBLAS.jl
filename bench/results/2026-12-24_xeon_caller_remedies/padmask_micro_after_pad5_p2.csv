@@ -1,0 +1,16 @@
+pages,operation,ns_per_vector
+written,load,1.11
+written,store,0.29
+written,load and store,0.56
+released,load,12.81
+released,store,11.12
+released,load and store,25.58
+read,load,1.1
+read,store,0.29
+read,load and store,0.33
+marked free,load,5.48
+marked free,store,5.69
+marked free,load and store,11.73
+inaccessible,load,12.85
+inaccessible,store,11.13
+inaccessible,load and store,25.58

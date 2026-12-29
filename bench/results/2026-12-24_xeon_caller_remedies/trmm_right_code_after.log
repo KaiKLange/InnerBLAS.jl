@@ -1,0 +1,15 @@
+== vectorized InnerBLAS.Vectorized{8, 2}
+right_vectorized: 1047 instruction lines, 10 calls, hash 5c40a8004af0b7a6
+arrays_vectorized: 93 instruction lines, 4 calls, hash 456dc595be8aa80e
+checked_vectorized: 143 instruction lines, 7 calls, hash ba8736e4f3707521
+== bysize InnerBLAS.BySize{InnerBLAS.Unpacked{8, 2, 6, 1, 4}, InnerBLAS.Packed{8, 2, 6, 1}}
+right_bysize: 14 instruction lines, 1 calls, hash d8189149d99ad586
+arrays_bysize: 269 instruction lines, 6 calls, hash d64809e66afb155f
+checked_bysize: 307 instruction lines, 9 calls, hash d962cea40f0cb79f
+checked_fast: 67 instruction lines, 4 calls, hash 8b774b483943172b
+public_fast: 192 instruction lines, 16 calls, hash c009caa981c09c6d
+checked_fast_profile: 114 instruction lines, 6 calls, hash 6bb6a67b9b5f2c9e
+public_fast_profile: 222 instruction lines, 15 calls, hash a05d153e240ac859
+address of trmm_right! with InnerBLAS.NoTrans: 208 modulo 4096, 16 modulo 64
+address of trmm_right! with InnerBLAS.Trans: 672 modulo 4096, 32 modulo 64
+# end

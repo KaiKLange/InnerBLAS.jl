@@ -1,0 +1,8 @@
+| Tree | Type | Unpacked algorithm of the measured profile: processes | Block: least, median and largest time of the panel (ps per multiply-add) |
+|:--|:--|:--|:--|
+| before | Float32 | `Unpacked{16,4,6,2,4}`: 12 | 4: 26.3, 27.1, 27.4; 16: 32.0, 32.2, 32.5 |
+| before | Float64 | `Unpacked{8,4,6,2,4}`: 6, `Unpacked{8,4,6,2,8}`: 6 | 1: 72.4, 75.5, 76.0; 2: 45.2, 46.8, 47.3; 4: 38.8, 40.0, 40.4; 8: 40.3, 40.8, 41.4 |
+| before | ComplexF32 | `Unpacked{16,2,6,1,2}`: 12 | 2: 92.8, 93.3, 93.8; 8: 92.5, 93.1, 94.0 |
+| after | Float32 | `Unpacked{16,4,6,2,4}`: 12 | 4: 26.9, 27.1, 27.8; 16: 32.0, 32.3, 32.6 |
+| after | Float64 | `Unpacked{8,4,6,2,4}`: 1, `Unpacked{8,4,6,2,8}`: 11 | 1: 72.4, 75.3, 75.8; 2: 45.2, 46.9, 50.0; 4: 38.7, 40.2, 40.5; 8: 40.3, 40.6, 41.8 |
+| after | ComplexF32 | `Unpacked{16,2,6,1,8}`: 12 | 2: 87.8, 93.2, 94.2; 8: 88.0, 93.3, 94.9 |

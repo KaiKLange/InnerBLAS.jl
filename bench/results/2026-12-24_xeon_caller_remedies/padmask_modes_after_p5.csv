@@ -1,0 +1,185 @@
+label,kernel,type,case,variant,placement,callers,pass,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,placed_present_min,placed_present_max,tail_present_min,tail_present_max,tail_pages,tail_access,digest
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,present,1,1,1,18.5340,18.8750,18.5340,18.8750,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,present,1,1,1,18.7350,18.8640,18.7350,18.8640,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,present,1,1,1,18.1990,18.3650,18.1990,18.3650,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,present,1,1,1,22.1540,22.4440,22.1540,22.4440,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,present,1,1,1,16.8720,16.9460,16.8720,16.9460,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,present,1,1,1,21.3880,21.6200,21.3880,21.6200,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,absent,1,1,1,18.7720,19.2160,18.7720,19.2160,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,absent,1,1,1,18.3840,18.8210,18.3840,18.8210,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,absent,1,1,1,17.6990,17.7770,17.6990,17.7770,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,absent,1,1,1,22.4690,22.5890,22.4690,22.5890,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,absent,1,1,1,16.8690,16.9440,16.8690,16.9440,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,absent,1,1,1,22.5400,22.6790,22.5400,22.6790,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,none,1,1,1,18.2440,18.6620,18.2440,18.6620,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,none,1,1,1,18.8490,19.1200,18.8490,19.1200,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,none,1,1,1,17.7150,17.7980,17.7150,17.7980,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,none,1,1,1,22.4610,22.6450,22.4610,22.6450,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,none,1,1,1,16.4220,16.5500,16.4220,16.5500,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,none,1,1,1,21.7130,21.8630,21.7130,21.8630,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,1,1,19.6320,20.0770,19.6320,20.0770,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,1,1,20.1680,21.2730,20.1680,21.2730,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,1,1,18.8550,18.9870,18.8550,18.9870,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,1,1,22.7950,23.2880,22.7950,23.2880,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,1,1,16.0370,16.1280,16.0370,16.1280,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,1,1,22.4260,22.5620,22.4260,22.5620,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,1,1,18.9330,19.0530,18.9330,19.0530,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,1,1,18.5420,18.6530,18.5420,18.6530,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,1,1,17.3620,17.4820,17.3620,17.4820,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,1,1,21.7390,22.0550,21.7390,22.0550,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,1,1,17.2050,17.3310,17.2050,17.3310,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,1,1,21.7320,21.8550,21.7320,21.8550,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,1,1,19.6920,20.0110,19.6920,20.0110,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,1,1,18.2260,18.4930,18.2260,18.4930,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,1,1,19.1150,19.1890,19.1150,19.1890,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,1,1,22.4150,22.6780,22.4150,22.6780,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,1,1,16.9980,17.1900,16.9980,17.1900,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,1,1,21.8120,21.9560,21.8120,21.9560,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,1,1,18.6110,18.7500,18.6110,18.7500,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,1,1,18.5840,18.8640,18.5840,18.8640,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,1,1,17.4430,17.6000,17.4430,17.6000,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,1,1,21.7790,21.8780,21.7790,21.8780,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,1,1,16.3900,16.4900,16.3900,16.4900,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,1,1,21.8670,21.9820,21.8670,21.9820,0,0,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,present,8,1,1,19.7570,19.8400,18.9220,19.5925,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,present,8,1,1,19.9050,20.0800,18.8440,19.6190,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,present,8,1,1,19.5050,19.6170,17.9730,18.9055,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,present,8,1,1,23.0260,23.3480,22.2480,22.7055,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,present,8,1,1,18.2410,18.3900,16.5430,17.8545,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,present,8,1,1,24.8230,25.1320,22.3280,22.9565,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,absent,8,1,1,20.9680,21.2260,18.7000,19.4340,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,absent,8,1,1,20.0850,20.2680,18.9870,19.6750,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,absent,8,1,1,19.1040,19.2360,18.1320,18.8380,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,absent,8,1,1,22.9430,23.1090,21.7920,22.5315,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,absent,8,1,1,17.8570,18.0060,16.3640,17.6660,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,absent,8,1,1,23.1580,23.3860,22.3090,22.8485,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,none,8,1,1,20.6780,20.8360,18.6980,19.5155,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,none,8,1,1,20.0300,20.2220,18.8970,19.6565,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,none,8,1,1,19.8830,20.0170,17.9420,19.1930,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,none,8,1,1,23.0990,23.4010,21.8390,22.6115,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,none,8,1,1,18.0080,18.1420,16.5010,17.5450,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,none,8,1,1,22.9250,23.1520,21.7500,22.2690,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,1,1,19.9000,20.0720,18.8700,19.6725,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,1,1,19.6960,19.8680,18.6570,19.4020,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,1,1,19.6900,19.8530,18.0840,18.8885,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,1,1,23.1760,23.2970,21.8560,22.9095,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,1,1,17.7560,17.8840,16.6900,17.0865,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,1,1,22.6940,22.8870,21.7630,22.5195,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,1,1,20.7120,20.8720,18.8140,19.5900,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,1,1,19.5650,19.8430,18.6360,19.4245,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,1,1,19.3530,19.4970,17.9340,19.0455,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,1,1,22.9780,23.2790,22.2540,22.8445,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,1,1,17.9910,18.1590,16.2090,17.4600,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,1,1,23.0070,23.1740,21.8000,22.7370,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,1,1,21.1340,21.4050,18.8450,19.4250,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,1,1,19.6400,19.7660,18.6900,19.4700,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,1,1,19.6500,19.7550,18.1440,19.1800,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,1,1,23.4150,23.5410,22.3520,23.1600,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,1,1,17.7110,17.8340,16.3620,17.4380,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,1,1,22.6830,22.9170,22.0740,22.5785,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,1,1,20.9650,21.0830,18.8860,19.5645,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,1,1,19.7180,19.8830,18.6040,19.4680,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,1,1,19.5180,19.6330,17.8440,18.8385,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,1,1,23.6230,23.7390,22.2200,22.9480,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,1,1,17.8700,17.9920,16.4370,17.4975,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,1,1,22.8520,23.1370,21.9580,22.3540,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,present,1,1,4,17.9285,18.0668,17.9285,18.0668,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,present,1,1,4,19.6215,19.7093,19.6215,19.7093,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,absent,1,1,4,16.7220,16.8365,16.7220,16.8365,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,absent,1,1,4,19.1017,19.1290,19.1017,19.1290,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,present,8,1,4,18.1828,18.3170,17.4210,17.9866,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,present,8,1,4,20.3483,20.4355,19.6082,19.8661,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,absent,8,1,4,18.1855,18.3100,17.0955,17.6121,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,absent,8,1,4,19.9465,20.1075,19.5427,19.8222,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN,mkl,present,1,2,1,21.4700,21.6300,21.4700,21.6300,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,present,1,2,1,16.3070,16.5330,16.3070,16.5330,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,present,1,2,1,22.0520,22.1720,22.0520,22.1720,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,present,1,2,1,18.5760,18.7110,18.5760,18.7110,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,present,1,2,1,18.8970,19.0320,18.8970,19.0320,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,present,1,2,1,19.0270,19.1590,19.0270,19.1590,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,absent,1,2,1,22.3180,22.4870,22.3180,22.4870,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,absent,1,2,1,16.4560,16.7520,16.4560,16.7520,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,absent,1,2,1,22.2450,22.5090,22.2450,22.5090,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,absent,1,2,1,18.3680,18.4900,18.3680,18.4900,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,absent,1,2,1,18.7980,18.9950,18.7980,18.9950,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,absent,1,2,1,18.3300,18.9510,18.3300,18.9510,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,none,1,2,1,21.3870,21.5190,21.3870,21.5190,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,none,1,2,1,18.3910,18.5730,18.3910,18.5730,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,none,1,2,1,22.8290,22.9190,22.8290,22.9190,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,none,1,2,1,18.0030,18.1950,18.0030,18.1950,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,none,1,2,1,18.7130,18.8540,18.7130,18.8540,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,none,1,2,1,18.6210,19.0150,18.6210,19.0150,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,2,1,22.1040,22.2740,22.1040,22.2740,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,2,1,17.4850,17.7040,17.4850,17.7040,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,2,1,22.8090,23.1100,22.8090,23.1100,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,2,1,17.9710,18.1610,17.9710,18.1610,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,2,1,19.1430,19.2610,19.1430,19.2610,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,2,1,18.1460,18.6610,18.1460,18.6610,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,2,1,21.4530,21.5500,21.4530,21.5500,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,2,1,16.2280,16.3710,16.2280,16.3710,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,2,1,22.0850,22.1850,22.0850,22.1850,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,2,1,18.2880,18.4550,18.2880,18.4550,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,2,1,18.3600,18.7520,18.3600,18.7520,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,2,1,18.6260,18.9320,18.6260,18.9320,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,2,1,21.9470,22.0980,21.9470,22.0980,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,2,1,17.0770,17.4350,17.0770,17.4350,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,2,1,22.7340,22.8480,22.7340,22.8480,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,2,1,18.6790,18.8520,18.6790,18.8520,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,2,1,18.5610,19.0460,18.5610,19.0460,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,2,1,18.3100,18.7440,18.3100,18.7440,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,1,2,1,21.8120,21.9140,21.8120,21.9140,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,1,2,1,16.1860,16.3390,16.1860,16.3390,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,1,2,1,22.8630,23.0090,22.8630,23.0090,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,1,2,1,17.9820,18.1140,17.9820,18.1140,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,1,2,1,19.3670,19.5000,19.3670,19.5000,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,1,2,1,18.3500,18.7780,18.3500,18.7780,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,present,8,2,1,22.9950,23.2020,21.6910,22.5150,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,present,8,2,1,18.1920,18.4130,16.3080,17.4480,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,present,8,2,1,23.3880,23.4810,22.0950,22.6460,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,present,8,2,1,20.0840,20.2040,17.9760,18.9465,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,present,8,2,1,19.7440,19.8500,18.7870,19.5885,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,present,8,2,1,19.8270,19.9530,19.0430,19.6880,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,absent,8,2,1,22.8580,23.0200,22.0770,22.6570,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,absent,8,2,1,17.8790,17.9960,16.3020,17.4950,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,absent,8,2,1,22.8530,23.0080,22.0790,22.6420,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,absent,8,2,1,18.9410,19.1030,17.8440,18.6545,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,absent,8,2,1,19.7520,20.0040,18.8650,19.5835,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,absent,8,2,1,19.4960,19.9190,18.9020,19.5110,0,0,0,0,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,none,8,2,1,23.0060,23.1520,22.1890,22.7690,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,none,8,2,1,18.4390,18.6360,16.1590,16.7935,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,none,8,2,1,23.3350,23.6330,22.1790,22.6305,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,none,8,2,1,19.2550,19.3730,18.2240,18.9385,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,none,8,2,1,19.9800,20.3330,18.9990,19.8240,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,none,8,2,1,19.6230,19.8510,18.9770,19.5535,41,41,41,41,41,---p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,2,1,23.1320,23.3240,22.0970,22.9360,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,2,1,18.0410,18.1580,16.4620,17.5505,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,2,1,22.9930,23.1460,22.2560,22.6580,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,2,1,20.0830,20.2720,17.5760,18.8790,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,2,1,19.5900,19.7130,18.7130,19.5275,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,2,1,19.8820,20.0290,19.0810,19.7175,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,2,1,23.0540,23.2190,22.3510,22.7735,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,2,1,17.8000,17.8610,16.5720,17.5250,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,2,1,23.0760,23.2510,22.1930,22.7890,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,2,1,19.1470,19.2360,17.6650,18.7020,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,2,1,19.6670,19.7850,19.0320,19.5090,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,2,1,19.8210,20.0360,19.1680,19.7160,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,2,1,22.7860,23.1130,21.8170,22.7270,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,2,1,18.0760,18.2250,16.2960,16.7660,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,2,1,23.5520,23.7490,22.0970,22.8260,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,2,1,20.1180,20.2550,17.9500,18.8460,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,2,1,19.6960,19.8600,18.6370,19.5500,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,2,1,19.7190,19.9490,18.7020,19.5995,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,mkl,natural,8,2,1,23.0480,23.1800,21.8650,22.8270,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,unpacked,natural,8,2,1,17.7970,17.8900,16.5120,17.4285,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,default packed,natural,8,2,1,23.3260,23.6770,22.0950,22.8795,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,profile packed,natural,8,2,1,19.4130,19.5130,18.3720,18.9565,40,41,40,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-fast,natural,8,2,1,19.5930,19.7920,18.8360,19.4575,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN,innerblas-tuned,natural,8,2,1,19.7310,19.8780,18.9230,19.6330,41,41,41,41,41,rw-p,c1544f8925bef50
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,present,1,2,4,19.1532,19.4292,19.1532,19.4292,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,present,1,2,4,17.6842,17.7670,17.6842,17.7670,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,absent,1,2,4,19.2203,19.2695,19.2203,19.2695,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,absent,1,2,4,16.6803,16.7718,16.6803,16.7718,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,present,8,2,4,20.8385,20.9127,19.6893,20.0966,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,present,8,2,4,18.1487,18.2485,17.3005,17.7736,41,41,41,41,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,default packed,absent,8,2,4,20.1143,20.1993,19.6060,19.9427,0,0,0,0,41,rw-p,a50c8e4219e7b4e
+after,gemm,Float64,4096x8x8 TN beta=0,profile packed,absent,8,2,4,18.4992,18.6560,17.3478,18.0386,0,0,0,0,41,rw-p,a50c8e4219e7b4e

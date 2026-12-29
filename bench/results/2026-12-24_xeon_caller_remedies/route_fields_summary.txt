@@ -1,0 +1,236 @@
+before: 408 cells, 6 processes; after: 408 cells, 6 processes; compared: 408
+cells with another digest or workspace: 0
+
+| variant | callers | cells | geometric mean | least | largest | above 1.03 | above 1.02 | below 0.97 | geometric mean of the medians | above 1.02 by the median |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| fast | 1 | 102 | 1.005 | 0.914 | 1.094 | 10 | 15 | 3 | 1.002 | 7 |
+| fast | 8 | 102 | 1.000 | 0.965 | 1.029 | 0 | 2 | 1 | 1.000 | 0 |
+| fast avx512 | 1 | 102 | 1.001 | 0.959 | 1.047 | 3 | 10 | 1 | 1.000 | 4 |
+| fast avx512 | 8 | 102 | 0.999 | 0.976 | 1.031 | 1 | 1 | 0 | 0.999 | 1 |
+
+cells above 1.02 (ratio, least time before and after in us, the ratio of the medians, then the time of each process):
+  1.020      49.251      50.257   gemm Float64 128x128x128 TT fast 1  median 1.008
+      before: 49.251 50.201 50.134 50.393 50.095 50.471
+      after: 50.679 50.550 50.257 50.468 51.020 50.578
+  1.025       0.642       0.658   gemm Float64 24x24x24 TN fast 1  median 1.020
+      before: 0.642 0.653 0.660 0.649 0.702 0.692
+      after: 0.666 0.673 0.658 0.700 0.665 0.704
+  1.024     402.119     411.572   gemm Float64 256x256x256 TT fast 1  median 0.993
+      before: 402.119 416.342 417.166 412.527 418.606 421.419
+      after: 414.001 412.458 417.397 411.572 415.421 413.788
+  1.020      97.045      98.987   gemm Float64 32x512x256 TN fast 8  median 0.996
+      before: 97.045 103.229 99.871 100.477 104.486 100.408
+      after: 99.631 102.186 100.302 101.471 98.987 99.805
+  1.031      96.824      99.801   gemm Float64 32x512x256 TN fast avx512 8  median 0.983
+      before: 101.811 103.404 102.465 100.558 96.824 102.867
+      after: 100.328 99.801 101.239 100.100 100.480 101.039
+  1.028       5.777       5.939   gemm Float64 64x64x64 TT fast 1  median 1.008
+      before: 5.914 5.950 5.950 5.777 5.958 5.926
+      after: 6.015 5.940 6.042 5.971 5.939 6.003
+  1.029       6.182       6.360   gemm Float64 64x64x64 TT fast 8  median 1.013
+      before: 6.289 6.307 6.303 6.182 6.303 6.382
+      after: 6.360 6.362 6.380 6.384 6.393 6.430
+  1.026       5.807       5.957   gemm Float64 64x64x64 TT fast avx512 1  median 1.016
+      before: 5.904 5.856 5.943 5.807 5.922 5.905
+      after: 6.024 6.009 5.991 5.957 5.972 6.015
+  1.044      15.645      16.335   gemmt ComplexF32 64 LNC fast 1  median 1.006
+      before: 15.683 16.339 16.355 15.645 16.360 16.374
+      after: 16.445 16.335 16.505 16.445 16.429 16.449
+  1.046      11.477      12.001   gemmt ComplexF32 64 LNC fast avx512 1  median 1.008
+      before: 11.484 11.477 11.945 12.052 11.927 12.074
+      after: 12.034 12.001 12.080 12.025 12.064 12.008
+  1.022       5.495       5.614   gemmt Float64 64 LNT fast avx512 1  median 1.010
+      before: 5.495 5.511 5.661 5.659 5.746 5.697
+      after: 5.760 5.672 5.614 5.711 5.724 5.746
+  1.053     109.362     115.202   herk ComplexF32 128 UC fast 1  median 0.998
+      before: 109.362 116.939 117.466 116.657 116.948 117.210
+      after: 116.911 115.202 116.732 116.760 116.705 116.690
+  1.070     105.615     112.959   herk ComplexF32 128 UN fast 1  median 0.998
+      before: 113.482 105.615 113.896 113.993 113.088 113.613
+      after: 113.537 113.601 112.959 113.258 113.192 113.371
+  1.029       1.599       1.645   herk ComplexF32 24 UC fast avx512 1  median 1.000
+      before: 1.599 1.650 1.651 1.655 1.647 1.655
+      after: 1.657 1.645 1.650 1.647 1.655 1.651
+  1.021       1.214       1.240   herk ComplexF32 24 UN fast avx512 1  median 1.013
+      before: 1.214 1.239 1.233 1.222 1.250 1.250
+      after: 1.248 1.252 1.251 1.240 1.271 1.258
+  1.056      15.578      16.456   herk ComplexF32 64 LN fast 1  median 1.009
+      before: 15.667 16.376 16.345 15.578 16.382 16.334
+      after: 16.492 16.521 16.481 16.476 16.483 16.456
+  1.027      11.131      11.432   herk ComplexF32 64 LN fast avx512 1  median 1.008
+      before: 11.131 11.870 11.809 11.288 11.850 11.801
+      after: 11.951 11.972 11.871 11.852 11.934 11.432
+  1.049      16.277      17.076   herk ComplexF32 64 UN fast 1  median 1.003
+      before: 16.277 17.079 17.050 16.294 17.075 17.042
+      after: 17.076 17.100 17.107 17.089 17.117 17.117
+  1.041      11.096      11.553   herk ComplexF32 64 UN fast avx512 1  median 1.004
+      before: 11.183 11.561 11.601 11.096 11.617 11.499
+      after: 11.628 11.576 11.567 11.553 11.697 11.572
+  1.061      45.264      48.003   herk ComplexF32 96 LN fast 1  median 1.004
+      before: 45.264 48.303 48.297 48.418 48.381 48.326
+      after: 48.563 48.003 48.506 48.462 48.531 48.646
+  1.021      46.874      47.867   herk ComplexF32 96 UC fast 1  median 0.998
+      before: 50.911 50.865 46.874 50.869 50.837 50.893
+      after: 50.776 50.969 50.742 50.762 50.774 47.867
+  1.058      45.299      47.939   herk ComplexF32 96 UN fast 1  median 1.001
+      before: 45.299 48.345 48.576 48.574 48.399 48.590
+      after: 48.464 47.939 48.530 48.500 48.629 48.575
+  1.063     201.032     213.649   syr2k ComplexF32 128 LN fast 1  median 1.001
+      before: 215.669 201.032 216.476 215.821 217.012 215.649
+      after: 215.997 214.862 216.106 213.649 216.534 215.969
+  1.047      22.959      24.031   syr2k ComplexF32 64 LN fast avx512 1  median 1.008
+      before: 22.959 23.968 24.050 23.027 24.105 23.858
+      after: 24.097 24.036 24.166 24.129 24.155 24.031
+  1.094      88.628      96.950   syr2k ComplexF32 96 LN fast 1  median 1.004
+      before: 96.774 88.628 97.086 96.772 96.449 96.711
+      after: 96.950 96.972 97.228 97.164 97.002 97.198
+  1.027      10.819      11.114   syr2k Float64 64 LN fast avx512 1  median 0.993
+      before: 11.222 11.194 10.819 11.310 11.382 11.447
+      after: 11.255 11.263 11.114 11.199 11.173 11.133
+  1.021      35.895      36.661   syrk Float64 128 UN fast avx512 1  median 1.001
+      before: 37.199 36.804 36.904 36.020 35.895 37.027
+      after: 36.661 36.952 37.268 37.101 36.795 36.783
+  1.032       0.675       0.697   syrk Float64 24 UT fast 1  median 0.995
+      before: 0.675 0.706 0.710 0.686 0.709 0.710
+      after: 0.704 0.708 0.704 0.697 0.712 0.703
+
+cells above 1.02 by the median alone:
+  1.010       1.369       1.383   gemm ComplexF32 24x24x24 CN fast avx512 1  median 1.056
+      before: 1.369 1.395 1.388 1.420 1.385 1.484
+      after: 1.469 1.480 1.484 1.383 1.385 1.469
+  1.001     753.135     753.871   gemmt ComplexF32 256 LNC fast 1  median 1.044
+      before: 753.414 755.571 827.426 825.813 753.135 828.242
+      after: 755.846 824.348 829.846 753.871 827.225 827.015
+  1.005    5644.678    5674.906   gemmt ComplexF32 512 LNC fast 1  median 1.025
+      before: 5816.751 6211.461 6188.148 5808.519 5644.678 5707.121
+      after: 6236.735 5705.784 6214.659 5678.549 6225.101 5674.906
+  1.010       0.501       0.506   gemmt Float64 24 LNT fast avx512 1  median 1.025
+      before: 0.502 0.513 0.509 0.509 0.501 0.517
+      after: 0.515 0.531 0.514 0.528 0.506 0.531
+  1.015       0.539       0.547   gemmt Float64 24 LNT fast avx512 8  median 1.023
+      before: 0.540 0.540 0.540 0.539 0.546 0.542
+      after: 0.559 0.547 0.547 0.552 0.553 0.561
+  1.014     750.527     760.952   herk ComplexF32 256 UN fast 1  median 1.036
+      before: 772.584 750.527 832.500 829.230 751.623 830.776
+      after: 830.306 781.539 830.075 829.891 760.952 831.545
+  0.999    4558.191    4554.070   herk ComplexF32 480 UC fast 1  median 1.106
+      before: 4567.743 5030.881 4565.442 4559.978 4558.191 5070.756
+      after: 4554.070 5063.035 5052.596 5066.468 5049.732 4723.650
+  1.018    4551.107    4631.701   herk ComplexF32 480 UN fast 1  median 1.097
+      before: 4699.098 5051.462 4551.385 4677.297 4551.107 4563.162
+      after: 5067.695 5067.998 5074.145 5069.116 4631.701 4767.187
+  1.010    5621.623    5679.868   herk ComplexF32 512 UN fast 1  median 1.052
+      before: 5621.623 5664.391 6231.605 5798.478 5643.824 6219.400
+      after: 6229.933 6229.658 5826.468 5679.868 6261.288 5717.892
+  1.013       2.572       2.606   syr2k ComplexF32 24 LN fast 1  median 1.025
+      before: 2.582 2.655 2.639 2.598 2.572 2.589
+      after: 2.661 2.659 2.659 2.686 2.606 2.610
+  0.997       2.344       2.338   syr2k ComplexF32 24 LN fast avx512 1  median 1.026
+      before: 2.344 2.463 2.466 2.347 2.360 2.375
+      after: 2.497 2.404 2.463 2.338 2.453 2.354
+  0.989       0.926       0.916   syr2k Float64 24 LN fast avx512 1  median 1.026
+      before: 0.927 0.957 0.926 0.926 0.942 0.927
+      after: 0.967 0.952 0.945 0.950 0.916 0.955
+
+| type | quantity | before | after |
+|:--|:--|--:|--:|
+| Float64 | image bytes | 678337544 | 677137200 |
+| Float64 | load (s) | 0.9357 | 0.9402 |
+| Float64 | fast rank-k L N (s) | 0.003789 | 0.004157 |
+| Float64 | fast rank-k U N (s) | 0.003151 | 0.003282 |
+| Float64 | fast rank-k L N without a workspace (s) | 0.003426 | 0.003364 |
+| Float64 | fast rank-2k L N (s) | 0.003488 | 0.003504 |
+| Float64 | fast gemmt L N T (s) | 0.003688 | 0.003693 |
+| Float64 | fast gemmt L N N (s) | 0.003546 | 0.003587 |
+| Float64 | fast rank-k U T (s) | 0.003299 | 0.003303 |
+| Float64 | fast syrk L N on views (s) | 1.565 | 1.566 |
+| Float64 | fast gemm T N (s) | 0.004026 | 0.004057 |
+| Float64 | fast total on a triangle (s) | 1.589 | 1.591 |
+| Float64 | fast avx512 rank-k L N (s) | 2.357 | 2.434 |
+| Float64 | fast avx512 rank-k U N (s) | 0.004124 | 0.004127 |
+| Float64 | fast avx512 rank-k L N without a workspace (s) | 0.03957 | 0.03981 |
+| Float64 | fast avx512 rank-2k L N (s) | 0.05472 | 0.0543 |
+| Float64 | fast avx512 gemmt L N T (s) | 2.064 | 2.026 |
+| Float64 | fast avx512 gemmt L N N (s) | 0.004438 | 0.004433 |
+| Float64 | fast avx512 rank-k U T (s) | 0.003796 | 0.003804 |
+| Float64 | fast avx512 syrk L N on views (s) | 0.6325 | 0.6843 |
+| Float64 | fast avx512 gemm T N (s) | 0.004186 | 0.004157 |
+| Float64 | fast avx512 total on a triangle (s) | 5.162 | 5.256 |
+| Float64 | tiles of the unpacked driver | 5 | 5 |
+| Float64 | tiles of 8 columns of the unpacked driver | 0 | 0 |
+| Float32 | image bytes | 678337544 | 677137200 |
+| Float32 | load (s) | 0.9429 | 0.9371 |
+| Float32 | fast rank-k L N (s) | 0.003575 | 0.003592 |
+| Float32 | fast rank-k U N (s) | 0.003092 | 0.00308 |
+| Float32 | fast rank-k L N without a workspace (s) | 0.003285 | 0.003265 |
+| Float32 | fast rank-2k L N (s) | 0.003421 | 0.003399 |
+| Float32 | fast gemmt L N T (s) | 0.003654 | 0.003622 |
+| Float32 | fast gemmt L N N (s) | 0.003557 | 0.003517 |
+| Float32 | fast rank-k U T (s) | 0.003291 | 0.003255 |
+| Float32 | fast syrk L N on views (s) | 1.656 | 1.731 |
+| Float32 | fast gemm T N (s) | 0.004024 | 0.004088 |
+| Float32 | fast total on a triangle (s) | 1.68 | 1.755 |
+| Float32 | fast avx512 rank-k L N (s) | 2.991 | 3.011 |
+| Float32 | fast avx512 rank-k U N (s) | 0.004079 | 0.004059 |
+| Float32 | fast avx512 rank-k L N without a workspace (s) | 0.0389 | 0.03878 |
+| Float32 | fast avx512 rank-2k L N (s) | 0.05466 | 0.05469 |
+| Float32 | fast avx512 gemmt L N T (s) | 1.978 | 1.988 |
+| Float32 | fast avx512 gemmt L N N (s) | 0.004451 | 0.004315 |
+| Float32 | fast avx512 rank-k U T (s) | 0.003819 | 0.003751 |
+| Float32 | fast avx512 syrk L N on views (s) | 0.668 | 0.693 |
+| Float32 | fast avx512 gemm T N (s) | 0.004064 | 0.004135 |
+| Float32 | fast avx512 total on a triangle (s) | 5.745 | 5.798 |
+| Float32 | tiles of the unpacked driver | 5 | 5 |
+| Float32 | tiles of 8 columns of the unpacked driver | 0 | 0 |
+| ComplexF32 | image bytes | 678337544 | 677137200 |
+| ComplexF32 | load (s) | 0.9386 | 0.9368 |
+| ComplexF32 | fast rank-k L N (s) | 0.00367 | 0.003729 |
+| ComplexF32 | fast rank-k U N (s) | 0.00324 | 0.003246 |
+| ComplexF32 | fast rank-k L N without a workspace (s) | 0.003545 | 0.003605 |
+| ComplexF32 | fast rank-2k L N (s) | 0.003846 | 0.003838 |
+| ComplexF32 | fast gemmt L N C (s) | 0.007022 | 0.007015 |
+| ComplexF32 | fast gemmt L N N (s) | 0.003628 | 0.00364 |
+| ComplexF32 | fast rank-k U C (s) | 0.003442 | 0.00347 |
+| ComplexF32 | fast syrk L N on views (s) | 2.429 | 2.537 |
+| ComplexF32 | fast gemm C N (s) | 0.004351 | 0.004433 |
+| ComplexF32 | fast total on a triangle (s) | 2.458 | 2.566 |
+| ComplexF32 | fast avx512 rank-k L N (s) | 2.883 | 2.903 |
+| ComplexF32 | fast avx512 rank-k U N (s) | 0.004261 | 0.004254 |
+| ComplexF32 | fast avx512 rank-k L N without a workspace (s) | 0.04145 | 0.04108 |
+| ComplexF32 | fast avx512 rank-2k L N (s) | 0.4565 | 0.4648 |
+| ComplexF32 | fast avx512 gemmt L N C (s) | 9.177 | 9.194 |
+| ComplexF32 | fast avx512 gemmt L N N (s) | 0.004676 | 0.00477 |
+| ComplexF32 | fast avx512 rank-k U C (s) | 0.004004 | 0.00408 |
+| ComplexF32 | fast avx512 syrk L N on views (s) | 0.5691 | 0.6477 |
+| ComplexF32 | fast avx512 gemm C N (s) | 0.006703 | 0.006698 |
+| ComplexF32 | fast avx512 total on a triangle (s) | 13.19 | 13.26 |
+| ComplexF32 | tiles of the unpacked driver | 5 | 5 |
+| ComplexF32 | tiles of 8 columns of the unpacked driver | 0 | 0 |
+| ComplexF64 | image bytes | 678337544 | 677137200 |
+| ComplexF64 | load (s) | 0.9401 | 0.9359 |
+| ComplexF64 | fast rank-k L N (s) | 0.003836 | 0.003841 |
+| ComplexF64 | fast rank-k U N (s) | 0.003408 | 0.003363 |
+| ComplexF64 | fast rank-k L N without a workspace (s) | 0.003825 | 0.003673 |
+| ComplexF64 | fast rank-2k L N (s) | 0.004198 | 0.004112 |
+| ComplexF64 | fast gemmt L N C (s) | 0.003986 | 0.003943 |
+| ComplexF64 | fast gemmt L N N (s) | 0.003873 | 0.003835 |
+| ComplexF64 | fast rank-k U C (s) | 0.003646 | 0.003629 |
+| ComplexF64 | fast syrk L N on views (s) | 2.367 | 2.398 |
+| ComplexF64 | fast gemm C N (s) | 0.004798 | 0.004693 |
+| ComplexF64 | fast total on a triangle (s) | 2.395 | 2.425 |
+| ComplexF64 | fast avx512 rank-k L N (s) | 2.728 | 2.678 |
+| ComplexF64 | fast avx512 rank-k U N (s) | 0.004356 | 0.004371 |
+| ComplexF64 | fast avx512 rank-k L N without a workspace (s) | 0.0409 | 0.04125 |
+| ComplexF64 | fast avx512 rank-2k L N (s) | 0.4446 | 0.4548 |
+| ComplexF64 | fast avx512 gemmt L N C (s) | 8.237 | 8.219 |
+| ComplexF64 | fast avx512 gemmt L N N (s) | 0.00477 | 0.004844 |
+| ComplexF64 | fast avx512 rank-k U C (s) | 0.004036 | 0.004149 |
+| ComplexF64 | fast avx512 syrk L N on views (s) | 0.5553 | 0.5784 |
+| ComplexF64 | fast avx512 gemm C N (s) | 0.006849 | 0.006827 |
+| ComplexF64 | fast avx512 total on a triangle (s) | 12.08 | 12.03 |
+| ComplexF64 | tiles of the unpacked driver | 5 | 5 |
+| ComplexF64 | tiles of 8 columns of the unpacked driver | 0 | 0 |
+
+sum over the types of the least total on a triangle (s):
+  fast: before 8.12, after 8.34
+  fast avx512: before 36.18, after 36.34

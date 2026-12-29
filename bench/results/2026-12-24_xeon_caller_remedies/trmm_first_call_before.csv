@@ -1,0 +1,512 @@
+before,Float32,image bytes,677137200
+before,Float32,load,0.936785332
+before,Float32,fast 128 LLNN,0.011049063
+before,Float32,fast 128 LLTN,4.3088e-5
+before,Float32,fast 128 LLTN,3.3737e-5
+before,Float32,fast 128 LUNN,3.3295e-5
+before,Float32,fast 128 LUTN,3.5505e-5
+before,Float32,fast 128 LUTN,3.4665e-5
+before,Float32,fast 128 RLNN,2.7977e-5
+before,Float32,fast 128 RLTN,2.1628e-5
+before,Float32,fast 128 RLTN,1.5213e-5
+before,Float32,fast 128 RUNN,1.5422e-5
+before,Float32,fast 128 RUTN,1.5845e-5
+before,Float32,fast 128 RUTN,1.5332e-5
+before,Float32,fast 128 LLNN without a workspace,0.003377491
+before,Float32,fast 128 LLTU without a workspace,0.003302142
+before,Float32,fast 128 LLTN on views,0.077343169
+before,Float32,fast 320 LLNN,0.000387815
+before,Float32,fast 320 LLTN,0.000355586
+before,Float32,fast 320 LLTN,0.00034373
+before,Float32,fast 320 LUNN,0.000341456
+before,Float32,fast 320 LUTN,0.000382022
+before,Float32,fast 320 LUTN,0.000372855
+before,Float32,fast 320 RLNN,0.000208061
+before,Float32,fast 320 RLTN,0.000238517
+before,Float32,fast 320 RLTN,0.000233625
+before,Float32,fast 320 RUNN,0.000209927
+before,Float32,fast 320 RUTN,0.000233688
+before,Float32,fast 320 RUTN,0.000233981
+before,Float32,fast 320 LLNN without a workspace,0.000633869
+before,Float32,fast 320 LLTU without a workspace,0.000373011
+before,Float32,fast 320 LLTN on views,0.000364087
+before,Float32,fast total,0.100275802
+before,Float32,fast avx512 128 LLNN,27.71662006
+before,Float32,fast avx512 128 LLTN,2.7529e-5
+before,Float32,fast avx512 128 LLTN,2.263e-5
+before,Float32,fast avx512 128 LUNN,2.1904e-5
+before,Float32,fast avx512 128 LUTN,2.7054e-5
+before,Float32,fast avx512 128 LUTN,2.6146e-5
+before,Float32,fast avx512 128 RLNN,1.6312e-5
+before,Float32,fast avx512 128 RLTN,1.668e-5
+before,Float32,fast avx512 128 RLTN,1.5344e-5
+before,Float32,fast avx512 128 RUNN,1.5334e-5
+before,Float32,fast avx512 128 RUTN,1.5785e-5
+before,Float32,fast avx512 128 RUTN,1.5402e-5
+before,Float32,fast avx512 128 LLNN without a workspace,0.036322304
+before,Float32,fast avx512 128 LLTU without a workspace,0.003693391
+before,Float32,fast avx512 128 LLTN on views,0.780521797
+before,Float32,fast avx512 320 LLNN,0.000295284
+before,Float32,fast avx512 320 LLTN,0.000241944
+before,Float32,fast avx512 320 LLTN,0.000235152
+before,Float32,fast avx512 320 LUNN,0.000232282
+before,Float32,fast avx512 320 LUTN,0.000281944
+before,Float32,fast avx512 320 LUTN,0.000279734
+before,Float32,fast avx512 320 RLNN,0.000211565
+before,Float32,fast avx512 320 RLTN,0.000230555
+before,Float32,fast avx512 320 RLTN,0.000229998
+before,Float32,fast avx512 320 RUNN,0.000209333
+before,Float32,fast avx512 320 RUTN,0.000234114
+before,Float32,fast avx512 320 RUTN,0.000238721
+before,Float32,fast avx512 320 LLNN without a workspace,0.000287502
+before,Float32,fast avx512 320 LLTU without a workspace,0.000249813
+before,Float32,fast avx512 320 LLTN on views,0.000261937
+before,Float32,fast avx512 total,28.541097549999996
+before,Float64,image bytes,677137200
+before,Float64,load,0.934134723
+before,Float64,fast 128 LLNN,0.010765839
+before,Float64,fast 128 LLTN,6.4267e-5
+before,Float64,fast 128 LLTN,5.9318e-5
+before,Float64,fast 128 LUNN,6.1284e-5
+before,Float64,fast 128 LUTN,6.3809e-5
+before,Float64,fast 128 LUTN,6.3201e-5
+before,Float64,fast 128 RLNN,4.0341e-5
+before,Float64,fast 128 RLTN,3.6993e-5
+before,Float64,fast 128 RLTN,3.0231e-5
+before,Float64,fast 128 RUNN,2.8775e-5
+before,Float64,fast 128 RUTN,3.0312e-5
+before,Float64,fast 128 RUTN,3.009e-5
+before,Float64,fast 128 LLNN without a workspace,0.003354624
+before,Float64,fast 128 LLTU without a workspace,0.003322191
+before,Float64,fast 128 LLTN on views,0.090728569
+before,Float64,fast 320 LLNN,0.000791057
+before,Float64,fast 320 LLTN,0.000690477
+before,Float64,fast 320 LLTN,0.000686355
+before,Float64,fast 320 LUNN,0.000677127
+before,Float64,fast 320 LUTN,0.000777295
+before,Float64,fast 320 LUTN,0.000777556
+before,Float64,fast 320 RLNN,0.00050334
+before,Float64,fast 320 RLTN,0.000553038
+before,Float64,fast 320 RLTN,0.000553683
+before,Float64,fast 320 RUNN,0.000492502
+before,Float64,fast 320 RUTN,0.000542626
+before,Float64,fast 320 RUTN,0.000539456
+before,Float64,fast 320 LLNN without a workspace,0.001234052
+before,Float64,fast 320 LLTU without a workspace,0.000708803
+before,Float64,fast 320 LLTN on views,0.000719137
+before,Float64,fast total,0.11892634799999999
+before,Float64,fast avx512 128 LLNN,17.974056997
+before,Float64,fast avx512 128 LLTN,4.5467e-5
+before,Float64,fast avx512 128 LLTN,3.6792e-5
+before,Float64,fast avx512 128 LUNN,3.8624e-5
+before,Float64,fast avx512 128 LUTN,4.2578e-5
+before,Float64,fast avx512 128 LUTN,4.1504e-5
+before,Float64,fast avx512 128 RLNN,2.9871e-5
+before,Float64,fast avx512 128 RLTN,3.2159e-5
+before,Float64,fast avx512 128 RLTN,3.5633e-5
+before,Float64,fast avx512 128 RUNN,2.9292e-5
+before,Float64,fast avx512 128 RUTN,3.0354e-5
+before,Float64,fast avx512 128 RUTN,2.9908e-5
+before,Float64,fast avx512 128 LLNN without a workspace,0.036542051
+before,Float64,fast avx512 128 LLTU without a workspace,0.003740283
+before,Float64,fast avx512 128 LLTN on views,0.802107474
+before,Float64,fast avx512 320 LLNN,0.000605697
+before,Float64,fast avx512 320 LLTN,0.000481468
+before,Float64,fast avx512 320 LLTN,0.000480917
+before,Float64,fast avx512 320 LUNN,0.000473771
+before,Float64,fast avx512 320 LUTN,0.000574876
+before,Float64,fast avx512 320 LUTN,0.000563724
+before,Float64,fast avx512 320 RLNN,0.000478095
+before,Float64,fast avx512 320 RLTN,0.000547444
+before,Float64,fast avx512 320 RLTN,0.000550996
+before,Float64,fast avx512 320 RUNN,0.000479298
+before,Float64,fast avx512 320 RUTN,0.000531419
+before,Float64,fast avx512 320 RUTN,0.000527779
+before,Float64,fast avx512 320 LLNN without a workspace,0.000586562
+before,Float64,fast avx512 320 LLTU without a workspace,0.000488801
+before,Float64,fast avx512 320 LLTN on views,0.000500321
+before,Float64,fast avx512 total,18.82471015499999
+before,ComplexF32,image bytes,677137200
+before,ComplexF32,load,0.936507844
+before,ComplexF32,fast 128 LLNN,0.006906779
+before,ComplexF32,fast 128 LLTN,0.000169602
+before,ComplexF32,fast 128 LLCN,0.000182455
+before,ComplexF32,fast 128 LUNN,9.5431e-5
+before,ComplexF32,fast 128 LUTN,0.000137629
+before,ComplexF32,fast 128 LUCN,0.000134126
+before,ComplexF32,fast 128 RLNN,6.796e-5
+before,ComplexF32,fast 128 RLTN,6.7439e-5
+before,ComplexF32,fast 128 RLCN,6.7351e-5
+before,ComplexF32,fast 128 RUNN,5.9629e-5
+before,ComplexF32,fast 128 RUTN,5.9262e-5
+before,ComplexF32,fast 128 RUCN,5.9559e-5
+before,ComplexF32,fast 128 LLNN without a workspace,0.003452882
+before,ComplexF32,fast 128 LLCU without a workspace,0.003448747
+before,ComplexF32,fast 128 LLCN on views,0.484651143
+before,ComplexF32,fast 320 LLNN,0.001112177
+before,ComplexF32,fast 320 LLTN,0.001556471
+before,ComplexF32,fast 320 LLCN,0.001545628
+before,ComplexF32,fast 320 LUNN,0.001110905
+before,ComplexF32,fast 320 LUTN,0.001543871
+before,ComplexF32,fast 320 LUCN,0.001547032
+before,ComplexF32,fast 320 RLNN,0.000965221
+before,ComplexF32,fast 320 RLTN,0.001020909
+before,ComplexF32,fast 320 RLCN,0.001020216
+before,ComplexF32,fast 320 RUNN,0.000965059
+before,ComplexF32,fast 320 RUTN,0.001000178
+before,ComplexF32,fast 320 RUCN,0.001002195
+before,ComplexF32,fast 320 LLNN without a workspace,0.001086733
+before,ComplexF32,fast 320 LLCU without a workspace,0.001570336
+before,ComplexF32,fast 320 LLCN on views,0.001633385
+before,ComplexF32,fast total,0.5182403099999998
+before,ComplexF32,fast avx512 128 LLNN,4.832984409
+before,ComplexF32,fast avx512 128 LLTN,0.000157062
+before,ComplexF32,fast avx512 128 LLCN,0.000144004
+before,ComplexF32,fast avx512 128 LUNN,9.7729e-5
+before,ComplexF32,fast avx512 128 LUTN,0.0001367
+before,ComplexF32,fast avx512 128 LUCN,0.00013343
+before,ComplexF32,fast avx512 128 RLNN,6.1013e-5
+before,ComplexF32,fast avx512 128 RLTN,6.7696e-5
+before,ComplexF32,fast avx512 128 RLCN,6.1986e-5
+before,ComplexF32,fast avx512 128 RUNN,6.0756e-5
+before,ComplexF32,fast avx512 128 RUTN,6.0399e-5
+before,ComplexF32,fast avx512 128 RUCN,6.0818e-5
+before,ComplexF32,fast avx512 128 LLNN without a workspace,0.046876796
+before,ComplexF32,fast avx512 128 LLCU without a workspace,0.00372893
+before,ComplexF32,fast avx512 128 LLCN on views,1.143084733
+before,ComplexF32,fast avx512 320 LLNN,0.001129192
+before,ComplexF32,fast avx512 320 LLTN,0.001560785
+before,ComplexF32,fast avx512 320 LLCN,0.001540129
+before,ComplexF32,fast avx512 320 LUNN,0.001106483
+before,ComplexF32,fast avx512 320 LUTN,0.001543858
+before,ComplexF32,fast avx512 320 LUCN,0.001551231
+before,ComplexF32,fast avx512 320 RLNN,0.000948322
+before,ComplexF32,fast avx512 320 RLTN,0.0010133
+before,ComplexF32,fast avx512 320 RLCN,0.001015604
+before,ComplexF32,fast avx512 320 RUNN,0.000949923
+before,ComplexF32,fast avx512 320 RUTN,0.000983066
+before,ComplexF32,fast avx512 320 RUCN,0.000983111
+before,ComplexF32,fast avx512 320 LLNN without a workspace,0.001099932
+before,ComplexF32,fast avx512 320 LLCU without a workspace,0.001571981
+before,ComplexF32,fast avx512 320 LLCN on views,0.001635144
+before,ComplexF32,fast avx512 total,6.046348522
+before,ComplexF64,image bytes,677137200
+before,ComplexF64,load,0.937561758
+before,ComplexF64,fast 128 LLNN,0.003765507
+before,ComplexF64,fast 128 LLTN,0.000225977
+before,ComplexF64,fast 128 LLCN,0.000208367
+before,ComplexF64,fast 128 LUNN,0.000166129
+before,ComplexF64,fast 128 LUTN,0.00019322
+before,ComplexF64,fast 128 LUCN,0.000178807
+before,ComplexF64,fast 128 RLNN,0.000134639
+before,ComplexF64,fast 128 RLTN,0.00013958
+before,ComplexF64,fast 128 RLCN,0.000140825
+before,ComplexF64,fast 128 RUNN,0.000122271
+before,ComplexF64,fast 128 RUTN,0.000133491
+before,ComplexF64,fast 128 RUCN,0.000129877
+before,ComplexF64,fast 128 LLNN without a workspace,0.003524013
+before,ComplexF64,fast 128 LLCU without a workspace,0.003509141
+before,ComplexF64,fast 128 LLCN on views,0.43843644
+before,ComplexF64,fast 320 LLNN,0.002413436
+before,ComplexF64,fast 320 LLTN,0.002419152
+before,ComplexF64,fast 320 LLCN,0.002411504
+before,ComplexF64,fast 320 LUNN,0.002383147
+before,ComplexF64,fast 320 LUTN,0.002545083
+before,ComplexF64,fast 320 LUCN,0.002539176
+before,ComplexF64,fast 320 RLNN,0.002679286
+before,ComplexF64,fast 320 RLTN,0.002834064
+before,ComplexF64,fast 320 RLCN,0.002833751
+before,ComplexF64,fast 320 RUNN,0.002669048
+before,ComplexF64,fast 320 RUTN,0.002781859
+before,ComplexF64,fast 320 RUCN,0.002778098
+before,ComplexF64,fast 320 LLNN without a workspace,0.002343827
+before,ComplexF64,fast 320 LLCU without a workspace,0.002456443
+before,ComplexF64,fast 320 LLCN on views,0.002476578
+before,ComplexF64,fast total,0.48957273599999995
+before,ComplexF64,fast avx512 128 LLNN,4.589675674
+before,ComplexF64,fast avx512 128 LLTN,0.000209274
+before,ComplexF64,fast avx512 128 LLCN,0.000207519
+before,ComplexF64,fast avx512 128 LUNN,0.000169924
+before,ComplexF64,fast avx512 128 LUTN,0.000201966
+before,ComplexF64,fast avx512 128 LUCN,0.000182573
+before,ComplexF64,fast avx512 128 RLNN,0.000129093
+before,ComplexF64,fast avx512 128 RLTN,0.000135363
+before,ComplexF64,fast avx512 128 RLCN,0.000139223
+before,ComplexF64,fast avx512 128 RUNN,0.000123196
+before,ComplexF64,fast avx512 128 RUTN,0.000130466
+before,ComplexF64,fast avx512 128 RUCN,0.000130852
+before,ComplexF64,fast avx512 128 LLNN without a workspace,0.047665934
+before,ComplexF64,fast avx512 128 LLCU without a workspace,0.003833467
+before,ComplexF64,fast avx512 128 LLCN on views,1.140264996
+before,ComplexF64,fast avx512 320 LLNN,0.002422928
+before,ComplexF64,fast avx512 320 LLTN,0.002399173
+before,ComplexF64,fast avx512 320 LLCN,0.002403082
+before,ComplexF64,fast avx512 320 LUNN,0.002404534
+before,ComplexF64,fast avx512 320 LUTN,0.002564377
+before,ComplexF64,fast avx512 320 LUCN,0.002566693
+before,ComplexF64,fast avx512 320 RLNN,0.002747601
+before,ComplexF64,fast avx512 320 RLTN,0.002918417
+before,ComplexF64,fast avx512 320 RLCN,0.002921331
+before,ComplexF64,fast avx512 320 RUNN,0.002758817
+before,ComplexF64,fast avx512 320 RUTN,0.00283532
+before,ComplexF64,fast avx512 320 RUCN,0.002832206
+before,ComplexF64,fast avx512 320 LLNN without a workspace,0.002338828
+before,ComplexF64,fast avx512 320 LLCU without a workspace,0.002442061
+before,ComplexF64,fast avx512 320 LLCN on views,0.002456222
+before,ComplexF64,fast avx512 total,5.822211109999999
+before,Float32,image bytes,677137200
+before,Float32,load,0.93755538
+before,Float32,fast 128 LLNN,0.010916265
+before,Float32,fast 128 LLTN,4.3382e-5
+before,Float32,fast 128 LLTN,3.4103e-5
+before,Float32,fast 128 LUNN,3.299e-5
+before,Float32,fast 128 LUTN,3.5764e-5
+before,Float32,fast 128 LUTN,3.5031e-5
+before,Float32,fast 128 RLNN,2.1882e-5
+before,Float32,fast 128 RLTN,2.2125e-5
+before,Float32,fast 128 RLTN,1.532e-5
+before,Float32,fast 128 RUNN,1.5284e-5
+before,Float32,fast 128 RUTN,1.578e-5
+before,Float32,fast 128 RUTN,1.5382e-5
+before,Float32,fast 128 LLNN without a workspace,0.003326018
+before,Float32,fast 128 LLTU without a workspace,0.003309443
+before,Float32,fast 128 LLTN on views,0.077543087
+before,Float32,fast 320 LLNN,0.000388171
+before,Float32,fast 320 LLTN,0.000355925
+before,Float32,fast 320 LLTN,0.000345359
+before,Float32,fast 320 LUNN,0.000339226
+before,Float32,fast 320 LUTN,0.000382124
+before,Float32,fast 320 LUTN,0.000374462
+before,Float32,fast 320 RLNN,0.000207783
+before,Float32,fast 320 RLTN,0.000238913
+before,Float32,fast 320 RLTN,0.000233193
+before,Float32,fast 320 RUNN,0.000207418
+before,Float32,fast 320 RUTN,0.000232614
+before,Float32,fast 320 RUTN,0.000235972
+before,Float32,fast 320 LLNN without a workspace,0.000611639
+before,Float32,fast 320 LLTU without a workspace,0.000369675
+before,Float32,fast 320 LLTN on views,0.00036422
+before,Float32,fast total,0.10026855000000003
+before,Float32,fast avx512 128 LLNN,27.756286493
+before,Float32,fast avx512 128 LLTN,2.8427e-5
+before,Float32,fast avx512 128 LLTN,2.2869e-5
+before,Float32,fast avx512 128 LUNN,2.3267e-5
+before,Float32,fast avx512 128 LUTN,2.7005e-5
+before,Float32,fast avx512 128 LUTN,2.6085e-5
+before,Float32,fast avx512 128 RLNN,1.6017e-5
+before,Float32,fast avx512 128 RLTN,1.711e-5
+before,Float32,fast avx512 128 RLTN,1.545e-5
+before,Float32,fast avx512 128 RUNN,1.5124e-5
+before,Float32,fast avx512 128 RUTN,1.576e-5
+before,Float32,fast avx512 128 RUTN,1.5384e-5
+before,Float32,fast avx512 128 LLNN without a workspace,0.036244963
+before,Float32,fast avx512 128 LLTU without a workspace,0.003711591
+before,Float32,fast avx512 128 LLTN on views,0.780868976
+before,Float32,fast avx512 320 LLNN,0.00030685
+before,Float32,fast avx512 320 LLTN,0.000245196
+before,Float32,fast avx512 320 LLTN,0.000237567
+before,Float32,fast avx512 320 LUNN,0.00024244
+before,Float32,fast avx512 320 LUTN,0.000285672
+before,Float32,fast avx512 320 LUTN,0.000283227
+before,Float32,fast avx512 320 RLNN,0.00020892
+before,Float32,fast avx512 320 RLTN,0.000240372
+before,Float32,fast avx512 320 RLTN,0.000233351
+before,Float32,fast avx512 320 RUNN,0.000208216
+before,Float32,fast avx512 320 RUTN,0.000231455
+before,Float32,fast avx512 320 RUTN,0.000235476
+before,Float32,fast avx512 320 LLNN without a workspace,0.000280662
+before,Float32,fast avx512 320 LLTU without a workspace,0.000250281
+before,Float32,fast avx512 320 LLTN on views,0.000259188
+before,Float32,fast avx512 total,28.581083394000007
+before,Float64,image bytes,677137200
+before,Float64,load,0.935983068
+before,Float64,fast 128 LLNN,0.010794084
+before,Float64,fast 128 LLTN,6.4479e-5
+before,Float64,fast 128 LLTN,6.4942e-5
+before,Float64,fast 128 LUNN,6.2198e-5
+before,Float64,fast 128 LUTN,6.4093e-5
+before,Float64,fast 128 LUTN,6.324e-5
+before,Float64,fast 128 RLNN,4.0078e-5
+before,Float64,fast 128 RLTN,3.7163e-5
+before,Float64,fast 128 RLTN,3.0069e-5
+before,Float64,fast 128 RUNN,2.8849e-5
+before,Float64,fast 128 RUTN,3.0669e-5
+before,Float64,fast 128 RUTN,3.0264e-5
+before,Float64,fast 128 LLNN without a workspace,0.0033695
+before,Float64,fast 128 LLTU without a workspace,0.003322652
+before,Float64,fast 128 LLTN on views,0.090895979
+before,Float64,fast 320 LLNN,0.00079719
+before,Float64,fast 320 LLTN,0.000693121
+before,Float64,fast 320 LLTN,0.000688017
+before,Float64,fast 320 LUNN,0.000684557
+before,Float64,fast 320 LUTN,0.000782179
+before,Float64,fast 320 LUTN,0.000780916
+before,Float64,fast 320 RLNN,0.000487793
+before,Float64,fast 320 RLTN,0.000570289
+before,Float64,fast 320 RLTN,0.000571099
+before,Float64,fast 320 RUNN,0.000513795
+before,Float64,fast 320 RUTN,0.000546095
+before,Float64,fast 320 RUTN,0.000542796
+before,Float64,fast 320 LLNN without a workspace,0.001249063
+before,Float64,fast 320 LLTU without a workspace,0.000713958
+before,Float64,fast 320 LLTN on views,0.000719387
+before,Float64,fast total,0.119238514
+before,Float64,fast avx512 128 LLNN,17.970688574
+before,Float64,fast avx512 128 LLTN,4.5087e-5
+before,Float64,fast avx512 128 LLTN,3.6529e-5
+before,Float64,fast avx512 128 LUNN,3.8433e-5
+before,Float64,fast avx512 128 LUTN,4.2078e-5
+before,Float64,fast avx512 128 LUTN,4.1485e-5
+before,Float64,fast avx512 128 RLNN,2.9654e-5
+before,Float64,fast avx512 128 RLTN,3.1693e-5
+before,Float64,fast avx512 128 RLTN,2.9976e-5
+before,Float64,fast avx512 128 RUNN,2.914e-5
+before,Float64,fast avx512 128 RUTN,3.0593e-5
+before,Float64,fast avx512 128 RUTN,2.9928e-5
+before,Float64,fast avx512 128 LLNN without a workspace,0.036072685
+before,Float64,fast avx512 128 LLTU without a workspace,0.003760098
+before,Float64,fast avx512 128 LLTN on views,0.792962818
+before,Float64,fast avx512 320 LLNN,0.000602874
+before,Float64,fast avx512 320 LLTN,0.000479986
+before,Float64,fast avx512 320 LLTN,0.000479935
+before,Float64,fast avx512 320 LUNN,0.000474087
+before,Float64,fast avx512 320 LUTN,0.000573768
+before,Float64,fast avx512 320 LUTN,0.000562903
+before,Float64,fast avx512 320 RLNN,0.000496566
+before,Float64,fast avx512 320 RLTN,0.000550771
+before,Float64,fast avx512 320 RLTN,0.000556313
+before,Float64,fast avx512 320 RUNN,0.000493973
+before,Float64,fast avx512 320 RUTN,0.000541515
+before,Float64,fast avx512 320 RUTN,0.000540969
+before,Float64,fast avx512 320 LLNN without a workspace,0.00059371
+before,Float64,fast avx512 320 LLTU without a workspace,0.00049055
+before,Float64,fast avx512 320 LLTN on views,0.000505143
+before,Float64,fast avx512 total,18.811811833999997
+before,ComplexF32,image bytes,677137200
+before,ComplexF32,load,0.949277971
+before,ComplexF32,fast 128 LLNN,0.006895734
+before,ComplexF32,fast 128 LLTN,0.000169276
+before,ComplexF32,fast 128 LLCN,0.000177942
+before,ComplexF32,fast 128 LUNN,9.619e-5
+before,ComplexF32,fast 128 LUTN,0.000141837
+before,ComplexF32,fast 128 LUCN,0.000130727
+before,ComplexF32,fast 128 RLNN,6.8322e-5
+before,ComplexF32,fast 128 RLTN,6.8333e-5
+before,ComplexF32,fast 128 RLCN,6.8011e-5
+before,ComplexF32,fast 128 RUNN,5.9634e-5
+before,ComplexF32,fast 128 RUTN,5.9776e-5
+before,ComplexF32,fast 128 RUCN,5.9887e-5
+before,ComplexF32,fast 128 LLNN without a workspace,0.003440733
+before,ComplexF32,fast 128 LLCU without a workspace,0.00343273
+before,ComplexF32,fast 128 LLCN on views,0.482399202
+before,ComplexF32,fast 320 LLNN,0.001113099
+before,ComplexF32,fast 320 LLTN,0.001545887
+before,ComplexF32,fast 320 LLCN,0.00153151
+before,ComplexF32,fast 320 LUNN,0.001106436
+before,ComplexF32,fast 320 LUTN,0.001539693
+before,ComplexF32,fast 320 LUCN,0.001546144
+before,ComplexF32,fast 320 RLNN,0.000945451
+before,ComplexF32,fast 320 RLTN,0.0010272
+before,ComplexF32,fast 320 RLCN,0.001027347
+before,ComplexF32,fast 320 RUNN,0.000947663
+before,ComplexF32,fast 320 RUTN,0.000981352
+before,ComplexF32,fast 320 RUCN,0.000983087
+before,ComplexF32,fast 320 LLNN without a workspace,0.001090851
+before,ComplexF32,fast 320 LLCU without a workspace,0.001567519
+before,ComplexF32,fast 320 LLCN on views,0.001630104
+before,ComplexF32,fast total,0.515851677
+before,ComplexF32,fast avx512 128 LLNN,4.761658838
+before,ComplexF32,fast avx512 128 LLTN,0.000155392
+before,ComplexF32,fast avx512 128 LLCN,0.00014402
+before,ComplexF32,fast avx512 128 LUNN,9.4422e-5
+before,ComplexF32,fast avx512 128 LUTN,0.000131817
+before,ComplexF32,fast avx512 128 LUCN,0.000131474
+before,ComplexF32,fast avx512 128 RLNN,5.9632e-5
+before,ComplexF32,fast avx512 128 RLTN,6.1595e-5
+before,ComplexF32,fast avx512 128 RLCN,6.0896e-5
+before,ComplexF32,fast avx512 128 RUNN,5.943e-5
+before,ComplexF32,fast avx512 128 RUTN,5.9513e-5
+before,ComplexF32,fast avx512 128 RUCN,6.0519e-5
+before,ComplexF32,fast avx512 128 LLNN without a workspace,0.134435381
+before,ComplexF32,fast avx512 128 LLCU without a workspace,0.003727499
+before,ComplexF32,fast avx512 128 LLCN on views,1.137951675
+before,ComplexF32,fast avx512 320 LLNN,0.001105978
+before,ComplexF32,fast avx512 320 LLTN,0.001567591
+before,ComplexF32,fast avx512 320 LLCN,0.001543412
+before,ComplexF32,fast avx512 320 LUNN,0.0011012
+before,ComplexF32,fast avx512 320 LUTN,0.001544546
+before,ComplexF32,fast avx512 320 LUCN,0.001557147
+before,ComplexF32,fast avx512 320 RLNN,0.000953453
+before,ComplexF32,fast avx512 320 RLTN,0.001022943
+before,ComplexF32,fast avx512 320 RLCN,0.001026772
+before,ComplexF32,fast avx512 320 RUNN,0.000970694
+before,ComplexF32,fast avx512 320 RUTN,0.000987362
+before,ComplexF32,fast avx512 320 RUCN,0.000989597
+before,ComplexF32,fast avx512 320 LLNN without a workspace,0.001091558
+before,ComplexF32,fast avx512 320 LLCU without a workspace,0.001580563
+before,ComplexF32,fast avx512 320 LLCN on views,0.001634992
+before,ComplexF32,fast avx512 total,6.057469910999999
+before,ComplexF64,image bytes,677137200
+before,ComplexF64,load,0.937086667
+before,ComplexF64,fast 128 LLNN,0.003763783
+before,ComplexF64,fast 128 LLTN,0.00022796
+before,ComplexF64,fast 128 LLCN,0.00020678
+before,ComplexF64,fast 128 LUNN,0.00016544
+before,ComplexF64,fast 128 LUTN,0.000195972
+before,ComplexF64,fast 128 LUCN,0.000187603
+before,ComplexF64,fast 128 RLNN,0.000145164
+before,ComplexF64,fast 128 RLTN,0.000151342
+before,ComplexF64,fast 128 RLCN,0.000148866
+before,ComplexF64,fast 128 RUNN,0.00013189
+before,ComplexF64,fast 128 RUTN,0.000137791
+before,ComplexF64,fast 128 RUCN,0.000138216
+before,ComplexF64,fast 128 LLNN without a workspace,0.003560863
+before,ComplexF64,fast 128 LLCU without a workspace,0.003514334
+before,ComplexF64,fast 128 LLCN on views,0.49262253
+before,ComplexF64,fast 320 LLNN,0.002448253
+before,ComplexF64,fast 320 LLTN,0.002422674
+before,ComplexF64,fast 320 LLCN,0.002415476
+before,ComplexF64,fast 320 LUNN,0.002406544
+before,ComplexF64,fast 320 LUTN,0.002563248
+before,ComplexF64,fast 320 LUCN,0.002542625
+before,ComplexF64,fast 320 RLNN,0.002807439
+before,ComplexF64,fast 320 RLTN,0.002903843
+before,ComplexF64,fast 320 RLCN,0.002902919
+before,ComplexF64,fast 320 RUNN,0.002748382
+before,ComplexF64,fast 320 RUTN,0.002890912
+before,ComplexF64,fast 320 RUCN,0.002894444
+before,ComplexF64,fast 320 LLNN without a workspace,0.002386129
+before,ComplexF64,fast 320 LLCU without a workspace,0.00246383
+before,ComplexF64,fast 320 LLCN on views,0.00247617
+before,ComplexF64,fast total,0.544571422
+before,ComplexF64,fast avx512 128 LLNN,4.639301872
+before,ComplexF64,fast avx512 128 LLTN,0.000206626
+before,ComplexF64,fast avx512 128 LLCN,0.000203438
+before,ComplexF64,fast avx512 128 LUNN,0.000168492
+before,ComplexF64,fast avx512 128 LUTN,0.000198446
+before,ComplexF64,fast avx512 128 LUCN,0.000189605
+before,ComplexF64,fast avx512 128 RLNN,0.000125097
+before,ComplexF64,fast avx512 128 RLTN,0.000136322
+before,ComplexF64,fast avx512 128 RLCN,0.000136789
+before,ComplexF64,fast avx512 128 RUNN,0.000122478
+before,ComplexF64,fast avx512 128 RUTN,0.000135609
+before,ComplexF64,fast avx512 128 RUCN,0.000131327
+before,ComplexF64,fast avx512 128 LLNN without a workspace,0.047771958
+before,ComplexF64,fast avx512 128 LLCU without a workspace,0.003815919
+before,ComplexF64,fast avx512 128 LLCN on views,1.055965872
+before,ComplexF64,fast avx512 320 LLNN,0.002466736
+before,ComplexF64,fast avx512 320 LLTN,0.002432348
+before,ComplexF64,fast avx512 320 LLCN,0.002414332
+before,ComplexF64,fast avx512 320 LUNN,0.00242169
+before,ComplexF64,fast avx512 320 LUTN,0.00257038
+before,ComplexF64,fast avx512 320 LUCN,0.002541559
+before,ComplexF64,fast avx512 320 RLNN,0.002805556
+before,ComplexF64,fast avx512 320 RLTN,0.00298255
+before,ComplexF64,fast avx512 320 RLCN,0.002970232
+before,ComplexF64,fast avx512 320 RUNN,0.002846507
+before,ComplexF64,fast avx512 320 RUTN,0.002879795
+before,ComplexF64,fast avx512 320 RUCN,0.002884987
+before,ComplexF64,fast avx512 320 LLNN without a workspace,0.002380999
+before,ComplexF64,fast avx512 320 LLCU without a workspace,0.002471614
+before,ComplexF64,fast avx512 320 LLCN on views,0.002480276
+before,ComplexF64,fast avx512 total,5.788159410999999

@@ -1,0 +1,28 @@
+before_pad5,image bytes,678995216
+before_pad5,load,0.952617123
+before_pad5,syrk fast first call,0.004147001
+before_pad5,syrk fast second call,0.000360334
+before_pad5,symm fast first call,0.003863402
+before_pad5,symm fast second call,0.000536487
+before_pad5,trmm fast first call,0.005877672
+before_pad5,trmm fast second call,0.000367192
+before_pad5,syrk fast avx512 first call,2.422749036
+before_pad5,syrk fast avx512 second call,0.000304613
+before_pad5,symm fast avx512 first call,39.793634963
+before_pad5,symm fast avx512 second call,0.000468386
+before_pad5,trmm fast avx512 first call,13.380885611
+before_pad5,trmm fast avx512 second call,0.000258666
+before_pad5,image bytes,678995216
+before_pad5,load,0.940260658
+before_pad5,syrk fast first call,0.004202024
+before_pad5,syrk fast second call,0.000352382
+before_pad5,symm fast first call,0.003864758
+before_pad5,symm fast second call,0.000537204
+before_pad5,trmm fast first call,0.005860313
+before_pad5,trmm fast second call,0.000375459
+before_pad5,syrk fast avx512 first call,2.414576931
+before_pad5,syrk fast avx512 second call,0.000305083
+before_pad5,symm fast avx512 first call,39.73260684
+before_pad5,symm fast avx512 second call,0.000477718
+before_pad5,trmm fast avx512 first call,13.334658241
+before_pad5,trmm fast avx512 second call,0.000260851

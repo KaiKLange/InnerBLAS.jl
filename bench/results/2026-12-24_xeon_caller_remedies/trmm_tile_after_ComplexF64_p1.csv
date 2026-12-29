@@ -1,0 +1,401 @@
+mode,label,process,type,flags,m,n,variant,placement,callers,pass,slowest,least,batch,allocated,bytes,digest
+tile,after,1,ComplexF64,LLNN,32,32,Fast(),0,1,1,3.586000e-06,3.586000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(table),0,1,1,3.690000e-06,3.690000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured),0,1,1,3.691000e-06,3.691000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured), workspace,0,1,1,3.762000e-06,3.762000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,mkl,0,1,1,2.779000e-06,2.779000e-06,1,false,0,26233a5c3da3cfe6
+tile,after,1,ComplexF64,LLNN,32,32,mkl,0,1,2,2.801000e-06,2.801000e-06,1,false,0,26233a5c3da3cfe6
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured), workspace,0,1,2,3.604000e-06,3.604000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured),0,1,2,3.592000e-06,3.592000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(table),0,1,2,3.652000e-06,3.652000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(),0,1,2,3.602000e-06,3.602000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(),0,8,1,3.842000e-06,3.660000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(table),0,8,1,3.846000e-06,3.669000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured),0,8,1,3.844000e-06,3.654000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured), workspace,0,8,1,3.867000e-06,3.690000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,mkl,0,8,1,2.992000e-06,2.874000e-06,1,false,0,26233a5c3da3cfe6
+tile,after,1,ComplexF64,LLNN,32,32,mkl,0,8,2,3.001000e-06,2.887000e-06,1,false,0,26233a5c3da3cfe6
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured), workspace,0,8,2,3.869000e-06,3.701000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(measured),0,8,2,3.861000e-06,3.687000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(table),0,8,2,3.874000e-06,3.785000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LLNN,32,32,Fast(),0,8,2,3.860000e-06,3.718000e-06,1,false,0,d16ef8132daef613
+tile,after,1,ComplexF64,LUNN,32,32,Fast(),0,1,1,3.696000e-06,3.696000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(table),0,1,1,3.711000e-06,3.711000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured),0,1,1,3.673000e-06,3.673000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured), workspace,0,1,1,3.714000e-06,3.714000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,mkl,0,1,1,2.651000e-06,2.651000e-06,1,false,0,e36468fc1f0fd3b7
+tile,after,1,ComplexF64,LUNN,32,32,mkl,0,1,2,2.632000e-06,2.632000e-06,1,false,0,e36468fc1f0fd3b7
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured), workspace,0,1,2,3.679000e-06,3.679000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured),0,1,2,3.678000e-06,3.678000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(table),0,1,2,3.705000e-06,3.705000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(),0,1,2,3.685000e-06,3.685000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(),0,8,1,3.849000e-06,3.702000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(table),0,8,1,3.837000e-06,3.706000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured),0,8,1,3.837000e-06,3.718000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured), workspace,0,8,1,3.858000e-06,3.720000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,mkl,0,8,1,2.820000e-06,2.709000e-06,1,false,0,e36468fc1f0fd3b7
+tile,after,1,ComplexF64,LUNN,32,32,mkl,0,8,2,2.830000e-06,2.686000e-06,1,false,0,e36468fc1f0fd3b7
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured), workspace,0,8,2,3.855000e-06,3.703000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(measured),0,8,2,3.822000e-06,3.699000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(table),0,8,2,3.816000e-06,3.676000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LUNN,32,32,Fast(),0,8,2,3.858000e-06,3.793000e-06,1,false,0,b44b6247b0ca55b8
+tile,after,1,ComplexF64,LLNN,64,64,Fast(),0,1,1,2.131600e-05,2.131600e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(table),0,1,1,2.132200e-05,2.132200e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured),0,1,1,2.131300e-05,2.131300e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured), workspace,0,1,1,2.138000e-05,2.138000e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,mkl,0,1,1,1.602800e-05,1.602800e-05,1,false,0,bc17501f40f12111
+tile,after,1,ComplexF64,LLNN,64,64,mkl,0,1,2,1.602000e-05,1.602000e-05,1,false,0,bc17501f40f12111
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured), workspace,0,1,2,2.125700e-05,2.125700e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured),0,1,2,2.128000e-05,2.128000e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(table),0,1,2,2.131400e-05,2.131400e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(),0,1,2,2.137900e-05,2.137900e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(),0,8,1,2.202000e-05,2.080200e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(table),0,8,1,2.198800e-05,2.115100e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured),0,8,1,2.205000e-05,2.098600e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured), workspace,0,8,1,2.191000e-05,2.103500e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,mkl,0,8,1,1.660200e-05,1.641400e-05,1,false,0,bc17501f40f12111
+tile,after,1,ComplexF64,LLNN,64,64,mkl,0,8,2,1.652600e-05,1.637100e-05,1,false,0,bc17501f40f12111
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured), workspace,0,8,2,2.187600e-05,2.110200e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(measured),0,8,2,2.196700e-05,2.116400e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(table),0,8,2,2.197200e-05,2.078800e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LLNN,64,64,Fast(),0,8,2,2.197100e-05,2.113600e-05,1,false,0,cedceafd97d930ae
+tile,after,1,ComplexF64,LUNN,64,64,Fast(),0,1,1,2.128000e-05,2.128000e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(table),0,1,1,2.121900e-05,2.121900e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured),0,1,1,2.127400e-05,2.127400e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured), workspace,0,1,1,2.144900e-05,2.144900e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,mkl,0,1,1,1.473400e-05,1.473400e-05,1,false,0,be4453f9894028e8
+tile,after,1,ComplexF64,LUNN,64,64,mkl,0,1,2,1.470600e-05,1.470600e-05,1,false,0,be4453f9894028e8
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured), workspace,0,1,2,2.128600e-05,2.128600e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured),0,1,2,2.131800e-05,2.131800e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(table),0,1,2,2.116600e-05,2.116600e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(),0,1,2,2.133800e-05,2.133800e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(),0,8,1,2.195300e-05,2.123900e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(table),0,8,1,2.210800e-05,2.178400e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured),0,8,1,2.202700e-05,2.182000e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured), workspace,0,8,1,2.191100e-05,2.086800e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,mkl,0,8,1,1.520400e-05,1.481500e-05,1,false,0,be4453f9894028e8
+tile,after,1,ComplexF64,LUNN,64,64,mkl,0,8,2,1.525800e-05,1.491700e-05,1,false,0,be4453f9894028e8
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured), workspace,0,8,2,2.205800e-05,2.119200e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(measured),0,8,2,2.198400e-05,2.121600e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(table),0,8,2,2.197700e-05,2.178400e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LUNN,64,64,Fast(),0,8,2,2.205500e-05,2.177800e-05,1,false,0,adb7b992ac7ea32b
+tile,after,1,ComplexF64,LLNN,96,96,Fast(),0,1,1,6.349200e-05,6.349200e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(table),0,1,1,6.331300e-05,6.331300e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured),0,1,1,6.337100e-05,6.337100e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured), workspace,0,1,1,6.284800e-05,6.284800e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,mkl,0,1,1,4.437000e-05,4.437000e-05,1,false,0,b5a0b387fd32a13a
+tile,after,1,ComplexF64,LLNN,96,96,mkl,0,1,2,4.439000e-05,4.439000e-05,1,false,0,b5a0b387fd32a13a
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured), workspace,0,1,2,6.340000e-05,6.340000e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured),0,1,2,6.336700e-05,6.336700e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(table),0,1,2,6.339000e-05,6.339000e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(),0,1,2,6.339300e-05,6.339300e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(),0,8,1,6.525600e-05,6.217900e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(table),0,8,1,6.566000e-05,6.282600e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured),0,8,1,6.546200e-05,6.308700e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured), workspace,0,8,1,6.539000e-05,6.490600e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,mkl,0,8,1,4.791800e-05,4.714600e-05,1,false,0,b5a0b387fd32a13a
+tile,after,1,ComplexF64,LLNN,96,96,mkl,0,8,2,4.743400e-05,4.704400e-05,1,false,0,b5a0b387fd32a13a
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured), workspace,0,8,2,6.552400e-05,6.280200e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(measured),0,8,2,6.525900e-05,6.288600e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(table),0,8,2,6.549100e-05,6.200600e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LLNN,96,96,Fast(),0,8,2,6.566700e-05,6.217700e-05,1,false,0,b25e383562e1eda6
+tile,after,1,ComplexF64,LUNN,96,96,Fast(),0,1,1,6.449800e-05,6.449800e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(table),0,1,1,6.502900e-05,6.502900e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured),0,1,1,6.440600e-05,6.440600e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured), workspace,0,1,1,6.490200e-05,6.490200e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,mkl,0,1,1,4.311900e-05,4.311900e-05,1,false,0,b47ae873cbfff192
+tile,after,1,ComplexF64,LUNN,96,96,mkl,0,1,2,4.300500e-05,4.300500e-05,1,false,0,b47ae873cbfff192
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured), workspace,0,1,2,6.264100e-05,6.264100e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured),0,1,2,6.260300e-05,6.260300e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(table),0,1,2,6.472300e-05,6.472300e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(),0,1,2,6.453400e-05,6.453400e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(),0,8,1,6.691700e-05,6.460500e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(table),0,8,1,6.715000e-05,6.444700e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured),0,8,1,6.666000e-05,6.336500e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured), workspace,0,8,1,6.679900e-05,6.440700e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,mkl,0,8,1,4.582600e-05,4.487000e-05,1,false,0,b47ae873cbfff192
+tile,after,1,ComplexF64,LUNN,96,96,mkl,0,8,2,4.690300e-05,4.620300e-05,1,false,0,b47ae873cbfff192
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured), workspace,0,8,2,6.675200e-05,6.407000e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(measured),0,8,2,6.698700e-05,6.627800e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(table),0,8,2,6.679600e-05,6.480900e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LUNN,96,96,Fast(),0,8,2,6.685900e-05,6.621900e-05,1,false,0,8d828c955510b599
+tile,after,1,ComplexF64,LLNN,128,128,Fast(),0,1,1,1.426240e-04,1.426240e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(table),0,1,1,1.443900e-04,1.443900e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured),0,1,1,1.451940e-04,1.451940e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured), workspace,0,1,1,1.447980e-04,1.447980e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,mkl,0,1,1,1.014080e-04,1.014080e-04,1,false,0,28d6a2f4d25f60ca
+tile,after,1,ComplexF64,LLNN,128,128,mkl,0,1,2,1.010170e-04,1.010170e-04,1,false,0,28d6a2f4d25f60ca
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured), workspace,0,1,2,1.433150e-04,1.433150e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured),0,1,2,1.440510e-04,1.440510e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(table),0,1,2,1.421350e-04,1.421350e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(),0,1,2,1.432700e-04,1.432700e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(),0,8,1,1.487840e-04,1.466440e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(table),0,8,1,1.492210e-04,1.484020e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured),0,8,1,1.489290e-04,1.432610e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured), workspace,0,8,1,1.490760e-04,1.433130e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,mkl,0,8,1,1.125050e-04,1.099830e-04,1,false,0,28d6a2f4d25f60ca
+tile,after,1,ComplexF64,LLNN,128,128,mkl,0,8,2,1.066760e-04,1.044310e-04,1,false,0,28d6a2f4d25f60ca
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured), workspace,0,8,2,1.488360e-04,1.468030e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(measured),0,8,2,1.492640e-04,1.433820e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(table),0,8,2,1.491750e-04,1.474110e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LLNN,128,128,Fast(),0,8,2,1.498330e-04,1.464920e-04,1,false,0,ffc0502909a51674
+tile,after,1,ComplexF64,LUNN,128,128,Fast(),0,1,1,1.453350e-04,1.453350e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(table),0,1,1,1.440630e-04,1.440630e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured),0,1,1,1.437500e-04,1.437500e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured), workspace,0,1,1,1.426960e-04,1.426960e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,mkl,0,1,1,9.736600e-05,9.736600e-05,1,false,0,dba6f9ad966abdaa
+tile,after,1,ComplexF64,LUNN,128,128,mkl,0,1,2,9.770200e-05,9.770200e-05,1,false,0,dba6f9ad966abdaa
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured), workspace,0,1,2,1.448690e-04,1.448690e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured),0,1,2,1.440560e-04,1.440560e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(table),0,1,2,1.447370e-04,1.447370e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(),0,1,2,1.447270e-04,1.447270e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(),0,8,1,1.495320e-04,1.445430e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(table),0,8,1,1.494770e-04,1.433310e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured),0,8,1,1.489050e-04,1.473120e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured), workspace,0,8,1,1.490150e-04,1.471440e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,mkl,0,8,1,1.062140e-04,1.043690e-04,1,false,0,dba6f9ad966abdaa
+tile,after,1,ComplexF64,LUNN,128,128,mkl,0,8,2,1.040840e-04,1.020390e-04,1,false,0,dba6f9ad966abdaa
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured), workspace,0,8,2,1.491180e-04,1.438250e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(measured),0,8,2,1.499480e-04,1.472740e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(table),0,8,2,1.493430e-04,1.473660e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LUNN,128,128,Fast(),0,8,2,1.492680e-04,1.469130e-04,1,false,0,35e9913444ade5b4
+tile,after,1,ComplexF64,LLNN,240,240,Fast(),0,1,1,8.939850e-04,8.939850e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(table),0,1,1,8.988340e-04,8.988340e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured),0,1,1,9.167970e-04,9.167970e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured), workspace,0,1,1,9.350370e-04,9.350370e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,mkl,0,1,1,6.529270e-04,6.529270e-04,1,false,0,24b08d97dab30064
+tile,after,1,ComplexF64,LLNN,240,240,mkl,0,1,2,6.478950e-04,6.478950e-04,1,false,0,24b08d97dab30064
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured), workspace,0,1,2,8.978140e-04,8.978140e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured),0,1,2,9.161450e-04,9.161450e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(table),0,1,2,9.088030e-04,9.088030e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(),0,1,2,9.136500e-04,9.136500e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(),0,8,1,1.014222e-03,9.423290e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(table),0,8,1,1.017123e-03,9.567280e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured),0,8,1,1.019197e-03,9.759020e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured), workspace,0,8,1,1.018443e-03,9.825770e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,mkl,0,8,1,8.220440e-04,7.145300e-04,1,false,0,24b08d97dab30064
+tile,after,1,ComplexF64,LLNN,240,240,mkl,0,8,2,8.258760e-04,7.684740e-04,1,false,0,24b08d97dab30064
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured), workspace,0,8,2,1.014396e-03,9.673750e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(measured),0,8,2,1.019925e-03,9.807590e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(table),0,8,2,1.017353e-03,9.781250e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LLNN,240,240,Fast(),0,8,2,1.020203e-03,9.761880e-04,1,false,0,890bb10e860e1c29
+tile,after,1,ComplexF64,LUNN,240,240,Fast(),0,1,1,9.410170e-04,9.410170e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(table),0,1,1,9.385840e-04,9.385840e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured),0,1,1,9.224980e-04,9.224980e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured), workspace,0,1,1,9.422000e-04,9.422000e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,mkl,0,1,1,6.279560e-04,6.279560e-04,1,false,0,a9fd4ec3694f653a
+tile,after,1,ComplexF64,LUNN,240,240,mkl,0,1,2,6.298980e-04,6.298980e-04,1,false,0,a9fd4ec3694f653a
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured), workspace,0,1,2,8.991220e-04,8.991220e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured),0,1,2,9.010340e-04,9.010340e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(table),0,1,2,8.963090e-04,8.963090e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(),0,1,2,9.416640e-04,9.416640e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(),0,8,1,1.016015e-03,9.501260e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(table),0,8,1,1.009427e-03,9.625020e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured),0,8,1,1.014468e-03,9.526550e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured), workspace,0,8,1,1.023110e-03,9.747140e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,mkl,0,8,1,8.112390e-04,7.837010e-04,1,false,0,a9fd4ec3694f653a
+tile,after,1,ComplexF64,LUNN,240,240,mkl,0,8,2,7.921010e-04,7.768430e-04,1,false,0,a9fd4ec3694f653a
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured), workspace,0,8,2,1.015995e-03,9.482090e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(measured),0,8,2,1.022469e-03,9.844350e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(table),0,8,2,1.024015e-03,9.714580e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LUNN,240,240,Fast(),0,8,2,1.015957e-03,9.642290e-04,1,false,0,b07527409a914e94
+tile,after,1,ComplexF64,LLNN,256,256,Fast(),0,1,1,1.134470e-03,1.134470e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(table),0,1,1,1.127572e-03,1.127572e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured),0,1,1,1.165961e-03,1.165961e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured), workspace,0,1,1,1.169156e-03,1.169156e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,mkl,0,1,1,8.057330e-04,8.057330e-04,1,false,0,5acbd85b18602bb1
+tile,after,1,ComplexF64,LLNN,256,256,mkl,0,1,2,8.018490e-04,8.018490e-04,1,false,0,5acbd85b18602bb1
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured), workspace,0,1,2,1.176804e-03,1.176804e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured),0,1,2,1.133692e-03,1.133692e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(table),0,1,2,1.113804e-03,1.113804e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(),0,1,2,1.178311e-03,1.178311e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(),0,8,1,1.305352e-03,1.241790e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(table),0,8,1,1.295110e-03,1.196825e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured),0,8,1,1.292611e-03,1.214229e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured), workspace,0,8,1,1.304560e-03,1.233924e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,mkl,0,8,1,1.061900e-03,9.443610e-04,1,false,0,5acbd85b18602bb1
+tile,after,1,ComplexF64,LLNN,256,256,mkl,0,8,2,1.048913e-03,9.721930e-04,1,false,0,5acbd85b18602bb1
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured), workspace,0,8,2,1.297544e-03,1.239061e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(measured),0,8,2,1.301526e-03,1.238408e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(table),0,8,2,1.308002e-03,1.240616e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LLNN,256,256,Fast(),0,8,2,1.290979e-03,1.199871e-03,1,false,0,d3ef2400edeec1e9
+tile,after,1,ComplexF64,LUNN,256,256,Fast(),0,1,1,1.109080e-03,1.109080e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(table),0,1,1,1.158194e-03,1.158194e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured),0,1,1,1.109485e-03,1.109485e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured), workspace,0,1,1,1.073780e-03,1.073780e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,mkl,0,1,1,7.784020e-04,7.784020e-04,1,false,0,4d4da36378566624
+tile,after,1,ComplexF64,LUNN,256,256,mkl,0,1,2,7.647240e-04,7.647240e-04,1,false,0,4d4da36378566624
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured), workspace,0,1,2,1.186412e-03,1.186412e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured),0,1,2,1.109524e-03,1.109524e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(table),0,1,2,1.185856e-03,1.185856e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(),0,1,2,1.136164e-03,1.136164e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(),0,8,1,1.291213e-03,1.192865e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(table),0,8,1,1.287414e-03,1.192993e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured),0,8,1,1.292573e-03,1.238372e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured), workspace,0,8,1,1.280322e-03,1.223141e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,mkl,0,8,1,1.021173e-03,9.742430e-04,1,false,0,4d4da36378566624
+tile,after,1,ComplexF64,LUNN,256,256,mkl,0,8,2,1.035386e-03,9.807330e-04,1,false,0,4d4da36378566624
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured), workspace,0,8,2,1.274024e-03,1.202587e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(measured),0,8,2,1.289488e-03,1.221846e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(table),0,8,2,1.282465e-03,1.220034e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LUNN,256,256,Fast(),0,8,2,1.288997e-03,1.197195e-03,1,false,0,90d261089f44e6bc
+tile,after,1,ComplexF64,LLNN,320,320,Fast(),0,1,1,2.329529e-03,2.329529e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(table),0,1,1,2.238048e-03,2.238048e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured),0,1,1,2.232024e-03,2.232024e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured), workspace,0,1,1,2.309840e-03,2.309840e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,mkl,0,1,1,1.512131e-03,1.512131e-03,1,false,0,28ff2f37d3f4e682
+tile,after,1,ComplexF64,LLNN,320,320,mkl,0,1,2,1.494572e-03,1.494572e-03,1,false,0,28ff2f37d3f4e682
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured), workspace,0,1,2,2.310516e-03,2.310516e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured),0,1,2,2.226602e-03,2.226602e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(table),0,1,2,2.200811e-03,2.200811e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(),0,1,2,2.319408e-03,2.319408e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(),0,8,1,2.655799e-03,2.344152e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(table),0,8,1,2.615675e-03,2.344920e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured),0,8,1,2.614054e-03,2.526008e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured), workspace,0,8,1,2.612370e-03,2.456095e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,mkl,0,8,1,2.224856e-03,2.071909e-03,1,false,0,28ff2f37d3f4e682
+tile,after,1,ComplexF64,LLNN,320,320,mkl,0,8,2,2.243281e-03,2.121536e-03,1,false,0,28ff2f37d3f4e682
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured), workspace,0,8,2,2.636490e-03,2.537094e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(measured),0,8,2,2.550138e-03,2.314860e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(table),0,8,2,2.614094e-03,2.495408e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LLNN,320,320,Fast(),0,8,2,2.627292e-03,2.497386e-03,1,false,0,8fcae83c6a37d4e3
+tile,after,1,ComplexF64,LUNN,320,320,Fast(),0,1,1,2.220105e-03,2.220105e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(table),0,1,1,2.314290e-03,2.314290e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured),0,1,1,2.280804e-03,2.280804e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured), workspace,0,1,1,2.314823e-03,2.314823e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,mkl,0,1,1,1.500910e-03,1.500910e-03,1,false,0,a0737123526a87a6
+tile,after,1,ComplexF64,LUNN,320,320,mkl,0,1,2,1.496773e-03,1.496773e-03,1,false,0,a0737123526a87a6
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured), workspace,0,1,2,2.280527e-03,2.280527e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured),0,1,2,2.320145e-03,2.320145e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(table),0,1,2,2.314701e-03,2.314701e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(),0,1,2,2.315471e-03,2.315471e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(),0,8,1,2.610428e-03,2.488194e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(table),0,8,1,2.575958e-03,2.362058e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured),0,8,1,2.603002e-03,2.513706e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured), workspace,0,8,1,2.598464e-03,2.488176e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,mkl,0,8,1,2.232084e-03,2.074557e-03,1,false,0,a0737123526a87a6
+tile,after,1,ComplexF64,LUNN,320,320,mkl,0,8,2,2.238496e-03,2.068031e-03,1,false,0,a0737123526a87a6
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured), workspace,0,8,2,2.580050e-03,2.338459e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(measured),0,8,2,2.580518e-03,2.305482e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(table),0,8,2,2.604436e-03,2.344992e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LUNN,320,320,Fast(),0,8,2,2.619773e-03,2.376338e-03,1,false,0,3951b36c1b71ca47
+tile,after,1,ComplexF64,LLNN,480,480,Fast(),0,1,1,7.715396e-03,7.715396e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(table),0,1,1,7.732417e-03,7.732417e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured),0,1,1,7.701478e-03,7.701478e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured), workspace,0,1,1,7.469849e-03,7.469849e-03,1,false,2433213,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,mkl,0,1,1,4.632836e-03,4.632836e-03,1,false,0,bc0cc87e6bc1be5e
+tile,after,1,ComplexF64,LLNN,480,480,mkl,0,1,2,4.615204e-03,4.615204e-03,1,false,0,bc0cc87e6bc1be5e
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured), workspace,0,1,2,7.708716e-03,7.708716e-03,1,false,2433213,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured),0,1,2,7.776136e-03,7.776136e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(table),0,1,2,7.814071e-03,7.814071e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(),0,1,2,7.815535e-03,7.815535e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(),0,8,1,9.637362e-03,9.096057e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(table),0,8,1,9.597520e-03,9.098269e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured),0,8,1,9.602184e-03,8.977931e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured), workspace,0,8,1,9.665698e-03,9.068884e-03,1,false,2433213,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,mkl,0,8,1,6.731357e-03,6.344252e-03,1,false,0,bc0cc87e6bc1be5e
+tile,after,1,ComplexF64,LLNN,480,480,mkl,0,8,2,6.624489e-03,6.305225e-03,1,false,0,bc0cc87e6bc1be5e
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured), workspace,0,8,2,9.684104e-03,9.004807e-03,1,false,2433213,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(measured),0,8,2,9.652162e-03,9.065693e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(table),0,8,2,9.469412e-03,8.457513e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LLNN,480,480,Fast(),0,8,2,9.522152e-03,8.719467e-03,1,false,0,b4d41fe6a6b40b23
+tile,after,1,ComplexF64,LUNN,480,480,Fast(),0,1,1,7.421474e-03,7.421474e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(table),0,1,1,7.776038e-03,7.776038e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured),0,1,1,7.713371e-03,7.713371e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured), workspace,0,1,1,7.787181e-03,7.787181e-03,1,false,2433213,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,mkl,0,1,1,4.643296e-03,4.643296e-03,1,false,0,67105d2e1060d240
+tile,after,1,ComplexF64,LUNN,480,480,mkl,0,1,2,4.592655e-03,4.592655e-03,1,false,0,67105d2e1060d240
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured), workspace,0,1,2,7.477991e-03,7.477991e-03,1,false,2433213,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured),0,1,2,7.687704e-03,7.687704e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(table),0,1,2,7.532567e-03,7.532567e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(),0,1,2,7.478171e-03,7.478171e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(),0,8,1,9.513221e-03,8.863335e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(table),0,8,1,9.450989e-03,8.785747e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured),0,8,1,9.483292e-03,8.728661e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured), workspace,0,8,1,9.443058e-03,8.501350e-03,1,false,2433213,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,mkl,0,8,1,6.709905e-03,6.306031e-03,1,false,0,67105d2e1060d240
+tile,after,1,ComplexF64,LUNN,480,480,mkl,0,8,2,6.670013e-03,6.432809e-03,1,false,0,67105d2e1060d240
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured), workspace,0,8,2,9.570903e-03,9.046231e-03,1,false,2433213,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(measured),0,8,2,9.504112e-03,8.842533e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(table),0,8,2,9.474675e-03,8.868127e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LUNN,480,480,Fast(),0,8,2,9.549300e-03,8.982342e-03,1,false,0,fd21de0ce35120d1
+tile,after,1,ComplexF64,LLNN,512,512,Fast(),0,1,1,9.455808e-03,9.455808e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(table),0,1,1,9.716885e-03,9.716885e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured),0,1,1,9.407641e-03,9.407641e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured), workspace,0,1,1,9.735953e-03,9.735953e-03,1,false,2580669,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,mkl,0,1,1,5.751403e-03,5.751403e-03,1,false,0,412f5b691a06b7dc
+tile,after,1,ComplexF64,LLNN,512,512,mkl,0,1,2,5.729363e-03,5.729363e-03,1,false,0,412f5b691a06b7dc
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured), workspace,0,1,2,9.752514e-03,9.752514e-03,1,false,2580669,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured),0,1,2,9.382376e-03,9.382376e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(table),0,1,2,9.616139e-03,9.616139e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(),0,1,2,9.476368e-03,9.476368e-03,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(),0,8,1,1.212133e-02,1.133626e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(table),0,8,1,1.202260e-02,1.135050e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured),0,8,1,1.201721e-02,1.087004e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured), workspace,0,8,1,1.190733e-02,1.066732e-02,1,false,2580669,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,mkl,0,8,1,8.298063e-03,7.986575e-03,1,false,0,412f5b691a06b7dc
+tile,after,1,ComplexF64,LLNN,512,512,mkl,0,8,2,8.320452e-03,7.890885e-03,1,false,0,412f5b691a06b7dc
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured), workspace,0,8,2,1.217015e-02,1.132099e-02,1,false,2580669,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(measured),0,8,2,1.212855e-02,1.154769e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(table),0,8,2,1.156183e-02,1.047105e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LLNN,512,512,Fast(),0,8,2,1.203112e-02,1.092767e-02,1,false,0,85f5e93bc8037b5b
+tile,after,1,ComplexF64,LUNN,512,512,Fast(),0,1,1,9.694949e-03,9.694949e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(table),0,1,1,9.634828e-03,9.634828e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured),0,1,1,9.263061e-03,9.263061e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured), workspace,0,1,1,9.733673e-03,9.733673e-03,1,false,2580669,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,mkl,0,1,1,5.696403e-03,5.696403e-03,1,false,0,1d85a1c8d47d2db9
+tile,after,1,ComplexF64,LUNN,512,512,mkl,0,1,2,5.709263e-03,5.709263e-03,1,false,0,1d85a1c8d47d2db9
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured), workspace,0,1,2,9.713866e-03,9.713866e-03,1,false,2580669,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured),0,1,2,9.680691e-03,9.680691e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(table),0,1,2,9.662738e-03,9.662738e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(),0,1,2,9.215547e-03,9.215547e-03,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(),0,8,1,1.186582e-02,1.120819e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(table),0,8,1,1.182853e-02,1.109387e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured),0,8,1,1.144912e-02,1.014403e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured), workspace,0,8,1,1.172155e-02,1.071196e-02,1,false,2580669,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,mkl,0,8,1,8.337463e-03,7.898254e-03,1,false,0,1d85a1c8d47d2db9
+tile,after,1,ComplexF64,LUNN,512,512,mkl,0,8,2,8.309107e-03,7.966778e-03,1,false,0,1d85a1c8d47d2db9
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured), workspace,0,8,2,1.182557e-02,1.109700e-02,1,false,2580669,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(measured),0,8,2,1.158049e-02,1.017501e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(table),0,8,2,1.171510e-02,1.105561e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LUNN,512,512,Fast(),0,8,2,1.179414e-02,1.105178e-02,1,false,0,e5ae9c97f642eab
+tile,after,1,ComplexF64,LLNN,960,960,Fast(),0,1,1,6.130214e-02,6.130214e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(table),0,1,1,4.483967e-02,4.483967e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured),0,1,1,4.537869e-02,4.537869e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured), workspace,0,1,1,4.528972e-02,4.528972e-02,1,false,4399293,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,mkl,0,1,1,3.669921e-02,3.669921e-02,1,false,0,47b281d1bc2b9db4
+tile,after,1,ComplexF64,LLNN,960,960,mkl,0,1,2,3.679046e-02,3.679046e-02,1,false,0,47b281d1bc2b9db4
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured), workspace,0,1,2,4.500396e-02,4.500396e-02,1,false,4399293,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured),0,1,2,4.584778e-02,4.584778e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(table),0,1,2,4.555549e-02,4.555549e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(),0,1,2,5.971171e-02,5.971171e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(),0,8,1,7.730837e-02,7.249537e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(table),0,8,1,6.614474e-02,6.226219e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured),0,8,1,6.613793e-02,6.129929e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured), workspace,0,8,1,6.597529e-02,6.137592e-02,1,false,4399293,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,mkl,0,8,1,4.831238e-02,4.658385e-02,1,false,0,47b281d1bc2b9db4
+tile,after,1,ComplexF64,LLNN,960,960,mkl,0,8,2,4.812950e-02,4.635623e-02,1,false,0,47b281d1bc2b9db4
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured), workspace,0,8,2,6.583777e-02,6.156503e-02,1,false,4399293,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(measured),0,8,2,6.570443e-02,6.086361e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(table),0,8,2,6.517572e-02,6.056739e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LLNN,960,960,Fast(),0,8,2,7.792752e-02,7.383611e-02,1,false,0,4fc251a73845fe7c
+tile,after,1,ComplexF64,LUNN,960,960,Fast(),0,1,1,6.007851e-02,6.007851e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(table),0,1,1,4.436556e-02,4.436556e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured),0,1,1,4.471471e-02,4.471471e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured), workspace,0,1,1,4.457624e-02,4.457624e-02,1,false,4399293,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,mkl,0,1,1,3.659333e-02,3.659333e-02,1,false,0,b8132eebb916a591
+tile,after,1,ComplexF64,LUNN,960,960,mkl,0,1,2,3.660832e-02,3.660832e-02,1,false,0,b8132eebb916a591
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured), workspace,0,1,2,4.413422e-02,4.413422e-02,1,false,4399293,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured),0,1,2,4.452461e-02,4.452461e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(table),0,1,2,4.401588e-02,4.401588e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(),0,1,2,5.799874e-02,5.799874e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(),0,8,1,7.689026e-02,7.262001e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(table),0,8,1,6.413172e-02,5.990258e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured),0,8,1,6.426400e-02,6.024007e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured), workspace,0,8,1,6.471749e-02,6.132948e-02,1,false,4399293,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,mkl,0,8,1,4.821658e-02,4.697271e-02,1,false,0,b8132eebb916a591
+tile,after,1,ComplexF64,LUNN,960,960,mkl,0,8,2,4.859464e-02,4.728912e-02,1,false,0,b8132eebb916a591
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured), workspace,0,8,2,6.440105e-02,6.178945e-02,1,false,4399293,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(measured),0,8,2,6.417016e-02,6.109245e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(table),0,8,2,6.397858e-02,6.023554e-02,1,false,0,acb22cd7fd93bf14
+tile,after,1,ComplexF64,LUNN,960,960,Fast(),0,8,2,7.832419e-02,7.163082e-02,1,false,0,acb22cd7fd93bf14

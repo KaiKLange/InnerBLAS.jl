@@ -1,0 +1,18 @@
+before_pad5,load,0.933702819
+before_pad5,gemm Float32 first call,0.543556013
+before_pad5,gemm Float32 second call,7.868e-6
+before_pad5,syrk Float32 first call,0.506938927
+before_pad5,syrk Float32 second call,2.371e-6
+before_pad5,gemm Float64 first call,0.665695653
+before_pad5,gemm Float64 second call,2.785e-6
+before_pad5,syrk Float64 first call,0.375524045
+before_pad5,syrk Float64 second call,3.031e-6
+before_pad5,load,0.933774424
+before_pad5,gemm Float32 first call,0.540381557
+before_pad5,gemm Float32 second call,8.599e-6
+before_pad5,syrk Float32 first call,0.355441576
+before_pad5,syrk Float32 second call,2.605e-6
+before_pad5,gemm Float64 first call,0.802724373
+before_pad5,gemm Float64 second call,3.138e-6
+before_pad5,syrk Float64 first call,0.372783622
+before_pad5,syrk Float64 second call,3.1e-6

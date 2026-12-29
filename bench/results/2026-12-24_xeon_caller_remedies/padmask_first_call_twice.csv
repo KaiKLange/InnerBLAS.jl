@@ -1,0 +1,18 @@
+twice,load,0.94114105
+twice,gemm Float32 first call,0.655429148
+twice,gemm Float32 second call,8.319e-6
+twice,syrk Float32 first call,0.504893691
+twice,syrk Float32 second call,2.222e-6
+twice,gemm Float64 first call,0.787857149
+twice,gemm Float64 second call,2.785e-6
+twice,syrk Float64 first call,0.403487632
+twice,syrk Float64 second call,3.16e-6
+twice,load,0.940768093
+twice,gemm Float32 first call,0.656925312
+twice,gemm Float32 second call,9.822e-6
+twice,syrk Float32 first call,0.341464389
+twice,syrk Float32 second call,1.64e-6
+twice,gemm Float64 first call,0.788657429
+twice,gemm Float64 second call,3.408e-6
+twice,syrk Float64 first call,0.371279238
+twice,syrk Float64 second call,3.279e-6

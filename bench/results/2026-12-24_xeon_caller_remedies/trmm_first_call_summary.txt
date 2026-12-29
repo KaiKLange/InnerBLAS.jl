@@ -1,0 +1,21 @@
+| Type | Quantity | Before | After |
+|:--|:--|:--|:--|
+| ComplexF32 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| ComplexF32 | load (s) | 0.937, 0.949 | 0.939, 0.939 |
+| ComplexF32 | first calls with `Fast()` (s) | 0.518, 0.516 | 0.519, 0.464 |
+| ComplexF32 | first calls with `Fast` and the profile (s) | 6.05, 6.06 | 6.10, 6.12 |
+| ComplexF64 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| ComplexF64 | load (s) | 0.938, 0.937 | 0.967, 0.939 |
+| ComplexF64 | first calls with `Fast()` (s) | 0.490, 0.545 | 0.546, 0.545 |
+| ComplexF64 | first calls with `Fast` and the profile (s) | 5.82, 5.79 | 5.85, 5.82 |
+| Float32 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| Float32 | load (s) | 0.937, 0.938 | 0.939, 0.938 |
+| Float32 | first calls with `Fast()` (s) | 0.100, 0.100 | 0.103, 0.103 |
+| Float32 | first calls with `Fast` and the profile (s) | 28.54, 28.58 | 28.42, 28.47 |
+| Float64 | bytes of the package image | 677137200, 677137200 | 677660744, 677660744 |
+| Float64 | load (s) | 0.934, 0.936 | 0.938, 0.937 |
+| Float64 | first calls with `Fast()` (s) | 0.119, 0.119 | 0.121, 0.121 |
+| Float64 | first calls with `Fast` and the profile (s) | 18.82, 18.81 | 18.85, 18.78 |
+| all four | load (s) | 3.745, 3.760 | 3.783, 3.753 |
+| all four | first calls with `Fast()` (s) | 1.227, 1.280 | 1.288, 1.232 |
+| all four | first calls with `Fast` and the profile (s) | 59.23, 59.24 | 59.22, 59.19 |

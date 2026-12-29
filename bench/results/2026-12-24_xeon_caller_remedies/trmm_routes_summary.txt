@@ -1,0 +1,8 @@
+| Variant | Callers | Cells of the same route | Geometric mean | Least | Largest | Above 1.03 | Above 1.02 | Geometric mean of the medians | Cells of another route | Their least | Their largest |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `BySize` | 1 | 106 | 1.001 | 0.936 | 1.103 | 6 | 11 | 1.003 | 14 | 0.565 | 0.711 |
+| `BySize` | 8 | 106 | 1.000 | 0.951 | 1.040 | 4 | 8 | 1.000 | 14 | 0.467 | 0.811 |
+| `Fast` with the profile | 1 | 106 | 1.000 | 0.903 | 1.090 | 8 | 10 | 1.003 | 14 | 0.556 | 0.770 |
+| `Fast` with the profile | 8 | 106 | 1.000 | 0.919 | 1.027 | 0 | 1 | 1.000 | 14 | 0.473 | 0.806 |
+| `Fast()` | 1 | 120 | 1.002 | 0.934 | 1.129 | 7 | 12 | 1.003 | 0 | – | – |
+| `Fast()` | 8 | 120 | 1.002 | 0.964 | 1.040 | 3 | 7 | 1.001 | 0 | – | – |

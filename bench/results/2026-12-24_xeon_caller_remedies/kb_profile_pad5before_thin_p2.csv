@@ -1,0 +1,241 @@
+label,mode,class,kernel,type,case,variant,callers,pass,repeat,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,digest
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,1,1,1,1,31.8450,31.9780,31.8450,31.9780,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,1,1,1,1,54.2600,54.3535,54.2600,54.3535,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,1,1,1,1,54.3430,54.4145,54.3430,54.4145,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,1,1,1,1,54.0880,54.2065,54.0880,54.2065,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,1,1,1,1,27.9000,28.0145,27.9000,28.0145,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,1,1,2,1,33.6700,33.7785,33.6700,33.7785,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,1,1,2,1,54.6380,54.7600,54.6380,54.7600,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,1,1,2,1,55.1490,55.2335,55.1490,55.2335,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,1,1,2,1,55.4990,55.5990,55.4990,55.5990,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,1,1,2,1,29.6240,29.8085,29.6240,29.8085,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,8,1,1,1,35.1570,35.2460,32.3850,34.8840,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,8,1,1,1,56.9470,57.1080,55.8030,56.4745,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,8,1,1,1,56.8400,56.9370,55.7010,56.7605,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,8,1,1,1,56.9410,57.0580,56.0920,56.8300,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,8,1,1,1,29.4960,29.6195,27.6750,29.0185,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,1,1,1,1,31.8440,31.9460,31.8440,31.9460,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,1,1,1,1,56.8070,56.8825,56.8070,56.8825,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,1,1,1,1,56.6760,56.7340,56.6760,56.7340,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,1,1,1,1,56.5080,56.5760,56.5080,56.5760,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,1,1,1,1,27.9710,28.0350,27.9710,28.0350,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,1,1,2,1,31.1990,31.2900,31.1990,31.2900,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,1,1,2,1,56.2790,56.4090,56.2790,56.4090,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,1,1,2,1,56.4070,56.5395,56.4070,56.5395,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,1,1,2,1,56.2220,56.3705,56.2220,56.3705,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,1,1,2,1,27.9640,28.1435,27.9640,28.1435,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,8,1,1,1,35.3030,35.4245,32.1230,34.0025,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,8,1,1,1,59.2630,59.3690,58.2560,58.6090,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,8,1,1,1,59.0830,59.1320,57.7390,58.5430,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,8,1,1,1,58.9270,59.0750,57.8820,58.4665,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,8,1,1,1,30.3660,30.5175,28.2410,28.9540,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,1,1,1,1,48.7630,48.9200,48.7630,48.9200,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,1,1,1,1,77.2460,77.2980,77.2460,77.2980,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,1,1,1,1,77.2000,77.3170,77.2000,77.3170,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,1,1,1,1,76.8640,76.9390,76.8640,76.9390,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,1,1,1,1,37.0230,37.1630,37.0230,37.1630,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,1,1,2,1,48.3650,48.4735,48.3650,48.4735,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,1,1,2,1,77.3230,77.7320,77.3230,77.7320,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,1,1,2,1,76.6600,76.8465,76.6600,76.8465,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,1,1,2,1,75.9540,76.0055,75.9540,76.0055,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,1,1,2,1,35.9300,36.1630,35.9300,36.1630,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,8,1,1,1,50.9220,51.1155,45.9950,49.3360,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,8,1,1,1,79.1470,79.2950,77.5480,79.0265,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,8,1,1,1,79.3950,79.5580,78.9470,79.4025,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,8,1,1,1,79.1830,79.3295,77.5550,79.1385,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,8,1,1,1,38.6730,38.8260,36.3270,37.6095,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,1,1,1,1,48.5400,48.7740,48.5400,48.7740,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,1,1,1,1,79.6390,79.7285,79.6390,79.7285,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,1,1,1,1,78.9660,79.1645,78.9660,79.1645,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,1,1,1,1,79.1650,79.3870,79.1650,79.3870,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,1,1,1,1,37.1860,37.4100,37.1860,37.4100,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,1,1,2,1,48.7960,49.0340,48.7960,49.0340,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,1,1,2,1,79.5260,79.7520,79.5260,79.7520,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,1,1,2,1,80.1240,80.2790,80.1240,80.2790,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,1,1,2,1,79.3140,79.5940,79.3140,79.5940,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,1,1,2,1,37.5180,37.7100,37.5180,37.7100,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,8,1,1,1,50.3270,73.2620,45.8430,49.6735,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,8,1,1,1,140.8180,149.9020,81.8110,87.9660,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,8,1,1,1,82.2520,125.4800,81.7020,82.2965,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,8,1,1,1,82.3630,82.5245,81.4600,82.0335,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,8,1,1,1,37.9600,38.1905,36.6500,37.3825,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,1,1,1,1,43.6400,43.9015,43.6400,43.9015,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,1,1,1,1,55.3800,55.4560,55.3800,55.4560,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,1,1,1,1,53.9690,54.1280,53.9690,54.1280,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,1,1,1,1,54.3640,54.5125,54.3640,54.5125,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,1,1,1,1,40.6480,41.1885,40.6480,41.1885,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,1,1,2,1,44.0390,44.3075,44.0390,44.3075,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,1,1,2,1,54.6420,54.7885,54.6420,54.7885,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,1,1,2,1,55.1750,55.2905,55.1750,55.2905,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,1,1,2,1,54.9040,55.0420,54.9040,55.0420,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,1,1,2,1,39.9190,40.2330,39.9190,40.2330,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,8,1,1,1,45.2790,45.4315,41.4800,43.7485,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,8,1,1,1,57.1750,57.3405,55.6550,56.5875,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,8,1,1,1,56.9270,57.0595,55.6080,56.7575,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,8,1,1,1,56.8370,56.9435,55.6760,56.4515,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,8,1,1,1,42.2390,42.6675,38.9100,41.2450,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,1,1,1,1,40.6520,40.8890,40.6520,40.8890,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,1,1,1,1,56.6380,56.7490,56.6380,56.7490,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,1,1,1,1,56.9450,57.0700,56.9450,57.0700,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,1,1,1,1,56.8970,56.9980,56.8970,56.9980,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,1,1,1,1,40.2030,40.6760,40.2030,40.6760,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,1,1,2,1,42.3590,42.5690,42.3590,42.5690,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,1,1,2,1,57.1840,57.3665,57.1840,57.3665,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,1,1,2,1,56.8840,57.0580,56.8840,57.0580,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,1,1,2,1,56.6840,56.7900,56.6840,56.7900,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,1,1,2,1,40.8120,41.1225,40.8120,41.1225,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,8,1,1,1,44.9550,45.1540,41.2620,44.1375,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,8,1,1,1,58.6950,58.8535,57.7600,58.4750,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,8,1,1,1,58.9540,59.2395,57.8700,58.8540,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,8,1,1,1,58.8470,59.1005,58.4850,58.7940,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,8,1,1,1,41.8670,42.1600,38.8880,40.6245,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,1,1,1,1,61.9350,62.1020,61.9350,62.1020,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,1,1,1,1,77.6200,77.7820,77.6200,77.7820,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,1,1,1,1,77.2790,77.5435,77.2790,77.5435,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,1,1,1,1,76.8370,77.1420,76.8370,77.1420,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,1,1,1,1,52.5200,52.8520,52.5200,52.8520,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,1,1,2,1,61.5910,61.8465,61.5910,61.8465,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,1,1,2,1,77.1240,77.2310,77.1240,77.2310,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,1,1,2,1,76.9110,77.2095,76.9110,77.2095,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,1,1,2,1,76.6860,76.9085,76.6860,76.9085,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,1,1,2,1,51.8170,52.1025,51.8170,52.1025,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,8,1,1,1,64.1430,64.3915,58.5660,62.2515,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,8,1,1,1,79.2910,79.5955,77.9300,79.1880,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,8,1,1,1,79.9500,80.1650,78.2540,79.5840,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,8,1,1,1,79.7430,80.1385,78.0740,79.4635,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,8,1,1,1,54.6000,55.0935,50.5990,53.8830,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,1,1,1,1,58.3120,58.5295,58.3120,58.5295,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,1,1,1,1,78.3640,78.6235,78.3640,78.6235,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,1,1,1,1,78.6870,78.9150,78.6870,78.9150,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,1,1,1,1,79.4820,79.6460,79.4820,79.6460,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,1,1,1,1,52.5180,53.1490,52.5180,53.1490,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,1,1,2,1,61.5330,61.8220,61.5330,61.8220,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,1,1,2,1,79.1340,79.2420,79.1340,79.2420,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,1,1,2,1,79.8890,80.1255,79.8890,80.1255,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,1,1,2,1,79.5510,81.8130,79.5510,81.8130,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,1,1,2,1,54.2790,54.6395,54.2790,54.6395,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,8,1,1,1,65.2920,65.6010,61.8220,63.5005,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,8,1,1,1,82.2380,82.4705,81.4490,82.0930,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,8,1,1,1,115.9590,136.4105,81.5620,82.5470,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,8,1,1,1,82.1060,82.4585,81.5290,82.0735,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,8,1,1,1,54.2090,54.7725,50.3840,53.3385,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,1,2,1,1,28.5690,28.7335,28.5690,28.7335,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,1,2,1,1,55.0650,55.1375,55.0650,55.1375,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,1,2,1,1,54.9860,55.0810,54.9860,55.0810,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,1,2,1,1,55.5040,55.5765,55.5040,55.5765,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,1,2,1,1,34.1750,34.3070,34.1750,34.3070,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,1,2,2,1,29.1010,29.3230,29.1010,29.3230,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,1,2,2,1,55.1000,55.2115,55.1000,55.2115,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,1,2,2,1,55.0490,55.2370,55.0490,55.2370,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,1,2,2,1,55.5510,55.6700,55.5510,55.6700,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,1,2,2,1,33.8570,33.9315,33.8570,33.9315,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,mkl,8,2,1,1,29.5830,29.6550,27.7650,29.0245,56193afa624d00bf
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-fast,8,2,1,1,56.9500,57.0235,55.9300,56.4950,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,innerblas-tuned,8,2,1,1,56.8420,56.8905,55.7290,56.6860,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile,8,2,1,1,57.2540,57.3645,56.0380,56.8050,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 TN,profile unpacked,8,2,1,1,35.6650,35.7350,32.1850,35.1730,1f79c1613ae22a56
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,1,2,1,1,28.5470,29.0120,28.5470,29.0120,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,1,2,1,1,56.9830,57.0890,56.9830,57.0890,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,1,2,1,1,56.9160,57.0150,56.9160,57.0150,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,1,2,1,1,57.0560,57.2360,57.0560,57.2360,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,1,2,1,1,33.6560,33.7335,33.6560,33.7335,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,1,2,2,1,28.3980,28.5340,28.3980,28.5340,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,1,2,2,1,56.9310,57.0325,56.9310,57.0325,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,1,2,2,1,57.0210,57.1105,57.0210,57.1105,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,1,2,2,1,57.6090,57.6800,57.6090,57.6800,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,1,2,2,1,33.6090,33.7085,33.6090,33.7085,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,mkl,8,2,1,1,29.7830,29.9780,27.9110,29.0810,fc7bf96c89dcfd60
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-fast,8,2,1,1,86.8120,103.6725,58.1640,58.8065,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,innerblas-tuned,8,2,1,1,58.9420,59.0050,58.2360,58.7275,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile,8,2,1,1,59.1490,59.2880,58.3890,58.8125,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x8 CN,profile unpacked,8,2,1,1,35.2750,35.4050,32.1710,34.8125,a9ed402f3208690b
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,1,2,1,1,36.9950,37.1325,36.9950,37.1325,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,1,2,1,1,76.6820,76.8375,76.6820,76.8375,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,1,2,1,1,76.3250,76.4700,76.3250,76.4700,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,1,2,1,1,76.9240,77.0800,76.9240,77.0800,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,1,2,1,1,47.9650,48.1445,47.9650,48.1445,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,1,2,2,1,36.8470,37.0885,36.8470,37.0885,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,1,2,2,1,77.5660,77.7175,77.5660,77.7175,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,1,2,2,1,77.0600,77.0990,77.0600,77.0990,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,1,2,2,1,77.0730,77.1410,77.0730,77.1410,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,1,2,2,1,49.5070,49.8160,49.5070,49.8160,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,mkl,8,2,1,1,38.4220,39.1760,36.5310,37.9995,2d33b6fcc2a38ce0
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-fast,8,2,1,1,79.4450,79.6685,78.0290,79.1730,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,innerblas-tuned,8,2,1,1,79.3460,79.4440,77.9980,79.2430,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile,8,2,1,1,78.9250,79.0460,78.0130,78.2870,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 TN,profile unpacked,8,2,1,1,51.6200,51.8330,45.6900,49.8040,da2ccdc2e7c907f7
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,1,2,1,1,37.7990,38.1610,37.7990,38.1610,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,1,2,1,1,79.6290,79.7675,79.6290,79.7675,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,1,2,1,1,79.4370,79.6395,79.4370,79.6395,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,1,2,1,1,79.5910,79.9240,79.5910,79.9240,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,1,2,1,1,47.7600,47.9160,47.7600,47.9160,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,1,2,2,1,36.8300,37.0345,36.8300,37.0345,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,1,2,2,1,78.8870,79.2385,78.8870,79.2385,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,1,2,2,1,78.6690,78.8760,78.6690,78.8760,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,1,2,2,1,79.6140,79.8715,79.6140,79.8715,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,1,2,2,1,47.6220,47.8085,47.6220,47.8085,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,mkl,8,2,1,1,38.6980,38.8580,36.1440,37.2335,eaf73b1f8b6afe7a
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-fast,8,2,1,1,82.0220,82.3515,80.7450,81.7575,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,innerblas-tuned,8,2,1,1,81.8720,82.0290,80.6900,81.8405,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile,8,2,1,1,82.1560,82.2305,80.5670,81.7585,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x8x12 CN,profile unpacked,8,2,1,1,50.9940,51.2160,45.6080,50.1930,9025d33071471cb2
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,1,2,1,1,39.5790,39.8345,39.5790,39.8345,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,1,2,1,1,56.5480,56.6685,56.5480,56.6685,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,1,2,1,1,54.9520,55.0710,54.9520,55.0710,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,1,2,1,1,56.5050,56.6155,56.5050,56.6155,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,1,2,1,1,44.6470,44.8160,44.6470,44.8160,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,1,2,2,1,40.5120,41.6850,40.5120,41.6850,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,1,2,2,1,55.0950,55.1815,55.0950,55.1815,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,1,2,2,1,55.0060,55.1660,55.0060,55.1660,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,1,2,2,1,55.1930,55.4665,55.1930,55.4665,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,1,2,2,1,42.9810,43.1345,42.9810,43.1345,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,mkl,8,2,1,1,42.9800,43.2825,39.0120,41.5170,169dd2458265a2ee
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-fast,8,2,1,1,56.9760,57.0505,55.9060,56.7095,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,innerblas-tuned,8,2,1,1,56.9460,57.2440,55.7930,56.8395,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile,8,2,1,1,56.8450,57.0250,55.6820,56.3100,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 TN,profile unpacked,8,2,1,1,43.8200,44.0325,41.6630,43.2970,8906e34ff1b5c823
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,1,2,1,1,40.3240,40.7435,40.3240,40.7435,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,1,2,1,1,56.5590,56.6800,56.5590,56.6800,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,1,2,1,1,56.5370,56.8565,56.5370,56.8565,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,1,2,1,1,57.0760,57.1940,57.0760,57.1940,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,1,2,1,1,44.0890,44.2690,44.0890,44.2690,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,1,2,2,1,38.3950,38.6865,38.3950,38.6865,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,1,2,2,1,56.3340,56.4855,56.3340,56.4855,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,1,2,2,1,56.3880,56.5015,56.3880,56.5015,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,1,2,2,1,56.5330,56.6455,56.5330,56.6455,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,1,2,2,1,40.9230,41.0775,40.9230,41.0775,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,mkl,8,2,1,1,42.1790,42.3315,39.0290,41.0940,7029d7dcbe45c3ac
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-fast,8,2,1,1,58.8420,58.9865,57.8400,58.2370,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,innerblas-tuned,8,2,1,1,58.7940,58.9720,57.7910,58.5930,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile,8,2,1,1,58.6360,58.7810,57.6860,58.0270,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x8 CN,profile unpacked,8,2,1,1,44.5160,44.6615,42.1450,43.5710,ae28d46f08a31edd
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,1,2,1,1,52.2300,52.5850,52.2300,52.5850,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,1,2,1,1,75.8650,76.0530,75.8650,76.0530,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,1,2,1,1,77.0470,77.2805,77.0470,77.2805,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,1,2,1,1,76.3260,76.4675,76.3260,76.4675,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,1,2,1,1,61.9040,62.2235,61.9040,62.2235,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,1,2,2,1,50.6660,50.9230,50.6660,50.9230,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,1,2,2,1,76.6860,76.9580,76.6860,76.9580,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,1,2,2,1,76.7850,77.0050,76.7850,77.0050,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,1,2,2,1,76.7320,76.8990,76.7320,76.8990,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,1,2,2,1,60.1040,60.2735,60.1040,60.2735,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,mkl,8,2,1,1,53.5520,53.9420,50.5330,52.3125,593d468f30081db3
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-fast,8,2,1,1,79.9220,80.2995,78.1270,79.2155,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,innerblas-tuned,8,2,1,1,111.9210,139.1435,79.1780,80.4495,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile,8,2,1,1,79.8400,80.2155,78.8660,79.5335,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 TN,profile unpacked,8,2,1,1,64.9850,65.5685,62.2110,64.3810,56db006a2350a27f
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,1,2,1,1,51.8630,52.1360,51.8630,52.1360,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,1,2,1,1,78.3840,78.6175,78.3840,78.6175,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,1,2,1,1,80.2700,80.5340,80.2700,80.5340,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,1,2,1,1,78.5640,78.7205,78.5640,78.7205,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,1,2,1,1,60.1230,60.8890,60.1230,60.8890,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,1,2,2,1,52.1790,52.8555,52.1790,52.8555,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,1,2,2,1,79.9360,80.1875,79.9360,80.1875,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,1,2,2,1,79.2880,79.4610,79.2880,79.4610,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,1,2,2,1,78.9810,79.1685,78.9810,79.1685,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,1,2,2,1,61.8130,62.0120,61.8130,62.0120,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,mkl,8,2,1,1,54.6520,55.0205,50.8890,52.9760,8151f61074372889
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-fast,8,2,1,1,82.4780,82.8105,80.9150,81.9770,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,innerblas-tuned,8,2,1,1,82.5710,82.8980,81.0460,81.9360,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile,8,2,1,1,82.1250,82.3275,80.6910,81.8835,f8ddcb1878314b17
+pad5before,profile,thin,gemm,ComplexF32,4096x12x12 CN,profile unpacked,8,2,1,1,64.6370,64.8665,59.2030,62.4895,f8ddcb1878314b17

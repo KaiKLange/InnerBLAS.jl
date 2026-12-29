@@ -1,0 +1,56 @@
+after,image bytes,676318824
+after,load,0.935758766
+after,syrk fast first call,0.004164017
+after,syrk fast second call,0.0003556
+after,symm fast first call,0.003857506
+after,symm fast second call,0.000547887
+after,trmm fast first call,0.0058558
+after,trmm fast second call,0.000360328
+after,syrk fast avx512 first call,2.446444406
+after,syrk fast avx512 second call,0.00029322
+after,symm fast avx512 first call,39.836118871
+after,symm fast avx512 second call,0.000476302
+after,trmm fast avx512 first call,12.932224055
+after,trmm fast avx512 second call,0.000280609
+after,image bytes,676318824
+after,load,0.93437658
+after,syrk fast first call,0.004259078
+after,syrk fast second call,0.000348755
+after,symm fast first call,0.003880021
+after,symm fast second call,0.000543279
+after,trmm fast first call,0.005892366
+after,trmm fast second call,0.000360353
+after,syrk fast avx512 first call,2.451320523
+after,syrk fast avx512 second call,0.000296462
+after,symm fast avx512 first call,39.894289555
+after,symm fast avx512 second call,0.000468144
+after,trmm fast avx512 first call,13.379004309
+after,trmm fast avx512 second call,0.000269712
+after,image bytes,676318824
+after,load,0.934316301
+after,syrk fast first call,0.004183966
+after,syrk fast second call,0.000349625
+after,symm fast first call,0.003828552
+after,symm fast second call,0.000541579
+after,trmm fast first call,0.005847834
+after,trmm fast second call,0.000359744
+after,syrk fast avx512 first call,2.444938216
+after,syrk fast avx512 second call,0.000293466
+after,symm fast avx512 first call,39.698266682
+after,symm fast avx512 second call,0.000455863
+after,trmm fast avx512 first call,13.300589365
+after,trmm fast avx512 second call,0.000272226
+after,image bytes,676318824
+after,load,0.950772869
+after,syrk fast first call,0.004230749
+after,syrk fast second call,0.00035369
+after,symm fast first call,0.003900937
+after,symm fast second call,0.000544246
+after,trmm fast first call,0.005935763
+after,trmm fast second call,0.000356515
+after,syrk fast avx512 first call,2.450387639
+after,syrk fast avx512 second call,0.000306266
+after,symm fast avx512 first call,39.76003654
+after,symm fast avx512 second call,0.000486163
+after,trmm fast avx512 first call,13.330909905
+after,trmm fast avx512 second call,0.000264208

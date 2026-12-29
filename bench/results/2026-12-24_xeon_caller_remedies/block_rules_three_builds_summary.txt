@@ -1,0 +1,98 @@
+build before: 400 cells, 4 processes
+build before_pad5: 400 cells, 2 processes
+build before_copy: 400 cells, 2 processes
+build after: 400 cells, 4 processes
+build after_pad5: 400 cells, 2 processes
+build after_again: 400 cells, 2 processes
+cells: 400; cells with another digest or workspace than before: 0
+
+| ratio | variant | callers | cells | geometric mean | least | largest | outside 0.98 to 1.02 |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| after / before, trees | fast | 1 | 100 | 1.002 | 0.961 | 1.109 | 24 |
+| after / before, trees | fast | 8 | 100 | 1.000 | 0.984 | 1.026 | 1 |
+| after / before, trees | fast avx512 | 1 | 100 | 1.001 | 0.958 | 1.069 | 9 |
+| after / before, trees | fast avx512 | 8 | 100 | 0.999 | 0.970 | 1.015 | 3 |
+| after / before | fast | 1 | 100 | 1.005 | 0.929 | 1.108 | 20 |
+| after / before | fast | 8 | 100 | 1.002 | 0.964 | 1.037 | 6 |
+| after / before | fast avx512 | 1 | 100 | 0.998 | 0.908 | 1.099 | 19 |
+| after / before | fast avx512 | 8 | 100 | 0.999 | 0.964 | 1.026 | 8 |
+| after_pad5 / before_pad5 | fast | 1 | 100 | 0.999 | 0.903 | 1.100 | 31 |
+| after_pad5 / before_pad5 | fast | 8 | 100 | 0.999 | 0.935 | 1.032 | 2 |
+| after_pad5 / before_pad5 | fast avx512 | 1 | 100 | 1.002 | 0.887 | 1.115 | 21 |
+| after_pad5 / before_pad5 | fast avx512 | 8 | 100 | 1.000 | 0.963 | 1.022 | 7 |
+| after_again / before_copy | fast | 1 | 100 | 1.003 | 0.906 | 1.130 | 25 |
+| after_again / before_copy | fast | 8 | 100 | 1.000 | 0.971 | 1.037 | 7 |
+| after_again / before_copy | fast avx512 | 1 | 100 | 1.003 | 0.875 | 1.107 | 29 |
+| after_again / before_copy | fast avx512 | 8 | 100 | 0.999 | 0.933 | 1.021 | 6 |
+| before_pad5 / before, one tree | fast | 1 | 100 | 1.017 | 0.923 | 1.170 | 26 |
+| before_pad5 / before, one tree | fast | 8 | 100 | 1.004 | 0.962 | 1.083 | 4 |
+| before_pad5 / before, one tree | fast avx512 | 1 | 100 | 1.003 | 0.911 | 1.100 | 17 |
+| before_pad5 / before, one tree | fast avx512 | 8 | 100 | 1.004 | 0.979 | 1.045 | 9 |
+| before_copy / before, one tree | fast | 1 | 100 | 1.016 | 0.938 | 1.120 | 28 |
+| before_copy / before, one tree | fast | 8 | 100 | 1.004 | 0.969 | 1.041 | 7 |
+| before_copy / before, one tree | fast avx512 | 1 | 100 | 1.005 | 0.941 | 1.086 | 26 |
+| before_copy / before, one tree | fast avx512 | 8 | 100 | 1.003 | 0.972 | 1.032 | 8 |
+| after_pad5 / after, one tree | fast | 1 | 100 | 1.011 | 0.906 | 1.097 | 30 |
+| after_pad5 / after, one tree | fast | 8 | 100 | 1.002 | 0.967 | 1.030 | 4 |
+| after_pad5 / after, one tree | fast avx512 | 1 | 100 | 1.007 | 0.906 | 1.083 | 21 |
+| after_pad5 / after, one tree | fast avx512 | 8 | 100 | 1.005 | 0.973 | 1.029 | 5 |
+| after_again / after, one tree | fast | 1 | 100 | 1.014 | 0.915 | 1.179 | 27 |
+| after_again / after, one tree | fast | 8 | 100 | 1.003 | 0.972 | 1.035 | 4 |
+| after_again / after, one tree | fast avx512 | 1 | 100 | 1.010 | 0.896 | 1.106 | 29 |
+| after_again / after, one tree | fast avx512 | 8 | 100 | 1.002 | 0.956 | 1.037 | 3 |
+
+cells whose tree ratio is outside 0.98 to 1.02 (tree ratio, ratio of each pair of builds, time before in us):
+  0.964  1.029 0.931 0.935    13006.72   gemmt ComplexF64 512 LNT fast 1
+  1.027  0.982 1.093 1.009        7.51   gemmt Float64 64 LNT fast 1
+  0.966  0.997 0.980 0.922      366.17   hemm ComplexF64 128 LL fast 1
+  1.027  0.994 1.001 1.090     2886.50   hemm ComplexF64 256 LL fast 1
+  1.023  0.999 0.993 1.080     2891.65   hemm ComplexF64 256 RU fast 1
+  1.053  0.992 1.089 1.080    23116.25   hemm ComplexF64 512 RU fast 1
+  0.979  0.974 0.981 0.980       24.72   hemm ComplexF64 64 LL fast avx512 1
+  0.979  0.982 0.976 0.979       26.29   hemm ComplexF64 64 LL fast avx512 8
+  1.056  1.085 1.085 1.000       47.23   hemm ComplexF64 64 RU fast 1
+  1.028  1.001 1.075 1.010      202.55   herk ComplexF64 128 LN fast 1
+  0.961  0.989 0.905 0.993      211.51   herk ComplexF64 128 UC fast 1
+  1.037  1.076 1.032 1.004     1580.67   herk ComplexF64 256 LN fast 1
+  1.025  1.006 1.066 1.005     9853.57   herk ComplexF64 480 UC fast 1
+  0.971  0.988 0.930 0.994    12748.51   herk ComplexF64 512 LN fast 1
+  0.980  1.000 0.943 0.998       28.88   herk ComplexF64 64 LN fast 1
+  1.026  1.044 0.999 1.034       10.69   symm Float64 64 RU fast 1
+  1.026  1.037 1.003 1.037       11.13   symm Float64 64 RU fast 8
+  1.048  0.998 1.069 1.078    20208.20   syr2k ComplexF64 480 LN fast 1
+  0.974  0.995 0.933 0.994       57.73   syr2k ComplexF64 64 LN fast 1
+  0.978  0.979 0.948 1.009     1148.09   trmm ComplexF64 256 RLNN fast 1
+  1.045  1.078 1.007 1.051     1176.92   trmm ComplexF64 256 RUTN fast 1
+  0.961  0.997 1.016 0.875     1208.07   trmm ComplexF64 256 RUTN fast avx512 1
+  0.970  0.964 0.963 0.982     1460.26   trmm ComplexF64 256 RUTN fast avx512 8
+  1.060  1.006 1.115 1.061     6859.70   trmm ComplexF64 480 LLNN fast avx512 1
+  0.979  1.024 0.903 1.014     9117.23   trmm ComplexF64 480 RLNN fast 1
+  1.109  1.099 1.100 1.130     8320.34   trmm ComplexF64 512 LLNN fast 1
+  0.965  0.981 0.973 0.941    10022.64   trmm ComplexF64 512 LLTN fast avx512 1
+  0.969  1.005 0.999 0.906    11563.89   trmm ComplexF64 512 RUTN fast 1
+  0.968  0.995 0.907 1.004       25.17   trmm Float64 128 RLNN fast 1
+  0.970  1.000 0.908 1.004       25.22   trmm Float64 128 RLNN fast avx512 1
+  1.032  1.039 1.000 1.058       26.81   trmm Float64 128 RUTN fast avx512 1
+  1.068  1.088 1.005 1.115      192.95   trmm Float64 256 RLNN fast 1
+  1.069  1.099 1.004 1.107      193.49   trmm Float64 256 RLNN fast avx512 1
+  1.022  1.057 1.001 1.007      243.80   trmm Float64 256 RUTN fast avx512 1
+  0.958  0.945 0.887 1.050     1804.21   trmm Float64 480 RLNN fast avx512 1
+  0.971  1.008 0.974 0.933     2402.04   trmm Float64 480 RLNN fast avx512 8
+  0.979  0.962 0.972 1.004        3.68   trmm Float64 64 RUTN fast 1
+
+| quantity | before | before_pad5 | before_copy | after | after_pad5 | after_again |
+|:--|--:|--:|--:|--:|--:|--:|
+| image bytes | 676888656 | 678995216 | 679060160 | 676318824 | 678381304 | 676318824 |
+| load (s) | 0.9306 | 0.9403 | 0.9364 | 0.9343 | 0.9599 | 0.9327 |
+| syrk fast first call (s) | 0.00412 | 0.004147 | 0.004119 | 0.004164 | 0.004189 | 0.004198 |
+| syrk fast second call (s) | 0.0003447 | 0.0003524 | 0.00034 | 0.0003488 | 0.0003387 | 0.0003443 |
+| symm fast first call (s) | 0.003813 | 0.003863 | 0.003826 | 0.003829 | 0.003858 | 0.003833 |
+| symm fast second call (s) | 0.0005353 | 0.0005365 | 0.0005353 | 0.0005416 | 0.0005347 | 0.0005372 |
+| trmm fast first call (s) | 0.005861 | 0.00586 | 0.00587 | 0.005848 | 0.005856 | 0.005877 |
+| trmm fast second call (s) | 0.0003558 | 0.0003672 | 0.0003733 | 0.0003565 | 0.000358 | 0.0003591 |
+| syrk fast avx512 first call (s) | 2.403 | 2.415 | 2.41 | 2.445 | 2.452 | 2.448 |
+| syrk fast avx512 second call (s) | 0.000291 | 0.0003046 | 0.0002916 | 0.0002932 | 0.000303 | 0.0002959 |
+| symm fast avx512 first call (s) | 39.63 | 39.73 | 39.68 | 39.7 | 39.59 | 39.7 |
+| symm fast avx512 second call (s) | 0.0004591 | 0.0004684 | 0.0004662 | 0.0004559 | 0.0004605 | 0.0004556 |
+| trmm fast avx512 first call (s) | 12.83 | 13.33 | 13.29 | 12.93 | 13.32 | 12.89 |
+| trmm fast avx512 second call (s) | 0.0002583 | 0.0002587 | 0.0002552 | 0.0002642 | 0.0002609 | 0.0002602 |

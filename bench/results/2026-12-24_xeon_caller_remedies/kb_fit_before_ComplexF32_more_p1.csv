@@ -1,0 +1,385 @@
+label,mode,class,kernel,type,case,variant,callers,pass,repeat,batch,slowest_min_us,slowest_median_us,fastest_us,median_us,digest
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,1,1,1,1,3.7750,3.8015,3.7750,3.8015,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,1,1,1,1,2.7410,2.7495,2.7410,2.7495,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,1,1,1,1,2.3380,2.3515,2.3380,2.3515,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,1,1,1,1,1.8560,1.9130,1.8560,1.9130,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,1,1,2,1,3.8990,3.9180,3.8990,3.9180,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,1,1,2,1,2.8200,2.8350,2.8200,2.8350,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,1,1,2,1,2.3890,2.4080,2.3890,2.4080,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,1,1,2,1,1.8550,1.9070,1.8550,1.9070,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,8,1,1,1,3.9120,3.9285,3.8270,3.8650,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,8,1,1,1,2.9300,2.9500,2.8070,2.9255,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,8,1,1,1,2.5770,2.5930,2.4510,2.5550,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,8,1,1,1,2.0400,2.0890,1.9330,2.0110,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,1,1,1,1,3.6830,3.7220,3.6830,3.7220,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,1,1,1,1,2.7500,2.7685,2.7500,2.7685,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,1,1,1,1,2.3910,2.4090,2.3910,2.4090,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,1,1,1,1,1.8580,1.9025,1.8580,1.9025,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,1,1,2,1,3.6800,3.7145,3.6800,3.7145,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,1,1,2,1,2.7330,2.7435,2.7330,2.7435,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,1,1,2,1,2.3840,2.3990,2.3840,2.3990,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,1,1,2,1,1.8220,1.8745,1.8220,1.8745,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,8,1,1,1,3.9070,3.9225,3.8030,3.8580,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,8,1,1,1,2.9410,2.9630,2.8380,2.9330,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,8,1,1,1,2.6060,2.6240,2.4720,2.5435,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,8,1,1,1,2.0160,2.0895,1.9160,2.0030,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,1,1,1,1,57.8350,58.0530,57.8350,58.0530,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,1,1,1,1,42.8300,43.1155,42.8300,43.1155,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,1,1,1,1,36.1360,36.2335,36.1360,36.2335,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,1,1,1,1,25.9680,26.1940,25.9680,26.1940,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,1,1,2,1,57.7500,58.0735,57.7500,58.0735,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,1,1,2,1,42.8730,43.1670,42.8730,43.1670,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,1,1,2,1,36.1150,36.2020,36.1150,36.2020,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,1,1,2,1,26.1430,26.2450,26.1430,26.2450,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,8,1,1,1,61.1580,61.2855,59.7750,61.0935,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,8,1,1,1,45.5240,45.7710,44.0730,45.5060,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,8,1,1,1,38.1530,38.2480,36.0130,38.0090,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,8,1,1,1,27.2690,27.3450,26.7910,27.1260,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,1,1,1,1,59.3950,59.5330,59.3950,59.5330,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,1,1,1,1,44.1550,44.3615,44.1550,44.3615,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,1,1,1,1,34.9690,35.0610,34.9690,35.0610,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,1,1,1,1,25.9530,26.1080,25.9530,26.1080,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,1,1,2,1,57.8360,58.0550,57.8360,58.0550,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,1,1,2,1,42.9570,43.1425,42.9570,43.1425,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,1,1,2,1,36.1390,36.2540,36.1390,36.2540,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,1,1,2,1,25.8980,26.0620,25.8980,26.0620,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,8,1,1,1,61.2190,61.2890,59.8320,61.1815,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,8,1,1,1,45.5780,45.7260,44.0440,44.5270,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,8,1,1,1,38.1330,38.2390,37.0860,38.0350,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,8,1,1,1,27.1270,27.2295,26.6260,27.0560,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,1,1,1,1,29.0100,29.1175,29.0100,29.1175,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,1,1,1,1,24.8450,24.9335,24.8450,24.9335,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,1,1,1,1,23.4340,23.5605,23.4340,23.5605,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,1,1,1,1,13.2270,13.3705,13.2270,13.3705,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,1,1,2,1,29.0220,29.1235,29.0220,29.1235,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,1,1,2,1,24.8340,24.9160,24.8340,24.9160,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,1,1,2,1,23.4860,23.5575,23.4860,23.5575,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,1,1,2,1,13.3020,13.4455,13.3020,13.4455,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,8,1,1,1,29.8980,29.9710,28.2350,28.4135,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,8,1,1,1,25.6470,25.7375,23.5620,25.5740,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,8,1,1,1,24.2320,24.3280,22.7800,24.2150,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,8,1,1,1,13.8720,13.9575,13.4960,13.8120,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,1,1,1,1,29.0320,29.1335,29.0320,29.1335,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,1,1,1,1,24.8100,24.9155,24.8100,24.9155,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,1,1,1,1,23.4670,23.5265,23.4670,23.5265,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,1,1,1,1,13.1920,13.3970,13.1920,13.3970,97a8b1284f195bd6
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,1,1,2,1,28.9920,29.0960,28.9920,29.0960,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,1,1,2,1,24.7900,24.9105,24.7900,24.9105,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,1,1,2,1,23.4630,23.5595,23.4630,23.5595,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,1,1,2,1,13.2530,13.4215,13.2530,13.4215,97a8b1284f195bd6
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,8,1,1,1,29.9360,30.0240,28.2280,29.8500,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,8,1,1,1,25.5930,25.6545,23.4650,25.0210,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,8,1,1,1,24.1760,24.2460,21.9690,24.0815,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,8,1,1,1,13.8210,13.9860,13.5180,13.8120,97a8b1284f195bd6
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,1,1,1,1,341.1230,342.4435,341.1230,342.4435,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,1,1,1,1,317.1910,326.3385,317.1910,326.3385,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,1,1,1,1,354.0830,354.5975,354.0830,354.5975,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,1,1,1,1,186.3310,186.7655,186.3310,186.7655,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,1,1,2,1,316.8930,317.7305,316.8930,317.7305,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,1,1,2,1,316.3980,316.9850,316.3980,316.9850,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,1,1,2,1,317.5380,317.9020,317.5380,317.9020,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,1,1,2,1,186.0810,187.0620,186.0810,187.0620,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,8,1,1,1,353.5210,354.1045,326.2150,353.1560,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,8,1,1,1,352.3900,353.1695,325.9240,330.9425,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,8,1,1,1,354.5500,355.6085,326.9890,353.9380,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,8,1,1,1,213.4440,215.7225,204.5090,213.8385,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,1,1,1,1,317.1050,317.6845,317.1050,317.6845,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,1,1,1,1,342.8670,343.5700,342.8670,343.5700,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,1,1,1,1,342.6000,343.5460,342.6000,343.5460,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,1,1,1,1,186.3570,187.0645,186.3570,187.0645,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,1,1,2,1,342.6580,343.2070,342.6580,343.2070,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,1,1,2,1,316.5030,316.8735,316.5030,316.8735,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,1,1,2,1,317.5090,317.9450,317.5090,317.9450,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,1,1,2,1,186.9690,187.7310,186.9690,187.7310,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,8,1,1,1,352.2550,353.2645,325.7310,330.0480,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,8,1,1,1,352.9320,354.1075,324.8290,328.8510,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,8,1,1,1,353.3680,353.9860,326.7470,352.8250,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,8,1,1,1,210.3500,215.7860,201.6280,213.4135,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,1,1,1,1,302.1260,302.4310,302.1260,302.4310,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,1,1,1,1,295.1900,295.4885,295.1900,295.4885,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,1,1,1,1,308.1070,308.5500,308.1070,308.5500,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,1,1,1,1,146.0030,146.4245,146.0030,146.4245,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,1,1,2,1,302.2490,302.4625,302.2490,302.4625,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,1,1,2,1,294.8020,295.0055,294.8020,295.0055,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,1,1,2,1,298.8460,299.0805,298.8460,299.0805,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,1,1,2,1,141.1230,142.2515,141.1230,142.2515,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,8,1,1,1,311.6040,311.8670,310.0430,311.1675,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,8,1,1,1,304.1130,304.3070,281.9420,285.2915,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,8,1,1,1,308.0440,308.2465,284.7790,298.1990,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,8,1,1,1,152.2800,156.6610,150.2820,155.7530,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,1,1,1,1,302.2380,302.4660,302.2380,302.4660,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,1,1,1,1,295.4200,295.6240,295.4200,295.6240,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,1,1,1,1,277.5410,280.3240,277.5410,280.3240,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,1,1,1,1,141.3390,141.7845,141.3390,141.7845,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,1,1,2,1,303.2580,303.5830,303.2580,303.5830,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,1,1,2,1,295.5890,295.9230,295.5890,295.9230,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,1,1,2,1,299.5970,299.8055,299.5970,299.8055,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,1,1,2,1,141.4370,141.9895,141.4370,141.9895,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,8,1,1,1,311.6860,312.1595,292.3240,310.8850,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,8,1,1,1,303.7310,303.9110,282.5530,303.3370,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,8,1,1,1,308.8090,309.0770,285.2390,308.3525,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,8,1,1,1,148.7320,157.3480,146.6190,156.0550,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,1,1,1,1,498.0200,502.7005,498.0200,502.7005,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,1,1,1,1,482.8210,489.1360,482.8210,489.1360,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,1,1,1,1,485.5510,489.9050,485.5510,489.9050,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,1,1,1,1,365.2110,367.0145,365.2110,367.0145,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,1,1,2,1,495.0780,501.1020,495.0780,501.1020,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,1,1,2,1,483.5810,491.5805,483.5810,491.5805,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,1,1,2,1,486.9980,491.1355,486.9980,491.1355,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,1,1,2,1,366.0370,368.7705,366.0370,368.7705,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,8,1,1,1,774.9190,932.1625,548.2390,697.9745,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,8,1,1,1,763.1260,888.8975,554.9810,674.7375,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,8,1,1,1,698.7960,828.8435,525.9810,679.4790,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,8,1,1,1,563.2140,574.0895,459.9410,561.8270,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,1,1,1,1,497.7990,503.0650,497.7990,503.0650,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,1,1,1,1,489.6570,496.7805,489.6570,496.7805,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,1,1,1,1,484.7920,492.9430,484.7920,492.9430,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,1,1,1,1,363.4970,367.5630,363.4970,367.5630,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,1,1,2,1,493.6070,500.7520,493.6070,500.7520,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,1,1,2,1,485.0750,490.3715,485.0750,490.3715,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,1,1,2,1,489.3440,494.6465,489.3440,494.6465,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,1,1,2,1,364.7170,367.1120,364.7170,367.1120,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,8,1,1,1,698.1530,813.2005,590.4880,655.4600,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,8,1,1,1,702.2260,785.0705,574.5480,664.1435,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,8,1,1,1,652.4480,752.1120,525.5820,647.6975,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,8,1,1,1,562.1500,570.1415,483.8430,560.4675,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,1,1,1,1,1244.9100,1246.2120,1244.9100,1246.2120,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,1,1,1,1,1224.7200,1226.5110,1224.7200,1226.5110,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,1,1,1,1,1329.8740,1331.0840,1329.8740,1331.0840,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,1,1,1,1,636.8200,640.8070,636.8200,640.8070,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,1,1,2,1,1329.2030,1332.0280,1329.2030,1332.0280,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,1,1,2,1,1224.7970,1227.3140,1224.7970,1227.3140,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,1,1,2,1,1328.7200,1330.1140,1328.7200,1330.1140,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,1,1,2,1,637.9420,642.1430,637.9420,642.1430,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,8,1,1,1,1378.5160,1386.5020,1283.9230,1377.6410,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,8,1,1,1,1363.5190,1366.6180,1260.0620,1360.5545,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,8,1,1,1,1380.6270,1385.4200,1278.5830,1372.8200,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,8,1,1,1,775.4530,791.4670,733.7750,777.6405,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,1,1,1,1,1329.5860,1331.9645,1329.5860,1331.9645,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,1,1,1,1,1224.4520,1226.1925,1224.4520,1226.1925,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,1,1,1,1,1234.0470,1235.9095,1234.0470,1235.9095,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,1,1,1,1,649.3030,653.2100,649.3030,653.2100,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,1,1,2,1,1328.4280,1330.4900,1328.4280,1330.4900,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,1,1,2,1,1226.3360,1227.8735,1226.3360,1227.8735,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,1,1,2,1,1233.3000,1234.1940,1233.3000,1234.1940,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,1,1,2,1,638.0290,642.4125,638.0290,642.4125,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,8,1,1,1,1379.9560,1385.5550,1285.2440,1377.2400,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,8,1,1,1,1365.7960,1371.4540,1270.6620,1362.9790,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,8,1,1,1,1383.8980,1389.1570,1279.0090,1383.3170,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,8,1,1,1,758.6090,784.6120,734.0540,771.8575,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,1,1,1,1,10149.6070,10165.7285,10149.6070,10165.7285,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,1,1,1,1,10116.5090,10141.3750,10116.5090,10141.3750,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,1,1,1,1,10203.8100,10234.7420,10203.8100,10234.7420,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,1,1,1,1,4796.1420,4802.7620,4796.1420,4802.7620,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,1,1,2,1,10128.4520,10142.2635,10128.4520,10142.2635,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,1,1,2,1,10084.8340,10116.7735,10084.8340,10116.7735,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,1,1,2,1,10216.5590,10240.6395,10216.5590,10240.6395,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,1,1,2,1,4794.6170,4801.6025,4794.6170,4801.6025,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,8,1,1,1,10972.7070,10993.2740,10159.1980,10943.3205,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,8,1,1,1,10952.1110,10986.1180,10426.5120,10926.5110,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,8,1,1,1,11065.2290,11097.0025,10235.6020,11039.7875,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,8,1,1,1,6080.1350,6157.6070,5906.8200,6081.5540,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,1,1,1,1,10105.3850,10135.4595,10105.3850,10135.4595,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,1,1,1,1,10128.1270,10133.6700,10128.1270,10133.6700,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,1,1,1,1,9501.2280,9536.6415,9501.2280,9536.6415,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,1,1,1,1,4807.3570,4813.1740,4807.3570,4813.1740,75fa6e0347f00679
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,1,1,2,1,10135.9930,10153.6695,10135.9930,10153.6695,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,1,1,2,1,10137.0260,10153.3625,10137.0260,10153.3625,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,1,1,2,1,10235.5960,10254.1990,10235.5960,10254.1990,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,1,1,2,1,4799.4370,4805.8010,4799.4370,4805.8010,75fa6e0347f00679
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,8,1,1,1,10973.4370,10986.9780,10124.9350,10950.1970,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,8,1,1,1,10917.9100,10992.2365,10477.0970,10915.1675,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,8,1,1,1,11059.0420,11088.0630,10196.3160,11026.3920,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,8,1,1,1,6081.9460,6133.9605,5882.9670,6096.0955,75fa6e0347f00679
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,1,2,1,1,1.8800,1.9040,1.8800,1.9040,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,1,2,1,1,2.4360,2.4435,2.4360,2.4435,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,1,2,1,1,2.7670,2.7810,2.7670,2.7810,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,1,2,1,1,3.7250,3.7445,3.7250,3.7445,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,1,2,2,1,1.8500,1.9035,1.8500,1.9035,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,1,2,2,1,2.4730,2.4885,2.4730,2.4885,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,1,2,2,1,2.7450,2.7665,2.7450,2.7665,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,1,2,2,1,3.7190,3.7465,3.7190,3.7465,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,mkl,8,2,1,1,2.0500,2.1020,1.8970,2.0105,dbff67a22de31a1f
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=8,8,2,1,1,2.5730,2.5820,2.4930,2.5520,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=4,8,2,1,1,2.9320,2.9570,2.7980,2.9360,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 TN,KB=2,8,2,1,1,3.8780,3.9120,3.8150,3.8540,2951378788170cbb
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,1,2,1,1,1.8690,1.9095,1.8690,1.9095,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,1,2,1,1,2.3870,2.4075,2.3870,2.4075,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,1,2,1,1,2.7370,2.7500,2.7370,2.7500,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,1,2,1,1,3.7330,3.7460,3.7330,3.7460,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,1,2,2,1,1.8610,1.9140,1.8610,1.9140,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,1,2,2,1,2.4030,2.4175,2.4030,2.4175,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,1,2,2,1,2.7330,2.7480,2.7330,2.7480,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,1,2,2,1,3.7360,3.7490,3.7360,3.7490,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,mkl,8,2,1,1,2.0240,2.0885,1.9160,2.0080,e9a0dad1a54301ba
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=8,8,2,1,1,2.5860,2.6070,2.4880,2.5730,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=4,8,2,1,1,2.9390,2.9590,2.8200,2.9315,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x250 CN,KB=2,8,2,1,1,3.8970,3.9120,3.8150,3.8535,91cb23a7d292c2b3
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,1,2,1,1,26.0510,26.2435,26.0510,26.2435,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,1,2,1,1,36.9640,37.1120,36.9640,37.1120,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,1,2,1,1,42.9610,43.1145,42.9610,43.1145,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,1,2,1,1,58.2220,58.3490,58.2220,58.3490,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,1,2,2,1,26.3860,26.5140,26.3860,26.5140,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,1,2,2,1,36.1210,36.2320,36.1210,36.2320,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,1,2,2,1,42.9000,43.1490,42.9000,43.1490,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,1,2,2,1,58.1630,58.3565,58.1630,58.3565,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,mkl,8,2,1,1,27.1740,27.2765,26.6810,27.0875,7dc3f1388782a643
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=8,8,2,1,1,38.1590,38.2805,37.2660,38.0995,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=4,8,2,1,1,45.4120,45.5705,44.0230,44.2975,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 TN,KB=2,8,2,1,1,60.0020,60.1465,59.7190,59.9685,345c366e1f831e75
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,1,2,1,1,26.0590,26.2010,26.0590,26.2010,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,1,2,1,1,36.9490,37.0350,36.9490,37.0350,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,1,2,1,1,42.9740,43.0955,42.9740,43.0955,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,1,2,1,1,58.1680,58.3120,58.1680,58.3120,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,1,2,2,1,25.9830,26.2310,25.9830,26.2310,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,1,2,2,1,36.0530,36.1340,36.0530,36.1340,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,1,2,2,1,42.9570,43.1680,42.9570,43.1680,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,1,2,2,1,58.1710,58.3145,58.1710,58.3145,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,mkl,8,2,1,1,27.1100,27.2235,26.6000,27.0450,63603b21a74bde7d
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=8,8,2,1,1,38.6340,38.8540,36.4810,38.1415,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=4,8,2,1,1,45.6580,45.7370,44.0420,45.5005,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,8x8x4000 CN,KB=2,8,2,1,1,61.8190,61.8915,59.7120,61.0755,25df7cf7a4e20774
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,1,2,1,1,13.2030,13.4110,13.2030,13.4110,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,1,2,1,1,23.5020,23.6035,23.5020,23.6035,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,1,2,1,1,24.8510,24.9400,24.8510,24.9400,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,1,2,1,1,29.0220,29.1090,29.0220,29.1090,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,1,2,2,1,13.2500,13.4545,13.2500,13.4545,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,1,2,2,1,23.4440,23.5680,23.4440,23.5680,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,1,2,2,1,24.8500,24.9440,24.8500,24.9440,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,1,2,2,1,29.0530,29.1380,29.0530,29.1380,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,mkl,8,2,1,1,13.8760,14.0175,13.5240,13.8885,af35565f09b701ad
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=8,8,2,1,1,24.2060,24.2715,21.9610,24.0870,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=4,8,2,1,1,25.6580,25.7025,25.3930,25.6065,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 TN,KB=2,8,2,1,1,29.9320,29.9930,29.6580,29.8965,ffa65dd735634cf0
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,1,2,1,1,13.2170,13.4510,13.2170,13.4510,97a8b1284f195bd6
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,1,2,1,1,23.4250,23.5305,23.4250,23.5305,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,1,2,1,1,24.8290,24.9745,24.8290,24.9745,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,1,2,1,1,28.9760,29.1230,28.9760,29.1230,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,1,2,2,1,13.2320,13.4165,13.2320,13.4165,97a8b1284f195bd6
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,1,2,2,1,23.4380,23.5320,23.4380,23.5320,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,1,2,2,1,24.8590,24.9695,24.8590,24.9695,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,1,2,2,1,27.5110,27.6235,27.5110,27.6235,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,mkl,8,2,1,1,13.9440,14.0740,13.6000,13.9070,97a8b1284f195bd6
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=8,8,2,1,1,24.1770,24.2555,21.9520,22.1170,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=4,8,2,1,1,25.6400,25.7245,23.4560,25.6090,a3910c508513dce
+before,fit,few rows,gemm,ComplexF32,24x8x1000 CN,KB=2,8,2,1,1,29.9810,30.0775,28.2570,29.8750,a3910c508513dce
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,1,2,1,1,185.5160,185.9605,185.5160,185.9605,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,1,2,1,1,342.8560,343.6625,342.8560,343.6625,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,1,2,1,1,343.0350,343.7755,343.0350,343.7755,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,1,2,1,1,342.9390,343.4905,342.9390,343.4905,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,1,2,2,1,188.4950,188.8485,188.4950,188.8485,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,1,2,2,1,343.2670,344.0405,343.2670,344.0405,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,1,2,2,1,316.1660,316.6850,316.1660,316.6850,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,1,2,2,1,316.9390,317.3030,316.9390,317.3030,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,mkl,8,2,1,1,209.6550,212.7530,202.9460,209.9610,14925171313ab79f
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=8,8,2,1,1,353.8960,354.6535,325.6190,352.3065,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=4,8,2,1,1,353.6510,354.8265,326.3250,342.2330,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 TN,KB=2,8,2,1,1,352.5990,353.8795,325.7680,352.4675,c9882d426448ff4b
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,1,2,1,1,185.7910,186.4120,185.7910,186.4120,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,1,2,1,1,315.2810,317.9055,315.2810,317.9055,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,1,2,1,1,341.3050,342.1485,341.3050,342.1485,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,1,2,1,1,343.9580,344.6380,343.9580,344.6380,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,1,2,2,1,186.3240,186.8615,186.3240,186.8615,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,1,2,2,1,344.7500,345.4355,344.7500,345.4355,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,1,2,2,1,341.7030,342.6820,341.7030,342.6820,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,1,2,2,1,316.3190,316.8480,316.3190,316.8480,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,mkl,8,2,1,1,209.4700,214.4435,203.6830,213.0425,8f23c5f8b064508c
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=8,8,2,1,1,353.3060,354.1155,326.7250,352.6750,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=4,8,2,1,1,353.5690,354.0115,323.9760,353.0375,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,64x64x1000 CN,KB=2,8,2,1,1,354.0930,354.6410,351.5190,354.1240,f8828cd7c268bc24
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,1,2,1,1,141.2690,141.5440,141.2690,141.5440,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,1,2,1,1,299.6120,299.8455,299.6120,299.8455,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,1,2,1,1,294.9770,295.3760,294.9770,295.3760,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,1,2,1,1,284.4540,284.7780,284.4540,284.7780,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,1,2,2,1,140.2240,140.4290,140.2240,140.4290,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,1,2,2,1,299.5150,299.7700,299.5150,299.7700,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,1,2,2,1,295.2120,295.4915,295.2120,295.4915,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,1,2,2,1,301.6480,301.9190,301.6480,301.9190,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,mkl,8,2,1,1,148.0950,151.9950,146.1320,151.3395,84c32e0b4ee99a94
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=8,8,2,1,1,308.5160,308.7190,284.5140,308.2185,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=4,8,2,1,1,303.9560,304.2275,281.7820,303.3130,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 TN,KB=2,8,2,1,1,310.9890,311.5350,292.3670,310.9015,1616112a309aa5b
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,1,2,1,1,141.8320,142.0620,141.8320,142.0620,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,1,2,1,1,277.3950,278.9275,277.3950,278.9275,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,1,2,1,1,274.8330,275.1845,274.8330,275.1845,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,1,2,1,1,302.2230,302.5380,302.2230,302.5380,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,1,2,2,1,141.6760,142.0810,141.6760,142.0810,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,1,2,2,1,299.9940,300.2390,299.9940,300.2390,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,1,2,2,1,295.2100,295.4700,295.2100,295.4700,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,1,2,2,1,302.1110,302.4510,302.1110,302.4510,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,mkl,8,2,1,1,149.1870,157.2195,147.1290,156.7240,3d13b53cc40ff7d9
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=8,8,2,1,1,308.5060,308.7265,284.3110,287.3020,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=4,8,2,1,1,304.0000,304.1285,281.7580,285.4575,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,120x120x250 CN,KB=2,8,2,1,1,310.7170,311.0645,292.3290,310.4750,42ac452fbdff5558
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,1,2,1,1,362.9200,366.1200,362.9200,366.1200,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,1,2,1,1,484.1260,488.6065,484.1260,488.6065,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,1,2,1,1,448.6650,453.3970,448.6650,453.3970,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,1,2,1,1,497.0270,503.3440,497.0270,503.3440,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,1,2,2,1,364.4620,368.1470,364.4620,368.1470,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,1,2,2,1,482.2110,489.0830,482.2110,489.0830,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,1,2,2,1,486.3690,491.6795,486.3690,491.6795,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,1,2,2,1,494.8050,505.5640,494.8050,505.5640,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,mkl,8,2,1,1,565.5620,577.8615,543.5110,569.4295,c59197da78897f7c
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=8,8,2,1,1,679.1640,855.4445,528.9710,666.6195,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=4,8,2,1,1,702.8260,822.0265,502.0880,666.5985,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 TN,KB=2,8,2,1,1,707.0920,816.1300,542.1990,652.8325,770ad97ef0e0d633
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,1,2,1,1,361.2200,366.3960,361.2200,366.3960,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,1,2,1,1,447.3620,453.0990,447.3620,453.0990,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,1,2,1,1,452.1520,457.8530,452.1520,457.8530,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,1,2,1,1,462.8570,467.7915,462.8570,467.7915,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,1,2,2,1,360.9100,365.5755,360.9100,365.5755,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,1,2,2,1,481.7550,489.0640,481.7550,489.0640,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,1,2,2,1,442.4810,448.3950,442.4810,448.3950,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,1,2,2,1,458.4670,464.8340,458.4670,464.8340,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,mkl,8,2,1,1,561.8850,570.0785,535.4710,558.1145,482fd1ac986a203f
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=8,8,2,1,1,657.6770,811.0635,569.2160,642.4940,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=4,8,2,1,1,668.9450,798.0780,578.9990,655.8420,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x8x2000 CN,KB=2,8,2,1,1,767.3730,842.5705,562.3960,666.7455,8bb22875ae4bcd49
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,1,2,1,1,637.7530,642.4795,637.7530,642.4795,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,1,2,1,1,1331.9270,1333.0635,1331.9270,1333.0635,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,1,2,1,1,1315.1640,1316.9215,1315.1640,1316.9215,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,1,2,1,1,1331.8270,1334.3715,1331.8270,1334.3715,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,1,2,2,1,638.1990,642.4385,638.1990,642.4385,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,1,2,2,1,1333.5630,1335.4530,1333.5630,1335.4530,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,1,2,2,1,1223.4600,1225.2550,1223.4600,1225.2550,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,1,2,2,1,1243.1430,1244.1670,1243.1430,1244.1670,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,mkl,8,2,1,1,765.8070,783.1205,738.2640,769.6170,ae2df52efe5cf8e2
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=8,8,2,1,1,1379.4690,1385.4250,1276.0970,1350.9435,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=4,8,2,1,1,1367.3840,1372.1365,1266.2290,1360.7010,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 TN,KB=2,8,2,1,1,1380.7980,1386.3530,1286.8910,1345.8005,1a46f6df92e457ab
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,1,2,1,1,638.7720,643.2090,638.7720,643.2090,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,1,2,1,1,1233.4900,1238.5970,1233.4900,1238.5970,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,1,2,1,1,1226.3930,1229.8115,1226.3930,1229.8115,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,1,2,1,1,1243.0100,1244.5495,1243.0100,1244.5495,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,1,2,2,1,647.5560,650.2530,647.5560,650.2530,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,1,2,2,1,1233.5460,1235.9310,1233.5460,1235.9310,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,1,2,2,1,1224.4450,1226.4470,1224.4450,1226.4470,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,1,2,2,1,1244.1570,1245.7930,1244.1570,1245.7930,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,mkl,8,2,1,1,762.0390,787.5135,727.4060,781.0695,1ba8ab2d6458cba4
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=8,8,2,1,1,1381.8760,1388.4525,1276.7870,1378.8735,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=4,8,2,1,1,1362.6120,1369.0035,1356.5190,1363.9075,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,250x250x250 CN,KB=2,8,2,1,1,1382.7880,1388.5435,1375.1090,1382.0165,8e6e8a5cf580a043
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,1,2,1,1,4743.9290,4749.7285,4743.9290,4749.7285,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,1,2,1,1,10233.9390,10252.8440,10233.9390,10252.8440,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,1,2,1,1,10132.8960,10145.3975,10132.8960,10145.3975,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,1,2,1,1,10142.1950,10156.5570,10142.1950,10156.5570,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,1,2,2,1,4791.4190,4799.9945,4791.4190,4799.9945,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,1,2,2,1,10242.6420,10262.7000,10242.6420,10262.7000,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,1,2,2,1,10117.1980,10132.0460,10117.1980,10132.0460,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,1,2,2,1,9750.0650,9816.5545,9750.0650,9816.5545,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,mkl,8,2,1,1,6080.7980,6118.1360,5916.8700,6072.8530,143ab105e24914a5
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=8,8,2,1,1,11073.3910,11111.8825,10234.1470,11046.7405,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=4,8,2,1,1,10948.1650,10977.1790,10118.7030,10919.6225,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 TN,KB=2,8,2,1,1,10944.4200,10989.3275,10151.4650,10937.2455,b434fef7ad47a5f
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,1,2,1,1,4736.9590,4741.6410,4736.9590,4741.6410,75fa6e0347f00679
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,1,2,1,1,10230.6770,10243.9180,10230.6770,10243.9180,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,1,2,1,1,10120.7660,10160.9315,10120.7660,10160.9315,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,1,2,1,1,9394.1780,10065.7980,9394.1780,10065.7980,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,1,2,2,1,4790.7920,4795.9315,4790.7920,4795.9315,75fa6e0347f00679
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,1,2,2,1,9542.1860,10251.7460,9542.1860,10251.7460,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,1,2,2,1,9379.5110,9395.4310,9379.5110,9395.4310,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,1,2,2,1,9898.3760,10131.9515,9898.3760,10131.9515,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,mkl,8,2,1,1,6042.3980,6084.7320,5858.9990,6058.8645,75fa6e0347f00679
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=8,8,2,1,1,11075.0790,11114.5560,10290.4200,11053.9500,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=4,8,2,1,1,10954.4880,10995.0550,10191.8830,10918.0605,1e2a708d7ff43c3b
+before,fit,guard,gemm,ComplexF32,500x500x500 CN,KB=2,8,2,1,1,10970.6500,10999.9670,10198.7720,10942.0245,1e2a708d7ff43c3b

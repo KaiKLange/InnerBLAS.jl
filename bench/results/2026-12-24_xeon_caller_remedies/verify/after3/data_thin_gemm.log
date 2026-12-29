@@ -1,0 +1,48 @@
+# start 2026-12-29T02:47:19+01:00 eight b1 Float64 v t8 p1:  02:47:19 up 104 days,  9:08,  3 users,  load average: 1.04, 1.39, 1.50
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float64: profile unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T02:48:07+01:00 eight b1 Float64 v t8 p1 exit 0
+# start 2026-12-29T02:48:07+01:00 eight c1 Float64 v t8 p1:  02:48:07 up 104 days,  9:09,  3 users,  load average: 1.42, 1.44, 1.51
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float64: profile unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T02:48:54+01:00 eight c1 Float64 v t8 p1 exit 0
+# start 2026-12-29T02:48:54+01:00 eight b2 Float64 v t8 p1:  02:48:54 up 104 days,  9:10,  3 users,  load average: 1.65, 1.48, 1.52
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float64: profile unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T02:49:42+01:00 eight b2 Float64 v t8 p1 exit 0
+# start 2026-12-29T02:49:42+01:00 eight c2 Float64 v t8 p1:  02:49:42 up 104 days,  9:10,  3 users,  load average: 1.94, 1.55, 1.54
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float64: profile unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{8, 4, 6, 2, 8}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T02:50:30+01:00 eight c2 Float64 v t8 p1 exit 0
+# start 2026-12-29T03:10:24+01:00 eight c2 Float32 v t8 p1:  03:10:24 up 104 days,  9:31,  3 users,  load average: 1.01, 1.44, 1.53
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float32: profile unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 16}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 4}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T03:11:18+01:00 eight c2 Float32 v t8 p1 exit 0
+# start 2026-12-29T03:11:18+01:00 eight b2 Float32 v t8 p1:  03:11:18 up 104 days,  9:32,  3 users,  load average: 2.44, 1.75, 1.64
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float32: profile unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 16}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 4}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T03:12:11+01:00 eight b2 Float32 v t8 p1 exit 0
+# start 2026-12-29T03:12:11+01:00 eight c1 Float32 v t8 p1:  03:12:11 up 104 days,  9:33,  3 users,  load average: 2.68, 1.88, 1.68
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float32: profile unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 16}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 4}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T03:13:04+01:00 eight c1 Float32 v t8 p1 exit 0
+# start 2026-12-29T03:13:04+01:00 eight b1 Float32 v t8 p1:  03:13:04 up 104 days,  9:34,  3 users,  load average: 2.44, 1.94, 1.71
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# Float32: profile unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 16}(row_span=262144, column_span=1048576), tuned unpacked InnerBLAS.Unpacked{16, 4, 6, 2, 4}(row_span=262144, column_span=1048576), plain tile wide
+# outputs equal to those of the first variant: 0; cases: 30
+# end 2026-12-29T03:13:58+01:00 eight b1 Float32 v t8 p1 exit 0

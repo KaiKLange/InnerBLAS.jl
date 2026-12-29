@@ -1,0 +1,336 @@
+| Rule | Type | Cells | Variant | Count | After / before, 8 callers | Largest of a process | After / before, one caller | Largest of a process | To MKL before, 8 callers | To MKL after |
+|:--|:--|:--|:--|--:|:--|--:|:--|--:|:--|:--|
+| right diagonal blocks, op(A) = A | ComplexF32 | orders 448 to 640 | profile | 14 | 0.87 to 0.94 | 0.94 | 0.91 to 0.99 | 1.01 | 1.13 to 1.23 | 1.04 to 1.14 |
+| right diagonal blocks, op(A) transposed | ComplexF32 | orders 448 to 896 | profile | 20 | 0.77 to 0.97 | 0.97 | 0.81 to 0.99 | 1.00 | 1.09 to 1.36 | 1.04 to 1.14 |
+| left diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 8 | 0.98 to 1.02 | 1.02 | 0.95 to 1.12 | 1.24 | 1.35 to 1.65 | 1.38 to 1.64 |
+| left diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 32 | 0.52 to 1.06 | 1.06 | 0.58 to 1.21 | 1.22 | 1.69 to 2.71 | 1.29 to 2.58 |
+| left diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 8 | 0.74 to 0.87 | 0.88 | 0.65 to 0.78 | 0.80 | 1.22 to 1.62 | 1.06 to 1.20 |
+| left diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 28 | 0.75 to 0.90 | 0.90 | 0.69 to 0.90 | 0.90 | 1.19 to 1.57 | 1.03 to 1.21 |
+| potrs! diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 2 | 0.99 to 1.01 | 1.01 | 0.87 to 0.94 | 1.04 | 1.21 to 1.27 | 1.23 to 1.27 |
+| potrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 5 | 0.68 to 0.99 | 1.01 | 0.78 to 1.05 | 1.14 | 1.66 to 2.34 | 1.41 to 2.01 |
+| potrs! diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 2 | 0.79 to 0.80 | 0.82 | 0.83 to 0.84 | 0.85 | 1.42 to 1.44 | 1.14 to 1.14 |
+| potrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.83 to 0.90 | 0.95 | 0.89 to 0.93 | 0.95 | 1.52 to 2.17 | 1.35 to 1.90 |
+| getrs! diagonal blocks | ComplexF32 | 8 columns, orders 448 to 512 | profile | 2 | 0.96 to 0.98 | 1.01 | 1.01 to 1.07 | 1.08 | 1.79 to 1.90 | 1.75 to 1.91 |
+| getrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 448 to 512 | profile | 4 | 0.58 to 1.00 | 1.00 | 0.69 to 1.05 | 1.05 | 1.93 to 2.57 | 1.31 to 2.53 |
+| getrs! diagonal blocks | ComplexF32 | 8 columns, orders 960 to 1536 | profile | 2 | 0.81 to 0.84 | 0.84 | 0.68 to 0.70 | 0.71 | 1.35 to 1.41 | 1.09 to 1.17 |
+| getrs! diagonal blocks | ComplexF32 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.83 to 0.87 | 0.88 | 0.76 to 0.97 | 0.97 | 1.18 to 1.39 | 1.04 to 1.17 |
+| right diagonal blocks, op(A) = A | ComplexF64 | orders 448 to 640 | profile | 14 | 0.89 to 0.97 | 0.98 | 0.95 to 0.99 | 1.01 | 1.08 to 1.22 | 1.03 to 1.09 |
+| right diagonal blocks, op(A) transposed | ComplexF64 | orders 448 to 896 | profile | 20 | 0.73 to 0.97 | 0.97 | 0.79 to 1.01 | 1.03 | 1.10 to 1.41 | 1.01 to 1.08 |
+| left diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 8 | 0.95 to 1.06 | 1.06 | 1.00 to 1.14 | 1.16 | 1.58 to 2.14 | 1.66 to 2.13 |
+| left diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 32 | 0.48 to 0.64 | 0.65 | 0.63 to 0.82 | 0.82 | 1.79 to 2.56 | 1.17 to 1.29 |
+| left diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 8 | 0.78 to 0.86 | 0.86 | 0.69 to 0.94 | 0.96 | 1.14 to 1.34 | 0.98 to 1.06 |
+| left diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 28 | 0.78 to 0.85 | 0.85 | 0.71 to 0.94 | 0.96 | 1.15 to 1.38 | 0.99 to 1.09 |
+| potrs! diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 2 | 1.01 to 1.02 | 1.05 | 1.05 to 1.08 | 1.08 | 1.39 to 1.48 | 1.40 to 1.52 |
+| potrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 5 | 0.58 to 0.70 | 0.71 | 0.78 to 0.88 | 0.88 | 2.31 to 2.63 | 1.36 to 1.83 |
+| potrs! diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 2 | 0.81 to 0.83 | 0.83 | 0.80 to 0.85 | 0.88 | 1.24 to 1.27 | 1.03 to 1.04 |
+| potrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.82 to 0.88 | 0.89 | 0.84 to 0.93 | 0.95 | 1.42 to 2.01 | 1.26 to 1.73 |
+| getrs! diagonal blocks | ComplexF64 | 8 columns, orders 448 to 512 | profile | 2 | 1.00 to 1.04 | 1.04 | 0.92 to 0.93 | 1.02 | 2.23 to 2.59 | 2.33 to 2.62 |
+| getrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 448 to 512 | profile | 4 | 0.62 to 0.66 | 0.66 | 0.73 to 0.79 | 0.79 | 1.74 to 1.89 | 1.13 to 1.16 |
+| getrs! diagonal blocks | ComplexF64 | 8 columns, orders 960 to 1536 | profile | 2 | 0.78 to 0.78 | 0.79 | 0.87 to 0.92 | 0.93 | 1.32 to 1.34 | 1.02 to 1.06 |
+| getrs! diagonal blocks | ComplexF64 | 12 to 31 columns, orders 960 to 1536 | profile | 5 | 0.79 to 0.82 | 0.82 | 0.85 to 0.92 | 0.92 | 1.21 to 1.35 | 0.99 to 1.07 |
+| right diagonal blocks, op(A) = A | Float32 | orders 512 to 640 | profile | 7 | 0.84 to 0.92 | 0.93 | 0.91 to 1.00 | 1.01 | 1.22 to 1.41 | 1.09 to 1.24 |
+| Float32 blocks | Float32 | orders 449 to 511 | Fast() | 41 | 0.56 to 0.86 | 0.86 | 0.56 to 0.90 | 0.92 | 1.67 to 2.67 | 1.28 to 1.60 |
+| Float32 blocks | Float32 | orders 449 to 511 | profile | 41 | 0.59 to 0.88 | 0.88 | 0.56 to 0.90 | 0.98 | 1.39 to 2.06 | 1.07 to 1.41 |
+| Float32 blocks | Float32 | orders 512 to 896 | Fast() | 36 | 0.72 to 0.92 | 0.92 | 0.73 to 0.91 | 0.91 | 1.42 to 1.99 | 1.22 to 1.42 |
+| Float32 blocks | Float32 | orders 512 to 896 | profile | 36 | 0.64 to 0.95 | 0.95 | 0.67 to 0.93 | 0.93 | 1.27 to 1.73 | 1.03 to 1.23 |
+| right diagonal blocks, op(A) = A | Float64 | orders 512 to 640 | profile | 7 | 0.83 to 0.93 | 0.93 | 0.94 to 1.02 | 1.02 | 1.13 to 1.37 | 1.02 to 1.15 |
+| Float64 blocks | Float64 | 24 and 31 columns | Fast() | 32 | 0.54 to 0.92 | 0.92 | 0.64 to 0.83 | 0.84 | 1.58 to 2.70 | 1.33 to 1.51 |
+| Float64 blocks | Float64 | 24 and 31 columns | profile | 32 | 0.71 to 0.88 | 0.90 | 0.71 to 0.92 | 0.93 | 1.32 to 1.69 | 1.10 to 1.35 |
+
+| Type | Variant | Callers | Cells | Geometric mean | Largest | Above 1.03 | Digests | Workspaces |
+|:--|:--|--:|--:|--:|--:|--:|:--|:--|
+| ComplexF32 | Fast() | 1 | 223 | 0.989 | 1.138 | 37 | 0 differ | 0 differ |
+| ComplexF32 | Fast() | 8 | 223 | 0.995 | 1.052 | 4 | 0 differ | 0 differ |
+| ComplexF32 | profile | 1 | 86 | 0.991 | 1.088 | 9 | 0 differ | 0 differ |
+| ComplexF32 | profile | 8 | 86 | 0.997 | 1.023 | 0 | 0 differ | 0 differ |
+| ComplexF64 | Fast() | 1 | 223 | 0.992 | 1.120 | 36 | 0 differ | 0 differ |
+| ComplexF64 | Fast() | 8 | 223 | 0.998 | 1.090 | 5 | 0 differ | 0 differ |
+| ComplexF64 | profile | 1 | 86 | 1.007 | 1.182 | 19 | 0 differ | 0 differ |
+| ComplexF64 | profile | 8 | 86 | 0.999 | 1.079 | 1 | 0 differ | 0 differ |
+| Float32 | Fast() | 1 | 83 | 1.039 | 1.173 | 38 | 0 differ | 0 differ |
+| Float32 | profile | 1 | 76 | 1.007 | 1.173 | 17 | 0 differ | 0 differ |
+| Float32 | Fast() | 8 | 83 | 1.031 | 1.111 | 36 | 0 differ | 0 differ |
+| Float32 | profile | 8 | 76 | 1.011 | 1.147 | 8 | 0 differ | 0 differ |
+| Float64 | Fast() | 1 | 261 | 0.975 | 1.108 | 16 | 0 differ | 14 differ |
+| Float64 | profile | 1 | 254 | 0.983 | 1.118 | 28 | 0 differ | 4 differ |
+| Float64 | Fast() | 8 | 261 | 0.996 | 1.131 | 14 | 0 differ | 14 differ |
+| Float64 | profile | 8 | 254 | 1.000 | 1.063 | 10 | 0 differ | 4 differ |
+
+above 1.03: ComplexF32 trsm 448x448 RLTN | fast 1 | 1.065 of the least times | 1.065 largest of a process
+above 1.03: ComplexF32 trsm 500x500 RLNN | fast 1 | 1.064 of the least times | 1.064 largest of a process
+above 1.03: ComplexF32 trsm 500x500 RLTN | fast 1 | 1.056 of the least times | 1.065 largest of a process
+above 1.03: ComplexF32 trsm 500x500 RUCU | fast 1 | 1.063 of the least times | 1.067 largest of a process
+above 1.03: ComplexF32 trsm 768x768 RLNN | fast 1 | 1.037 of the least times | 1.037 largest of a process
+above 1.03: ComplexF32 trsm 960x960 RUNN | fast 1 | 1.033 of the least times | 1.033 largest of a process
+above 1.03: ComplexF32 trsm 1000x1000 RUNN | fast 1 | 1.034 of the least times | 1.043 largest of a process
+above 1.03: ComplexF32 trsm 1024x1024 RUCU | fast 1 | 1.076 of the least times | 1.087 largest of a process
+above 1.03: ComplexF32 trsm 512x480 RLNN | fast 1 | 1.039 of the least times | 1.059 largest of a process
+above 1.03: ComplexF32 trsm 448x8 LLNN | fast 1 | 1.138 of the least times | 1.138 largest of a process
+above 1.03: ComplexF32 trsm 448x24 LLNN | fast 1 | 1.032 of the least times | 1.054 largest of a process
+above 1.03: ComplexF32 trsm 448x64 LLNN | fast 1 | 1.042 of the least times | 1.042 largest of a process
+above 1.03: ComplexF32 trsm 480x12 LUNN | fast 1 | 1.107 of the least times | 1.123 largest of a process
+above 1.03: ComplexF32 trsm 480x16 LLNN | fast 1 | 1.031 of the least times | 1.031 largest of a process
+above 1.03: ComplexF32 trsm 960x31 LLNN | fast 1 | 1.048 of the least times | 1.048 largest of a process
+above 1.03: ComplexF32 trsm 1000x31 LLNN | fast 1 | 1.075 of the least times | 1.083 largest of a process
+above 1.03: ComplexF32 trsm 1000x64 LUNN | fast 1 | 1.070 of the least times | 1.070 largest of a process
+above 1.03: ComplexF32 trsm 1024x8 LLNN | fast 1 | 1.040 of the least times | 1.040 largest of a process
+above 1.03: ComplexF32 trsm 1024x32 LLNN | fast 1 | 1.037 of the least times | 1.039 largest of a process
+above 1.03: ComplexF32 trsm 1024x32 LUNN | fast 1 | 1.036 of the least times | 1.036 largest of a process
+above 1.03: ComplexF32 trsm 1024x64 LLNN | fast 1 | 1.068 of the least times | 1.075 largest of a process
+above 1.03: ComplexF32 trsm 240x240 LLCN | fast 1 | 1.062 of the least times | 1.065 largest of a process
+above 1.03: ComplexF32 trsm 240x240 RLNN | fast 1 | 1.073 of the least times | 1.073 largest of a process
+above 1.03: ComplexF32 trsm 512x512 LLNN | fast 1 | 1.041 of the least times | 1.041 largest of a process
+above 1.03: ComplexF32 potrs 512x16 L | fast 1 | 1.039 of the least times | 1.060 largest of a process
+above 1.03: ComplexF32 potrs 512x31 L | fast 1 | 1.043 of the least times | 1.043 largest of a process
+above 1.03: ComplexF32 potrs 1024x16 L | fast 1 | 1.054 of the least times | 1.054 largest of a process
+above 1.03: ComplexF32 potrs 1024x64 L | fast 1 | 1.033 of the least times | 1.033 largest of a process
+above 1.03: ComplexF32 getrs 512x8 N | fast 1 | 1.032 of the least times | 1.059 largest of a process
+above 1.03: ComplexF32 getrs 1000x8 N | fast 1 | 1.033 of the least times | 1.034 largest of a process
+above 1.03: ComplexF32 getrs 1000x64 N | fast 1 | 1.059 of the least times | 1.059 largest of a process
+above 1.03: ComplexF32 trsm 704x704 RUNN | fast 1 | 1.030 of the least times | 1.030 largest of a process
+above 1.03: ComplexF32 trsm 1536x16 LLNN | fast 1 | 1.034 of the least times | 1.034 largest of a process
+above 1.03: ComplexF32 potrs 1536x16 L | fast 1 | 1.042 of the least times | 1.049 largest of a process
+above 1.03: ComplexF32 trsm 2048x31 LUNN | fast 1 | 1.058 of the least times | 1.060 largest of a process
+above 1.03: ComplexF32 potrs 2048x16 L | fast 1 | 1.044 of the least times | 1.044 largest of a process
+above 1.03: ComplexF32 getrs 2048x16 N | fast 1 | 1.033 of the least times | 1.033 largest of a process
+above 1.03: ComplexF32 trsm 64x512 RLCN | fast 8 | 1.034 of the least times | 1.034 largest of a process
+above 1.03: ComplexF32 trsm 448x12 LUNN | fast 8 | 1.037 of the least times | 1.037 largest of a process
+above 1.03: ComplexF32 trsm 512x8 LLNN | fast 8 | 1.050 of the least times | 1.107 largest of a process
+above 1.03: ComplexF32 trsm 240x240 RLCN | fast 8 | 1.052 of the least times | 1.052 largest of a process
+above 1.03: ComplexF32 trsm 64x512 RLNN | favx 1 | 1.038 of the least times | 1.038 largest of a process
+above 1.03: ComplexF32 trsm 500x32 LLNN | favx 1 | 1.048 of the least times | 1.065 largest of a process
+above 1.03: ComplexF32 trsm 240x240 RLNN | favx 1 | 1.056 of the least times | 1.056 largest of a process
+above 1.03: ComplexF32 trsm 256x256 RLNN | favx 1 | 1.066 of the least times | 1.083 largest of a process
+above 1.03: ComplexF32 trsm 448x448 LLCN | favx 1 | 1.088 of the least times | 1.098 largest of a process
+above 1.03: ComplexF32 trsm 512x512 LLNN | favx 1 | 1.070 of the least times | 1.070 largest of a process
+above 1.03: ComplexF32 potrs 256x256 L | favx 1 | 1.080 of the least times | 1.206 largest of a process
+above 1.03: ComplexF32 getrs 256x256 N | favx 1 | 1.088 of the least times | 1.088 largest of a process
+above 1.03: ComplexF32 potrs 480x64 L | favx 1 | 1.037 of the least times | 1.038 largest of a process
+above 1.03: ComplexF64 trsm 480x480 RUNN | fast 1 | 1.041 of the least times | 1.098 largest of a process
+above 1.03: ComplexF64 trsm 480x480 RLTN | fast 1 | 1.058 of the least times | 1.058 largest of a process
+above 1.03: ComplexF64 trsm 500x500 RUCU | fast 1 | 1.086 of the least times | 1.131 largest of a process
+above 1.03: ComplexF64 trsm 768x768 RLTN | fast 1 | 1.055 of the least times | 1.055 largest of a process
+above 1.03: ComplexF64 trsm 768x768 RUCU | fast 1 | 1.097 of the least times | 1.113 largest of a process
+above 1.03: ComplexF64 trsm 1024x1024 RUCU | fast 1 | 1.096 of the least times | 1.103 largest of a process
+above 1.03: ComplexF64 trsm 480x512 RLCN | fast 1 | 1.054 of the least times | 1.054 largest of a process
+above 1.03: ComplexF64 trsm 480x512 RLNN | fast 1 | 1.090 of the least times | 1.111 largest of a process
+above 1.03: ComplexF64 trsm 512x16 LLNN | fast 1 | 1.053 of the least times | 1.070 largest of a process
+above 1.03: ComplexF64 trsm 512x16 LUNN | fast 1 | 1.037 of the least times | 1.064 largest of a process
+above 1.03: ComplexF64 trsm 512x24 LLNN | fast 1 | 1.057 of the least times | 1.071 largest of a process
+above 1.03: ComplexF64 trsm 512x31 LLNN | fast 1 | 1.093 of the least times | 1.106 largest of a process
+above 1.03: ComplexF64 trsm 1000x31 LUNN | fast 1 | 1.036 of the least times | 1.036 largest of a process
+above 1.03: ComplexF64 trsm 1000x64 LUNN | fast 1 | 1.038 of the least times | 1.038 largest of a process
+above 1.03: ComplexF64 trsm 1024x8 LUNN | fast 1 | 1.036 of the least times | 1.036 largest of a process
+above 1.03: ComplexF64 trsm 240x240 RLNN | fast 1 | 1.120 of the least times | 1.128 largest of a process
+above 1.03: ComplexF64 trsm 256x256 RLCN | fast 1 | 1.060 of the least times | 1.064 largest of a process
+above 1.03: ComplexF64 getrs 256x256 N | fast 1 | 1.044 of the least times | 1.044 largest of a process
+above 1.03: ComplexF64 potrs 1000x16 L | fast 1 | 1.031 of the least times | 1.068 largest of a process
+above 1.03: ComplexF64 getrs 1000x31 N | fast 1 | 1.074 of the least times | 1.080 largest of a process
+above 1.03: ComplexF64 getrs 1000x64 N | fast 1 | 1.063 of the least times | 1.134 largest of a process
+above 1.03: ComplexF64 getrs 1024x64 N | fast 1 | 1.030 of the least times | 1.030 largest of a process
+above 1.03: ComplexF64 trsm 576x576 RLNN | fast 1 | 1.047 of the least times | 1.047 largest of a process
+above 1.03: ComplexF64 trsm 576x576 RUCU | fast 1 | 1.048 of the least times | 1.048 largest of a process
+above 1.03: ComplexF64 trsm 704x704 RUNN | fast 1 | 1.031 of the least times | 1.041 largest of a process
+above 1.03: ComplexF64 trsm 704x704 RLTN | fast 1 | 1.042 of the least times | 1.042 largest of a process
+above 1.03: ComplexF64 trsm 704x704 RUCU | fast 1 | 1.056 of the least times | 1.056 largest of a process
+above 1.03: ComplexF64 trsm 896x896 RLNN | fast 1 | 1.056 of the least times | 1.071 largest of a process
+above 1.03: ComplexF64 trsm 896x896 RUCU | fast 1 | 1.033 of the least times | 1.050 largest of a process
+above 1.03: ComplexF64 trsm 1536x16 LLNN | fast 1 | 1.060 of the least times | 1.061 largest of a process
+above 1.03: ComplexF64 trsm 1536x16 LUNN | fast 1 | 1.042 of the least times | 1.042 largest of a process
+above 1.03: ComplexF64 trsm 2048x8 LUNN | fast 1 | 1.061 of the least times | 1.064 largest of a process
+above 1.03: ComplexF64 trsm 2048x16 LUNN | fast 1 | 1.034 of the least times | 1.034 largest of a process
+above 1.03: ComplexF64 trsm 2048x31 LLNN | fast 1 | 1.055 of the least times | 1.078 largest of a process
+above 1.03: ComplexF64 trsm 2048x31 LUNN | fast 1 | 1.063 of the least times | 1.067 largest of a process
+above 1.03: ComplexF64 getrs 2048x16 N | fast 1 | 1.036 of the least times | 1.036 largest of a process
+above 1.03: ComplexF64 trsm 768x768 RLTN | fast 8 | 1.037 of the least times | 1.037 largest of a process
+above 1.03: ComplexF64 trsm 1024x1024 RUCU | fast 8 | 1.034 of the least times | 1.257 largest of a process
+above 1.03: ComplexF64 trsm 448x12 LUNN | fast 8 | 1.032 of the least times | 1.036 largest of a process
+above 1.03: ComplexF64 trsm 1024x16 LLNN | fast 8 | 1.031 of the least times | 1.055 largest of a process
+above 1.03: ComplexF64 trsm 256x256 LLNN | fast 8 | 1.090 of the least times | 1.120 largest of a process
+above 1.03: ComplexF64 trsm 768x768 RUNN | favx 1 | 1.043 of the least times | 1.043 largest of a process
+above 1.03: ComplexF64 trsm 1024x1024 RLTN | favx 1 | 1.069 of the least times | 1.069 largest of a process
+above 1.03: ComplexF64 trsm 1024x1024 RUCU | favx 1 | 1.036 of the least times | 1.036 largest of a process
+above 1.03: ComplexF64 trsm 448x32 LLNN | favx 1 | 1.053 of the least times | 1.061 largest of a process
+above 1.03: ComplexF64 trsm 480x64 LUNN | favx 1 | 1.171 of the least times | 1.173 largest of a process
+above 1.03: ComplexF64 trsm 500x32 LLNN | favx 1 | 1.041 of the least times | 1.041 largest of a process
+above 1.03: ComplexF64 trsm 500x32 LUNN | favx 1 | 1.182 of the least times | 1.207 largest of a process
+above 1.03: ComplexF64 trsm 500x64 LUNN | favx 1 | 1.033 of the least times | 1.054 largest of a process
+above 1.03: ComplexF64 trsm 512x32 LUNN | favx 1 | 1.046 of the least times | 1.050 largest of a process
+above 1.03: ComplexF64 trsm 240x240 LLNN | favx 1 | 1.093 of the least times | 1.093 largest of a process
+above 1.03: ComplexF64 trsm 240x240 LLCN | favx 1 | 1.045 of the least times | 1.045 largest of a process
+above 1.03: ComplexF64 trsm 240x240 RLNN | favx 1 | 1.128 of the least times | 1.128 largest of a process
+above 1.03: ComplexF64 trsm 256x256 RLNN | favx 1 | 1.067 of the least times | 1.067 largest of a process
+above 1.03: ComplexF64 trsm 448x448 LLCN | favx 1 | 1.033 of the least times | 1.092 largest of a process
+above 1.03: ComplexF64 getrs 256x256 N | favx 1 | 1.131 of the least times | 1.132 largest of a process
+above 1.03: ComplexF64 potrs 512x64 L | favx 1 | 1.046 of the least times | 1.046 largest of a process
+above 1.03: ComplexF64 getrs 512x64 N | favx 1 | 1.158 of the least times | 1.158 largest of a process
+above 1.03: ComplexF64 trsm 704x704 RLNN | favx 1 | 1.034 of the least times | 1.058 largest of a process
+above 1.03: ComplexF64 trsm 704x704 RUNN | favx 1 | 1.033 of the least times | 1.033 largest of a process
+above 1.03: ComplexF64 trsm 256x256 LLNN | favx 8 | 1.079 of the least times | 1.079 largest of a process
+above 1.03: Float32 trsm 448x448 RLNN | fast 1 | 1.056 of the least times | 1.057 largest of a process
+above 1.03: Float32 trsm 448x448 RUNN | fast 1 | 1.098 of the least times | 1.140 largest of a process
+above 1.03: Float32 trsm 480x480 RLNN | fast 1 | 1.073 of the least times | 1.081 largest of a process
+above 1.03: Float32 trsm 480x480 RUNN | fast 1 | 1.079 of the least times | 1.080 largest of a process
+above 1.03: Float32 trsm 500x500 RUNN | fast 1 | 1.061 of the least times | 1.061 largest of a process
+above 1.03: Float32 trsm 512x512 RLNN | fast 1 | 1.044 of the least times | 1.070 largest of a process
+above 1.03: Float32 trsm 512x512 RUNN | fast 1 | 1.096 of the least times | 1.096 largest of a process
+above 1.03: Float32 trsm 768x768 RLNN | fast 1 | 1.112 of the least times | 1.140 largest of a process
+above 1.03: Float32 trsm 768x768 RUNN | fast 1 | 1.111 of the least times | 1.111 largest of a process
+above 1.03: Float32 trsm 960x960 RLNN | fast 1 | 1.101 of the least times | 1.108 largest of a process
+above 1.03: Float32 trsm 960x960 RUNN | fast 1 | 1.104 of the least times | 1.104 largest of a process
+above 1.03: Float32 trsm 1000x1000 RLNN | fast 1 | 1.121 of the least times | 1.138 largest of a process
+above 1.03: Float32 trsm 1000x1000 RUNN | fast 1 | 1.094 of the least times | 1.110 largest of a process
+above 1.03: Float32 trsm 1024x1024 RLNN | fast 1 | 1.101 of the least times | 1.133 largest of a process
+above 1.03: Float32 trsm 1024x1024 RUNN | fast 1 | 1.115 of the least times | 1.135 largest of a process
+above 1.03: Float32 trsm 480x512 RLNN | fast 1 | 1.041 of the least times | 1.045 largest of a process
+above 1.03: Float32 trsm 512x480 RLTN | fast 1 | 1.063 of the least times | 1.063 largest of a process
+above 1.03: Float32 trsm 512x480 RLNN | fast 1 | 1.092 of the least times | 1.098 largest of a process
+above 1.03: Float32 trsm 480x16 LLNN | fast 1 | 1.078 of the least times | 1.081 largest of a process
+above 1.03: Float32 trsm 512x16 LLNN | fast 1 | 1.173 of the least times | 1.187 largest of a process
+above 1.03: Float32 trsm 512x32 LLNN | fast 1 | 1.104 of the least times | 1.104 largest of a process
+above 1.03: Float32 trsm 512x64 LLNN | fast 1 | 1.120 of the least times | 1.120 largest of a process
+above 1.03: Float32 trsm 240x240 LLNN | fast 1 | 1.057 of the least times | 1.057 largest of a process
+above 1.03: Float32 trsm 240x240 LLTN | fast 1 | 1.115 of the least times | 1.129 largest of a process
+above 1.03: Float32 trsm 240x240 RLNN | fast 1 | 1.162 of the least times | 1.169 largest of a process
+above 1.03: Float32 trsm 240x240 RLTN | fast 1 | 1.044 of the least times | 1.044 largest of a process
+above 1.03: Float32 trsm 256x256 LLNN | fast 1 | 1.091 of the least times | 1.091 largest of a process
+above 1.03: Float32 trsm 256x256 LLTN | fast 1 | 1.110 of the least times | 1.126 largest of a process
+above 1.03: Float32 trsm 448x448 LLTN | fast 1 | 1.111 of the least times | 1.128 largest of a process
+above 1.03: Float32 potrs 256x256 L | fast 1 | 1.091 of the least times | 1.091 largest of a process
+above 1.03: Float32 trsm 576x576 RLNN | fast 1 | 1.093 of the least times | 1.096 largest of a process
+above 1.03: Float32 trsm 576x576 RUNN | fast 1 | 1.092 of the least times | 1.103 largest of a process
+above 1.03: Float32 trsm 640x640 RLNN | fast 1 | 1.093 of the least times | 1.120 largest of a process
+above 1.03: Float32 trsm 640x640 RUNN | fast 1 | 1.113 of the least times | 1.125 largest of a process
+above 1.03: Float32 trsm 704x704 RLNN | fast 1 | 1.122 of the least times | 1.122 largest of a process
+above 1.03: Float32 trsm 704x704 RUNN | fast 1 | 1.095 of the least times | 1.109 largest of a process
+above 1.03: Float32 trsm 896x896 RLNN | fast 1 | 1.086 of the least times | 1.087 largest of a process
+above 1.03: Float32 trsm 896x896 RUNN | fast 1 | 1.122 of the least times | 1.147 largest of a process
+above 1.03: Float32 trsm 480x480 RLTN | favx 1 | 1.132 of the least times | 1.132 largest of a process
+above 1.03: Float32 trsm 1000x1000 RUNN | favx 1 | 1.043 of the least times | 1.057 largest of a process
+above 1.03: Float32 trsm 512x480 RLTN | favx 1 | 1.043 of the least times | 1.048 largest of a process
+above 1.03: Float32 trsm 128x1000 RLTN | favx 1 | 1.173 of the least times | 1.173 largest of a process
+above 1.03: Float32 trsm 480x16 LLNN | favx 1 | 1.075 of the least times | 1.084 largest of a process
+above 1.03: Float32 trsm 512x32 LLNN | favx 1 | 1.076 of the least times | 1.084 largest of a process
+above 1.03: Float32 trsm 240x240 LLNN | favx 1 | 1.052 of the least times | 1.052 largest of a process
+above 1.03: Float32 trsm 240x240 LLTN | favx 1 | 1.126 of the least times | 1.145 largest of a process
+above 1.03: Float32 trsm 256x256 LLNN | favx 1 | 1.051 of the least times | 1.051 largest of a process
+above 1.03: Float32 trsm 256x256 LLTN | favx 1 | 1.151 of the least times | 1.151 largest of a process
+above 1.03: Float32 trsm 448x448 LLTN | favx 1 | 1.031 of the least times | 1.031 largest of a process
+above 1.03: Float32 potrs 256x256 L | favx 1 | 1.065 of the least times | 1.065 largest of a process
+above 1.03: Float32 getrs 256x256 N | favx 1 | 1.037 of the least times | 1.068 largest of a process
+above 1.03: Float32 trsm 576x576 RLTN | favx 1 | 1.097 of the least times | 1.097 largest of a process
+above 1.03: Float32 trsm 640x640 RLTN | favx 1 | 1.080 of the least times | 1.080 largest of a process
+above 1.03: Float32 trsm 896x896 RUNN | favx 1 | 1.050 of the least times | 1.050 largest of a process
+above 1.03: Float32 trsm 896x896 RLTN | favx 1 | 1.086 of the least times | 1.086 largest of a process
+above 1.03: Float32 trsm 448x448 RLNN | fast 8 | 1.076 of the least times | 1.076 largest of a process
+above 1.03: Float32 trsm 448x448 RUNN | fast 8 | 1.063 of the least times | 1.063 largest of a process
+above 1.03: Float32 trsm 480x480 RLNN | fast 8 | 1.068 of the least times | 1.073 largest of a process
+above 1.03: Float32 trsm 480x480 RUNN | fast 8 | 1.072 of the least times | 1.075 largest of a process
+above 1.03: Float32 trsm 500x500 RLNN | fast 8 | 1.073 of the least times | 1.073 largest of a process
+above 1.03: Float32 trsm 500x500 RUNN | fast 8 | 1.061 of the least times | 1.075 largest of a process
+above 1.03: Float32 trsm 512x512 RLNN | fast 8 | 1.058 of the least times | 1.058 largest of a process
+above 1.03: Float32 trsm 512x512 RUNN | fast 8 | 1.076 of the least times | 1.076 largest of a process
+above 1.03: Float32 trsm 768x768 RLNN | fast 8 | 1.078 of the least times | 1.078 largest of a process
+above 1.03: Float32 trsm 768x768 RUNN | fast 8 | 1.084 of the least times | 1.093 largest of a process
+above 1.03: Float32 trsm 960x960 RLNN | fast 8 | 1.086 of the least times | 1.086 largest of a process
+above 1.03: Float32 trsm 960x960 RUNN | fast 8 | 1.075 of the least times | 1.077 largest of a process
+above 1.03: Float32 trsm 1000x1000 RLNN | fast 8 | 1.072 of the least times | 1.072 largest of a process
+above 1.03: Float32 trsm 1000x1000 RUNN | fast 8 | 1.076 of the least times | 1.134 largest of a process
+above 1.03: Float32 trsm 1024x1024 RLNN | fast 8 | 1.059 of the least times | 1.065 largest of a process
+above 1.03: Float32 trsm 1024x1024 RUNN | fast 8 | 1.073 of the least times | 1.078 largest of a process
+above 1.03: Float32 trsm 480x512 RLNN | fast 8 | 1.074 of the least times | 1.077 largest of a process
+above 1.03: Float32 trsm 512x480 RLTN | fast 8 | 1.050 of the least times | 1.073 largest of a process
+above 1.03: Float32 trsm 512x480 RLNN | fast 8 | 1.067 of the least times | 1.083 largest of a process
+above 1.03: Float32 trsm 128x1000 RLNN | fast 8 | 1.067 of the least times | 1.077 largest of a process
+above 1.03: Float32 trsm 240x240 LLNN | fast 8 | 1.055 of the least times | 1.055 largest of a process
+above 1.03: Float32 trsm 240x240 LLTN | fast 8 | 1.097 of the least times | 1.099 largest of a process
+above 1.03: Float32 trsm 240x240 RLNN | fast 8 | 1.111 of the least times | 1.112 largest of a process
+above 1.03: Float32 trsm 240x240 RLTN | fast 8 | 1.052 of the least times | 1.052 largest of a process
+above 1.03: Float32 trsm 256x256 LLTN | fast 8 | 1.109 of the least times | 1.109 largest of a process
+above 1.03: Float32 trsm 256x256 RLTN | fast 8 | 1.030 of the least times | 1.030 largest of a process
+above 1.03: Float32 trsm 448x448 LLTN | fast 8 | 1.035 of the least times | 1.049 largest of a process
+above 1.03: Float32 potrs 256x256 L | fast 8 | 1.060 of the least times | 1.060 largest of a process
+above 1.03: Float32 trsm 576x576 RLNN | fast 8 | 1.074 of the least times | 1.074 largest of a process
+above 1.03: Float32 trsm 576x576 RUNN | fast 8 | 1.075 of the least times | 1.080 largest of a process
+above 1.03: Float32 trsm 640x640 RLNN | fast 8 | 1.083 of the least times | 1.087 largest of a process
+above 1.03: Float32 trsm 640x640 RUNN | fast 8 | 1.074 of the least times | 1.076 largest of a process
+above 1.03: Float32 trsm 704x704 RLNN | fast 8 | 1.070 of the least times | 1.080 largest of a process
+above 1.03: Float32 trsm 704x704 RUNN | fast 8 | 1.074 of the least times | 1.074 largest of a process
+above 1.03: Float32 trsm 896x896 RLNN | fast 8 | 1.077 of the least times | 1.080 largest of a process
+above 1.03: Float32 trsm 896x896 RUNN | fast 8 | 1.070 of the least times | 1.070 largest of a process
+above 1.03: Float32 trsm 1024x1024 RLTN | favx 8 | 1.043 of the least times | 1.063 largest of a process
+above 1.03: Float32 trsm 512x16 LLNN | favx 8 | 1.046 of the least times | 1.049 largest of a process
+above 1.03: Float32 trsm 240x240 LLNN | favx 8 | 1.051 of the least times | 1.051 largest of a process
+above 1.03: Float32 trsm 240x240 LLTN | favx 8 | 1.140 of the least times | 1.141 largest of a process
+above 1.03: Float32 trsm 256x256 LLTN | favx 8 | 1.147 of the least times | 1.150 largest of a process
+above 1.03: Float32 trsm 256x256 RLNN | favx 8 | 1.084 of the least times | 1.102 largest of a process
+above 1.03: Float32 trsm 448x448 LLTN | favx 8 | 1.040 of the least times | 1.048 largest of a process
+above 1.03: Float32 potrs 256x256 L | favx 8 | 1.049 of the least times | 1.051 largest of a process
+above 1.03: Float64 trsm 448x8 LUNN | fast 1 | 1.108 of the least times | 1.108 largest of a process
+above 1.03: Float64 trsm 448x32 LLNN | fast 1 | 1.055 of the least times | 1.074 largest of a process
+above 1.03: Float64 trsm 480x8 LLTN | fast 1 | 1.032 of the least times | 1.036 largest of a process
+above 1.03: Float64 trsm 500x8 LUTU | fast 1 | 1.053 of the least times | 1.053 largest of a process
+above 1.03: Float64 trsm 500x16 LLTN | fast 1 | 1.040 of the least times | 1.062 largest of a process
+above 1.03: Float64 trsm 512x12 LUTU | fast 1 | 1.065 of the least times | 1.068 largest of a process
+above 1.03: Float64 trsm 512x16 LLNN | fast 1 | 1.036 of the least times | 1.039 largest of a process
+above 1.03: Float64 trsm 512x31 LUNN | fast 1 | 1.035 of the least times | 1.035 largest of a process
+above 1.03: Float64 trsm 768x32 LLNN | fast 1 | 1.041 of the least times | 1.045 largest of a process
+above 1.03: Float64 trsm 960x8 LLNN | fast 1 | 1.084 of the least times | 1.090 largest of a process
+above 1.03: Float64 trsm 960x12 LUNN | fast 1 | 1.082 of the least times | 1.082 largest of a process
+above 1.03: Float64 trsm 960x16 LLNN | fast 1 | 1.057 of the least times | 1.090 largest of a process
+above 1.03: Float64 trsm 1000x12 LUNN | fast 1 | 1.063 of the least times | 1.063 largest of a process
+above 1.03: Float64 trsm 512x512 LLNN | fast 1 | 1.038 of the least times | 1.039 largest of a process
+above 1.03: Float64 trsm 1536x24 LLTN | fast 1 | 1.066 of the least times | 1.080 largest of a process
+above 1.03: Float64 trsm 1536x31 LLTN | fast 1 | 1.062 of the least times | 1.065 largest of a process
+above 1.03: Float64 trsm 500x500 RLTN | favx 1 | 1.030 of the least times | 1.036 largest of a process
+above 1.03: Float64 trsm 768x768 RLNN | favx 1 | 1.045 of the least times | 1.045 largest of a process
+above 1.03: Float64 trsm 960x960 RUNN | favx 1 | 1.056 of the least times | 1.057 largest of a process
+above 1.03: Float64 trsm 1000x1000 RLNN | favx 1 | 1.062 of the least times | 1.062 largest of a process
+above 1.03: Float64 trsm 448x8 LLTN | favx 1 | 1.074 of the least times | 1.102 largest of a process
+above 1.03: Float64 trsm 448x8 LUNN | favx 1 | 1.118 of the least times | 1.229 largest of a process
+above 1.03: Float64 trsm 448x16 LUNN | favx 1 | 1.033 of the least times | 1.118 largest of a process
+above 1.03: Float64 trsm 448x32 LLNN | favx 1 | 1.071 of the least times | 1.087 largest of a process
+above 1.03: Float64 trsm 480x8 LLNN | favx 1 | 1.045 of the least times | 1.045 largest of a process
+above 1.03: Float64 trsm 480x31 LLNN | favx 1 | 1.035 of the least times | 1.035 largest of a process
+above 1.03: Float64 trsm 480x64 LUNN | favx 1 | 1.070 of the least times | 1.070 largest of a process
+above 1.03: Float64 trsm 500x8 LUTU | favx 1 | 1.074 of the least times | 1.074 largest of a process
+above 1.03: Float64 trsm 500x24 LLNN | favx 1 | 1.033 of the least times | 1.034 largest of a process
+above 1.03: Float64 trsm 512x12 LUTU | favx 1 | 1.062 of the least times | 1.062 largest of a process
+above 1.03: Float64 trsm 512x24 LLNN | favx 1 | 1.043 of the least times | 1.049 largest of a process
+above 1.03: Float64 trsm 512x24 LUNN | favx 1 | 1.036 of the least times | 1.040 largest of a process
+above 1.03: Float64 trsm 512x31 LLNN | favx 1 | 1.045 of the least times | 1.046 largest of a process
+above 1.03: Float64 trsm 768x8 LLNN | favx 1 | 1.099 of the least times | 1.099 largest of a process
+above 1.03: Float64 trsm 768x12 LLNN | favx 1 | 1.043 of the least times | 1.044 largest of a process
+above 1.03: Float64 trsm 768x32 LUNN | favx 1 | 1.077 of the least times | 1.077 largest of a process
+above 1.03: Float64 trsm 960x8 LLNN | favx 1 | 1.091 of the least times | 1.155 largest of a process
+above 1.03: Float64 trsm 960x16 LLNN | favx 1 | 1.034 of the least times | 1.052 largest of a process
+above 1.03: Float64 trsm 1024x24 LLNN | favx 1 | 1.041 of the least times | 1.041 largest of a process
+above 1.03: Float64 trsm 256x256 RLNN | favx 1 | 1.050 of the least times | 1.081 largest of a process
+above 1.03: Float64 trsm 576x576 RLTN | favx 1 | 1.059 of the least times | 1.068 largest of a process
+above 1.03: Float64 trsm 704x704 RLNN | favx 1 | 1.050 of the least times | 1.057 largest of a process
+above 1.03: Float64 trsm 704x704 RUNN | favx 1 | 1.039 of the least times | 1.052 largest of a process
+above 1.03: Float64 trsm 1536x24 LLNN | favx 1 | 1.053 of the least times | 1.053 largest of a process
+above 1.03: Float64 trsm 448x8 LUTU | fast 8 | 1.038 of the least times | 1.057 largest of a process
+above 1.03: Float64 trsm 448x12 LLTN | fast 8 | 1.032 of the least times | 1.065 largest of a process
+above 1.03: Float64 trsm 448x12 LUNN | fast 8 | 1.033 of the least times | 1.033 largest of a process
+above 1.03: Float64 trsm 448x12 LUTU | fast 8 | 1.090 of the least times | 1.095 largest of a process
+above 1.03: Float64 trsm 448x16 LLTN | fast 8 | 1.053 of the least times | 1.055 largest of a process
+above 1.03: Float64 trsm 448x16 LUTU | fast 8 | 1.096 of the least times | 1.096 largest of a process
+above 1.03: Float64 trsm 448x24 LUNN | fast 8 | 1.131 of the least times | 1.131 largest of a process
+above 1.03: Float64 trsm 480x8 LLTN | fast 8 | 1.044 of the least times | 1.074 largest of a process
+above 1.03: Float64 trsm 500x8 LLNN | fast 8 | 1.045 of the least times | 1.051 largest of a process
+above 1.03: Float64 trsm 512x31 LUNN | fast 8 | 1.041 of the least times | 1.041 largest of a process
+above 1.03: Float64 trsm 768x8 LUNN | fast 8 | 1.048 of the least times | 1.049 largest of a process
+above 1.03: Float64 trsm 768x16 LLTN | fast 8 | 1.043 of the least times | 1.044 largest of a process
+above 1.03: Float64 getrs 256x256 N | fast 8 | 1.108 of the least times | 1.116 largest of a process
+above 1.03: Float64 trsm 1536x24 LLTN | fast 8 | 1.057 of the least times | 1.069 largest of a process
+above 1.03: Float64 trsm 448x12 LUNN | favx 8 | 1.055 of the least times | 1.055 largest of a process
+above 1.03: Float64 trsm 448x24 LLNN | favx 8 | 1.043 of the least times | 1.095 largest of a process
+above 1.03: Float64 trsm 512x8 LUNN | favx 8 | 1.063 of the least times | 1.085 largest of a process
+above 1.03: Float64 trsm 512x24 LLNN | favx 8 | 1.041 of the least times | 1.041 largest of a process
+above 1.03: Float64 trsm 768x8 LLNN | favx 8 | 1.047 of the least times | 1.050 largest of a process
+above 1.03: Float64 trsm 768x8 LUNN | favx 8 | 1.054 of the least times | 1.058 largest of a process
+above 1.03: Float64 trsm 768x12 LLTN | favx 8 | 1.051 of the least times | 1.062 largest of a process
+above 1.03: Float64 trsm 768x12 LUTU | favx 8 | 1.040 of the least times | 1.068 largest of a process
+above 1.03: Float64 trsm 1024x32 LUNN | favx 8 | 1.059 of the least times | 1.074 largest of a process
+above 1.03: Float64 trsm 1536x24 LUTU | favx 8 | 1.051 of the least times | 1.071 largest of a process

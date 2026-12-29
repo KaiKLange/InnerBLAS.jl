@@ -1,0 +1,37 @@
+mode,label,process,type,flags,m,n,variant,placement,callers,pass,slowest,least,batch,allocated,bytes,digest
+routes,before,3,ComplexF32,LLNN,512,512,fast backend,0,1,1,4.381572e-03,4.381572e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,Fast(table),0,1,1,4.531608e-03,4.531608e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,BySize,0,1,1,5.178161e-03,5.178161e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,BySize,0,1,2,4.941414e-03,4.941414e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,Fast(table),0,1,2,4.325603e-03,4.325603e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,fast backend,0,1,2,4.603801e-03,4.603801e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,fast backend,0,8,1,5.323021e-03,5.021320e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,Fast(table),0,8,1,5.322649e-03,5.088537e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,BySize,0,8,1,6.055325e-03,5.771495e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,BySize,0,8,2,6.049898e-03,5.758496e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,Fast(table),0,8,2,5.337235e-03,5.003084e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,LLNN,512,512,fast backend,0,8,2,5.358105e-03,5.058173e-03,1,false,0,6dc6cf087cd28d51
+routes,before,3,ComplexF32,RLTN,512,512,fast backend,0,1,1,5.401089e-03,5.401089e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,Fast(table),0,1,1,2.985300e-03,2.985300e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,BySize,0,1,1,2.992656e-03,2.992656e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,BySize,0,1,2,3.115925e-03,3.115925e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,Fast(table),0,1,2,3.111814e-03,3.111814e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,fast backend,0,1,2,5.784800e-03,5.784800e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,fast backend,0,8,1,6.810380e-03,6.358813e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,Fast(table),0,8,1,3.993055e-03,3.746450e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,BySize,0,8,1,4.026654e-03,3.748625e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,BySize,0,8,2,3.981670e-03,3.751575e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,Fast(table),0,8,2,4.022937e-03,3.733471e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,RLTN,512,512,fast backend,0,8,2,6.769641e-03,5.967090e-03,1,false,1450173,b61713834c2b6467
+routes,before,3,ComplexF32,LLNN,1024,1024,fast backend,0,1,1,3.641098e-02,3.641098e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,Fast(table),0,1,1,3.693147e-02,3.693147e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,BySize,0,1,1,4.320402e-02,4.320402e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,BySize,0,1,2,4.294227e-02,4.294227e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,Fast(table),0,1,2,3.699690e-02,3.699690e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,fast backend,0,1,2,3.231724e-02,3.231724e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,fast backend,0,8,1,4.583572e-02,4.093857e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,Fast(table),0,8,1,4.637101e-02,4.393212e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,BySize,0,8,1,5.272100e-02,4.560151e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,BySize,0,8,2,5.216116e-02,4.766890e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,Fast(table),0,8,2,4.633113e-02,4.337972e-02,1,false,0,cdd732f336689f37
+routes,before,3,ComplexF32,LLNN,1024,1024,fast backend,0,8,2,4.378045e-02,4.138313e-02,1,false,0,cdd732f336689f37

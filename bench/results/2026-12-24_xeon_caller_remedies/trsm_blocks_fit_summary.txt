@@ -1,0 +1,1353 @@
+type kernel case | candidate/base | one caller per process | 8 callers per process | bounds
+ComplexF32 trsm 448x448 RLNN       | favx-kc128/favx | 1.013 0.973 | 0.926 0.936 | pass
+ComplexF32 trsm 448x448 RUNN       | favx-kc128/favx | 0.935 0.960 | 0.910 0.898 | pass
+ComplexF32 trsm 448x448 RLTN       | favx-kc128/favx | 0.981 0.897 | 0.852 0.823 | pass
+ComplexF32 trsm 448x448 RUCU       | favx-kc128/favx | 0.963 0.920 | 0.816 0.824 | pass
+ComplexF32 trsm 480x480 RLNN       | favx-kc128/favx | 0.994 0.961 | 0.939 0.934 | pass
+ComplexF32 trsm 480x480 RUNN       | favx-kc128/favx | 0.949 0.950 | 0.911 0.920 | pass
+ComplexF32 trsm 480x480 RLTN       | favx-kc128/favx | 0.919 0.914 | 0.832 0.853 | pass
+ComplexF32 trsm 480x480 RUCU       | favx-kc128/favx | 0.906 0.896 | 0.830 0.825 | pass
+ComplexF32 trsm 500x500 RLNN       | favx-kc128/favx | 0.957 0.945 | 0.931 0.931 | pass
+ComplexF32 trsm 500x500 RUNN       | favx-kc128/favx | 0.947 0.957 | 0.914 0.903 | pass
+ComplexF32 trsm 500x500 RLTN       | favx-kc128/favx | 0.922 0.943 | 0.862 0.849 | pass
+ComplexF32 trsm 500x500 RUCU       | favx-kc128/favx | 0.904 0.954 | 0.824 0.823 | pass
+ComplexF32 trsm 512x512 RLNN       | favx-kc128/favx | 0.935 0.932 | 0.903 0.893 | pass
+ComplexF32 trsm 512x512 RUNN       | favx-kc128/favx | 0.930 0.912 | 0.888 0.883 | pass
+ComplexF32 trsm 512x512 RLTN       | favx-kc128/favx | 0.847 0.842 | 0.807 0.800 | pass
+ComplexF32 trsm 512x512 RUCU       | favx-kc128/favx | 0.779 0.766 | 0.766 0.758 | pass
+ComplexF32 trsm 768x768 RLNN       | favx-kc128/favx | 0.967 0.995 | 0.968 0.975 | pass
+ComplexF32 trsm 768x768 RUNN       | favx-kc128/favx | 0.963 0.986 | 0.959 0.960 | pass
+ComplexF32 trsm 768x768 RLTN       | favx-kc128/favx | 0.939 1.015 | 0.947 0.939 | pass
+ComplexF32 trsm 768x768 RUCU       | favx-kc128/favx | 0.930 0.943 | 0.906 0.914 | pass
+ComplexF32 trsm 960x960 RLNN       | favx-kc128/favx | 0.999 1.008 | 1.013 1.008 | no gain of 2% with 8 callers
+ComplexF32 trsm 960x960 RUNN       | favx-kc128/favx | 0.978 0.981 | 1.000 1.005 | no gain of 2% with 8 callers
+ComplexF32 trsm 960x960 RLTN       | favx-kc128/favx | 0.973 0.985 | 0.989 0.974 | no gain of 2% with 8 callers
+ComplexF32 trsm 960x960 RUCU       | favx-kc128/favx | 0.964 0.957 | 0.964 0.968 | pass
+ComplexF32 trsm 1000x1000 RLNN     | favx-kc128/favx | 0.994 1.003 | 1.000 1.003 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x1000 RUNN     | favx-kc128/favx | 1.022 1.000 | 0.994 0.996 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x1000 RLTN     | favx-kc128/favx | 0.964 0.982 | 0.984 0.979 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x1000 RUCU     | favx-kc128/favx | 0.975 0.973 | 0.947 0.960 | pass
+ComplexF32 trsm 1024x1024 RLNN     | favx-kc128/favx | 0.993 0.993 | 1.000 0.996 | no gain of 2% with 8 callers
+ComplexF32 trsm 1024x1024 RUNN     | favx-kc128/favx | 0.990 0.978 | 0.992 0.987 | no gain of 2% with 8 callers
+ComplexF32 trsm 1024x1024 RLTN     | favx-kc128/favx | 0.907 0.918 | 0.896 0.887 | pass
+ComplexF32 trsm 1024x1024 RUCU     | favx-kc128/favx | 0.852 0.870 | 0.883 0.869 | pass
+ComplexF32 trsm 480x512 RLCN       | favx-kc128/favx | 0.849 0.924 | 0.814 0.811 | pass
+ComplexF32 trsm 480x512 RLNN       | favx-kc128/favx | 0.928 0.947 | 0.889 0.905 | pass
+ComplexF32 trsm 512x480 RLCN       | favx-kc128/favx | 0.977 0.921 | 0.833 0.853 | pass
+ComplexF32 trsm 512x480 RLNN       | favx-kc128/favx | 0.945 0.953 | 0.918 0.923 | pass
+ComplexF32 trsm 64x512 RLCN        | favx-kc128/favx | 0.980 0.968 | 1.093 1.096 | no gain of 2% with 8 callers
+ComplexF32 trsm 64x512 RLNN        | favx-kc128/favx | 1.102 1.015 | 0.959 0.970 | slower with one caller
+ComplexF32 trsm 128x1000 RLCN      | favx-kc128/favx | 0.994 1.017 | 1.068 1.080 | no gain of 2% with 8 callers
+ComplexF32 trsm 128x1000 RLNN      | favx-kc128/favx | 1.037 1.056 | 0.986 0.994 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x8 LLNN         | favx-kc64/favx | 1.068 0.916 | 0.997 1.061 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x8 LLNN         | packed-kc64/favx | 1.371 1.278 | 1.360 1.304 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x8 LUNN         | favx-kc64/favx | 1.042 1.034 | 1.022 0.953 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x8 LUNN         | packed-kc64/favx | 1.357 1.483 | 1.409 1.346 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x12 LLNN        | favx-kc64/favx | 1.005 0.960 | 0.963 1.063 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x12 LLNN        | packed-kc64/favx | 0.973 1.036 | 0.952 0.948 | slower with one caller
+ComplexF32 trsm 448x12 LUNN        | favx-kc64/favx | 1.019 0.958 | 0.960 1.007 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x12 LUNN        | packed-kc64/favx | 1.001 0.947 | 0.952 0.952 | pass
+ComplexF32 trsm 448x16 LLNN        | favx-kc64/favx | 1.067 1.157 | 1.014 0.941 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x16 LLNN        | packed-kc64/favx | 1.006 1.106 | 1.019 0.911 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x16 LUNN        | favx-kc64/favx | 0.854 1.065 | 0.987 1.038 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x16 LUNN        | packed-kc64/favx | 0.939 1.021 | 0.969 0.955 | slower with one caller
+ComplexF32 trsm 448x24 LLNN        | favx-kc64/favx | 0.985 1.050 | 0.987 1.012 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x24 LLNN        | packed-kc64/favx | 0.885 0.882 | 0.843 0.829 | pass
+ComplexF32 trsm 448x24 LUNN        | favx-kc64/favx | 1.055 0.986 | 1.017 1.080 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x24 LUNN        | packed-kc64/favx | 0.890 0.865 | 0.848 0.882 | pass
+ComplexF32 trsm 448x31 LLNN        | favx-kc64/favx | 1.003 1.073 | 0.991 0.965 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x31 LLNN        | packed-kc64/favx | 0.794 0.837 | 0.781 0.748 | pass
+ComplexF32 trsm 448x31 LUNN        | favx-kc64/favx | 0.872 1.088 | 1.018 1.004 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x31 LUNN        | packed-kc64/favx | 0.763 0.845 | 0.789 0.748 | pass
+ComplexF32 trsm 448x32 LLNN        | favx-kc64/favx | 0.901 1.092 | 0.977 1.052 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x32 LLNN        | packed-kc64/favx | 0.854 0.829 | 0.837 0.831 | pass
+ComplexF32 trsm 448x32 LUNN        | favx-kc64/favx | 0.960 0.944 | 1.028 0.985 | no gain of 2% with 8 callers
+ComplexF32 trsm 448x32 LUNN        | packed-kc64/favx | 0.770 0.768 | 0.823 0.795 | pass
+ComplexF32 trsm 448x64 LLNN        | favx-kc64/favx | 0.799 0.805 | 0.710 0.710 | pass
+ComplexF32 trsm 448x64 LLNN        | packed-kc64/favx | 0.979 0.964 | 0.883 0.865 | pass
+ComplexF32 trsm 448x64 LUNN        | favx-kc64/favx | 0.814 0.781 | 0.714 0.708 | pass
+ComplexF32 trsm 448x64 LUNN        | packed-kc64/favx | 0.968 0.906 | 0.848 0.834 | pass
+ComplexF32 trsm 480x8 LLNN         | favx-kc64/favx | 1.088 1.071 | 0.989 0.951 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x8 LLNN         | packed-kc64/favx | 1.259 1.376 | 1.192 1.151 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x8 LUNN         | favx-kc64/favx | 0.863 1.027 | 0.963 0.981 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x8 LUNN         | packed-kc64/favx | 1.291 1.273 | 1.257 1.234 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x12 LLNN        | favx-kc64/favx | 1.093 1.074 | 0.964 0.943 | slower with one caller
+ComplexF32 trsm 480x12 LLNN        | packed-kc64/favx | 0.914 0.848 | 0.846 0.830 | pass
+ComplexF32 trsm 480x12 LUNN        | favx-kc64/favx | 1.026 1.173 | 0.958 0.960 | slower with one caller
+ComplexF32 trsm 480x12 LUNN        | packed-kc64/favx | 0.900 0.975 | 0.877 0.861 | pass
+ComplexF32 trsm 480x16 LLNN        | favx-kc64/favx | 1.257 0.985 | 1.008 0.994 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x16 LLNN        | packed-kc64/favx | 1.058 0.844 | 0.878 0.850 | slower with one caller
+ComplexF32 trsm 480x16 LUNN        | favx-kc64/favx | 0.870 1.063 | 1.009 1.011 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x16 LUNN        | packed-kc64/favx | 0.842 0.938 | 0.885 0.913 | pass
+ComplexF32 trsm 480x24 LLNN        | favx-kc64/favx | 0.854 0.954 | 0.980 0.976 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x24 LLNN        | packed-kc64/favx | 0.736 0.692 | 0.753 0.738 | pass
+ComplexF32 trsm 480x24 LUNN        | favx-kc64/favx | 0.977 1.073 | 0.955 0.985 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x24 LUNN        | packed-kc64/favx | 0.720 0.797 | 0.742 0.753 | pass
+ComplexF32 trsm 480x31 LLNN        | favx-kc64/favx | 0.892 1.013 | 1.004 0.969 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x31 LLNN        | packed-kc64/favx | 0.687 0.679 | 0.700 0.671 | pass
+ComplexF32 trsm 480x31 LUNN        | favx-kc64/favx | 0.868 1.127 | 0.994 1.015 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x31 LUNN        | packed-kc64/favx | 0.665 0.785 | 0.698 0.696 | pass
+ComplexF32 trsm 480x32 LLNN        | favx-kc64/favx | 1.058 1.068 | 0.984 0.975 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x32 LLNN        | packed-kc64/favx | 0.775 0.760 | 0.730 0.710 | pass
+ComplexF32 trsm 480x32 LUNN        | favx-kc64/favx | 0.850 0.964 | 0.998 0.979 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x32 LUNN        | packed-kc64/favx | 0.754 0.711 | 0.730 0.683 | pass
+ComplexF32 trsm 480x64 LLNN        | favx-kc64/favx | 0.849 0.803 | 0.705 0.704 | pass
+ComplexF32 trsm 480x64 LLNN        | packed-kc64/favx | 1.025 0.965 | 0.868 0.850 | pass
+ComplexF32 trsm 480x64 LUNN        | favx-kc64/favx | 0.812 0.774 | 0.693 0.694 | pass
+ComplexF32 trsm 480x64 LUNN        | packed-kc64/favx | 0.941 0.894 | 0.814 0.814 | pass
+ComplexF32 trsm 500x8 LLNN         | favx-kc64/favx | 0.908 1.098 | 0.994 0.972 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x8 LLNN         | packed-kc64/favx | 1.085 1.121 | 1.125 1.091 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x8 LUNN         | favx-kc64/favx | 1.147 1.105 | 0.998 1.017 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x8 LUNN         | packed-kc64/favx | 1.234 1.190 | 1.111 1.117 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x12 LLNN        | favx-kc64/favx | 0.839 1.022 | 1.010 0.992 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x12 LLNN        | packed-kc64/favx | 0.755 0.804 | 0.787 0.756 | pass
+ComplexF32 trsm 500x12 LUNN        | favx-kc64/favx | 0.990 1.022 | 0.988 0.991 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x12 LUNN        | packed-kc64/favx | 0.791 0.773 | 0.801 0.787 | pass
+ComplexF32 trsm 500x16 LLNN        | favx-kc64/favx | 1.196 1.144 | 0.949 1.021 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x16 LLNN        | packed-kc64/favx | 0.902 0.819 | 0.762 0.777 | pass
+ComplexF32 trsm 500x16 LUNN        | favx-kc64/favx | 0.850 1.050 | 0.997 1.242 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x16 LUNN        | packed-kc64/favx | 0.747 0.771 | 0.783 0.786 | pass
+ComplexF32 trsm 500x24 LLNN        | favx-kc64/favx | 0.770 0.908 | 0.984 0.986 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x24 LLNN        | packed-kc64/favx | 0.642 0.630 | 0.660 0.648 | pass
+ComplexF32 trsm 500x24 LUNN        | favx-kc64/favx | 0.986 1.017 | 0.973 1.011 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x24 LUNN        | packed-kc64/favx | 0.646 0.662 | 0.657 0.660 | pass
+ComplexF32 trsm 500x31 LLNN        | favx-kc64/favx | 0.785 1.008 | 1.016 1.007 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x31 LLNN        | packed-kc64/favx | 0.590 0.588 | 0.597 0.592 | pass
+ComplexF32 trsm 500x31 LUNN        | favx-kc64/favx | 0.963 1.007 | 0.997 1.015 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x31 LUNN        | packed-kc64/favx | 0.605 0.608 | 0.625 0.639 | pass
+ComplexF32 trsm 500x32 LLNN        | favx-kc64/favx | 0.791 1.057 | 1.023 0.999 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x32 LLNN        | packed-kc64/favx | 0.621 0.654 | 0.635 0.627 | pass
+ComplexF32 trsm 500x32 LUNN        | favx-kc64/favx | 0.966 0.987 | 0.991 0.997 | no gain of 2% with 8 callers
+ComplexF32 trsm 500x32 LUNN        | packed-kc64/favx | 0.618 0.616 | 0.644 0.635 | pass
+ComplexF32 trsm 500x64 LLNN        | favx-kc64/favx | 0.825 0.876 | 0.706 0.716 | pass
+ComplexF32 trsm 500x64 LLNN        | packed-kc64/favx | 0.988 1.039 | 0.865 0.849 | pass
+ComplexF32 trsm 500x64 LUNN        | favx-kc64/favx | 0.773 0.818 | 0.688 0.692 | pass
+ComplexF32 trsm 500x64 LUNN        | packed-kc64/favx | 0.894 0.940 | 0.803 0.799 | pass
+ComplexF32 trsm 512x8 LLNN         | favx-kc64/favx | 0.882 1.069 | 1.007 1.018 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x8 LLNN         | packed-kc64/favx | 0.991 1.089 | 1.071 1.038 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x8 LUNN         | favx-kc64/favx | 0.888 0.995 | 0.990 0.996 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x8 LUNN         | packed-kc64/favx | 1.031 1.051 | 1.100 1.113 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x12 LLNN        | favx-kc64/favx | 0.663 0.658 | 0.543 0.538 | pass
+ComplexF32 trsm 512x12 LLNN        | packed-kc64/favx | 0.731 0.716 | 0.617 0.582 | pass
+ComplexF32 trsm 512x12 LUNN        | favx-kc64/favx | 0.606 0.612 | 0.526 0.524 | pass
+ComplexF32 trsm 512x12 LUNN        | packed-kc64/favx | 0.646 0.647 | 0.570 0.554 | pass
+ComplexF32 trsm 512x16 LLNN        | favx-kc64/favx | 0.691 0.673 | 0.572 0.573 | pass
+ComplexF32 trsm 512x16 LLNN        | packed-kc64/favx | 0.799 0.782 | 0.674 0.662 | pass
+ComplexF32 trsm 512x16 LUNN        | favx-kc64/favx | 0.639 0.647 | 0.548 0.563 | pass
+ComplexF32 trsm 512x16 LUNN        | packed-kc64/favx | 0.711 0.709 | 0.618 0.627 | pass
+ComplexF32 trsm 512x24 LLNN        | favx-kc64/favx | 0.725 0.728 | 0.610 0.602 | pass
+ComplexF32 trsm 512x24 LLNN        | packed-kc64/favx | 0.853 0.847 | 0.734 0.699 | pass
+ComplexF32 trsm 512x24 LUNN        | favx-kc64/favx | 0.676 0.674 | 0.579 0.584 | pass
+ComplexF32 trsm 512x24 LUNN        | packed-kc64/favx | 0.756 0.762 | 0.662 0.654 | pass
+ComplexF32 trsm 512x31 LLNN        | favx-kc64/favx | 0.802 0.768 | 0.645 0.656 | pass
+ComplexF32 trsm 512x31 LLNN        | packed-kc64/favx | 0.913 0.861 | 0.735 0.729 | pass
+ComplexF32 trsm 512x31 LUNN        | favx-kc64/favx | 0.717 0.754 | 0.625 0.626 | pass
+ComplexF32 trsm 512x31 LUNN        | packed-kc64/favx | 0.786 0.817 | 0.689 0.681 | pass
+ComplexF32 trsm 512x32 LLNN        | favx-kc64/favx | 0.879 0.916 | 0.871 0.870 | pass
+ComplexF32 trsm 512x32 LLNN        | packed-kc64/favx | 1.051 1.085 | 1.051 1.042 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x32 LUNN        | favx-kc64/favx | 0.940 0.988 | 0.890 0.888 | pass
+ComplexF32 trsm 512x32 LUNN        | packed-kc64/favx | 1.069 1.131 | 1.026 1.019 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x64 LLNN        | favx-kc64/favx | 0.943 0.950 | 0.927 0.932 | pass
+ComplexF32 trsm 512x64 LLNN        | packed-kc64/favx | 1.139 1.106 | 1.144 1.108 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x64 LUNN        | favx-kc64/favx | 0.967 0.976 | 0.941 0.961 | pass
+ComplexF32 trsm 512x64 LUNN        | packed-kc64/favx | 1.119 1.130 | 1.097 1.098 | no gain of 2% with 8 callers
+ComplexF32 trsm 960x8 LLNN         | favx-kc64/favx | 0.761 0.787 | 0.795 0.799 | pass
+ComplexF32 trsm 960x8 LLNN         | packed-kc64/favx | 0.803 0.822 | 0.844 0.847 | pass
+ComplexF32 trsm 960x8 LUNN         | favx-kc64/favx | 0.682 0.715 | 0.738 0.739 | pass
+ComplexF32 trsm 960x8 LUNN         | packed-kc64/favx | 0.725 0.746 | 0.779 0.777 | pass
+ComplexF32 trsm 960x12 LLNN        | favx-kc64/favx | 0.753 0.772 | 0.809 0.808 | pass
+ComplexF32 trsm 960x12 LLNN        | packed-kc64/favx | 0.801 0.805 | 0.839 0.835 | pass
+ComplexF32 trsm 960x12 LUNN        | favx-kc64/favx | 0.713 0.721 | 0.752 0.802 | pass
+ComplexF32 trsm 960x12 LUNN        | packed-kc64/favx | 0.750 0.754 | 0.779 0.785 | pass
+ComplexF32 trsm 960x16 LLNN        | favx-kc64/favx | 0.783 0.780 | 0.820 0.801 | pass
+ComplexF32 trsm 960x16 LLNN        | packed-kc64/favx | 0.867 0.849 | 0.865 0.851 | pass
+ComplexF32 trsm 960x16 LUNN        | favx-kc64/favx | 0.740 0.749 | 0.752 0.759 | pass
+ComplexF32 trsm 960x16 LUNN        | packed-kc64/favx | 0.804 0.797 | 0.811 0.803 | pass
+ComplexF32 trsm 960x24 LLNN        | favx-kc64/favx | 0.846 0.843 | 0.824 0.826 | pass
+ComplexF32 trsm 960x24 LLNN        | packed-kc64/favx | 0.934 0.920 | 0.896 0.884 | pass
+ComplexF32 trsm 960x24 LUNN        | favx-kc64/favx | 0.796 0.781 | 0.789 0.777 | pass
+ComplexF32 trsm 960x24 LUNN        | packed-kc64/favx | 0.854 0.851 | 0.839 0.828 | pass
+ComplexF32 trsm 960x31 LLNN        | favx-kc64/favx | 0.852 0.835 | 0.841 0.832 | pass
+ComplexF32 trsm 960x31 LLNN        | packed-kc64/favx | 0.931 0.895 | 0.887 0.878 | pass
+ComplexF32 trsm 960x31 LUNN        | favx-kc64/favx | 0.803 0.807 | 0.806 0.795 | pass
+ComplexF32 trsm 960x31 LUNN        | packed-kc64/favx | 0.846 0.871 | 0.839 0.830 | pass
+ComplexF32 trsm 960x32 LLNN        | favx-kc64/favx | 0.914 0.911 | 0.883 0.895 | pass
+ComplexF32 trsm 960x32 LLNN        | packed-kc64/favx | 1.031 1.038 | 0.967 0.972 | slower with one caller
+ComplexF32 trsm 960x32 LUNN        | favx-kc64/favx | 0.935 0.940 | 0.895 0.896 | pass
+ComplexF32 trsm 960x32 LUNN        | packed-kc64/favx | 1.037 1.043 | 0.942 0.956 | slower with one caller
+ComplexF32 trsm 960x64 LLNN        | favx-kc64/favx | 0.923 0.951 | 0.934 0.946 | pass
+ComplexF32 trsm 960x64 LLNN        | packed-kc64/favx | 1.055 1.051 | 1.046 1.041 | no gain of 2% with 8 callers
+ComplexF32 trsm 960x64 LUNN        | favx-kc64/favx | 0.967 0.969 | 0.950 0.944 | pass
+ComplexF32 trsm 960x64 LUNN        | packed-kc64/favx | 1.059 1.056 | 1.024 1.024 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x8 LLNN        | favx-kc64/favx | 0.780 0.772 | 0.819 0.822 | pass
+ComplexF32 trsm 1000x8 LLNN        | packed-kc64/favx | 0.861 0.845 | 0.867 0.866 | pass
+ComplexF32 trsm 1000x8 LUNN        | favx-kc64/favx | 0.709 0.698 | 0.749 0.752 | pass
+ComplexF32 trsm 1000x8 LUNN        | packed-kc64/favx | 0.752 0.755 | 0.786 0.789 | pass
+ComplexF32 trsm 1000x12 LLNN       | favx-kc64/favx | 0.765 0.780 | 0.821 0.821 | pass
+ComplexF32 trsm 1000x12 LLNN       | packed-kc64/favx | 0.829 0.838 | 0.847 0.848 | pass
+ComplexF32 trsm 1000x12 LUNN       | favx-kc64/favx | 0.697 0.716 | 0.765 0.763 | pass
+ComplexF32 trsm 1000x12 LUNN       | packed-kc64/favx | 0.746 0.762 | 0.790 0.787 | pass
+ComplexF32 trsm 1000x16 LLNN       | favx-kc64/favx | 0.825 0.818 | 0.831 0.827 | pass
+ComplexF32 trsm 1000x16 LLNN       | packed-kc64/favx | 0.903 0.860 | 0.874 0.869 | pass
+ComplexF32 trsm 1000x16 LUNN       | favx-kc64/favx | 0.737 0.733 | 0.775 0.776 | pass
+ComplexF32 trsm 1000x16 LUNN       | packed-kc64/favx | 0.782 0.783 | 0.818 0.816 | pass
+ComplexF32 trsm 1000x24 LLNN       | favx-kc64/favx | 0.831 0.823 | 0.845 0.839 | pass
+ComplexF32 trsm 1000x24 LLNN       | packed-kc64/favx | 0.907 0.900 | 0.900 0.889 | pass
+ComplexF32 trsm 1000x24 LUNN       | favx-kc64/favx | 0.765 0.774 | 0.784 0.789 | pass
+ComplexF32 trsm 1000x24 LUNN       | packed-kc64/favx | 0.827 0.816 | 0.828 0.835 | pass
+ComplexF32 trsm 1000x31 LLNN       | favx-kc64/favx | 0.858 0.835 | 0.851 0.849 | pass
+ComplexF32 trsm 1000x31 LLNN       | packed-kc64/favx | 0.917 0.905 | 0.900 0.888 | pass
+ComplexF32 trsm 1000x31 LUNN       | favx-kc64/favx | 0.799 0.826 | 0.802 0.807 | pass
+ComplexF32 trsm 1000x31 LUNN       | packed-kc64/favx | 0.848 0.874 | 0.841 0.847 | pass
+ComplexF32 trsm 1000x32 LLNN       | favx-kc64/favx | 0.939 0.927 | 0.908 0.904 | pass
+ComplexF32 trsm 1000x32 LLNN       | packed-kc64/favx | 1.052 1.020 | 0.983 0.971 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x32 LUNN       | favx-kc64/favx | 0.954 0.921 | 0.871 0.870 | pass
+ComplexF32 trsm 1000x32 LUNN       | packed-kc64/favx | 1.032 1.005 | 0.926 0.928 | slower with one caller
+ComplexF32 trsm 1000x64 LLNN       | favx-kc64/favx | 0.926 0.964 | 0.956 0.959 | pass
+ComplexF32 trsm 1000x64 LLNN       | packed-kc64/favx | 1.066 1.089 | 1.056 1.053 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x64 LUNN       | favx-kc64/favx | 0.943 0.942 | 0.925 0.936 | pass
+ComplexF32 trsm 1000x64 LUNN       | packed-kc64/favx | 1.045 1.023 | 1.002 1.005 | no gain of 2% with 8 callers
+ComplexF32 trsm 1024x8 LLNN        | favx-kc64/favx | 0.785 0.759 | 0.767 0.772 | pass
+ComplexF32 trsm 1024x8 LLNN        | packed-kc64/favx | 0.805 0.810 | 0.827 0.816 | pass
+ComplexF32 trsm 1024x8 LUNN        | favx-kc64/favx | 0.677 0.669 | 0.749 0.723 | pass
+ComplexF32 trsm 1024x8 LUNN        | packed-kc64/favx | 0.756 0.719 | 0.766 0.759 | pass
+ComplexF32 trsm 1024x12 LLNN       | favx-kc64/favx | 0.762 0.750 | 0.779 0.790 | pass
+ComplexF32 trsm 1024x12 LLNN       | packed-kc64/favx | 0.830 0.797 | 0.828 0.812 | pass
+ComplexF32 trsm 1024x12 LUNN       | favx-kc64/favx | 0.704 0.724 | 0.768 0.754 | pass
+ComplexF32 trsm 1024x12 LUNN       | packed-kc64/favx | 0.735 0.745 | 0.791 0.767 | pass
+ComplexF32 trsm 1024x16 LLNN       | favx-kc64/favx | 0.797 0.814 | 0.794 0.796 | pass
+ComplexF32 trsm 1024x16 LLNN       | packed-kc64/favx | 0.869 0.883 | 0.832 0.846 | pass
+ComplexF32 trsm 1024x16 LUNN       | favx-kc64/favx | 0.741 0.741 | 0.767 0.759 | pass
+ComplexF32 trsm 1024x16 LUNN       | packed-kc64/favx | 0.790 0.781 | 0.803 0.801 | pass
+ComplexF32 trsm 1024x24 LLNN       | favx-kc64/favx | 0.828 0.815 | 0.806 0.804 | pass
+ComplexF32 trsm 1024x24 LLNN       | packed-kc64/favx | 0.907 0.913 | 0.858 0.854 | pass
+ComplexF32 trsm 1024x24 LUNN       | favx-kc64/favx | 0.774 0.771 | 0.808 0.793 | pass
+ComplexF32 trsm 1024x24 LUNN       | packed-kc64/favx | 0.834 0.829 | 0.838 0.825 | pass
+ComplexF32 trsm 1024x31 LLNN       | favx-kc64/favx | 0.847 0.863 | 0.835 0.830 | pass
+ComplexF32 trsm 1024x31 LLNN       | packed-kc64/favx | 0.918 0.924 | 0.878 0.879 | pass
+ComplexF32 trsm 1024x31 LUNN       | favx-kc64/favx | 0.807 0.800 | 0.793 0.813 | pass
+ComplexF32 trsm 1024x31 LUNN       | packed-kc64/favx | 0.851 0.846 | 0.821 0.851 | pass
+ComplexF32 trsm 1024x32 LLNN       | favx-kc64/favx | 0.884 0.932 | 0.882 0.882 | pass
+ComplexF32 trsm 1024x32 LLNN       | packed-kc64/favx | 0.983 1.034 | 0.964 0.959 | slower with one caller
+ComplexF32 trsm 1024x32 LUNN       | favx-kc64/favx | 0.921 0.891 | 0.908 0.894 | pass
+ComplexF32 trsm 1024x32 LUNN       | packed-kc64/favx | 1.002 0.970 | 0.960 0.951 | pass
+ComplexF32 trsm 1024x64 LLNN       | favx-kc64/favx | 0.958 0.949 | 0.929 0.928 | pass
+ComplexF32 trsm 1024x64 LLNN       | packed-kc64/favx | 1.072 1.067 | 1.035 1.012 | no gain of 2% with 8 callers
+ComplexF32 trsm 1024x64 LUNN       | favx-kc64/favx | 0.969 0.971 | 0.949 0.947 | pass
+ComplexF32 trsm 1024x64 LUNN       | packed-kc64/favx | 1.082 1.041 | 1.026 1.028 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x16 LLCN        | favx-kc64/favx | 1.002 0.990 | 1.043 1.017 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x16 LLCN        | packed-kc64/favx | 1.490 1.489 | 1.476 1.458 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x31 LLCN        | favx-kc64/favx | 1.002 0.996 | 1.050 0.996 | no gain of 2% with 8 callers
+ComplexF32 trsm 480x31 LLCN        | packed-kc64/favx | 1.027 1.009 | 1.010 0.999 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x16 LLCN        | favx-kc64/favx | 0.984 1.036 | 1.018 0.991 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x16 LLCN        | packed-kc64/favx | 1.380 1.429 | 1.353 1.368 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x31 LLCN        | favx-kc64/favx | 0.982 1.027 | 0.979 1.001 | no gain of 2% with 8 callers
+ComplexF32 trsm 512x31 LLCN        | packed-kc64/favx | 0.950 0.974 | 0.958 0.943 | pass
+ComplexF32 trsm 1000x16 LLCN       | favx-kc64/favx | 1.004 1.013 | 0.994 0.998 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x16 LLCN       | packed-kc64/favx | 1.346 1.315 | 1.511 1.531 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x31 LLCN       | favx-kc64/favx | 1.000 1.021 | 0.990 1.001 | no gain of 2% with 8 callers
+ComplexF32 trsm 1000x31 LLCN       | packed-kc64/favx | 0.920 0.928 | 0.903 0.910 | pass
+ComplexF32 potrs 480x8 L           | favx-kc64/favx | 0.887 0.820 | 1.023 1.027 | no gain of 2% with 8 callers
+ComplexF32 potrs 480x16 L          | favx-kc64/favx | 0.969 0.968 | 0.976 1.015 | no gain of 2% with 8 callers
+ComplexF32 potrs 480x31 L          | favx-kc64/favx | 0.982 0.955 | 1.004 1.005 | no gain of 2% with 8 callers
+ComplexF32 potrs 512x8 L           | favx-kc64/favx | 0.993 1.001 | 0.980 1.010 | no gain of 2% with 8 callers
+ComplexF32 potrs 512x16 L          | favx-kc64/favx | 0.811 0.883 | 0.670 0.686 | pass
+ComplexF32 potrs 512x16 U          | favx-kc64/favx | 0.776 0.787 | 0.682 0.680 | pass
+ComplexF32 potrs 512x31 L          | favx-kc64/favx | 0.879 0.847 | 0.757 0.761 | pass
+ComplexF32 potrs 1000x8 L          | favx-kc64/favx | 0.831 0.891 | 0.788 0.794 | pass
+ComplexF32 potrs 1000x16 L         | favx-kc64/favx | 0.883 0.870 | 0.831 0.827 | pass
+ComplexF32 potrs 1000x31 L         | favx-kc64/favx | 0.951 0.966 | 0.891 0.902 | pass
+ComplexF32 potrs 1024x8 L          | favx-kc64/favx | 0.835 0.861 | 0.799 0.799 | pass
+ComplexF32 potrs 1024x16 L         | favx-kc64/favx | 0.906 0.865 | 0.851 0.846 | pass
+ComplexF32 potrs 1024x31 L         | favx-kc64/favx | 0.967 0.932 | 0.864 0.892 | pass
+ComplexF32 getrs 480x8 N           | favx-kc64/favx | 0.919 0.930 | 0.954 1.329 | no gain of 2% with 8 callers
+ComplexF32 getrs 480x16 N          | favx-kc64/favx | 0.941 1.035 | 0.983 0.938 | no gain of 2% with 8 callers
+ComplexF32 getrs 480x31 N          | favx-kc64/favx | 1.031 0.959 | 0.971 0.924 | slower with one caller
+ComplexF32 getrs 512x8 N           | favx-kc64/favx | 1.072 1.005 | 1.007 1.033 | no gain of 2% with 8 callers
+ComplexF32 getrs 512x16 N          | favx-kc64/favx | 0.685 0.674 | 0.583 0.587 | pass
+ComplexF32 getrs 512x16 C          | favx-kc64/favx | 0.991 1.038 | 0.998 0.997 | no gain of 2% with 8 callers
+ComplexF32 getrs 512x31 N          | favx-kc64/favx | 0.763 0.744 | 0.673 0.682 | pass
+ComplexF32 getrs 1000x8 N          | favx-kc64/favx | 0.715 0.711 | 0.834 0.841 | pass
+ComplexF32 getrs 1000x16 N         | favx-kc64/favx | 0.748 0.794 | 0.843 0.840 | pass
+ComplexF32 getrs 1000x31 N         | favx-kc64/favx | 0.815 0.832 | 0.849 0.854 | pass
+ComplexF32 getrs 1024x8 N          | favx-kc64/favx | 0.699 0.699 | 0.813 0.812 | pass
+ComplexF32 getrs 1024x16 N         | favx-kc64/favx | 0.771 0.753 | 0.819 0.827 | pass
+ComplexF32 getrs 1024x31 N         | favx-kc64/favx | 0.817 0.804 | 0.839 0.839 | pass
+ComplexF64 trsm 448x448 RLNN       | favx-kc128/favx | 0.991 0.958 | 0.941 0.929 | pass
+ComplexF64 trsm 448x448 RUNN       | favx-kc128/favx | 0.943 0.984 | 0.940 0.928 | pass
+ComplexF64 trsm 448x448 RLTN       | favx-kc128/favx | 0.933 0.971 | 0.871 0.886 | pass
+ComplexF64 trsm 448x448 RUCU       | favx-kc128/favx | 0.912 0.877 | 0.832 0.845 | pass
+ComplexF64 trsm 480x480 RLNN       | favx-kc128/favx | 0.988 0.956 | 0.937 0.924 | pass
+ComplexF64 trsm 480x480 RUNN       | favx-kc128/favx | 0.998 0.928 | 0.929 0.930 | pass
+ComplexF64 trsm 480x480 RLTN       | favx-kc128/favx | 0.898 0.894 | 0.855 0.877 | pass
+ComplexF64 trsm 480x480 RUCU       | favx-kc128/favx | 0.896 0.836 | 0.838 0.842 | pass
+ComplexF64 trsm 500x500 RLNN       | favx-kc128/favx | 0.977 0.963 | 0.924 0.929 | pass
+ComplexF64 trsm 500x500 RUNN       | favx-kc128/favx | 0.931 0.961 | 0.922 0.922 | pass
+ComplexF64 trsm 500x500 RLTN       | favx-kc128/favx | 0.899 0.923 | 0.865 0.871 | pass
+ComplexF64 trsm 500x500 RUCU       | favx-kc128/favx | 0.828 0.889 | 0.824 0.820 | pass
+ComplexF64 trsm 512x512 RLNN       | favx-kc128/favx | 0.924 0.944 | 0.916 0.914 | pass
+ComplexF64 trsm 512x512 RUNN       | favx-kc128/favx | 0.930 0.980 | 0.911 0.908 | pass
+ComplexF64 trsm 512x512 RLTN       | favx-kc128/favx | 0.733 0.803 | 0.774 0.765 | pass
+ComplexF64 trsm 512x512 RUCU       | favx-kc128/favx | 0.758 0.870 | 0.740 0.759 | pass
+ComplexF64 trsm 768x768 RLNN       | favx-kc128/favx | 0.952 0.950 | 0.961 0.981 | no gain of 2% with 8 callers
+ComplexF64 trsm 768x768 RUNN       | favx-kc128/favx | 0.986 0.934 | 0.964 0.965 | pass
+ComplexF64 trsm 768x768 RLTN       | favx-kc128/favx | 0.851 0.875 | 0.913 0.880 | pass
+ComplexF64 trsm 768x768 RUCU       | favx-kc128/favx | 0.821 0.870 | 0.880 0.889 | pass
+ComplexF64 trsm 960x960 RLNN       | favx-kc128/favx | 1.011 0.989 | 1.006 1.016 | no gain of 2% with 8 callers
+ComplexF64 trsm 960x960 RUNN       | favx-kc128/favx | 0.999 0.982 | 1.015 1.010 | no gain of 2% with 8 callers
+ComplexF64 trsm 960x960 RLTN       | favx-kc128/favx | 0.938 0.946 | 0.996 0.984 | no gain of 2% with 8 callers
+ComplexF64 trsm 960x960 RUCU       | favx-kc128/favx | 0.976 0.927 | 0.972 0.971 | pass
+ComplexF64 trsm 1000x1000 RLNN     | favx-kc128/favx | 1.007 0.987 | 1.014 1.001 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x1000 RUNN     | favx-kc128/favx | 0.996 0.972 | 1.009 1.009 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x1000 RLTN     | favx-kc128/favx | 0.977 0.954 | 0.997 0.974 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x1000 RUCU     | favx-kc128/favx | 0.955 0.945 | 0.977 0.960 | pass
+ComplexF64 trsm 1024x1024 RLNN     | favx-kc128/favx | 1.024 0.997 | 0.925 1.012 | no gain of 2% with 8 callers
+ComplexF64 trsm 1024x1024 RUNN     | favx-kc128/favx | 1.010 0.995 | 0.972 1.004 | no gain of 2% with 8 callers
+ComplexF64 trsm 1024x1024 RLTN     | favx-kc128/favx | 0.923 0.910 | 0.836 0.918 | pass
+ComplexF64 trsm 1024x1024 RUCU     | favx-kc128/favx | 0.869 0.890 | 0.785 0.926 | pass
+ComplexF64 trsm 480x512 RLCN       | favx-kc128/favx | 0.810 0.730 | 0.810 0.760 | pass
+ComplexF64 trsm 480x512 RLNN       | favx-kc128/favx | 0.937 0.958 | 0.890 0.898 | pass
+ComplexF64 trsm 512x480 RLCN       | favx-kc128/favx | 0.956 0.900 | 0.873 0.885 | pass
+ComplexF64 trsm 512x480 RLNN       | favx-kc128/favx | 0.951 0.995 | 0.941 0.931 | pass
+ComplexF64 trsm 64x512 RLCN        | favx-kc128/favx | 1.060 1.117 | 1.172 1.200 | no gain of 2% with 8 callers
+ComplexF64 trsm 64x512 RLNN        | favx-kc128/favx | 1.003 0.995 | 0.871 0.841 | pass
+ComplexF64 trsm 128x1000 RLCN      | favx-kc128/favx | 1.005 0.994 | 1.146 1.127 | no gain of 2% with 8 callers
+ComplexF64 trsm 128x1000 RLNN      | favx-kc128/favx | 0.993 0.997 | 0.943 0.936 | pass
+ComplexF64 trsm 448x8 LLNN         | favx-kc64/favx | 1.069 0.960 | 0.928 0.980 | slower with one caller
+ComplexF64 trsm 448x8 LLNN         | packed-kc64/favx | 0.815 0.753 | 0.748 0.785 | pass
+ComplexF64 trsm 448x8 LUNN         | favx-kc64/favx | 1.153 1.027 | 1.017 1.050 | no gain of 2% with 8 callers
+ComplexF64 trsm 448x8 LUNN         | packed-kc64/favx | 0.884 0.796 | 0.847 0.894 | pass
+ComplexF64 trsm 448x12 LLNN        | favx-kc64/favx | 0.652 0.669 | 0.489 0.490 | pass
+ComplexF64 trsm 448x12 LLNN        | packed-kc64/favx | 0.654 0.677 | 0.495 0.499 | pass
+ComplexF64 trsm 448x12 LUNN        | favx-kc64/favx | 0.674 0.691 | 0.503 0.505 | pass
+ComplexF64 trsm 448x12 LUNN        | packed-kc64/favx | 0.677 0.698 | 0.497 0.508 | pass
+ComplexF64 trsm 448x16 LLNN        | favx-kc64/favx | 0.674 0.674 | 0.517 0.526 | pass
+ComplexF64 trsm 448x16 LLNN        | packed-kc64/favx | 0.688 0.688 | 0.539 0.548 | pass
+ComplexF64 trsm 448x16 LUNN        | favx-kc64/favx | 0.697 0.729 | 0.544 0.527 | pass
+ComplexF64 trsm 448x16 LUNN        | packed-kc64/favx | 0.711 0.743 | 0.559 0.682 | pass
+ComplexF64 trsm 448x24 LLNN        | favx-kc64/favx | 0.704 0.700 | 0.567 0.563 | pass
+ComplexF64 trsm 448x24 LLNN        | packed-kc64/favx | 0.717 0.722 | 0.575 0.578 | pass
+ComplexF64 trsm 448x24 LUNN        | favx-kc64/favx | 0.711 0.715 | 0.568 0.561 | pass
+ComplexF64 trsm 448x24 LUNN        | packed-kc64/favx | 0.733 0.737 | 0.573 0.580 | pass
+ComplexF64 trsm 448x31 LLNN        | favx-kc64/favx | 0.718 0.718 | 0.612 0.595 | pass
+ComplexF64 trsm 448x31 LLNN        | packed-kc64/favx | 0.724 0.737 | 0.625 0.606 | pass
+ComplexF64 trsm 448x31 LUNN        | favx-kc64/favx | 0.738 0.712 | 0.617 0.597 | pass
+ComplexF64 trsm 448x31 LUNN        | packed-kc64/favx | 0.759 0.737 | 0.627 0.615 | pass
+ComplexF64 trsm 448x32 LLNN        | favx-kc64/favx | 0.768 0.711 | 0.600 0.604 | pass
+ComplexF64 trsm 448x32 LLNN        | packed-kc64/favx | 0.794 0.741 | 0.621 0.622 | pass
+ComplexF64 trsm 448x32 LUNN        | favx-kc64/favx | 0.735 0.696 | 0.609 0.600 | pass
+ComplexF64 trsm 448x32 LUNN        | packed-kc64/favx | 0.779 0.725 | 0.628 0.624 | pass
+ComplexF64 trsm 448x64 LLNN        | favx-kc64/favx | 0.758 0.733 | 0.653 0.652 | pass
+ComplexF64 trsm 448x64 LLNN        | packed-kc64/favx | 0.784 0.762 | 0.672 0.675 | pass
+ComplexF64 trsm 448x64 LUNN        | favx-kc64/favx | 0.750 0.751 | 0.666 0.656 | pass
+ComplexF64 trsm 448x64 LUNN        | packed-kc64/favx | 0.766 0.775 | 0.689 0.677 | pass
+ComplexF64 trsm 480x8 LLNN         | favx-kc64/favx | 0.942 1.071 | 1.016 0.956 | no gain of 2% with 8 callers
+ComplexF64 trsm 480x8 LLNN         | packed-kc64/favx | 0.751 0.770 | 0.712 0.705 | pass
+ComplexF64 trsm 480x8 LUNN         | favx-kc64/favx | 0.893 1.011 | 0.918 0.998 | no gain of 2% with 8 callers
+ComplexF64 trsm 480x8 LUNN         | packed-kc64/favx | 0.732 0.784 | 0.727 0.769 | pass
+ComplexF64 trsm 480x12 LLNN        | favx-kc64/favx | 0.647 0.642 | 0.510 0.505 | pass
+ComplexF64 trsm 480x12 LLNN        | packed-kc64/favx | 0.652 0.640 | 0.514 0.509 | pass
+ComplexF64 trsm 480x12 LUNN        | favx-kc64/favx | 0.667 0.649 | 0.538 0.530 | pass
+ComplexF64 trsm 480x12 LUNN        | packed-kc64/favx | 0.674 0.655 | 0.540 0.538 | pass
+ComplexF64 trsm 480x16 LLNN        | favx-kc64/favx | 0.661 0.668 | 0.539 0.546 | pass
+ComplexF64 trsm 480x16 LLNN        | packed-kc64/favx | 0.679 0.673 | 0.568 0.560 | pass
+ComplexF64 trsm 480x16 LUNN        | favx-kc64/favx | 0.726 0.661 | 0.564 0.550 | pass
+ComplexF64 trsm 480x16 LUNN        | packed-kc64/favx | 0.748 0.683 | 0.579 0.568 | pass
+ComplexF64 trsm 480x24 LLNN        | favx-kc64/favx | 0.689 0.676 | 0.583 0.579 | pass
+ComplexF64 trsm 480x24 LLNN        | packed-kc64/favx | 0.706 0.694 | 0.599 0.589 | pass
+ComplexF64 trsm 480x24 LUNN        | favx-kc64/favx | 0.751 0.698 | 0.594 0.585 | pass
+ComplexF64 trsm 480x24 LUNN        | packed-kc64/favx | 0.772 0.712 | 0.601 0.590 | pass
+ComplexF64 trsm 480x31 LLNN        | favx-kc64/favx | 0.718 0.716 | 0.616 0.614 | pass
+ComplexF64 trsm 480x31 LLNN        | packed-kc64/favx | 0.734 0.724 | 0.627 0.625 | pass
+ComplexF64 trsm 480x31 LUNN        | favx-kc64/favx | 0.724 0.723 | 0.615 0.605 | pass
+ComplexF64 trsm 480x31 LUNN        | packed-kc64/favx | 0.741 0.741 | 0.624 0.624 | pass
+ComplexF64 trsm 480x32 LLNN        | favx-kc64/favx | 0.715 0.701 | 0.611 0.611 | pass
+ComplexF64 trsm 480x32 LLNN        | packed-kc64/favx | 0.749 0.727 | 0.638 0.628 | pass
+ComplexF64 trsm 480x32 LUNN        | favx-kc64/favx | 0.722 0.737 | 0.614 0.604 | pass
+ComplexF64 trsm 480x32 LUNN        | packed-kc64/favx | 0.746 0.778 | 0.634 0.623 | pass
+ComplexF64 trsm 480x64 LLNN        | favx-kc64/favx | 0.755 0.731 | 0.670 0.661 | pass
+ComplexF64 trsm 480x64 LLNN        | packed-kc64/favx | 0.779 0.759 | 0.692 0.683 | pass
+ComplexF64 trsm 480x64 LUNN        | favx-kc64/favx | 0.898 0.750 | 0.668 0.647 | pass
+ComplexF64 trsm 480x64 LUNN        | packed-kc64/favx | 0.936 0.777 | 0.695 0.673 | pass
+ComplexF64 trsm 500x8 LLNN         | favx-kc64/favx | 1.082 0.918 | 0.981 0.982 | no gain of 2% with 8 callers
+ComplexF64 trsm 500x8 LLNN         | packed-kc64/favx | 0.794 0.742 | 0.632 0.623 | pass
+ComplexF64 trsm 500x8 LUNN         | favx-kc64/favx | 0.968 0.884 | 1.005 1.003 | no gain of 2% with 8 callers
+ComplexF64 trsm 500x8 LUNN         | packed-kc64/favx | 0.748 0.751 | 0.646 0.647 | pass
+ComplexF64 trsm 500x12 LLNN        | favx-kc64/favx | 0.626 0.622 | 0.532 0.520 | pass
+ComplexF64 trsm 500x12 LLNN        | packed-kc64/favx | 0.623 0.631 | 0.536 0.534 | pass
+ComplexF64 trsm 500x12 LUNN        | favx-kc64/favx | 0.669 0.630 | 0.561 0.537 | pass
+ComplexF64 trsm 500x12 LUNN        | packed-kc64/favx | 0.685 0.639 | 0.556 0.556 | pass
+ComplexF64 trsm 500x16 LLNN        | favx-kc64/favx | 0.646 0.680 | 0.573 0.548 | pass
+ComplexF64 trsm 500x16 LLNN        | packed-kc64/favx | 0.668 0.677 | 0.582 0.574 | pass
+ComplexF64 trsm 500x16 LUNN        | favx-kc64/favx | 0.660 0.653 | 0.583 0.562 | pass
+ComplexF64 trsm 500x16 LUNN        | packed-kc64/favx | 0.684 0.655 | 0.601 0.596 | pass
+ComplexF64 trsm 500x24 LLNN        | favx-kc64/favx | 0.659 0.658 | 0.590 0.581 | pass
+ComplexF64 trsm 500x24 LLNN        | packed-kc64/favx | 0.685 0.665 | 0.604 0.600 | pass
+ComplexF64 trsm 500x24 LUNN        | favx-kc64/favx | 0.733 0.672 | 0.605 0.592 | pass
+ComplexF64 trsm 500x24 LUNN        | packed-kc64/favx | 0.731 0.692 | 0.617 0.603 | pass
+ComplexF64 trsm 500x31 LLNN        | favx-kc64/favx | 0.807 0.680 | 0.617 0.600 | pass
+ComplexF64 trsm 500x31 LLNN        | packed-kc64/favx | 0.829 0.687 | 0.624 0.613 | pass
+ComplexF64 trsm 500x31 LUNN        | favx-kc64/favx | 0.838 0.672 | 0.617 0.613 | pass
+ComplexF64 trsm 500x31 LUNN        | packed-kc64/favx | 0.855 0.690 | 0.626 0.622 | pass
+ComplexF64 trsm 500x32 LLNN        | favx-kc64/favx | 0.783 0.683 | 0.612 0.586 | pass
+ComplexF64 trsm 500x32 LLNN        | packed-kc64/favx | 0.794 0.710 | 0.630 0.608 | pass
+ComplexF64 trsm 500x32 LUNN        | favx-kc64/favx | 0.831 0.689 | 0.620 0.611 | pass
+ComplexF64 trsm 500x32 LUNN        | packed-kc64/favx | 0.865 0.714 | 0.636 0.631 | pass
+ComplexF64 trsm 500x64 LLNN        | favx-kc64/favx | 0.727 0.734 | 0.638 0.654 | pass
+ComplexF64 trsm 500x64 LLNN        | packed-kc64/favx | 0.757 0.757 | 0.658 0.678 | pass
+ComplexF64 trsm 500x64 LUNN        | favx-kc64/favx | 0.716 0.767 | 0.662 0.649 | pass
+ComplexF64 trsm 500x64 LUNN        | packed-kc64/favx | 0.742 0.775 | 0.680 0.674 | pass
+ComplexF64 trsm 512x8 LLNN         | favx-kc64/favx | 0.926 1.014 | 1.011 0.975 | no gain of 2% with 8 callers
+ComplexF64 trsm 512x8 LLNN         | packed-kc64/favx | 0.737 0.850 | 0.598 0.644 | pass
+ComplexF64 trsm 512x8 LUNN         | favx-kc64/favx | 1.027 1.056 | 1.023 1.045 | no gain of 2% with 8 callers
+ComplexF64 trsm 512x8 LUNN         | packed-kc64/favx | 0.797 0.841 | 0.615 0.675 | pass
+ComplexF64 trsm 512x12 LLNN        | favx-kc64/favx | 0.651 0.645 | 0.544 0.545 | pass
+ComplexF64 trsm 512x12 LLNN        | packed-kc64/favx | 0.648 0.644 | 0.543 0.551 | pass
+ComplexF64 trsm 512x12 LUNN        | favx-kc64/favx | 0.651 0.645 | 0.575 0.594 | pass
+ComplexF64 trsm 512x12 LUNN        | packed-kc64/favx | 0.653 0.651 | 0.574 0.594 | pass
+ComplexF64 trsm 512x16 LLNN        | favx-kc64/favx | 0.657 0.663 | 0.564 0.577 | pass
+ComplexF64 trsm 512x16 LLNN        | packed-kc64/favx | 0.682 0.681 | 0.571 0.585 | pass
+ComplexF64 trsm 512x16 LUNN        | favx-kc64/favx | 0.674 0.678 | 0.590 0.609 | pass
+ComplexF64 trsm 512x16 LUNN        | packed-kc64/favx | 0.687 0.679 | 0.611 0.621 | pass
+ComplexF64 trsm 512x24 LLNN        | favx-kc64/favx | 0.695 0.710 | 0.600 0.603 | pass
+ComplexF64 trsm 512x24 LLNN        | packed-kc64/favx | 0.701 0.731 | 0.612 0.615 | pass
+ComplexF64 trsm 512x24 LUNN        | favx-kc64/favx | 0.693 0.701 | 0.630 0.646 | pass
+ComplexF64 trsm 512x24 LUNN        | packed-kc64/favx | 0.703 0.705 | 0.641 0.655 | pass
+ComplexF64 trsm 512x31 LLNN        | favx-kc64/favx | 0.724 0.721 | 0.629 0.627 | pass
+ComplexF64 trsm 512x31 LLNN        | packed-kc64/favx | 0.738 0.732 | 0.630 0.640 | pass
+ComplexF64 trsm 512x31 LUNN        | favx-kc64/favx | 0.723 0.711 | 0.633 0.648 | pass
+ComplexF64 trsm 512x31 LUNN        | packed-kc64/favx | 0.731 0.727 | 0.650 0.658 | pass
+ComplexF64 trsm 512x32 LLNN        | favx-kc64/favx | 0.889 0.912 | 0.901 0.913 | pass
+ComplexF64 trsm 512x32 LLNN        | packed-kc64/favx | 0.906 0.943 | 0.937 0.936 | pass
+ComplexF64 trsm 512x32 LUNN        | favx-kc64/favx | 0.891 0.923 | 0.908 0.909 | pass
+ComplexF64 trsm 512x32 LUNN        | packed-kc64/favx | 0.913 0.952 | 0.918 0.935 | pass
+ComplexF64 trsm 512x64 LLNN        | favx-kc64/favx | 0.942 0.934 | 0.918 0.935 | pass
+ComplexF64 trsm 512x64 LLNN        | packed-kc64/favx | 0.963 0.968 | 0.940 0.960 | pass
+ComplexF64 trsm 512x64 LUNN        | favx-kc64/favx | 0.947 0.935 | 0.935 0.943 | pass
+ComplexF64 trsm 512x64 LUNN        | packed-kc64/favx | 0.953 0.969 | 0.953 0.959 | pass
+ComplexF64 trsm 960x8 LLNN         | favx-kc64/favx | 0.722 0.723 | 0.779 0.778 | pass
+ComplexF64 trsm 960x8 LLNN         | packed-kc64/favx | 0.708 0.725 | 0.781 0.781 | pass
+ComplexF64 trsm 960x8 LUNN         | favx-kc64/favx | 0.722 0.726 | 0.803 0.793 | pass
+ComplexF64 trsm 960x8 LUNN         | packed-kc64/favx | 0.726 0.738 | 0.808 0.801 | pass
+ComplexF64 trsm 960x12 LLNN        | favx-kc64/favx | 0.721 0.757 | 0.789 0.778 | pass
+ComplexF64 trsm 960x12 LLNN        | packed-kc64/favx | 0.739 0.747 | 0.786 0.782 | pass
+ComplexF64 trsm 960x12 LUNN        | favx-kc64/favx | 0.755 0.772 | 0.807 0.789 | pass
+ComplexF64 trsm 960x12 LUNN        | packed-kc64/favx | 0.727 0.774 | 0.806 0.792 | pass
+ComplexF64 trsm 960x16 LLNN        | favx-kc64/favx | 0.747 0.747 | 0.799 0.791 | pass
+ComplexF64 trsm 960x16 LLNN        | packed-kc64/favx | 0.777 0.768 | 0.806 0.793 | pass
+ComplexF64 trsm 960x16 LUNN        | favx-kc64/favx | 0.735 0.735 | 0.795 0.798 | pass
+ComplexF64 trsm 960x16 LUNN        | packed-kc64/favx | 0.776 0.762 | 0.808 0.801 | pass
+ComplexF64 trsm 960x24 LLNN        | favx-kc64/favx | 0.842 0.765 | 0.776 0.768 | pass
+ComplexF64 trsm 960x24 LLNN        | packed-kc64/favx | 0.843 0.788 | 0.784 0.774 | pass
+ComplexF64 trsm 960x24 LUNN        | favx-kc64/favx | 0.808 0.798 | 0.785 0.799 | pass
+ComplexF64 trsm 960x24 LUNN        | packed-kc64/favx | 0.807 0.803 | 0.792 0.806 | pass
+ComplexF64 trsm 960x31 LLNN        | favx-kc64/favx | 0.802 0.823 | 0.762 0.781 | pass
+ComplexF64 trsm 960x31 LLNN        | packed-kc64/favx | 0.810 0.829 | 0.762 0.782 | pass
+ComplexF64 trsm 960x31 LUNN        | favx-kc64/favx | 0.846 0.807 | 0.785 0.796 | pass
+ComplexF64 trsm 960x31 LUNN        | packed-kc64/favx | 0.872 0.821 | 0.792 0.804 | pass
+ComplexF64 trsm 960x32 LLNN        | favx-kc64/favx | 0.882 0.895 | 0.897 0.893 | pass
+ComplexF64 trsm 960x32 LLNN        | packed-kc64/favx | 0.919 0.913 | 0.905 0.903 | pass
+ComplexF64 trsm 960x32 LUNN        | favx-kc64/favx | 0.880 0.956 | 0.920 0.922 | pass
+ComplexF64 trsm 960x32 LUNN        | packed-kc64/favx | 0.903 0.975 | 0.923 0.933 | pass
+ComplexF64 trsm 960x64 LLNN        | favx-kc64/favx | 0.943 0.926 | 0.924 0.921 | pass
+ComplexF64 trsm 960x64 LLNN        | packed-kc64/favx | 0.943 0.949 | 0.945 0.937 | pass
+ComplexF64 trsm 960x64 LUNN        | favx-kc64/favx | 0.921 0.941 | 0.937 0.939 | pass
+ComplexF64 trsm 960x64 LUNN        | packed-kc64/favx | 0.968 0.962 | 0.949 0.951 | pass
+ComplexF64 trsm 1000x8 LLNN        | favx-kc64/favx | 0.746 0.715 | 0.795 0.808 | pass
+ComplexF64 trsm 1000x8 LLNN        | packed-kc64/favx | 0.725 0.716 | 0.802 0.810 | pass
+ComplexF64 trsm 1000x8 LUNN        | favx-kc64/favx | 0.728 0.713 | 0.798 0.790 | pass
+ComplexF64 trsm 1000x8 LUNN        | packed-kc64/favx | 0.746 0.734 | 0.796 0.805 | pass
+ComplexF64 trsm 1000x12 LLNN       | favx-kc64/favx | 0.717 0.730 | 0.806 0.798 | pass
+ComplexF64 trsm 1000x12 LLNN       | packed-kc64/favx | 0.739 0.723 | 0.804 0.810 | pass
+ComplexF64 trsm 1000x12 LUNN       | favx-kc64/favx | 0.797 0.747 | 0.822 0.793 | pass
+ComplexF64 trsm 1000x12 LUNN       | packed-kc64/favx | 0.771 0.745 | 0.826 0.793 | pass
+ComplexF64 trsm 1000x16 LLNN       | favx-kc64/favx | 0.753 0.754 | 0.817 0.805 | pass
+ComplexF64 trsm 1000x16 LLNN       | packed-kc64/favx | 0.771 0.769 | 0.829 0.811 | pass
+ComplexF64 trsm 1000x16 LUNN       | favx-kc64/favx | 0.765 0.770 | 0.796 0.791 | pass
+ComplexF64 trsm 1000x16 LUNN       | packed-kc64/favx | 0.796 0.777 | 0.810 0.799 | pass
+ComplexF64 trsm 1000x24 LLNN       | favx-kc64/favx | 0.805 0.785 | 0.807 0.776 | pass
+ComplexF64 trsm 1000x24 LLNN       | packed-kc64/favx | 0.818 0.797 | 0.810 0.782 | pass
+ComplexF64 trsm 1000x24 LUNN       | favx-kc64/favx | 0.869 0.861 | 0.805 0.791 | pass
+ComplexF64 trsm 1000x24 LUNN       | packed-kc64/favx | 0.877 0.873 | 0.809 0.797 | pass
+ComplexF64 trsm 1000x31 LLNN       | favx-kc64/favx | 0.810 0.831 | 0.791 0.794 | pass
+ComplexF64 trsm 1000x31 LLNN       | packed-kc64/favx | 0.826 0.834 | 0.798 0.797 | pass
+ComplexF64 trsm 1000x31 LUNN       | favx-kc64/favx | 0.823 0.811 | 0.794 0.796 | pass
+ComplexF64 trsm 1000x31 LUNN       | packed-kc64/favx | 0.839 0.839 | 0.801 0.804 | pass
+ComplexF64 trsm 1000x32 LLNN       | favx-kc64/favx | 0.905 0.890 | 0.901 0.902 | pass
+ComplexF64 trsm 1000x32 LLNN       | packed-kc64/favx | 0.938 0.916 | 0.917 0.911 | pass
+ComplexF64 trsm 1000x32 LUNN       | favx-kc64/favx | 0.911 0.927 | 0.901 0.903 | pass
+ComplexF64 trsm 1000x32 LUNN       | packed-kc64/favx | 0.933 0.946 | 0.918 0.918 | pass
+ComplexF64 trsm 1000x64 LLNN       | favx-kc64/favx | 0.901 0.923 | 0.935 0.930 | pass
+ComplexF64 trsm 1000x64 LLNN       | packed-kc64/favx | 0.941 0.952 | 0.949 0.937 | pass
+ComplexF64 trsm 1000x64 LUNN       | favx-kc64/favx | 0.933 0.944 | 0.933 0.932 | pass
+ComplexF64 trsm 1000x64 LUNN       | packed-kc64/favx | 0.956 0.963 | 0.954 0.947 | pass
+ComplexF64 trsm 1024x8 LLNN        | favx-kc64/favx | 0.764 0.697 | 0.828 0.814 | pass
+ComplexF64 trsm 1024x8 LLNN        | packed-kc64/favx | 0.774 0.713 | 0.825 0.814 | pass
+ComplexF64 trsm 1024x8 LUNN        | favx-kc64/favx | 0.751 0.686 | 0.837 0.833 | pass
+ComplexF64 trsm 1024x8 LUNN        | packed-kc64/favx | 0.760 0.738 | 0.844 0.831 | pass
+ComplexF64 trsm 1024x12 LLNN       | favx-kc64/favx | 0.807 0.746 | 0.827 0.834 | pass
+ComplexF64 trsm 1024x12 LLNN       | packed-kc64/favx | 0.831 0.744 | 0.823 0.823 | pass
+ComplexF64 trsm 1024x12 LUNN       | favx-kc64/favx | 0.724 0.730 | 0.839 0.854 | pass
+ComplexF64 trsm 1024x12 LUNN       | packed-kc64/favx | 0.708 0.746 | 0.845 0.855 | pass
+ComplexF64 trsm 1024x16 LLNN       | favx-kc64/favx | 0.801 0.760 | 0.826 0.786 | pass
+ComplexF64 trsm 1024x16 LLNN       | packed-kc64/favx | 0.816 0.777 | 0.832 0.803 | pass
+ComplexF64 trsm 1024x16 LUNN       | favx-kc64/favx | 0.779 0.754 | 0.824 0.830 | pass
+ComplexF64 trsm 1024x16 LUNN       | packed-kc64/favx | 0.782 0.766 | 0.840 0.832 | pass
+ComplexF64 trsm 1024x24 LLNN       | favx-kc64/favx | 0.755 0.854 | 0.829 0.790 | pass
+ComplexF64 trsm 1024x24 LLNN       | packed-kc64/favx | 0.851 0.862 | 0.830 0.801 | pass
+ComplexF64 trsm 1024x24 LUNN       | favx-kc64/favx | 0.832 0.802 | 0.830 0.821 | pass
+ComplexF64 trsm 1024x24 LUNN       | packed-kc64/favx | 0.825 0.812 | 0.836 0.826 | pass
+ComplexF64 trsm 1024x31 LLNN       | favx-kc64/favx | 0.829 0.882 | 0.830 0.785 | pass
+ComplexF64 trsm 1024x31 LLNN       | packed-kc64/favx | 0.910 0.930 | 0.839 0.782 | pass
+ComplexF64 trsm 1024x31 LUNN       | favx-kc64/favx | 0.894 0.832 | 0.826 0.812 | pass
+ComplexF64 trsm 1024x31 LUNN       | packed-kc64/favx | 0.942 0.848 | 0.830 0.823 | pass
+ComplexF64 trsm 1024x32 LLNN       | favx-kc64/favx | 0.943 0.889 | 0.876 0.895 | pass
+ComplexF64 trsm 1024x32 LLNN       | packed-kc64/favx | 0.932 0.910 | 0.894 0.910 | pass
+ComplexF64 trsm 1024x32 LUNN       | favx-kc64/favx | 0.893 0.907 | 0.892 0.899 | pass
+ComplexF64 trsm 1024x32 LUNN       | packed-kc64/favx | 0.915 0.884 | 0.898 0.906 | pass
+ComplexF64 trsm 1024x64 LLNN       | favx-kc64/favx | 0.932 0.915 | 0.933 0.933 | pass
+ComplexF64 trsm 1024x64 LLNN       | packed-kc64/favx | 0.974 0.950 | 0.953 0.939 | pass
+ComplexF64 trsm 1024x64 LUNN       | favx-kc64/favx | 0.976 0.935 | 0.918 0.936 | pass
+ComplexF64 trsm 1024x64 LUNN       | packed-kc64/favx | 0.968 0.953 | 0.927 0.964 | pass
+ComplexF64 trsm 480x16 LLCN        | favx-kc64/favx | 1.049 1.015 | 0.999 1.003 | no gain of 2% with 8 callers
+ComplexF64 trsm 480x16 LLCN        | packed-kc64/favx | 1.261 1.134 | 1.019 1.009 | no gain of 2% with 8 callers
+ComplexF64 trsm 480x31 LLCN        | favx-kc64/favx | 0.947 1.011 | 1.004 0.992 | no gain of 2% with 8 callers
+ComplexF64 trsm 480x31 LLCN        | packed-kc64/favx | 0.870 0.886 | 0.715 0.706 | pass
+ComplexF64 trsm 512x16 LLCN        | favx-kc64/favx | 0.974 1.125 | 1.016 1.043 | no gain of 2% with 8 callers
+ComplexF64 trsm 512x16 LLCN        | packed-kc64/favx | 1.215 1.286 | 1.047 1.041 | no gain of 2% with 8 callers
+ComplexF64 trsm 512x31 LLCN        | favx-kc64/favx | 1.001 1.124 | 1.057 1.030 | no gain of 2% with 8 callers
+ComplexF64 trsm 512x31 LLCN        | packed-kc64/favx | 0.900 0.962 | 0.727 0.698 | pass
+ComplexF64 trsm 1000x16 LLCN       | favx-kc64/favx | 0.940 0.981 | 0.970 1.007 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x16 LLCN       | packed-kc64/favx | 1.335 1.285 | 1.162 1.153 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x31 LLCN       | favx-kc64/favx | 0.974 0.996 | 1.000 1.006 | no gain of 2% with 8 callers
+ComplexF64 trsm 1000x31 LLCN       | packed-kc64/favx | 1.020 0.948 | 0.725 0.717 | pass
+ComplexF64 potrs 480x8 L           | favx-kc64/favx | 0.929 0.921 | 0.983 0.996 | no gain of 2% with 8 callers
+ComplexF64 potrs 480x16 L          | favx-kc64/favx | 0.787 0.777 | 0.592 0.571 | pass
+ComplexF64 potrs 480x31 L          | favx-kc64/favx | 0.891 0.843 | 0.706 0.692 | pass
+ComplexF64 potrs 512x8 L           | favx-kc64/favx | 1.025 1.022 | 0.937 1.049 | no gain of 2% with 8 callers
+ComplexF64 potrs 512x16 L          | favx-kc64/favx | 0.821 0.799 | 0.620 0.619 | pass
+ComplexF64 potrs 512x16 U          | favx-kc64/favx | 0.789 0.786 | 0.583 0.580 | pass
+ComplexF64 potrs 512x31 L          | favx-kc64/favx | 0.806 0.807 | 0.704 0.711 | pass
+ComplexF64 potrs 1000x8 L          | favx-kc64/favx | 0.774 0.800 | 0.807 0.795 | pass
+ComplexF64 potrs 1000x16 L         | favx-kc64/favx | 0.841 0.814 | 0.828 0.840 | pass
+ComplexF64 potrs 1000x31 L         | favx-kc64/favx | 0.973 0.889 | 0.871 0.872 | pass
+ComplexF64 potrs 1024x8 L          | favx-kc64/favx | 0.844 0.801 | 0.846 0.825 | pass
+ComplexF64 potrs 1024x16 L         | favx-kc64/favx | 0.855 0.855 | 0.878 0.870 | pass
+ComplexF64 potrs 1024x31 L         | favx-kc64/favx | 0.919 0.927 | 0.895 0.884 | pass
+ComplexF64 getrs 480x8 N           | favx-kc64/favx | 0.927 0.905 | 0.996 1.001 | no gain of 2% with 8 callers
+ComplexF64 getrs 480x16 N          | favx-kc64/favx | 0.670 0.744 | 0.613 0.620 | pass
+ComplexF64 getrs 480x31 N          | favx-kc64/favx | 0.708 0.801 | 0.662 0.637 | pass
+ComplexF64 getrs 512x8 N           | favx-kc64/favx | 0.959 0.988 | 1.010 1.003 | no gain of 2% with 8 callers
+ComplexF64 getrs 512x16 N          | favx-kc64/favx | 0.654 0.745 | 0.614 0.598 | pass
+ComplexF64 getrs 512x16 C          | favx-kc64/favx | 0.980 1.008 | 1.017 0.992 | no gain of 2% with 8 callers
+ComplexF64 getrs 512x31 N          | favx-kc64/favx | 0.715 0.800 | 0.636 0.610 | pass
+ComplexF64 getrs 1000x8 N          | favx-kc64/favx | 0.832 0.859 | 0.779 0.793 | pass
+ComplexF64 getrs 1000x16 N         | favx-kc64/favx | 0.828 0.842 | 0.775 0.790 | pass
+ComplexF64 getrs 1000x31 N         | favx-kc64/favx | 0.847 0.846 | 0.785 0.790 | pass
+ComplexF64 getrs 1024x8 N          | favx-kc64/favx | 0.849 0.859 | 0.779 0.770 | pass
+ComplexF64 getrs 1024x16 N         | favx-kc64/favx | 0.871 0.863 | 0.800 0.798 | pass
+ComplexF64 getrs 1024x31 N         | favx-kc64/favx | 0.853 0.907 | 0.783 0.790 | pass
+Float32 trsm 448x448 RLNN          | favx-kc128/favx | 0.977 1.043 | 0.925 0.927 | slower with one caller
+Float32 trsm 448x448 RUNN          | favx-kc128/favx | 0.943 0.963 | 0.879 0.885 | pass
+Float32 trsm 480x480 RLNN          | favx-kc128/favx | 0.956 0.960 | 0.904 0.903 | pass
+Float32 trsm 480x480 RUNN          | favx-kc128/favx | 0.934 0.948 | 0.873 0.879 | pass
+Float32 trsm 500x500 RLNN          | favx-kc128/favx | 0.976 1.044 | 0.920 0.927 | slower with one caller
+Float32 trsm 500x500 RUNN          | favx-kc128/favx | 0.966 0.973 | 0.884 0.886 | pass
+Float32 trsm 512x512 RLNN          | favx-kc128/favx | 0.969 0.912 | 0.888 0.879 | pass
+Float32 trsm 512x512 RUNN          | favx-kc128/favx | 0.933 0.907 | 0.857 0.860 | pass
+Float32 trsm 768x768 RLNN          | favx-kc128/favx | 0.969 0.988 | 0.948 0.932 | pass
+Float32 trsm 768x768 RUNN          | favx-kc128/favx | 0.974 0.940 | 0.916 0.917 | pass
+Float32 trsm 960x960 RLNN          | favx-kc128/favx | 1.028 1.019 | 1.031 1.044 | no gain of 2% with 8 callers
+Float32 trsm 960x960 RUNN          | favx-kc128/favx | 1.056 1.002 | 0.995 0.999 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 RLNN        | favx-kc128/favx | 1.031 1.024 | 1.036 1.045 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 RUNN        | favx-kc128/favx | 1.068 1.042 | 1.020 1.026 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 RLNN        | favx-kc128/favx | 0.995 0.969 | 0.973 0.974 | pass
+Float32 trsm 1024x1024 RUNN        | favx-kc128/favx | 0.990 0.999 | 0.986 0.988 | no gain of 2% with 8 callers
+Float32 trsm 480x512 RLTN          | favx-kc128/favx | 1.014 1.033 | 1.109 1.088 | no gain of 2% with 8 callers
+Float32 trsm 480x512 RLNN          | favx-kc128/favx | 0.954 0.988 | 0.872 0.879 | pass
+Float32 trsm 512x480 RLTN          | favx-kc128/favx | 0.948 0.938 | 0.835 0.836 | pass
+Float32 trsm 512x480 RLNN          | favx-kc128/favx | 0.957 0.950 | 0.902 0.899 | pass
+Float32 trsm 64x512 RLTN           | favx-kc128/favx | 1.001 0.991 | 0.998 0.989 | no gain of 2% with 8 callers
+Float32 trsm 64x512 RLNN           | favx-kc128/favx | 0.998 0.982 | 0.979 0.991 | no gain of 2% with 8 callers
+Float32 trsm 128x1000 RLTN         | favx-kc128/favx | 1.164 1.220 | 1.110 1.129 | no gain of 2% with 8 callers
+Float32 trsm 128x1000 RLNN         | favx-kc128/favx | 1.010 0.952 | 0.998 1.058 | no gain of 2% with 8 callers
+Float32 trsm 480x16 LLNN           | blocks/fast | 0.950 1.030 | 0.919 0.956 | slower with one caller
+Float32 trsm 480x16 LLNN           | blocks-avx512/favx | 0.870 0.846 | 0.805 0.871 | pass
+Float32 trsm 480x32 LLNN           | blocks/fast | 0.832 0.812 | 0.740 0.755 | pass
+Float32 trsm 480x32 LLNN           | blocks-avx512/favx | 0.759 0.697 | 0.732 0.782 | pass
+Float32 trsm 480x64 LLNN           | blocks/fast | 0.837 0.822 | 0.811 0.821 | pass
+Float32 trsm 480x64 LLNN           | blocks-avx512/favx | 0.716 0.682 | 0.708 0.732 | pass
+Float32 trsm 512x16 LLNN           | blocks/fast | 1.025 1.069 | 0.875 0.923 | slower with one caller
+Float32 trsm 512x16 LLNN           | blocks-avx512/favx | 0.739 0.767 | 0.792 0.773 | pass
+Float32 trsm 512x32 LLNN           | blocks/fast | 1.017 0.998 | 1.012 1.006 | no gain of 2% with 8 callers
+Float32 trsm 512x32 LLNN           | blocks-avx512/favx | 1.085 1.001 | 0.996 0.958 | no gain of 2% with 8 callers
+Float32 trsm 512x64 LLNN           | blocks/fast | 1.108 0.908 | 1.004 1.010 | no gain of 2% with 8 callers
+Float32 trsm 512x64 LLNN           | blocks-avx512/favx | 1.066 0.980 | 0.979 0.979 | slower with one caller
+Float32 trsm 1000x16 LLNN          | blocks/fast | 1.092 1.062 | 1.115 1.153 | no gain of 2% with 8 callers
+Float32 trsm 1000x16 LLNN          | blocks-avx512/favx | 0.594 0.557 | 0.746 0.733 | pass
+Float32 trsm 1000x32 LLNN          | blocks/fast | 0.997 0.905 | 0.994 0.996 | no gain of 2% with 8 callers
+Float32 trsm 1000x32 LLNN          | blocks-avx512/favx | 0.995 0.897 | 1.002 0.987 | no gain of 2% with 8 callers
+Float32 trsm 1000x64 LLNN          | blocks/fast | 1.007 1.000 | 1.003 1.008 | no gain of 2% with 8 callers
+Float32 trsm 1000x64 LLNN          | blocks-avx512/favx | 0.998 0.920 | 1.001 1.017 | no gain of 2% with 8 callers
+Float32 trsm 449x449 LLNN          | blocks/fast | 0.692 0.757 | 0.712 0.701 | pass
+Float32 trsm 449x449 LLNN          | blocks-avx512/favx | 0.793 0.776 | 0.798 0.803 | pass
+Float32 trsm 449x449 LLTN          | blocks/fast | 0.910 0.875 | 0.827 0.828 | pass
+Float32 trsm 449x449 LLTN          | blocks-avx512/favx | 0.829 0.820 | 0.765 0.764 | pass
+Float32 trsm 449x449 LUNN          | blocks/fast | 0.733 0.727 | 0.748 0.742 | pass
+Float32 trsm 449x449 LUNN          | blocks-avx512/favx | 0.843 0.923 | 0.828 0.851 | pass
+Float32 trsm 449x449 LUTU          | blocks/fast | 0.819 0.818 | 0.760 0.762 | pass
+Float32 trsm 449x449 LUTU          | blocks-avx512/favx | 0.754 0.747 | 0.683 0.678 | pass
+Float32 trsm 449x32 LLNN           | blocks/fast | 0.832 0.830 | 0.834 0.857 | pass
+Float32 trsm 449x32 LLNN           | blocks-avx512/favx | 0.909 0.838 | 0.857 0.845 | pass
+Float32 trsm 449x32 LUTU           | blocks/fast | 0.576 0.553 | 0.563 0.552 | pass
+Float32 trsm 449x32 LUTU           | blocks-avx512/favx | 0.726 0.714 | 0.727 0.725 | pass
+Float32 trsm 449x112 LLNN          | blocks/fast | 0.840 0.729 | 0.783 0.786 | pass
+Float32 trsm 449x112 LLNN          | blocks-avx512/favx | 0.952 0.876 | 0.834 0.846 | pass
+Float32 trsm 449x112 LUTU          | blocks/fast | 0.728 0.733 | 0.738 0.728 | pass
+Float32 trsm 449x112 LUTU          | blocks-avx512/favx | 0.569 0.570 | 0.578 0.585 | pass
+Float32 trsm 449x224 LLNN          | blocks/fast | 0.747 0.684 | 0.698 0.678 | pass
+Float32 trsm 449x224 LLNN          | blocks-avx512/favx | 0.780 0.738 | 0.787 0.801 | pass
+Float32 trsm 449x224 LUTU          | blocks/fast | 0.767 0.768 | 0.742 0.760 | pass
+Float32 trsm 449x224 LUTU          | blocks-avx512/favx | 0.709 0.701 | 0.671 0.675 | pass
+Float32 trsm 464x464 LLNN          | blocks/fast | 0.759 0.749 | 0.759 0.770 | pass
+Float32 trsm 464x464 LLNN          | blocks-avx512/favx | 0.688 0.727 | 0.687 0.685 | pass
+Float32 trsm 464x464 LLTN          | blocks/fast | 0.766 0.768 | 0.750 0.758 | pass
+Float32 trsm 464x464 LLTN          | blocks-avx512/favx | 0.749 0.751 | 0.727 0.742 | pass
+Float32 trsm 464x464 LUNN          | blocks/fast | 0.759 0.755 | 0.748 0.757 | pass
+Float32 trsm 464x464 LUNN          | blocks-avx512/favx | 0.709 0.697 | 0.692 0.714 | pass
+Float32 trsm 464x464 LUTU          | blocks/fast | 0.791 0.743 | 0.747 0.749 | pass
+Float32 trsm 464x464 LUTU          | blocks-avx512/favx | 0.707 0.721 | 0.695 0.695 | pass
+Float32 trsm 464x32 LLNN           | blocks/fast | 0.912 0.837 | 0.831 0.809 | pass
+Float32 trsm 464x32 LLNN           | blocks-avx512/favx | 0.805 0.795 | 0.736 0.780 | pass
+Float32 trsm 464x32 LUTU           | blocks/fast | 0.572 0.576 | 0.588 0.583 | pass
+Float32 trsm 464x32 LUTU           | blocks-avx512/favx | 0.742 0.748 | 0.758 0.744 | pass
+Float32 trsm 464x116 LLNN          | blocks/fast | 0.821 0.768 | 0.830 0.784 | pass
+Float32 trsm 464x116 LLNN          | blocks-avx512/favx | 0.742 0.789 | 0.685 0.742 | pass
+Float32 trsm 464x116 LUTU          | blocks/fast | 0.689 0.713 | 0.718 0.705 | pass
+Float32 trsm 464x116 LUTU          | blocks-avx512/favx | 0.673 0.650 | 0.652 0.660 | pass
+Float32 trsm 464x232 LLNN          | blocks/fast | 0.839 0.827 | 0.759 0.759 | pass
+Float32 trsm 464x232 LLNN          | blocks-avx512/favx | 0.721 0.648 | 0.701 0.712 | pass
+Float32 trsm 464x232 LUTU          | blocks/fast | 0.775 0.728 | 0.726 0.727 | pass
+Float32 trsm 464x232 LUTU          | blocks-avx512/favx | 0.674 0.671 | 0.685 0.679 | pass
+Float32 trsm 480x480 LLNN          | blocks/fast | 0.824 0.822 | 0.752 0.761 | pass
+Float32 trsm 480x480 LLNN          | blocks-avx512/favx | 0.717 0.668 | 0.666 0.670 | pass
+Float32 trsm 480x480 LLTN          | blocks/fast | 0.776 0.772 | 0.752 0.759 | pass
+Float32 trsm 480x480 LLTN          | blocks-avx512/favx | 0.741 0.735 | 0.720 0.718 | pass
+Float32 trsm 480x480 LUNN          | blocks/fast | 0.841 0.756 | 0.757 0.716 | pass
+Float32 trsm 480x480 LUNN          | blocks-avx512/favx | 0.706 0.698 | 0.706 0.657 | pass
+Float32 trsm 480x480 LUTU          | blocks/fast | 0.759 0.764 | 0.749 0.742 | pass
+Float32 trsm 480x480 LUTU          | blocks-avx512/favx | 0.711 0.690 | 0.696 0.694 | pass
+Float32 trsm 480x32 LUTU           | blocks/fast | 0.591 0.584 | 0.586 0.569 | pass
+Float32 trsm 480x32 LUTU           | blocks-avx512/favx | 0.756 0.720 | 0.729 0.734 | pass
+Float32 trsm 480x120 LLNN          | blocks/fast | 0.795 0.747 | 0.783 0.795 | pass
+Float32 trsm 480x120 LLNN          | blocks-avx512/favx | 0.705 0.672 | 0.728 0.715 | pass
+Float32 trsm 480x120 LUTU          | blocks/fast | 0.706 0.707 | 0.707 0.705 | pass
+Float32 trsm 480x120 LUTU          | blocks-avx512/favx | 0.666 0.662 | 0.663 0.658 | pass
+Float32 trsm 480x240 LLNN          | blocks/fast | 0.746 0.812 | 0.745 0.749 | pass
+Float32 trsm 480x240 LLNN          | blocks-avx512/favx | 0.677 0.632 | 0.658 0.673 | pass
+Float32 trsm 480x240 LUTU          | blocks/fast | 0.766 0.724 | 0.725 0.729 | pass
+Float32 trsm 480x240 LUTU          | blocks-avx512/favx | 0.686 0.666 | 0.673 0.673 | pass
+Float32 trsm 500x500 LLNN          | blocks/fast | 0.699 0.706 | 0.700 0.660 | pass
+Float32 trsm 500x500 LLNN          | blocks-avx512/favx | 0.729 0.665 | 0.729 0.720 | pass
+Float32 trsm 500x500 LLTN          | blocks/fast | 0.870 0.873 | 0.812 0.808 | pass
+Float32 trsm 500x500 LLTN          | blocks-avx512/favx | 0.834 0.837 | 0.778 0.783 | pass
+Float32 trsm 500x500 LUNN          | blocks/fast | 0.714 0.718 | 0.722 0.605 | pass
+Float32 trsm 500x500 LUNN          | blocks-avx512/favx | 0.878 0.708 | 0.737 0.768 | pass
+Float32 trsm 500x500 LUTU          | blocks/fast | 0.865 0.840 | 0.793 0.787 | pass
+Float32 trsm 500x500 LUTU          | blocks-avx512/favx | 0.793 0.781 | 0.744 0.752 | pass
+Float32 trsm 500x32 LLNN           | blocks/fast | 0.842 0.715 | 0.842 0.779 | pass
+Float32 trsm 500x32 LLNN           | blocks-avx512/favx | 0.819 0.727 | 0.789 0.793 | pass
+Float32 trsm 500x32 LUTU           | blocks/fast | 0.575 0.558 | 0.568 0.571 | pass
+Float32 trsm 500x32 LUTU           | blocks-avx512/favx | 0.749 0.747 | 0.750 0.742 | pass
+Float32 trsm 500x125 LLNN          | blocks/fast | 0.708 0.764 | 0.718 0.683 | pass
+Float32 trsm 500x125 LLNN          | blocks-avx512/favx | 0.726 0.734 | 0.730 0.706 | pass
+Float32 trsm 500x125 LUTU          | blocks/fast | 0.753 0.753 | 0.749 0.739 | pass
+Float32 trsm 500x125 LUTU          | blocks-avx512/favx | 0.740 0.740 | 0.725 0.712 | pass
+Float32 trsm 500x250 LLNN          | blocks/fast | 0.698 0.765 | 0.649 0.701 | pass
+Float32 trsm 500x250 LLNN          | blocks-avx512/favx | 0.702 0.646 | 0.694 0.678 | pass
+Float32 trsm 500x250 LUTU          | blocks/fast | 0.808 0.782 | 0.762 0.765 | pass
+Float32 trsm 500x250 LUTU          | blocks-avx512/favx | 0.752 0.757 | 0.713 0.711 | pass
+Float32 trsm 512x512 LLNN          | blocks/fast | 0.803 0.832 | 0.759 0.750 | pass
+Float32 trsm 512x512 LLNN          | blocks-avx512/favx | 0.772 0.763 | 0.681 0.688 | pass
+Float32 trsm 512x512 LLTN          | blocks/fast | 0.791 0.791 | 0.768 0.778 | pass
+Float32 trsm 512x512 LLTN          | blocks-avx512/favx | 0.749 0.753 | 0.716 0.721 | pass
+Float32 trsm 512x512 LUNN          | blocks/fast | 0.827 0.816 | 0.784 0.779 | pass
+Float32 trsm 512x512 LUNN          | blocks-avx512/favx | 0.764 0.713 | 0.699 0.699 | pass
+Float32 trsm 512x512 LUTU          | blocks/fast | 0.782 0.781 | 0.763 0.758 | pass
+Float32 trsm 512x512 LUTU          | blocks-avx512/favx | 0.761 0.765 | 0.736 0.725 | pass
+Float32 trsm 512x256 LLNN          | blocks/fast | 0.744 0.729 | 0.717 0.718 | pass
+Float32 trsm 512x256 LLNN          | blocks-avx512/favx | 0.670 0.710 | 0.626 0.623 | pass
+Float32 trsm 512x256 LUTU          | blocks/fast | 0.748 0.744 | 0.722 0.740 | pass
+Float32 trsm 512x256 LUTU          | blocks-avx512/favx | 0.699 0.678 | 0.677 0.683 | pass
+Float32 trsm 576x576 LLNN          | blocks/fast | 0.789 0.800 | 0.727 0.731 | pass
+Float32 trsm 576x576 LLNN          | blocks-avx512/favx | 0.764 0.717 | 0.703 0.693 | pass
+Float32 trsm 576x576 LLTN          | blocks/fast | 0.792 0.816 | 0.761 0.764 | pass
+Float32 trsm 576x576 LLTN          | blocks-avx512/favx | 0.763 0.761 | 0.739 0.729 | pass
+Float32 trsm 576x576 LUNN          | blocks/fast | 0.804 0.817 | 0.763 0.755 | pass
+Float32 trsm 576x576 LUNN          | blocks-avx512/favx | 0.775 0.723 | 0.724 0.702 | pass
+Float32 trsm 576x576 LUTU          | blocks/fast | 0.781 0.783 | 0.746 0.746 | pass
+Float32 trsm 576x576 LUTU          | blocks-avx512/favx | 0.762 0.764 | 0.737 0.705 | pass
+Float32 trsm 576x288 LLNN          | blocks/fast | 0.758 0.739 | 0.727 0.727 | pass
+Float32 trsm 576x288 LLNN          | blocks-avx512/favx | 0.697 0.653 | 0.680 0.670 | pass
+Float32 trsm 576x288 LUTU          | blocks/fast | 0.749 0.757 | 0.745 0.748 | pass
+Float32 trsm 576x288 LUTU          | blocks-avx512/favx | 0.703 0.710 | 0.698 0.697 | pass
+Float32 trsm 640x640 LLNN          | blocks/fast | 0.821 0.820 | 0.744 0.751 | pass
+Float32 trsm 640x640 LLNN          | blocks-avx512/favx | 0.791 0.825 | 0.719 0.719 | pass
+Float32 trsm 640x640 LLTN          | blocks/fast | 0.814 0.835 | 0.764 0.775 | pass
+Float32 trsm 640x640 LLTN          | blocks-avx512/favx | 0.797 0.771 | 0.772 0.761 | pass
+Float32 trsm 640x640 LUNN          | blocks/fast | 0.838 0.858 | 0.791 0.781 | pass
+Float32 trsm 640x640 LUNN          | blocks-avx512/favx | 0.809 0.777 | 0.745 0.746 | pass
+Float32 trsm 640x640 LUTU          | blocks/fast | 0.816 0.817 | 0.775 0.765 | pass
+Float32 trsm 640x640 LUTU          | blocks-avx512/favx | 0.807 0.808 | 0.747 0.754 | pass
+Float32 trsm 640x320 LLNN          | blocks/fast | 0.787 0.786 | 0.751 0.750 | pass
+Float32 trsm 640x320 LLNN          | blocks-avx512/favx | 0.726 0.677 | 0.708 0.701 | pass
+Float32 trsm 640x320 LUTU          | blocks/fast | 0.792 0.792 | 0.784 0.789 | pass
+Float32 trsm 640x320 LUTU          | blocks-avx512/favx | 0.743 0.732 | 0.750 0.742 | pass
+Float32 trsm 704x704 LLNN          | blocks/fast | 0.839 0.836 | 0.793 0.782 | pass
+Float32 trsm 704x704 LLNN          | blocks-avx512/favx | 0.790 0.821 | 0.745 0.759 | pass
+Float32 trsm 704x704 LLTN          | blocks/fast | 0.843 0.860 | 0.808 0.802 | pass
+Float32 trsm 704x704 LLTN          | blocks-avx512/favx | 0.814 0.840 | 0.809 0.811 | pass
+Float32 trsm 704x704 LUNN          | blocks/fast | 0.861 0.884 | 0.807 0.810 | pass
+Float32 trsm 704x704 LUNN          | blocks-avx512/favx | 0.819 0.801 | 0.772 0.760 | pass
+Float32 trsm 704x704 LUTU          | blocks/fast | 0.832 0.846 | 0.799 0.798 | pass
+Float32 trsm 704x704 LUTU          | blocks-avx512/favx | 0.831 0.827 | 0.800 0.803 | pass
+Float32 trsm 704x352 LLNN          | blocks/fast | 0.839 0.843 | 0.772 0.781 | pass
+Float32 trsm 704x352 LLNN          | blocks-avx512/favx | 0.761 0.708 | 0.734 0.727 | pass
+Float32 trsm 704x352 LUTU          | blocks/fast | 0.849 0.829 | 0.806 0.802 | pass
+Float32 trsm 704x352 LUTU          | blocks-avx512/favx | 0.787 0.790 | 0.782 0.768 | pass
+Float32 trsm 768x768 LLNN          | blocks/fast | 0.856 0.908 | 0.836 0.845 | pass
+Float32 trsm 768x768 LLNN          | blocks-avx512/favx | 0.853 0.888 | 0.825 0.820 | pass
+Float32 trsm 768x768 LLTN          | blocks/fast | 0.879 0.867 | 0.846 0.842 | pass
+Float32 trsm 768x768 LLTN          | blocks-avx512/favx | 0.835 0.803 | 0.829 0.833 | pass
+Float32 trsm 768x768 LUNN          | blocks/fast | 0.879 0.889 | 0.846 0.857 | pass
+Float32 trsm 768x768 LUNN          | blocks-avx512/favx | 0.873 0.859 | 0.836 0.822 | pass
+Float32 trsm 768x768 LUTU          | blocks/fast | 0.850 0.852 | 0.856 0.847 | pass
+Float32 trsm 768x768 LUTU          | blocks-avx512/favx | 0.884 0.820 | 0.848 0.868 | pass
+Float32 trsm 768x384 LLNN          | blocks/fast | 0.835 0.854 | 0.782 0.785 | pass
+Float32 trsm 768x384 LLNN          | blocks-avx512/favx | 0.804 0.816 | 0.748 0.735 | pass
+Float32 trsm 768x384 LUTU          | blocks/fast | 0.862 0.833 | 0.808 0.821 | pass
+Float32 trsm 768x384 LUTU          | blocks-avx512/favx | 0.810 0.810 | 0.780 0.784 | pass
+Float32 trsm 896x896 LLNN          | blocks/fast | 0.906 0.871 | 0.899 0.895 | pass
+Float32 trsm 896x896 LLNN          | blocks-avx512/favx | 0.871 0.878 | 0.931 0.924 | pass
+Float32 trsm 896x896 LLTN          | blocks/fast | 0.875 0.894 | 0.905 0.895 | pass
+Float32 trsm 896x896 LLTN          | blocks-avx512/favx | 0.856 0.886 | 0.903 0.914 | pass
+Float32 trsm 896x896 LUNN          | blocks/fast | 0.911 0.895 | 0.910 0.904 | pass
+Float32 trsm 896x896 LUNN          | blocks-avx512/favx | 0.874 0.846 | 0.931 0.914 | pass
+Float32 trsm 896x896 LUTU          | blocks/fast | 0.868 0.872 | 0.911 0.901 | pass
+Float32 trsm 896x896 LUTU          | blocks-avx512/favx | 0.862 0.849 | 0.935 0.916 | pass
+Float32 trsm 896x448 LLNN          | blocks/fast | 0.862 0.895 | 0.824 0.825 | pass
+Float32 trsm 896x448 LLNN          | blocks-avx512/favx | 0.836 0.883 | 0.808 0.805 | pass
+Float32 trsm 896x448 LUTU          | blocks/fast | 0.856 0.860 | 0.840 0.840 | pass
+Float32 trsm 896x448 LUTU          | blocks-avx512/favx | 0.853 0.847 | 0.820 0.811 | pass
+Float32 trsm 960x960 LLNN          | blocks/fast | 0.879 0.872 | 0.938 0.933 | pass
+Float32 trsm 960x960 LLNN          | blocks-avx512/favx | 0.895 0.899 | 0.959 0.976 | pass
+Float32 trsm 960x960 LLTN          | blocks/fast | 0.884 0.910 | 0.918 0.919 | pass
+Float32 trsm 960x960 LLTN          | blocks-avx512/favx | 0.877 0.861 | 0.957 0.953 | pass
+Float32 trsm 960x960 LUNN          | blocks/fast | 0.886 0.882 | 0.929 0.944 | pass
+Float32 trsm 960x960 LUNN          | blocks-avx512/favx | 0.874 0.933 | 0.972 0.964 | pass
+Float32 trsm 960x960 LUTU          | blocks/fast | 0.883 0.919 | 0.973 0.938 | pass
+Float32 trsm 960x960 LUTU          | blocks-avx512/favx | 0.881 0.878 | 1.005 0.987 | no gain of 2% with 8 callers
+Float32 trsm 960x480 LLNN          | blocks/fast | 0.870 0.900 | 0.835 0.836 | pass
+Float32 trsm 960x480 LLNN          | blocks-avx512/favx | 0.838 0.904 | 0.828 0.815 | pass
+Float32 trsm 960x480 LUTU          | blocks/fast | 0.872 0.905 | 0.859 0.864 | pass
+Float32 trsm 960x480 LUTU          | blocks-avx512/favx | 0.859 0.898 | 0.860 0.847 | pass
+Float32 trsm 1000x1000 LLNN        | blocks/fast | 0.917 0.931 | 0.965 0.955 | pass
+Float32 trsm 1000x1000 LLNN        | blocks-avx512/favx | 0.935 0.951 | 1.030 1.037 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 LLTN        | blocks/fast | 0.915 0.922 | 0.949 0.935 | pass
+Float32 trsm 1000x1000 LLTN        | blocks-avx512/favx | 0.930 0.961 | 1.044 1.015 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 LUNN        | blocks/fast | 0.928 0.933 | 0.958 0.947 | pass
+Float32 trsm 1000x1000 LUNN        | blocks-avx512/favx | 0.951 0.998 | 1.052 1.048 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 LUTU        | blocks/fast | 0.916 0.936 | 0.981 0.984 | no gain of 2% with 8 callers
+Float32 trsm 1000x1000 LUTU        | blocks-avx512/favx | 0.914 0.891 | 1.052 1.033 | no gain of 2% with 8 callers
+Float32 trsm 1000x500 LLNN         | blocks/fast | 0.903 0.919 | 0.877 0.872 | pass
+Float32 trsm 1000x500 LLNN         | blocks-avx512/favx | 1.041 0.913 | 0.924 0.913 | slower with one caller
+Float32 trsm 1000x500 LUTU         | blocks/fast | 0.904 0.922 | 0.911 0.906 | pass
+Float32 trsm 1000x500 LUTU         | blocks-avx512/favx | 0.894 0.909 | 0.906 0.896 | pass
+Float32 trsm 1024x1024 LLNN        | blocks/fast | 0.936 0.952 | 1.035 1.062 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LLNN        | blocks-avx512/favx | 0.968 0.944 | 1.139 1.161 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LLTN        | blocks/fast | 0.901 0.940 | 1.059 1.019 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LLTN        | blocks-avx512/favx | 0.877 0.874 | 1.094 1.133 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LUNN        | blocks/fast | 0.935 0.941 | 1.096 1.043 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LUNN        | blocks-avx512/favx | 0.949 0.979 | 1.187 1.113 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LUTU        | blocks/fast | 0.953 0.929 | 1.052 1.091 | no gain of 2% with 8 callers
+Float32 trsm 1024x1024 LUTU        | blocks-avx512/favx | 0.946 0.888 | 1.112 1.129 | no gain of 2% with 8 callers
+Float32 trsm 1024x512 LLNN         | blocks/fast | 0.928 0.953 | 0.895 0.892 | pass
+Float32 trsm 1024x512 LLNN         | blocks-avx512/favx | 0.943 0.892 | 0.908 0.891 | pass
+Float32 trsm 1024x512 LUTU         | blocks/fast | 0.903 0.934 | 0.933 0.934 | pass
+Float32 trsm 1024x512 LUTU         | blocks-avx512/favx | 0.895 0.913 | 0.896 0.906 | pass
+Float64 trsm 448x448 RLNN          | favx-kc128/favx | 1.074 1.064 | 0.897 0.903 | slower with one caller
+Float64 trsm 448x448 RUNN          | favx-kc128/favx | 0.974 0.951 | 0.873 0.846 | pass
+Float64 trsm 480x480 RLNN          | favx-kc128/favx | 0.997 1.018 | 0.721 0.890 | pass
+Float64 trsm 480x480 RUNN          | favx-kc128/favx | 0.972 0.979 | 0.886 0.883 | pass
+Float64 trsm 500x500 RLNN          | favx-kc128/favx | 0.942 0.988 | 0.871 0.902 | pass
+Float64 trsm 500x500 RUNN          | favx-kc128/favx | 1.009 0.983 | 0.893 0.890 | pass
+Float64 trsm 512x512 RLNN          | favx-kc128/favx | 0.921 0.900 | 0.832 0.831 | pass
+Float64 trsm 512x512 RUNN          | favx-kc128/favx | 0.945 0.965 | 0.839 0.824 | pass
+Float64 trsm 768x768 RLNN          | favx-kc128/favx | 0.935 1.032 | 0.982 0.973 | no gain of 2% with 8 callers
+Float64 trsm 768x768 RUNN          | favx-kc128/favx | 0.996 0.978 | 0.984 0.989 | no gain of 2% with 8 callers
+Float64 trsm 960x960 RLNN          | favx-kc128/favx | 0.992 1.027 | 1.077 1.071 | no gain of 2% with 8 callers
+Float64 trsm 960x960 RUNN          | favx-kc128/favx | 1.067 1.035 | 1.043 1.049 | no gain of 2% with 8 callers
+Float64 trsm 1000x1000 RLNN        | favx-kc128/favx | 1.038 1.079 | 1.056 1.067 | no gain of 2% with 8 callers
+Float64 trsm 1000x1000 RUNN        | favx-kc128/favx | 1.033 1.002 | 1.059 1.049 | no gain of 2% with 8 callers
+Float64 trsm 1024x1024 RLNN        | favx-kc128/favx | 0.988 1.007 | 1.023 1.021 | no gain of 2% with 8 callers
+Float64 trsm 1024x1024 RUNN        | favx-kc128/favx | 0.986 1.024 | 1.026 1.038 | no gain of 2% with 8 callers
+Float64 trsm 480x512 RLTN          | favx-kc128/favx | 1.100 1.116 | 1.168 1.157 | no gain of 2% with 8 callers
+Float64 trsm 480x512 RLNN          | favx-kc128/favx | 0.946 0.951 | 0.844 0.826 | pass
+Float64 trsm 512x480 RLTN          | favx-kc128/favx | 0.895 0.879 | 0.823 0.818 | pass
+Float64 trsm 512x480 RLNN          | favx-kc128/favx | 0.970 0.929 | 0.898 0.895 | pass
+Float64 trsm 64x512 RLTN           | favx-kc128/favx | 1.125 0.918 | 1.002 0.995 | no gain of 2% with 8 callers
+Float64 trsm 64x512 RLNN           | favx-kc128/favx | 0.991 1.004 | 1.014 0.928 | no gain of 2% with 8 callers
+Float64 trsm 128x1000 RLTN         | favx-kc128/favx | 1.125 1.011 | 1.197 1.208 | no gain of 2% with 8 callers
+Float64 trsm 128x1000 RLNN         | favx-kc128/favx | 1.040 1.095 | 1.039 1.017 | no gain of 2% with 8 callers
+Float64 trsm 448x8 LLNN            | blocks/fast | 0.940 0.861 | 0.929 0.889 | pass
+Float64 trsm 448x8 LLNN            | blocks-avx512/favx | 0.999 0.752 | 0.943 0.929 | pass
+Float64 trsm 448x8 LLTN            | blocks/fast | 1.052 0.998 | 1.030 1.012 | no gain of 2% with 8 callers
+Float64 trsm 448x8 LLTN            | blocks-avx512/favx | 1.292 1.325 | 1.255 1.214 | no gain of 2% with 8 callers
+Float64 trsm 448x8 LUNN            | blocks/fast | 1.171 1.016 | 0.954 0.622 | slower with one caller
+Float64 trsm 448x8 LUNN            | blocks-avx512/favx | 0.868 0.926 | 0.942 0.910 | pass
+Float64 trsm 448x8 LUTU            | blocks/fast | 0.981 0.970 | 0.945 0.932 | pass
+Float64 trsm 448x8 LUTU            | blocks-avx512/favx | 1.354 1.205 | 1.251 1.244 | no gain of 2% with 8 callers
+Float64 trsm 448x12 LLNN           | blocks/fast | 0.995 0.887 | 0.888 0.969 | pass
+Float64 trsm 448x12 LLNN           | blocks-avx512/favx | 0.814 0.723 | 0.805 0.779 | pass
+Float64 trsm 448x12 LLTN           | blocks/fast | 1.017 0.935 | 1.033 1.013 | no gain of 2% with 8 callers
+Float64 trsm 448x12 LLTN           | blocks-avx512/favx | 0.952 0.934 | 0.986 0.741 | no gain of 2% with 8 callers
+Float64 trsm 448x12 LUNN           | blocks/fast | 1.040 0.753 | 0.954 0.948 | slower with one caller
+Float64 trsm 448x12 LUNN           | blocks-avx512/favx | 0.833 0.693 | 0.825 0.823 | pass
+Float64 trsm 448x12 LUTU           | blocks/fast | 1.042 0.843 | 1.013 0.989 | no gain of 2% with 8 callers
+Float64 trsm 448x12 LUTU           | blocks-avx512/favx | 0.951 0.962 | 0.953 0.968 | pass
+Float64 trsm 448x16 LLNN           | blocks/fast | 0.891 0.793 | 0.835 0.855 | pass
+Float64 trsm 448x16 LLNN           | blocks-avx512/favx | 0.770 0.652 | 0.764 0.768 | pass
+Float64 trsm 448x16 LLTN           | blocks/fast | 1.038 0.993 | 0.976 0.950 | slower with one caller
+Float64 trsm 448x16 LLTN           | blocks-avx512/favx | 0.947 0.895 | 0.942 0.941 | pass
+Float64 trsm 448x16 LUNN           | blocks/fast | 1.027 0.860 | 0.890 0.875 | pass
+Float64 trsm 448x16 LUNN           | blocks-avx512/favx | 0.875 0.759 | 0.782 0.768 | pass
+Float64 trsm 448x16 LUTU           | blocks/fast | 0.896 0.929 | 0.955 0.909 | pass
+Float64 trsm 448x16 LUTU           | blocks-avx512/favx | 0.967 0.975 | 0.775 0.960 | pass
+Float64 trsm 448x24 LLNN           | blocks/fast | 0.918 0.808 | 0.806 0.805 | pass
+Float64 trsm 448x24 LLNN           | blocks-avx512/favx | 0.696 0.568 | 0.664 0.623 | pass
+Float64 trsm 448x24 LLTN           | blocks/fast | 0.795 0.784 | 0.819 0.818 | pass
+Float64 trsm 448x24 LLTN           | blocks-avx512/favx | 0.742 0.734 | 0.763 0.753 | pass
+Float64 trsm 448x24 LUNN           | blocks/fast | 0.933 0.817 | 0.847 0.911 | pass
+Float64 trsm 448x24 LUNN           | blocks-avx512/favx | 0.673 0.578 | 0.661 0.657 | pass
+Float64 trsm 448x24 LUTU           | blocks/fast | 0.824 0.828 | 0.800 0.746 | pass
+Float64 trsm 448x24 LUTU           | blocks-avx512/favx | 0.750 0.766 | 0.773 0.778 | pass
+Float64 trsm 448x31 LLNN           | blocks/fast | 0.787 0.690 | 0.749 0.745 | pass
+Float64 trsm 448x31 LLNN           | blocks-avx512/favx | 0.677 0.678 | 0.516 0.517 | pass
+Float64 trsm 448x31 LLTN           | blocks/fast | 0.770 0.772 | 0.778 0.713 | pass
+Float64 trsm 448x31 LLTN           | blocks-avx512/favx | 0.813 0.810 | 0.821 0.843 | pass
+Float64 trsm 448x31 LUNN           | blocks/fast | 0.907 0.754 | 0.782 0.760 | pass
+Float64 trsm 448x31 LUNN           | blocks-avx512/favx | 0.691 0.623 | 0.540 0.548 | pass
+Float64 trsm 448x31 LUTU           | blocks/fast | 0.795 0.805 | 0.768 0.744 | pass
+Float64 trsm 448x31 LUTU           | blocks-avx512/favx | 0.794 0.835 | 0.835 0.841 | pass
+Float64 trsm 448x32 LLNN           | blocks/fast | 0.998 1.059 | 1.001 1.015 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LLNN           | blocks-avx512/favx | 1.022 1.069 | 0.991 0.986 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LLTN           | blocks/fast | 1.009 1.002 | 1.010 1.008 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LLTN           | blocks-avx512/favx | 0.983 0.986 | 1.021 1.002 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LUNN           | blocks/fast | 1.146 0.977 | 1.008 0.987 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LUNN           | blocks-avx512/favx | 1.091 1.000 | 0.998 1.013 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LUTU           | blocks/fast | 1.015 1.007 | 0.999 0.999 | no gain of 2% with 8 callers
+Float64 trsm 448x32 LUTU           | blocks-avx512/favx | 1.022 1.018 | 0.991 1.000 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LLNN           | blocks/fast | 0.975 0.976 | 1.003 1.005 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LLNN           | blocks-avx512/favx | 0.975 0.996 | 1.003 0.984 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LLTN           | blocks/fast | 0.995 1.001 | 1.004 1.019 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LLTN           | blocks-avx512/favx | 1.003 1.012 | 0.991 0.990 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LUNN           | blocks/fast | 1.006 0.960 | 1.001 1.013 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LUNN           | blocks-avx512/favx | 1.006 0.907 | 1.008 1.001 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LUTU           | blocks/fast | 0.998 0.995 | 1.002 1.012 | no gain of 2% with 8 callers
+Float64 trsm 448x64 LUTU           | blocks-avx512/favx | 1.000 0.990 | 1.005 0.996 | no gain of 2% with 8 callers
+Float64 trsm 480x8 LLNN            | blocks/fast | 0.827 0.846 | 0.862 0.833 | pass
+Float64 trsm 480x8 LLNN            | blocks-avx512/favx | 0.863 0.711 | 0.890 0.894 | pass
+Float64 trsm 480x8 LLTN            | blocks/fast | 1.080 0.995 | 0.965 0.911 | slower with one caller
+Float64 trsm 480x8 LLTN            | blocks-avx512/favx | 1.355 1.213 | 1.221 1.173 | no gain of 2% with 8 callers
+Float64 trsm 480x8 LUNN            | blocks/fast | 1.000 0.858 | 0.949 0.933 | pass
+Float64 trsm 480x8 LUNN            | blocks-avx512/favx | 0.804 0.763 | 0.914 0.904 | pass
+Float64 trsm 480x8 LUTU            | blocks/fast | 1.031 1.026 | 0.817 0.814 | pass
+Float64 trsm 480x8 LUTU            | blocks-avx512/favx | 1.252 1.290 | 1.217 1.208 | no gain of 2% with 8 callers
+Float64 trsm 480x12 LLNN           | blocks/fast | 0.817 0.809 | 0.909 0.852 | pass
+Float64 trsm 480x12 LLNN           | blocks-avx512/favx | 0.747 0.596 | 0.742 0.705 | pass
+Float64 trsm 480x12 LLTN           | blocks/fast | 1.071 0.979 | 0.951 0.920 | slower with one caller
+Float64 trsm 480x12 LLTN           | blocks-avx512/favx | 0.974 0.943 | 1.010 1.002 | no gain of 2% with 8 callers
+Float64 trsm 480x12 LUNN           | blocks/fast | 0.900 0.882 | 0.927 0.903 | pass
+Float64 trsm 480x12 LUNN           | blocks-avx512/favx | 0.728 0.705 | 0.776 0.736 | pass
+Float64 trsm 480x12 LUTU           | blocks/fast | 0.978 0.981 | 0.847 0.863 | pass
+Float64 trsm 480x12 LUTU           | blocks-avx512/favx | 0.992 0.959 | 1.019 1.019 | no gain of 2% with 8 callers
+Float64 trsm 480x16 LLNN           | blocks/fast | 0.806 0.820 | 0.804 0.790 | pass
+Float64 trsm 480x16 LLNN           | blocks-avx512/favx | 0.729 0.668 | 0.718 0.721 | pass
+Float64 trsm 480x16 LLTN           | blocks/fast | 0.988 1.012 | 0.843 0.837 | pass
+Float64 trsm 480x16 LLTN           | blocks-avx512/favx | 0.990 0.951 | 0.984 0.994 | no gain of 2% with 8 callers
+Float64 trsm 480x16 LUNN           | blocks/fast | 0.874 0.766 | 0.844 0.817 | pass
+Float64 trsm 480x16 LUNN           | blocks-avx512/favx | 0.715 0.693 | 0.768 0.731 | pass
+Float64 trsm 480x16 LUTU           | blocks/fast | 0.957 0.866 | 0.822 0.792 | pass
+Float64 trsm 480x16 LUTU           | blocks-avx512/favx | 0.991 0.955 | 1.023 1.031 | no gain of 2% with 8 callers
+Float64 trsm 480x24 LLNN           | blocks/fast | 0.785 0.687 | 0.742 0.736 | pass
+Float64 trsm 480x24 LLNN           | blocks-avx512/favx | 0.578 0.599 | 0.609 0.600 | pass
+Float64 trsm 480x24 LLTN           | blocks/fast | 0.766 0.779 | 0.687 0.685 | pass
+Float64 trsm 480x24 LLTN           | blocks-avx512/favx | 0.750 0.771 | 0.745 0.747 | pass
+Float64 trsm 480x24 LUNN           | blocks/fast | 0.777 0.657 | 0.780 0.762 | pass
+Float64 trsm 480x24 LUNN           | blocks-avx512/favx | 0.599 0.613 | 0.611 0.608 | pass
+Float64 trsm 480x24 LUTU           | blocks/fast | 0.759 0.755 | 0.672 0.678 | pass
+Float64 trsm 480x24 LUTU           | blocks-avx512/favx | 0.748 0.745 | 0.752 0.767 | pass
+Float64 trsm 480x31 LLNN           | blocks/fast | 0.724 0.685 | 0.703 0.689 | pass
+Float64 trsm 480x31 LLNN           | blocks-avx512/favx | 0.681 0.686 | 0.518 0.519 | pass
+Float64 trsm 480x31 LLTN           | blocks/fast | 0.752 0.742 | 0.672 0.636 | pass
+Float64 trsm 480x31 LLTN           | blocks-avx512/favx | 0.803 0.811 | 0.848 0.829 | pass
+Float64 trsm 480x31 LUNN           | blocks/fast | 0.756 0.737 | 0.717 0.712 | pass
+Float64 trsm 480x31 LUNN           | blocks-avx512/favx | 0.705 0.713 | 0.539 0.540 | pass
+Float64 trsm 480x31 LUTU           | blocks/fast | 0.719 0.753 | 0.637 0.634 | pass
+Float64 trsm 480x31 LUTU           | blocks-avx512/favx | 0.832 0.801 | 0.849 0.856 | pass
+Float64 trsm 480x32 LLNN           | blocks/fast | 1.015 1.003 | 1.014 1.003 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LLNN           | blocks-avx512/favx | 1.008 0.990 | 1.013 0.985 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LLTN           | blocks/fast | 1.003 1.006 | 1.003 1.013 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LLTN           | blocks-avx512/favx | 1.013 1.002 | 1.004 0.996 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LUNN           | blocks/fast | 1.014 0.920 | 1.008 1.011 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LUNN           | blocks-avx512/favx | 1.003 0.927 | 1.274 1.009 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LUTU           | blocks/fast | 1.006 0.991 | 1.013 1.018 | no gain of 2% with 8 callers
+Float64 trsm 480x32 LUTU           | blocks-avx512/favx | 0.989 0.977 | 1.005 0.999 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LLNN           | blocks/fast | 1.003 1.022 | 1.001 0.999 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LLNN           | blocks-avx512/favx | 1.008 1.009 | 0.984 0.998 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LLTN           | blocks/fast | 0.999 0.997 | 0.997 1.006 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LLTN           | blocks-avx512/favx | 1.007 0.998 | 0.995 0.995 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LUNN           | blocks/fast | 1.007 1.019 | 1.016 1.010 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LUNN           | blocks-avx512/favx | 0.999 1.072 | 0.994 0.992 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LUTU           | blocks/fast | 1.012 1.002 | 1.003 1.001 | no gain of 2% with 8 callers
+Float64 trsm 480x64 LUTU           | blocks-avx512/favx | 0.999 1.002 | 1.015 1.014 | no gain of 2% with 8 callers
+Float64 trsm 500x8 LLNN            | blocks/fast | 1.032 0.863 | 0.874 0.840 | pass
+Float64 trsm 500x8 LLNN            | blocks-avx512/favx | 0.844 0.839 | 0.864 0.890 | pass
+Float64 trsm 500x8 LLTN            | blocks/fast | 0.966 0.949 | 0.723 0.729 | pass
+Float64 trsm 500x8 LLTN            | blocks-avx512/favx | 1.167 1.225 | 1.084 1.071 | no gain of 2% with 8 callers
+Float64 trsm 500x8 LUNN            | blocks/fast | 0.956 0.976 | 0.903 0.903 | pass
+Float64 trsm 500x8 LUNN            | blocks-avx512/favx | 0.857 0.857 | 0.931 0.920 | pass
+Float64 trsm 500x8 LUTU            | blocks/fast | 0.843 0.934 | 0.692 0.689 | pass
+Float64 trsm 500x8 LUTU            | blocks-avx512/favx | 1.245 1.332 | 1.114 1.166 | no gain of 2% with 8 callers
+Float64 trsm 500x12 LLNN           | blocks/fast | 0.963 0.793 | 0.877 0.874 | pass
+Float64 trsm 500x12 LLNN           | blocks-avx512/favx | 0.816 0.687 | 0.753 0.760 | pass
+Float64 trsm 500x12 LLTN           | blocks/fast | 0.912 0.895 | 0.758 0.765 | pass
+Float64 trsm 500x12 LLTN           | blocks-avx512/favx | 0.968 0.958 | 1.027 1.002 | no gain of 2% with 8 callers
+Float64 trsm 500x12 LUNN           | blocks/fast | 0.916 0.913 | 0.934 0.906 | pass
+Float64 trsm 500x12 LUNN           | blocks-avx512/favx | 0.748 0.694 | 0.797 0.800 | pass
+Float64 trsm 500x12 LUTU           | blocks/fast | 0.938 0.850 | 0.731 0.724 | pass
+Float64 trsm 500x12 LUTU           | blocks-avx512/favx | 1.105 1.002 | 1.071 1.070 | no gain of 2% with 8 callers
+Float64 trsm 500x16 LLNN           | blocks/fast | 0.944 0.831 | 0.800 0.807 | pass
+Float64 trsm 500x16 LLNN           | blocks-avx512/favx | 0.716 0.719 | 0.769 0.760 | pass
+Float64 trsm 500x16 LLTN           | blocks/fast | 0.895 0.833 | 0.688 0.668 | pass
+Float64 trsm 500x16 LLTN           | blocks-avx512/favx | 1.006 0.952 | 1.014 1.006 | no gain of 2% with 8 callers
+Float64 trsm 500x16 LUNN           | blocks/fast | 0.855 0.867 | 0.801 0.815 | pass
+Float64 trsm 500x16 LUNN           | blocks-avx512/favx | 0.738 0.738 | 0.782 0.777 | pass
+Float64 trsm 500x16 LUTU           | blocks/fast | 0.809 0.797 | 0.670 0.670 | pass
+Float64 trsm 500x16 LUTU           | blocks-avx512/favx | 1.046 1.034 | 1.118 0.916 | no gain of 2% with 8 callers
+Float64 trsm 500x24 LLNN           | blocks/fast | 0.648 0.647 | 0.657 0.651 | pass
+Float64 trsm 500x24 LLNN           | blocks-avx512/favx | 0.716 0.651 | 0.520 0.520 | pass
+Float64 trsm 500x24 LLTN           | blocks/fast | 0.697 0.671 | 0.566 0.585 | pass
+Float64 trsm 500x24 LLTN           | blocks-avx512/favx | 0.692 0.700 | 0.719 0.709 | pass
+Float64 trsm 500x24 LUNN           | blocks/fast | 0.671 0.658 | 0.692 0.689 | pass
+Float64 trsm 500x24 LUNN           | blocks-avx512/favx | 0.749 0.750 | 0.547 0.546 | pass
+Float64 trsm 500x24 LUTU           | blocks/fast | 0.683 0.669 | 0.592 0.601 | pass
+Float64 trsm 500x24 LUTU           | blocks-avx512/favx | 0.768 0.770 | 0.795 0.803 | pass
+Float64 trsm 500x31 LLNN           | blocks/fast | 0.628 0.630 | 0.627 0.616 | pass
+Float64 trsm 500x31 LLNN           | blocks-avx512/favx | 0.772 0.721 | 0.487 0.561 | pass
+Float64 trsm 500x31 LLTN           | blocks/fast | 0.635 0.632 | 0.532 0.537 | pass
+Float64 trsm 500x31 LLTN           | blocks-avx512/favx | 0.759 0.748 | 0.792 0.778 | pass
+Float64 trsm 500x31 LUNN           | blocks/fast | 0.660 0.634 | 0.650 0.651 | pass
+Float64 trsm 500x31 LUNN           | blocks-avx512/favx | 0.779 0.794 | 0.583 0.581 | pass
+Float64 trsm 500x31 LUTU           | blocks/fast | 0.645 0.689 | 0.541 0.540 | pass
+Float64 trsm 500x31 LUTU           | blocks-avx512/favx | 0.835 0.835 | 0.871 0.863 | pass
+Float64 trsm 500x32 LLNN           | blocks/fast | 1.032 1.007 | 0.994 1.016 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LLNN           | blocks-avx512/favx | 1.001 0.997 | 1.001 0.979 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LLTN           | blocks/fast | 1.009 1.001 | 1.001 1.009 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LLTN           | blocks-avx512/favx | 0.986 0.996 | 1.002 0.995 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LUNN           | blocks/fast | 1.010 1.021 | 1.007 1.003 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LUNN           | blocks-avx512/favx | 0.998 0.905 | 1.005 0.988 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LUTU           | blocks/fast | 1.000 0.998 | 1.014 0.983 | no gain of 2% with 8 callers
+Float64 trsm 500x32 LUTU           | blocks-avx512/favx | 0.998 0.966 | 1.001 0.998 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LLNN           | blocks/fast | 1.010 1.000 | 1.005 0.991 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LLNN           | blocks-avx512/favx | 0.991 1.001 | 1.001 1.003 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LLTN           | blocks/fast | 1.003 0.999 | 0.999 0.985 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LLTN           | blocks-avx512/favx | 1.010 0.998 | 0.986 0.998 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LUNN           | blocks/fast | 1.007 0.992 | 1.003 0.993 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LUNN           | blocks-avx512/favx | 0.988 0.939 | 1.011 0.982 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LUTU           | blocks/fast | 1.030 0.999 | 0.999 0.998 | no gain of 2% with 8 callers
+Float64 trsm 500x64 LUTU           | blocks-avx512/favx | 1.001 0.967 | 0.999 0.993 | no gain of 2% with 8 callers
+Float64 trsm 512x8 LLNN            | blocks/fast | 0.855 0.865 | 0.728 0.707 | pass
+Float64 trsm 512x8 LLNN            | blocks-avx512/favx | 0.804 0.812 | 0.895 0.894 | pass
+Float64 trsm 512x8 LLTN            | blocks/fast | 1.159 1.112 | 1.045 1.017 | no gain of 2% with 8 callers
+Float64 trsm 512x8 LLTN            | blocks-avx512/favx | 1.597 1.604 | 1.555 1.530 | no gain of 2% with 8 callers
+Float64 trsm 512x8 LUNN            | blocks/fast | 0.849 0.828 | 0.722 0.700 | pass
+Float64 trsm 512x8 LUNN            | blocks-avx512/favx | 0.801 0.720 | 0.888 0.984 | no gain of 2% with 8 callers
+Float64 trsm 512x8 LUTU            | blocks/fast | 1.164 1.165 | 1.064 1.044 | no gain of 2% with 8 callers
+Float64 trsm 512x8 LUTU            | blocks-avx512/favx | 1.592 1.704 | 1.559 1.507 | no gain of 2% with 8 callers
+Float64 trsm 512x12 LLNN           | blocks/fast | 0.828 0.825 | 0.762 0.801 | pass
+Float64 trsm 512x12 LLNN           | blocks-avx512/favx | 0.677 0.595 | 0.735 0.731 | pass
+Float64 trsm 512x12 LLTN           | blocks/fast | 1.211 1.285 | 1.106 1.153 | no gain of 2% with 8 callers
+Float64 trsm 512x12 LLTN           | blocks-avx512/favx | 0.946 0.990 | 0.996 1.017 | no gain of 2% with 8 callers
+Float64 trsm 512x12 LUNN           | blocks/fast | 0.985 0.872 | 0.797 0.799 | pass
+Float64 trsm 512x12 LUNN           | blocks-avx512/favx | 0.696 0.662 | 0.756 0.772 | pass
+Float64 trsm 512x12 LUTU           | blocks/fast | 1.178 1.289 | 1.120 1.114 | no gain of 2% with 8 callers
+Float64 trsm 512x12 LUTU           | blocks-avx512/favx | 1.064 0.996 | 1.024 0.934 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LLNN           | blocks/fast | 1.084 1.070 | 1.076 1.067 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LLNN           | blocks-avx512/favx | 0.656 0.648 | 0.688 0.688 | pass
+Float64 trsm 512x16 LLTN           | blocks/fast | 1.207 1.213 | 1.082 1.119 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LLTN           | blocks-avx512/favx | 0.923 0.952 | 0.922 1.009 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LUNN           | blocks/fast | 1.081 1.054 | 1.030 1.055 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LUNN           | blocks-avx512/favx | 0.649 0.590 | 0.697 0.714 | pass
+Float64 trsm 512x16 LUTU           | blocks/fast | 1.201 1.213 | 1.123 1.051 | no gain of 2% with 8 callers
+Float64 trsm 512x16 LUTU           | blocks-avx512/favx | 1.002 1.001 | 1.027 1.029 | no gain of 2% with 8 callers
+Float64 trsm 512x24 LLNN           | blocks/fast | 1.042 1.060 | 1.050 1.048 | no gain of 2% with 8 callers
+Float64 trsm 512x24 LLNN           | blocks-avx512/favx | 0.701 0.710 | 0.547 0.541 | pass
+Float64 trsm 512x24 LLTN           | blocks/fast | 0.705 0.693 | 0.590 0.594 | pass
+Float64 trsm 512x24 LLTN           | blocks-avx512/favx | 0.762 0.728 | 0.746 0.723 | pass
+Float64 trsm 512x24 LUNN           | blocks/fast | 1.075 1.049 | 1.073 1.006 | no gain of 2% with 8 callers
+Float64 trsm 512x24 LUNN           | blocks-avx512/favx | 0.761 0.736 | 0.555 0.559 | pass
+Float64 trsm 512x24 LUTU           | blocks/fast | 0.708 0.677 | 0.579 0.557 | pass
+Float64 trsm 512x24 LUTU           | blocks-avx512/favx | 0.730 0.744 | 0.738 0.689 | pass
+Float64 trsm 512x31 LLNN           | blocks/fast | 0.993 0.990 | 1.045 1.000 | no gain of 2% with 8 callers
+Float64 trsm 512x31 LLNN           | blocks-avx512/favx | 0.740 0.752 | 0.569 0.811 | pass
+Float64 trsm 512x31 LLTN           | blocks/fast | 0.651 0.661 | 0.581 0.589 | pass
+Float64 trsm 512x31 LLTN           | blocks-avx512/favx | 0.764 0.800 | 0.793 0.792 | pass
+Float64 trsm 512x31 LUNN           | blocks/fast | 0.971 1.019 | 1.021 1.082 | no gain of 2% with 8 callers
+Float64 trsm 512x31 LUNN           | blocks-avx512/favx | 0.754 0.765 | 0.583 0.592 | pass
+Float64 trsm 512x31 LUTU           | blocks/fast | 0.689 0.693 | 0.637 0.619 | pass
+Float64 trsm 512x31 LUTU           | blocks-avx512/favx | 0.795 0.796 | 0.786 0.797 | pass
+Float64 trsm 512x32 LLNN           | blocks/fast | 0.990 0.996 | 0.996 0.995 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LLNN           | blocks-avx512/favx | 0.981 0.932 | 1.009 1.036 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LLTN           | blocks/fast | 1.003 1.003 | 1.006 0.999 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LLTN           | blocks-avx512/favx | 0.992 1.022 | 0.983 1.014 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LUNN           | blocks/fast | 0.999 0.940 | 1.019 1.021 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LUNN           | blocks-avx512/favx | 0.997 0.917 | 1.003 0.998 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LUTU           | blocks/fast | 0.993 0.989 | 0.997 0.992 | no gain of 2% with 8 callers
+Float64 trsm 512x32 LUTU           | blocks-avx512/favx | 1.008 0.966 | 0.999 0.993 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LLNN           | blocks/fast | 1.000 0.991 | 1.004 0.998 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LLNN           | blocks-avx512/favx | 1.001 0.997 | 1.020 0.983 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LLTN           | blocks/fast | 1.012 0.987 | 0.990 1.005 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LLTN           | blocks-avx512/favx | 1.001 1.011 | 1.016 1.004 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LUNN           | blocks/fast | 1.010 1.009 | 1.003 1.009 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LUNN           | blocks-avx512/favx | 1.009 1.000 | 1.021 1.011 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LUTU           | blocks/fast | 1.007 1.008 | 1.005 0.992 | no gain of 2% with 8 callers
+Float64 trsm 512x64 LUTU           | blocks-avx512/favx | 1.000 0.992 | 1.000 0.995 | no gain of 2% with 8 callers
+Float64 trsm 768x8 LLNN            | blocks/fast | 0.796 0.725 | 0.748 0.746 | pass
+Float64 trsm 768x8 LLNN            | blocks-avx512/favx | 0.812 0.819 | 0.827 0.809 | pass
+Float64 trsm 768x8 LLTN            | blocks/fast | 1.153 1.171 | 1.262 1.289 | no gain of 2% with 8 callers
+Float64 trsm 768x8 LLTN            | blocks-avx512/favx | 1.728 1.772 | 1.643 1.641 | no gain of 2% with 8 callers
+Float64 trsm 768x8 LUNN            | blocks/fast | 0.798 0.798 | 0.769 0.759 | pass
+Float64 trsm 768x8 LUNN            | blocks-avx512/favx | 0.825 0.813 | 0.828 0.806 | pass
+Float64 trsm 768x8 LUTU            | blocks/fast | 1.122 1.118 | 1.118 1.097 | no gain of 2% with 8 callers
+Float64 trsm 768x8 LUTU            | blocks-avx512/favx | 1.738 1.681 | 1.589 1.532 | no gain of 2% with 8 callers
+Float64 trsm 768x12 LLNN           | blocks/fast | 0.837 0.766 | 0.697 0.703 | pass
+Float64 trsm 768x12 LLNN           | blocks-avx512/favx | 0.674 0.675 | 0.758 0.771 | pass
+Float64 trsm 768x12 LLTN           | blocks/fast | 1.243 1.260 | 1.269 1.341 | no gain of 2% with 8 callers
+Float64 trsm 768x12 LLTN           | blocks-avx512/favx | 1.128 1.134 | 1.124 1.238 | no gain of 2% with 8 callers
+Float64 trsm 768x12 LUNN           | blocks/fast | 0.838 0.851 | 0.703 0.715 | pass
+Float64 trsm 768x12 LUNN           | blocks-avx512/favx | 0.689 0.682 | 0.770 0.787 | pass
+Float64 trsm 768x12 LUTU           | blocks/fast | 1.221 1.201 | 1.290 1.152 | no gain of 2% with 8 callers
+Float64 trsm 768x12 LUTU           | blocks-avx512/favx | 1.146 1.106 | 1.229 1.152 | no gain of 2% with 8 callers
+Float64 trsm 768x16 LLNN           | blocks/fast | 1.091 0.950 | 1.063 1.046 | no gain of 2% with 8 callers
+Float64 trsm 768x16 LLNN           | blocks-avx512/favx | 0.687 0.627 | 0.793 0.782 | pass
+Float64 trsm 768x16 LLTN           | blocks/fast | 1.124 1.125 | 1.070 1.075 | no gain of 2% with 8 callers
+Float64 trsm 768x16 LLTN           | blocks-avx512/favx | 1.061 1.088 | 1.143 1.240 | no gain of 2% with 8 callers
+Float64 trsm 768x16 LUNN           | blocks/fast | 1.099 1.107 | 1.058 1.060 | no gain of 2% with 8 callers
+Float64 trsm 768x16 LUNN           | blocks-avx512/favx | 0.725 0.644 | 0.801 0.802 | pass
+Float64 trsm 768x16 LUTU           | blocks/fast | 1.066 1.040 | 0.952 0.932 | slower with one caller
+Float64 trsm 768x16 LUTU           | blocks-avx512/favx | 1.120 1.081 | 1.230 1.195 | no gain of 2% with 8 callers
+Float64 trsm 768x24 LLNN           | blocks/fast | 1.015 0.996 | 0.886 0.919 | pass
+Float64 trsm 768x24 LLNN           | blocks-avx512/favx | 0.767 0.786 | 0.823 0.820 | pass
+Float64 trsm 768x24 LLTN           | blocks/fast | 0.670 0.671 | 0.649 0.639 | pass
+Float64 trsm 768x24 LLTN           | blocks-avx512/favx | 0.769 0.778 | 0.725 0.779 | pass
+Float64 trsm 768x24 LUNN           | blocks/fast | 0.991 0.995 | 0.932 0.921 | pass
+Float64 trsm 768x24 LUNN           | blocks-avx512/favx | 0.807 0.796 | 0.849 0.842 | pass
+Float64 trsm 768x24 LUTU           | blocks/fast | 0.752 0.752 | 0.792 0.795 | pass
+Float64 trsm 768x24 LUTU           | blocks-avx512/favx | 0.789 0.766 | 0.749 0.734 | pass
+Float64 trsm 768x31 LLNN           | blocks/fast | 0.993 0.919 | 0.831 0.850 | pass
+Float64 trsm 768x31 LLNN           | blocks-avx512/favx | 0.807 0.755 | 0.833 0.837 | pass
+Float64 trsm 768x31 LLTN           | blocks/fast | 0.712 0.729 | 0.685 0.684 | pass
+Float64 trsm 768x31 LLTN           | blocks-avx512/favx | 0.823 0.899 | 0.787 0.839 | pass
+Float64 trsm 768x31 LUNN           | blocks/fast | 0.923 0.917 | 0.829 0.845 | pass
+Float64 trsm 768x31 LUNN           | blocks-avx512/favx | 0.825 0.722 | 0.850 0.835 | pass
+Float64 trsm 768x31 LUTU           | blocks/fast | 0.796 0.800 | 0.826 0.824 | pass
+Float64 trsm 768x31 LUTU           | blocks-avx512/favx | 0.918 0.828 | 0.857 0.797 | pass
+Float64 trsm 768x32 LLNN           | blocks/fast | 1.057 1.007 | 1.009 0.980 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LLNN           | blocks-avx512/favx | 0.990 0.988 | 1.001 1.000 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LLTN           | blocks/fast | 1.008 1.010 | 1.014 0.995 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LLTN           | blocks-avx512/favx | 1.020 0.996 | 1.004 1.001 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LUNN           | blocks/fast | 1.046 0.999 | 1.008 0.997 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LUNN           | blocks-avx512/favx | 0.995 1.085 | 1.020 1.001 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LUTU           | blocks/fast | 0.999 1.007 | 0.994 1.009 | no gain of 2% with 8 callers
+Float64 trsm 768x32 LUTU           | blocks-avx512/favx | 1.020 0.979 | 1.001 0.990 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LLNN           | blocks/fast | 1.004 1.016 | 0.995 1.008 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LLNN           | blocks-avx512/favx | 0.998 0.983 | 1.009 0.990 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LLTN           | blocks/fast | 1.016 1.011 | 0.997 1.015 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LLTN           | blocks-avx512/favx | 1.008 1.019 | 0.981 1.016 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LUNN           | blocks/fast | 1.000 1.010 | 1.000 1.005 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LUNN           | blocks-avx512/favx | 0.988 0.926 | 0.990 0.990 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LUTU           | blocks/fast | 1.000 1.003 | 0.998 1.001 | no gain of 2% with 8 callers
+Float64 trsm 768x64 LUTU           | blocks-avx512/favx | 1.006 0.971 | 1.002 0.995 | no gain of 2% with 8 callers
+Float64 trsm 960x8 LLNN            | blocks/fast | 0.867 0.797 | 0.750 0.753 | pass
+Float64 trsm 960x8 LLNN            | blocks-avx512/favx | 0.963 0.829 | 0.768 0.768 | pass
+Float64 trsm 960x8 LLTN            | blocks/fast | 1.078 1.015 | 1.111 1.126 | no gain of 2% with 8 callers
+Float64 trsm 960x8 LLTN            | blocks-avx512/favx | 1.561 1.517 | 1.496 1.448 | no gain of 2% with 8 callers
+Float64 trsm 960x8 LUNN            | blocks/fast | 0.864 0.861 | 0.761 0.758 | pass
+Float64 trsm 960x8 LUNN            | blocks-avx512/favx | 0.839 0.863 | 0.747 0.777 | pass
+Float64 trsm 960x8 LUTU            | blocks/fast | 0.931 0.919 | 1.028 1.049 | no gain of 2% with 8 callers
+Float64 trsm 960x8 LUTU            | blocks-avx512/favx | 1.627 1.542 | 1.568 1.583 | no gain of 2% with 8 callers
+Float64 trsm 960x12 LLNN           | blocks/fast | 0.974 0.713 | 0.635 0.647 | pass
+Float64 trsm 960x12 LLNN           | blocks-avx512/favx | 0.738 0.655 | 0.966 0.978 | pass
+Float64 trsm 960x12 LLTN           | blocks/fast | 1.030 1.008 | 1.116 1.082 | no gain of 2% with 8 callers
+Float64 trsm 960x12 LLTN           | blocks-avx512/favx | 1.165 1.065 | 1.249 1.219 | no gain of 2% with 8 callers
+Float64 trsm 960x12 LUNN           | blocks/fast | 0.816 0.715 | 0.657 0.651 | pass
+Float64 trsm 960x12 LUNN           | blocks-avx512/favx | 0.770 0.672 | 0.952 0.968 | pass
+Float64 trsm 960x12 LUTU           | blocks/fast | 1.074 0.992 | 1.078 1.072 | no gain of 2% with 8 callers
+Float64 trsm 960x12 LUTU           | blocks-avx512/favx | 1.234 1.214 | 1.338 1.327 | no gain of 2% with 8 callers
+Float64 trsm 960x16 LLNN           | blocks/fast | 1.036 1.016 | 1.063 1.057 | no gain of 2% with 8 callers
+Float64 trsm 960x16 LLNN           | blocks-avx512/favx | 0.710 0.711 | 1.007 0.986 | no gain of 2% with 8 callers
+Float64 trsm 960x16 LLTN           | blocks/fast | 0.975 0.858 | 0.832 0.813 | pass
+Float64 trsm 960x16 LLTN           | blocks-avx512/favx | 1.037 1.100 | 1.251 1.236 | no gain of 2% with 8 callers
+Float64 trsm 960x16 LUNN           | blocks/fast | 0.956 1.043 | 1.058 1.057 | no gain of 2% with 8 callers
+Float64 trsm 960x16 LUNN           | blocks-avx512/favx | 0.698 0.709 | 0.962 0.904 | pass
+Float64 trsm 960x16 LUTU           | blocks/fast | 0.917 0.832 | 0.768 0.767 | pass
+Float64 trsm 960x16 LUTU           | blocks-avx512/favx | 1.102 1.121 | 1.395 1.385 | no gain of 2% with 8 callers
+Float64 trsm 960x24 LLNN           | blocks/fast | 0.829 0.849 | 0.914 0.911 | pass
+Float64 trsm 960x24 LLNN           | blocks-avx512/favx | 0.763 0.783 | 0.996 0.994 | no gain of 2% with 8 callers
+Float64 trsm 960x24 LLTN           | blocks/fast | 0.677 0.683 | 0.653 0.645 | pass
+Float64 trsm 960x24 LLTN           | blocks-avx512/favx | 0.806 0.775 | 0.734 0.712 | pass
+Float64 trsm 960x24 LUNN           | blocks/fast | 0.840 0.900 | 0.895 0.897 | pass
+Float64 trsm 960x24 LUNN           | blocks-avx512/favx | 0.763 0.795 | 0.981 0.976 | no gain of 2% with 8 callers
+Float64 trsm 960x24 LUTU           | blocks/fast | 0.774 0.768 | 0.878 0.884 | pass
+Float64 trsm 960x24 LUTU           | blocks-avx512/favx | 0.823 0.790 | 0.775 0.778 | pass
+Float64 trsm 960x31 LLNN           | blocks/fast | 0.870 0.858 | 0.862 0.861 | pass
+Float64 trsm 960x31 LLNN           | blocks-avx512/favx | 0.858 0.819 | 0.997 0.983 | no gain of 2% with 8 callers
+Float64 trsm 960x31 LLTN           | blocks/fast | 0.724 0.726 | 0.682 0.676 | pass
+Float64 trsm 960x31 LLTN           | blocks-avx512/favx | 0.820 0.852 | 0.800 0.789 | pass
+Float64 trsm 960x31 LUNN           | blocks/fast | 0.858 0.868 | 0.852 0.851 | pass
+Float64 trsm 960x31 LUNN           | blocks-avx512/favx | 0.804 0.807 | 0.966 0.964 | pass
+Float64 trsm 960x31 LUTU           | blocks/fast | 0.817 0.823 | 0.900 0.888 | pass
+Float64 trsm 960x31 LUTU           | blocks-avx512/favx | 0.838 0.894 | 0.863 0.873 | pass
+Float64 trsm 960x32 LLNN           | blocks/fast | 0.951 0.989 | 1.000 0.996 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LLNN           | blocks-avx512/favx | 1.004 0.952 | 0.990 0.976 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LLTN           | blocks/fast | 0.981 1.007 | 0.995 0.999 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LLTN           | blocks-avx512/favx | 1.022 1.006 | 0.995 0.991 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LUNN           | blocks/fast | 1.023 1.003 | 0.984 0.997 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LUNN           | blocks-avx512/favx | 0.987 0.918 | 0.997 0.935 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LUTU           | blocks/fast | 1.011 1.004 | 1.000 1.003 | no gain of 2% with 8 callers
+Float64 trsm 960x32 LUTU           | blocks-avx512/favx | 0.977 1.001 | 0.992 0.993 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LLNN           | blocks/fast | 1.003 1.000 | 1.002 1.004 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LLNN           | blocks-avx512/favx | 0.990 0.991 | 1.019 1.012 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LLTN           | blocks/fast | 1.009 0.999 | 0.995 1.002 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LLTN           | blocks-avx512/favx | 0.990 1.009 | 0.990 1.012 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LUNN           | blocks/fast | 1.012 0.993 | 0.996 1.001 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LUNN           | blocks-avx512/favx | 1.008 0.965 | 0.987 0.998 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LUTU           | blocks/fast | 0.989 1.003 | 1.000 0.993 | no gain of 2% with 8 callers
+Float64 trsm 960x64 LUTU           | blocks-avx512/favx | 1.001 1.000 | 0.987 0.997 | no gain of 2% with 8 callers
+Float64 trsm 1000x8 LLNN           | blocks/fast | 0.795 0.788 | 0.752 0.758 | pass
+Float64 trsm 1000x8 LLNN           | blocks-avx512/favx | 0.852 0.823 | 0.739 0.739 | pass
+Float64 trsm 1000x8 LLTN           | blocks/fast | 1.055 1.052 | 1.131 1.117 | no gain of 2% with 8 callers
+Float64 trsm 1000x8 LLTN           | blocks-avx512/favx | 1.395 1.376 | 1.559 1.555 | no gain of 2% with 8 callers
+Float64 trsm 1000x8 LUNN           | blocks/fast | 0.717 0.795 | 0.763 0.765 | pass
+Float64 trsm 1000x8 LUNN           | blocks-avx512/favx | 0.856 0.728 | 0.706 0.744 | pass
+Float64 trsm 1000x8 LUTU           | blocks/fast | 1.012 0.987 | 1.022 1.012 | no gain of 2% with 8 callers
+Float64 trsm 1000x8 LUTU           | blocks-avx512/favx | 1.528 1.471 | 1.587 1.588 | no gain of 2% with 8 callers
+Float64 trsm 1000x12 LLNN          | blocks/fast | 0.961 0.918 | 0.635 0.642 | pass
+Float64 trsm 1000x12 LLNN          | blocks-avx512/favx | 0.718 0.737 | 0.986 0.953 | no gain of 2% with 8 callers
+Float64 trsm 1000x12 LLTN          | blocks/fast | 1.088 1.056 | 1.149 1.144 | no gain of 2% with 8 callers
+Float64 trsm 1000x12 LLTN          | blocks-avx512/favx | 1.086 1.081 | 1.315 1.298 | no gain of 2% with 8 callers
+Float64 trsm 1000x12 LUNN          | blocks/fast | 0.953 0.835 | 0.644 0.651 | pass
+Float64 trsm 1000x12 LUNN          | blocks-avx512/favx | 0.753 0.678 | 0.977 0.960 | pass
+Float64 trsm 1000x12 LUTU          | blocks/fast | 1.072 1.043 | 1.077 1.076 | no gain of 2% with 8 callers
+Float64 trsm 1000x12 LUTU          | blocks-avx512/favx | 1.152 1.167 | 1.369 1.383 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LLNN          | blocks/fast | 1.179 1.094 | 1.019 1.017 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LLNN          | blocks-avx512/favx | 0.754 0.771 | 0.988 0.959 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LLTN          | blocks/fast | 0.936 0.940 | 0.860 0.846 | pass
+Float64 trsm 1000x16 LLTN          | blocks-avx512/favx | 1.139 1.105 | 1.335 1.319 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LUNN          | blocks/fast | 1.107 1.101 | 1.036 1.046 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LUNN          | blocks-avx512/favx | 0.790 0.709 | 1.003 0.980 | no gain of 2% with 8 callers
+Float64 trsm 1000x16 LUTU          | blocks/fast | 0.895 0.910 | 0.770 0.765 | pass
+Float64 trsm 1000x16 LUTU          | blocks-avx512/favx | 1.137 1.121 | 1.398 1.439 | no gain of 2% with 8 callers
+Float64 trsm 1000x24 LLNN          | blocks/fast | 0.875 0.845 | 0.939 0.936 | pass
+Float64 trsm 1000x24 LLNN          | blocks-avx512/favx | 0.845 0.762 | 1.009 0.991 | no gain of 2% with 8 callers
+Float64 trsm 1000x24 LLTN          | blocks/fast | 0.707 0.704 | 0.664 0.660 | pass
+Float64 trsm 1000x24 LLTN          | blocks-avx512/favx | 0.754 0.779 | 0.771 0.771 | pass
+Float64 trsm 1000x24 LUNN          | blocks/fast | 0.821 0.881 | 0.936 0.919 | pass
+Float64 trsm 1000x24 LUNN          | blocks-avx512/favx | 0.868 0.782 | 1.025 0.989 | no gain of 2% with 8 callers
+Float64 trsm 1000x24 LUTU          | blocks/fast | 0.817 0.790 | 0.918 0.916 | pass
+Float64 trsm 1000x24 LUTU          | blocks-avx512/favx | 0.775 0.801 | 0.803 0.809 | pass
+Float64 trsm 1000x31 LLNN          | blocks/fast | 0.858 0.838 | 0.884 0.876 | pass
+Float64 trsm 1000x31 LLNN          | blocks-avx512/favx | 0.858 0.784 | 1.000 0.973 | no gain of 2% with 8 callers
+Float64 trsm 1000x31 LLTN          | blocks/fast | 0.759 0.737 | 0.694 0.686 | pass
+Float64 trsm 1000x31 LLTN          | blocks-avx512/favx | 0.806 0.817 | 0.851 0.851 | pass
+Float64 trsm 1000x31 LUNN          | blocks/fast | 0.878 0.870 | 0.879 0.876 | pass
+Float64 trsm 1000x31 LUNN          | blocks-avx512/favx | 0.903 0.804 | 1.015 0.960 | no gain of 2% with 8 callers
+Float64 trsm 1000x31 LUTU          | blocks/fast | 0.851 0.832 | 0.933 0.902 | pass
+Float64 trsm 1000x31 LUTU          | blocks-avx512/favx | 0.871 0.856 | 0.881 0.889 | pass
+Float64 trsm 1000x32 LLNN          | blocks/fast | 0.989 1.027 | 1.000 1.001 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LLNN          | blocks-avx512/favx | 1.008 1.028 | 0.988 1.014 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LLTN          | blocks/fast | 0.982 1.007 | 0.999 0.999 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LLTN          | blocks-avx512/favx | 1.001 0.999 | 0.995 0.998 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LUNN          | blocks/fast | 0.977 0.993 | 1.012 0.994 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LUNN          | blocks-avx512/favx | 1.007 0.996 | 0.999 1.009 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LUTU          | blocks/fast | 0.973 1.010 | 1.006 0.996 | no gain of 2% with 8 callers
+Float64 trsm 1000x32 LUTU          | blocks-avx512/favx | 1.003 1.010 | 1.008 1.008 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LLNN          | blocks/fast | 0.984 0.997 | 0.999 1.002 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LLNN          | blocks-avx512/favx | 1.007 0.950 | 0.991 1.014 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LLTN          | blocks/fast | 0.997 1.004 | 1.000 0.997 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LLTN          | blocks-avx512/favx | 0.998 1.006 | 1.007 0.996 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LUNN          | blocks/fast | 0.996 1.000 | 1.001 0.999 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LUNN          | blocks-avx512/favx | 1.001 1.005 | 1.004 0.994 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LUTU          | blocks/fast | 0.999 1.003 | 0.999 1.005 | no gain of 2% with 8 callers
+Float64 trsm 1000x64 LUTU          | blocks-avx512/favx | 1.001 0.984 | 1.000 0.999 | no gain of 2% with 8 callers
+Float64 trsm 1024x8 LLNN           | blocks/fast | 0.911 0.823 | 0.752 0.789 | pass
+Float64 trsm 1024x8 LLNN           | blocks-avx512/favx | 0.946 0.848 | 0.864 0.812 | pass
+Float64 trsm 1024x8 LLTN           | blocks/fast | 1.246 1.296 | 1.572 1.527 | no gain of 2% with 8 callers
+Float64 trsm 1024x8 LLTN           | blocks-avx512/favx | 2.000 1.915 | 2.495 2.462 | no gain of 2% with 8 callers
+Float64 trsm 1024x8 LUNN           | blocks/fast | 0.918 0.823 | 0.774 0.761 | pass
+Float64 trsm 1024x8 LUNN           | blocks-avx512/favx | 0.956 0.837 | 0.826 0.818 | pass
+Float64 trsm 1024x8 LUTU           | blocks/fast | 1.231 1.272 | 1.551 1.532 | no gain of 2% with 8 callers
+Float64 trsm 1024x8 LUTU           | blocks-avx512/favx | 1.924 1.930 | 2.567 2.522 | no gain of 2% with 8 callers
+Float64 trsm 1024x12 LLNN          | blocks/fast | 0.962 0.871 | 0.693 0.696 | pass
+Float64 trsm 1024x12 LLNN          | blocks-avx512/favx | 0.803 0.738 | 0.963 0.955 | pass
+Float64 trsm 1024x12 LLTN          | blocks/fast | 1.375 1.366 | 1.734 1.649 | no gain of 2% with 8 callers
+Float64 trsm 1024x12 LLTN          | blocks-avx512/favx | 1.026 1.105 | 1.386 1.320 | no gain of 2% with 8 callers
+Float64 trsm 1024x12 LUNN          | blocks/fast | 0.887 0.974 | 0.702 0.731 | pass
+Float64 trsm 1024x12 LUNN          | blocks-avx512/favx | 0.857 0.808 | 0.986 0.964 | no gain of 2% with 8 callers
+Float64 trsm 1024x12 LUTU          | blocks/fast | 1.459 1.185 | 1.697 1.688 | no gain of 2% with 8 callers
+Float64 trsm 1024x12 LUTU          | blocks-avx512/favx | 1.056 1.031 | 1.304 1.344 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LLNN          | blocks/fast | 1.037 1.045 | 1.039 1.034 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LLNN          | blocks-avx512/favx | 0.883 0.787 | 1.003 0.971 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LLTN          | blocks/fast | 1.332 1.361 | 1.501 1.389 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LLTN          | blocks-avx512/favx | 0.982 0.996 | 1.310 1.300 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LUNN          | blocks/fast | 1.094 1.135 | 1.063 1.025 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LUNN          | blocks-avx512/favx | 0.841 0.745 | 0.977 0.978 | pass
+Float64 trsm 1024x16 LUTU          | blocks/fast | 1.186 1.192 | 1.353 1.331 | no gain of 2% with 8 callers
+Float64 trsm 1024x16 LUTU          | blocks-avx512/favx | 1.130 0.968 | 1.371 1.315 | no gain of 2% with 8 callers
+Float64 trsm 1024x24 LLNN          | blocks/fast | 0.883 0.866 | 0.914 0.901 | pass
+Float64 trsm 1024x24 LLNN          | blocks-avx512/favx | 0.852 0.869 | 0.998 0.978 | no gain of 2% with 8 callers
+Float64 trsm 1024x24 LLTN          | blocks/fast | 0.659 0.588 | 0.685 0.705 | pass
+Float64 trsm 1024x24 LLTN          | blocks-avx512/favx | 0.716 0.709 | 0.763 0.800 | pass
+Float64 trsm 1024x24 LUNN          | blocks/fast | 0.912 0.898 | 0.912 0.912 | pass
+Float64 trsm 1024x24 LUNN          | blocks-avx512/favx | 0.948 0.844 | 1.006 0.991 | no gain of 2% with 8 callers
+Float64 trsm 1024x24 LUTU          | blocks/fast | 0.746 0.739 | 0.857 0.846 | pass
+Float64 trsm 1024x24 LUTU          | blocks-avx512/favx | 0.725 0.745 | 0.757 0.775 | pass
+Float64 trsm 1024x31 LLNN          | blocks/fast | 0.894 0.867 | 0.880 0.873 | pass
+Float64 trsm 1024x31 LLNN          | blocks-avx512/favx | 0.910 0.889 | 0.996 0.980 | no gain of 2% with 8 callers
+Float64 trsm 1024x31 LLTN          | blocks/fast | 0.675 0.687 | 0.724 0.737 | pass
+Float64 trsm 1024x31 LLTN          | blocks-avx512/favx | 0.751 0.786 | 0.834 0.806 | pass
+Float64 trsm 1024x31 LUNN          | blocks/fast | 0.871 0.863 | 0.868 0.862 | pass
+Float64 trsm 1024x31 LUNN          | blocks-avx512/favx | 0.867 0.914 | 0.996 0.997 | no gain of 2% with 8 callers
+Float64 trsm 1024x31 LUTU          | blocks/fast | 0.758 0.766 | 0.892 0.865 | pass
+Float64 trsm 1024x31 LUTU          | blocks-avx512/favx | 0.807 0.751 | 0.826 0.832 | pass
+Float64 trsm 1024x32 LLNN          | blocks/fast | 1.003 1.021 | 1.002 0.999 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LLNN          | blocks-avx512/favx | 0.878 1.085 | 0.994 1.000 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LLTN          | blocks/fast | 0.998 0.992 | 1.005 0.982 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LLTN          | blocks-avx512/favx | 0.997 1.008 | 0.989 1.006 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LUNN          | blocks/fast | 0.995 1.018 | 1.007 0.996 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LUNN          | blocks-avx512/favx | 1.005 1.131 | 1.083 1.004 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LUTU          | blocks/fast | 0.994 0.991 | 1.018 1.001 | no gain of 2% with 8 callers
+Float64 trsm 1024x32 LUTU          | blocks-avx512/favx | 0.989 0.977 | 0.998 1.001 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LLNN          | blocks/fast | 1.003 1.005 | 1.010 0.997 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LLNN          | blocks-avx512/favx | 1.013 0.944 | 1.002 1.000 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LLTN          | blocks/fast | 1.008 0.998 | 1.010 1.000 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LLTN          | blocks-avx512/favx | 0.995 1.001 | 1.005 1.001 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LUNN          | blocks/fast | 0.997 1.021 | 0.998 1.005 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LUNN          | blocks-avx512/favx | 0.971 1.043 | 1.000 0.993 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LUTU          | blocks/fast | 0.995 1.003 | 0.990 1.002 | no gain of 2% with 8 callers
+Float64 trsm 1024x64 LUTU          | blocks-avx512/favx | 1.010 0.989 | 1.004 0.985 | no gain of 2% with 8 callers
+ComplexF32 trsm 576x576 RLNN       | favx-kc128/favx | 0.973 0.968 | 0.923 0.915 | pass
+ComplexF32 trsm 576x576 RUNN       | favx-kc128/favx | 0.932 0.950 | 0.916 0.925 | pass
+ComplexF32 trsm 576x576 RLTN       | favx-kc128/favx | 0.944 0.930 | 0.870 0.878 | pass
+ComplexF32 trsm 576x576 RUCU       | favx-kc128/favx | 0.925 0.929 | 0.866 0.873 | pass
+ComplexF32 trsm 640x640 RLNN       | favx-kc128/favx | 0.963 0.948 | 0.948 0.935 | pass
+ComplexF32 trsm 640x640 RUNN       | favx-kc128/favx | 0.967 1.005 | 0.928 0.949 | pass
+ComplexF32 trsm 640x640 RLTN       | favx-kc128/favx | 0.955 1.013 | 0.916 0.911 | pass
+ComplexF32 trsm 640x640 RUCU       | favx-kc128/favx | 0.932 0.966 | 0.874 0.878 | pass
+ComplexF32 trsm 704x704 RLNN       | favx-kc128/favx | 0.975 0.985 | 0.979 0.980 | pass
+ComplexF32 trsm 704x704 RUNN       | favx-kc128/favx | 0.980 0.971 | 0.955 0.957 | pass
+ComplexF32 trsm 704x704 RLTN       | favx-kc128/favx | 0.958 0.961 | 0.950 0.919 | pass
+ComplexF32 trsm 704x704 RUCU       | favx-kc128/favx | 0.957 0.953 | 0.921 0.920 | pass
+ComplexF32 trsm 896x896 RLNN       | favx-kc128/favx | 0.979 0.979 | 0.977 0.980 | pass
+ComplexF32 trsm 896x896 RUNN       | favx-kc128/favx | 0.980 0.978 | 0.983 0.991 | no gain of 2% with 8 callers
+ComplexF32 trsm 896x896 RLTN       | favx-kc128/favx | 0.978 0.967 | 0.977 0.973 | pass
+ComplexF32 trsm 896x896 RUCU       | favx-kc128/favx | 0.974 0.976 | 0.922 0.936 | pass
+ComplexF64 trsm 576x576 RLNN       | favx-kc128/favx | 0.938 0.943 | 0.928 0.934 | pass
+ComplexF64 trsm 576x576 RUNN       | favx-kc128/favx | 0.954 0.978 | 0.930 0.932 | pass
+ComplexF64 trsm 576x576 RLTN       | favx-kc128/favx | 0.899 0.954 | 0.899 0.900 | pass
+ComplexF64 trsm 576x576 RUCU       | favx-kc128/favx | 0.849 0.915 | 0.867 0.863 | pass
+ComplexF64 trsm 640x640 RLNN       | favx-kc128/favx | 0.966 0.946 | 0.962 0.959 | pass
+ComplexF64 trsm 640x640 RUNN       | favx-kc128/favx | 0.979 0.985 | 0.954 0.951 | pass
+ComplexF64 trsm 640x640 RLTN       | favx-kc128/favx | 0.958 0.935 | 0.929 0.919 | pass
+ComplexF64 trsm 640x640 RUCU       | favx-kc128/favx | 0.894 0.913 | 0.888 0.870 | pass
+ComplexF64 trsm 704x704 RLNN       | favx-kc128/favx | 0.990 1.005 | 0.987 0.981 | no gain of 2% with 8 callers
+ComplexF64 trsm 704x704 RUNN       | favx-kc128/favx | 0.967 0.964 | 0.990 0.974 | no gain of 2% with 8 callers
+ComplexF64 trsm 704x704 RLTN       | favx-kc128/favx | 0.935 0.929 | 0.935 0.948 | pass
+ComplexF64 trsm 704x704 RUCU       | favx-kc128/favx | 0.928 0.920 | 0.919 0.926 | pass
+ComplexF64 trsm 896x896 RLNN       | favx-kc128/favx | 0.978 0.959 | 0.997 0.987 | no gain of 2% with 8 callers
+ComplexF64 trsm 896x896 RUNN       | favx-kc128/favx | 0.953 0.988 | 1.005 1.004 | no gain of 2% with 8 callers
+ComplexF64 trsm 896x896 RLTN       | favx-kc128/favx | 0.930 0.947 | 0.979 0.962 | pass
+ComplexF64 trsm 896x896 RUCU       | favx-kc128/favx | 0.958 0.934 | 0.950 0.956 | pass
+Float32 trsm 576x576 RLNN          | favx-kc128/favx | 0.955 0.980 | 0.890 0.891 | pass
+Float32 trsm 576x576 RUNN          | favx-kc128/favx | 0.991 0.970 | 0.844 0.855 | pass
+Float32 trsm 640x640 RLNN          | favx-kc128/favx | 0.962 0.964 | 0.914 0.914 | pass
+Float32 trsm 640x640 RUNN          | favx-kc128/favx | 1.018 0.984 | 0.867 0.881 | pass
+Float32 trsm 704x704 RLNN          | favx-kc128/favx | 0.995 0.996 | 0.962 0.967 | pass
+Float32 trsm 704x704 RUNN          | favx-kc128/favx | 0.938 0.947 | 0.906 0.895 | pass
+Float32 trsm 896x896 RLNN          | favx-kc128/favx | 0.977 1.004 | 0.971 0.964 | pass
+Float32 trsm 896x896 RUNN          | favx-kc128/favx | 0.997 1.056 | 0.978 0.970 | slower with one caller
+Float64 trsm 576x576 RLNN          | favx-kc128/favx | 0.968 0.973 | 0.907 0.915 | pass
+Float64 trsm 576x576 RUNN          | favx-kc128/favx | 0.974 0.986 | 0.894 0.888 | pass
+Float64 trsm 640x640 RLNN          | favx-kc128/favx | 0.991 0.984 | 0.922 0.910 | pass
+Float64 trsm 640x640 RUNN          | favx-kc128/favx | 0.994 0.955 | 0.935 0.941 | pass
+Float64 trsm 704x704 RLNN          | favx-kc128/favx | 1.080 1.008 | 1.025 1.015 | no gain of 2% with 8 callers
+Float64 trsm 704x704 RUNN          | favx-kc128/favx | 0.976 1.024 | 0.966 0.970 | slower with one caller
+Float64 trsm 896x896 RLNN          | favx-kc128/favx | 1.012 0.999 | 0.998 0.999 | no gain of 2% with 8 callers
+Float64 trsm 896x896 RUNN          | favx-kc128/favx | 1.027 1.022 | 1.014 1.025 | no gain of 2% with 8 callers
+ComplexF32 trsm 1536x8 LLNN        | favx-kc64/favx | 0.727 0.762 | 0.874 0.864 | pass
+ComplexF32 trsm 1536x8 LUNN        | favx-kc64/favx | 0.707 0.697 | 0.844 0.829 | pass
+ComplexF32 trsm 1536x16 LLNN       | favx-kc64/favx | 0.850 0.811 | 0.886 0.893 | pass
+ComplexF32 trsm 1536x16 LUNN       | favx-kc64/favx | 0.783 0.745 | 0.865 0.866 | pass
+ComplexF32 trsm 1536x31 LLNN       | favx-kc64/favx | 0.900 0.885 | 0.897 0.897 | pass
+ComplexF32 trsm 1536x31 LUNN       | favx-kc64/favx | 0.829 0.850 | 0.875 0.875 | pass
+ComplexF32 potrs 1536x16 L         | favx-kc64/favx | 0.898 0.983 | 0.874 0.903 | pass
+ComplexF32 getrs 1536x16 N         | favx-kc64/favx | 0.872 0.979 | 0.883 0.878 | pass
+ComplexF32 trsm 2048x8 LLNN        | favx-kc64/favx | 0.911 0.886 | 0.972 0.960 | pass
+ComplexF32 trsm 2048x8 LUNN        | favx-kc64/favx | 0.894 0.863 | 0.926 0.949 | pass
+ComplexF32 trsm 2048x16 LLNN       | favx-kc64/favx | 0.942 0.925 | 0.969 0.983 | no gain of 2% with 8 callers
+ComplexF32 trsm 2048x16 LUNN       | favx-kc64/favx | 0.906 0.921 | 0.954 0.926 | pass
+ComplexF32 trsm 2048x31 LLNN       | favx-kc64/favx | 1.000 0.971 | 0.964 0.974 | pass
+ComplexF32 trsm 2048x31 LUNN       | favx-kc64/favx | 0.969 0.950 | 0.939 0.946 | pass
+ComplexF32 potrs 2048x16 L         | favx-kc64/favx | 0.949 0.975 | 1.010 0.952 | no gain of 2% with 8 callers
+ComplexF32 getrs 2048x16 N         | favx-kc64/favx | 0.941 0.928 | 0.944 0.944 | pass
+ComplexF64 trsm 1536x8 LLNN        | favx-kc64/favx | 0.916 0.924 | 0.855 0.843 | pass
+ComplexF64 trsm 1536x8 LUNN        | favx-kc64/favx | 0.914 0.906 | 0.857 0.862 | pass
+ComplexF64 trsm 1536x16 LLNN       | favx-kc64/favx | 0.925 0.913 | 0.844 0.836 | pass
+ComplexF64 trsm 1536x16 LUNN       | favx-kc64/favx | 0.955 0.889 | 0.845 0.853 | pass
+ComplexF64 trsm 1536x31 LLNN       | favx-kc64/favx | 0.940 0.903 | 0.828 0.829 | pass
+ComplexF64 trsm 1536x31 LUNN       | favx-kc64/favx | 0.927 0.902 | 0.839 0.828 | pass
+ComplexF64 potrs 1536x16 L         | favx-kc64/favx | 0.952 0.916 | 0.884 0.878 | pass
+ComplexF64 getrs 1536x16 N         | favx-kc64/favx | 0.912 0.898 | 0.827 0.813 | pass
+ComplexF64 trsm 2048x8 LLNN        | favx-kc64/favx | 0.972 0.983 | 0.953 0.957 | pass
+ComplexF64 trsm 2048x8 LUNN        | favx-kc64/favx | 0.962 0.973 | 0.958 0.958 | pass
+ComplexF64 trsm 2048x16 LLNN       | favx-kc64/favx | 0.979 0.983 | 0.936 0.937 | pass
+ComplexF64 trsm 2048x16 LUNN       | favx-kc64/favx | 0.970 0.959 | 0.933 0.943 | pass
+ComplexF64 trsm 2048x31 LLNN       | favx-kc64/favx | 0.972 0.973 | 0.922 0.917 | pass
+ComplexF64 trsm 2048x31 LUNN       | favx-kc64/favx | 1.003 1.005 | 0.932 0.931 | pass
+ComplexF64 potrs 2048x16 L         | favx-kc64/favx | 0.984 0.980 | 0.953 0.965 | pass
+ComplexF64 getrs 2048x16 N         | favx-kc64/favx | 0.989 0.985 | 0.927 0.934 | pass
+Float64 trsm 1536x24 LLNN          | blocks/fast | 0.888 0.904 | 0.901 0.892 | pass
+Float64 trsm 1536x24 LLNN          | blocks-avx512/favx | 0.778 1.083 | 1.104 1.080 | no gain of 2% with 8 callers
+Float64 trsm 1536x24 LLTN          | blocks/fast | 0.666 0.734 | 0.777 0.791 | pass
+Float64 trsm 1536x24 LLTN          | blocks-avx512/favx | 0.808 0.771 | 0.825 0.814 | pass
+Float64 trsm 1536x24 LUTU          | blocks/fast | 0.850 0.866 | 1.004 1.036 | no gain of 2% with 8 callers
+Float64 trsm 1536x24 LUTU          | blocks-avx512/favx | 0.820 0.786 | 0.822 0.844 | pass
+Float64 trsm 1536x31 LLNN          | blocks/fast | 0.866 0.858 | 0.901 0.894 | pass
+Float64 trsm 1536x31 LLNN          | blocks-avx512/favx | 0.896 0.907 | 0.977 0.959 | pass
+Float64 trsm 1536x31 LLTN          | blocks/fast | 0.768 0.727 | 0.774 0.760 | pass
+Float64 trsm 1536x31 LLTN          | blocks-avx512/favx | 0.796 0.830 | 0.864 0.865 | pass
+Float64 trsm 1536x31 LUTU          | blocks/fast | 0.889 0.912 | 0.990 1.010 | no gain of 2% with 8 callers
+Float64 trsm 1536x31 LUTU          | blocks-avx512/favx | 0.810 0.814 | 0.878 0.825 | pass
+Float64 trsm 2048x24 LLNN          | blocks/fast | 1.004 1.022 | 1.056 1.051 | no gain of 2% with 8 callers
+Float64 trsm 2048x24 LLNN          | blocks-avx512/favx | 1.438 1.349 | 1.363 1.345 | no gain of 2% with 8 callers
+Float64 trsm 2048x24 LLTN          | blocks/fast | 0.793 0.771 | 0.745 0.718 | pass
+Float64 trsm 2048x24 LLTN          | blocks-avx512/favx | 0.909 0.922 | 0.871 0.864 | pass
+Float64 trsm 2048x24 LUTU          | blocks/fast | 0.953 0.959 | 0.907 0.914 | pass
+Float64 trsm 2048x24 LUTU          | blocks-avx512/favx | 0.966 0.947 | 0.895 0.880 | pass
+Float64 trsm 2048x31 LLNN          | blocks/fast | 0.986 0.975 | 1.066 1.046 | no gain of 2% with 8 callers
+Float64 trsm 2048x31 LLNN          | blocks-avx512/favx | 1.227 1.206 | 1.188 1.242 | no gain of 2% with 8 callers
+Float64 trsm 2048x31 LLTN          | blocks/fast | 0.799 0.799 | 0.805 0.771 | pass
+Float64 trsm 2048x31 LLTN          | blocks-avx512/favx | 0.953 0.943 | 0.923 0.890 | pass
+Float64 trsm 2048x31 LUTU          | blocks/fast | 0.992 0.950 | 0.925 0.918 | pass
+Float64 trsm 2048x31 LUTU          | blocks-avx512/favx | 0.997 0.972 | 0.949 0.927 | pass

@@ -1,0 +1,256 @@
+after,Float64,image bytes,683787912
+after,Float64,load,0.954529186
+after,Float64,fast left L N 128x128,0.012774669
+after,Float64,fast left L T 128x128,0.000113746
+after,Float64,fast left U T 128x128,9.3487e-5
+after,Float64,fast left L N 16x512,3.2679e-5
+after,Float64,fast left U N 448x64,0.001160142
+after,Float64,fast left L T 256x32,0.000432602
+after,Float64,fast left L N 128x128 on views,0.306124655
+after,Float64,fast left U T 96x40 on views,3.7661e-5
+after,Float64,fast left L N 449x449,0.002496736
+after,Float64,fast left L N 128x16,4.992e-5
+after,Float64,fast potrs L 128x128,0.007495419
+after,Float64,fast potrs U 256x64,0.007227112
+after,Float64,fast getrs N 128x128,0.013618721
+after,Float64,fast getrs T 256x64,0.012722388
+after,Float64,fast total,0.364379937
+after,Float64,fast avx512 left L N 128x128,42.937281949
+after,Float64,fast avx512 left L T 128x128,8.0856e-5
+after,Float64,fast avx512 left U T 128x128,6.764e-5
+after,Float64,fast avx512 left L N 16x512,3.3215e-5
+after,Float64,fast avx512 left U N 448x64,0.000615878
+after,Float64,fast avx512 left L T 256x32,0.000178093
+after,Float64,fast avx512 left L N 128x128 on views,0.555182049
+after,Float64,fast avx512 left U T 96x40 on views,2.017e-5
+after,Float64,fast avx512 left L N 449x449,0.002639811
+after,Float64,fast avx512 left L N 128x16,4.5038e-5
+after,Float64,fast avx512 potrs L 128x128,0.350858262
+after,Float64,fast avx512 potrs U 256x64,0.091153029
+after,Float64,fast avx512 getrs N 128x128,0.114408309
+after,Float64,fast avx512 getrs T 256x64,0.012962527
+after,Float64,fast avx512 total,44.065526826
+after,Float32,image bytes,683787912
+after,Float32,load,0.94956991
+after,Float32,fast left L N 128x128,0.09793342
+after,Float32,fast left L T 128x128,4.75e-5
+after,Float32,fast left U T 128x128,3.9924e-5
+after,Float32,fast left L N 16x512,2.245e-5
+after,Float32,fast left U N 448x64,0.00052682
+after,Float32,fast left L T 256x32,0.00020109
+after,Float32,fast left L N 128x128 on views,0.249389354
+after,Float32,fast left U T 96x40 on views,2.6424e-5
+after,Float32,fast left L N 449x449,0.00185502
+after,Float32,fast left L N 128x16,3.9832e-5
+after,Float32,fast potrs L 128x128,0.007407651
+after,Float32,fast potrs U 256x64,0.007064083
+after,Float32,fast getrs N 128x128,0.013422426
+after,Float32,fast getrs T 256x64,0.012676081
+after,Float32,fast total,0.39065207500000004
+after,Float32,fast avx512 left L N 128x128,114.96485476
+after,Float32,fast avx512 left L T 128x128,4.4452e-5
+after,Float32,fast avx512 left U T 128x128,3.3353e-5
+after,Float32,fast avx512 left L N 16x512,2.2842e-5
+after,Float32,fast avx512 left U N 448x64,0.000347652
+after,Float32,fast avx512 left L T 256x32,9.7692e-5
+after,Float32,fast avx512 left L N 128x128 on views,0.602273413
+after,Float32,fast avx512 left U T 96x40 on views,1.21e-5
+after,Float32,fast avx512 left L N 449x449,0.001256914
+after,Float32,fast avx512 left L N 128x16,3.2596e-5
+after,Float32,fast avx512 potrs L 128x128,0.107597842
+after,Float32,fast avx512 potrs U 256x64,0.091791035
+after,Float32,fast avx512 getrs N 128x128,0.115032784
+after,Float32,fast avx512 getrs T 256x64,0.01293587
+after,Float32,fast avx512 total,115.89633330500001
+after,ComplexF32,image bytes,683787912
+after,ComplexF32,load,0.948243112
+after,ComplexF32,fast left L N 128x128,0.138179379
+after,ComplexF32,fast left L T 128x128,0.0002007
+after,ComplexF32,fast left U C 128x128,0.000221358
+after,ComplexF32,fast left L N 16x512,4.4459e-5
+after,ComplexF32,fast left U N 448x64,0.002026491
+after,ComplexF32,fast left L C 256x32,0.000432348
+after,ComplexF32,fast left L N 128x128 on views,0.400451494
+after,ComplexF32,fast left U C 96x40 on views,5.0559e-5
+after,ComplexF32,fast left L N 449x449,0.007360406
+after,ComplexF32,fast left L N 128x16,5.6944e-5
+after,ComplexF32,fast potrs L 128x128,0.008146464
+after,ComplexF32,fast potrs U 256x64,0.007811931
+after,ComplexF32,fast getrs N 128x128,0.014453305
+after,ComplexF32,fast getrs C 256x64,0.013150196
+after,ComplexF32,fast total,0.5925860339999999
+after,ComplexF32,fast avx512 left L N 128x128,116.929761151
+after,ComplexF32,fast avx512 left L T 128x128,0.000151277
+after,ComplexF32,fast avx512 left U C 128x128,0.000106818
+after,ComplexF32,fast avx512 left L N 16x512,4.2004e-5
+after,ComplexF32,fast avx512 left U N 448x64,0.000846897
+after,ComplexF32,fast avx512 left L C 256x32,0.000189268
+after,ComplexF32,fast avx512 left L N 128x128 on views,0.968632012
+after,ComplexF32,fast avx512 left U C 96x40 on views,4.0985e-5
+after,ComplexF32,fast avx512 left L N 449x449,0.003680715
+after,ComplexF32,fast avx512 left L N 128x16,4.7987e-5
+after,ComplexF32,fast avx512 potrs L 128x128,0.136170587
+after,ComplexF32,fast avx512 potrs U 256x64,0.117991536
+after,ComplexF32,fast avx512 getrs N 128x128,0.14947545
+after,ComplexF32,fast avx512 getrs C 256x64,0.013498952
+after,ComplexF32,fast avx512 total,118.320635639
+after,ComplexF64,image bytes,683787912
+after,ComplexF64,load,0.969357304
+after,ComplexF64,fast left L N 128x128,0.040867471
+after,ComplexF64,fast left L T 128x128,0.000378391
+after,ComplexF64,fast left U C 128x128,0.000331787
+after,ComplexF64,fast left L N 16x512,6.859e-5
+after,ComplexF64,fast left U N 448x64,0.003579078
+after,ComplexF64,fast left L C 256x32,0.000666876
+after,ComplexF64,fast left L N 128x128 on views,0.309394042
+after,ComplexF64,fast left U C 96x40 on views,7.4424e-5
+after,ComplexF64,fast left L N 449x449,0.01323585
+after,ComplexF64,fast left L N 128x16,0.000103049
+after,ComplexF64,fast potrs L 128x128,0.008595558
+after,ComplexF64,fast potrs U 256x64,0.008935374
+after,ComplexF64,fast getrs N 128x128,0.015061392
+after,ComplexF64,fast getrs C 256x64,0.01437751
+after,ComplexF64,fast total,0.415669392
+after,ComplexF64,fast avx512 left L N 128x128,43.379345006
+after,ComplexF64,fast avx512 left L T 128x128,0.000253782
+after,ComplexF64,fast avx512 left U C 128x128,0.000210998
+after,ComplexF64,fast avx512 left L N 16x512,6.6288e-5
+after,ComplexF64,fast avx512 left U N 448x64,0.002656007
+after,ComplexF64,fast avx512 left L C 256x32,0.000395706
+after,ComplexF64,fast avx512 left L N 128x128 on views,0.896539338
+after,ComplexF64,fast avx512 left U C 96x40 on views,5.2552e-5
+after,ComplexF64,fast avx512 left L N 449x449,0.008202913
+after,ComplexF64,fast avx512 left L N 128x16,8.673e-5
+after,ComplexF64,fast avx512 potrs L 128x128,0.133838869
+after,ComplexF64,fast avx512 potrs U 256x64,0.118081492
+after,ComplexF64,fast avx512 getrs N 128x128,0.149154381
+after,ComplexF64,fast avx512 getrs C 256x64,0.013935685
+after,ComplexF64,fast avx512 total,44.702819747
+after,Float64,image bytes,683787912
+after,Float64,load,0.951594131
+after,Float64,fast left L N 128x128,0.012767052
+after,Float64,fast left L T 128x128,0.000116667
+after,Float64,fast left U T 128x128,9.1124e-5
+after,Float64,fast left L N 16x512,3.4609e-5
+after,Float64,fast left U N 448x64,0.001117943
+after,Float64,fast left L T 256x32,0.000442452
+after,Float64,fast left L N 128x128 on views,0.308047027
+after,Float64,fast left U T 96x40 on views,3.8295e-5
+after,Float64,fast left L N 449x449,0.003175123
+after,Float64,fast left L N 128x16,4.5064e-5
+after,Float64,fast potrs L 128x128,0.00750645
+after,Float64,fast potrs U 256x64,0.007192764
+after,Float64,fast getrs N 128x128,0.013596725
+after,Float64,fast getrs T 256x64,0.012472869
+after,Float64,fast total,0.366644164
+after,Float64,fast avx512 left L N 128x128,42.971591457
+after,Float64,fast avx512 left L T 128x128,8.1686e-5
+after,Float64,fast avx512 left U T 128x128,6.6066e-5
+after,Float64,fast avx512 left L N 16x512,3.359e-5
+after,Float64,fast avx512 left U N 448x64,0.000646553
+after,Float64,fast avx512 left L T 256x32,0.000175797
+after,Float64,fast avx512 left L N 128x128 on views,0.556116565
+after,Float64,fast avx512 left U T 96x40 on views,2.0486e-5
+after,Float64,fast avx512 left L N 449x449,0.003485138
+after,Float64,fast avx512 left L N 128x16,4.3927e-5
+after,Float64,fast avx512 potrs L 128x128,0.105552813
+after,Float64,fast avx512 potrs U 256x64,0.090984445
+after,Float64,fast avx512 getrs N 128x128,0.113732581
+after,Float64,fast avx512 getrs T 256x64,0.01276202
+after,Float64,fast avx512 total,43.855293124000006
+after,Float32,image bytes,683787912
+after,Float32,load,0.94975664
+after,Float32,fast left L N 128x128,0.098873061
+after,Float32,fast left L T 128x128,4.5828e-5
+after,Float32,fast left U T 128x128,3.9884e-5
+after,Float32,fast left L N 16x512,2.1294e-5
+after,Float32,fast left U N 448x64,0.000540768
+after,Float32,fast left L T 256x32,0.000198588
+after,Float32,fast left L N 128x128 on views,0.251327021
+after,Float32,fast left U T 96x40 on views,2.5424e-5
+after,Float32,fast left L N 449x449,0.001781431
+after,Float32,fast left L N 128x16,3.1683e-5
+after,Float32,fast potrs L 128x128,0.007266213
+after,Float32,fast potrs U 256x64,0.007119163
+after,Float32,fast getrs N 128x128,0.014105957
+after,Float32,fast getrs T 256x64,0.012403865
+after,Float32,fast total,0.39378018
+after,Float32,fast avx512 left L N 128x128,115.823994319
+after,Float32,fast avx512 left L T 128x128,4.2854e-5
+after,Float32,fast avx512 left U T 128x128,3.2651e-5
+after,Float32,fast avx512 left L N 16x512,2.2938e-5
+after,Float32,fast avx512 left U N 448x64,0.000357771
+after,Float32,fast avx512 left L T 256x32,9.5252e-5
+after,Float32,fast avx512 left L N 128x128 on views,0.604551106
+after,Float32,fast avx512 left U T 96x40 on views,1.2346e-5
+after,Float32,fast avx512 left L N 449x449,0.00126267
+after,Float32,fast avx512 left L N 128x16,3.2377e-5
+after,Float32,fast avx512 potrs L 128x128,0.10799829
+after,Float32,fast avx512 potrs U 256x64,0.091509178
+after,Float32,fast avx512 getrs N 128x128,0.11523268
+after,Float32,fast avx512 getrs T 256x64,0.01297855
+after,Float32,fast avx512 total,116.75812298199999
+after,ComplexF32,image bytes,683787912
+after,ComplexF32,load,0.94602288
+after,ComplexF32,fast left L N 128x128,0.138872174
+after,ComplexF32,fast left L T 128x128,0.000210708
+after,ComplexF32,fast left U C 128x128,0.000174738
+after,ComplexF32,fast left L N 16x512,4.4406e-5
+after,ComplexF32,fast left U N 448x64,0.00201388
+after,ComplexF32,fast left L C 256x32,0.000488558
+after,ComplexF32,fast left L N 128x128 on views,0.508009089
+after,ComplexF32,fast left U C 96x40 on views,4.7616e-5
+after,ComplexF32,fast left L N 449x449,0.006391346
+after,ComplexF32,fast left L N 128x16,5.6887e-5
+after,ComplexF32,fast potrs L 128x128,0.00797892
+after,ComplexF32,fast potrs U 256x64,0.007698794
+after,ComplexF32,fast getrs N 128x128,0.013938264
+after,ComplexF32,fast getrs C 256x64,0.013011283
+after,ComplexF32,fast total,0.6989366629999999
+after,ComplexF32,fast avx512 left L N 128x128,115.855785058
+after,ComplexF32,fast avx512 left L T 128x128,0.000138478
+after,ComplexF32,fast avx512 left U C 128x128,0.000102962
+after,ComplexF32,fast avx512 left L N 16x512,4.0505e-5
+after,ComplexF32,fast avx512 left U N 448x64,0.000844044
+after,ComplexF32,fast avx512 left L C 256x32,0.000190702
+after,ComplexF32,fast avx512 left L N 128x128 on views,0.956077959
+after,ComplexF32,fast avx512 left U C 96x40 on views,3.8755e-5
+after,ComplexF32,fast avx512 left L N 449x449,0.003708102
+after,ComplexF32,fast avx512 left L N 128x16,4.6882e-5
+after,ComplexF32,fast avx512 potrs L 128x128,0.134332046
+after,ComplexF32,fast avx512 potrs U 256x64,0.117346778
+after,ComplexF32,fast avx512 getrs N 128x128,0.147561255
+after,ComplexF32,fast avx512 getrs C 256x64,0.013695661
+after,ComplexF32,fast avx512 total,117.229909187
+after,ComplexF64,image bytes,683787912
+after,ComplexF64,load,0.956108486
+after,ComplexF64,fast left L N 128x128,0.040533748
+after,ComplexF64,fast left L T 128x128,0.000379664
+after,ComplexF64,fast left U C 128x128,0.00032193
+after,ComplexF64,fast left L N 16x512,6.6852e-5
+after,ComplexF64,fast left U N 448x64,0.003429434
+after,ComplexF64,fast left L C 256x32,0.0004429
+after,ComplexF64,fast left L N 128x128 on views,0.307767458
+after,ComplexF64,fast left U C 96x40 on views,8.4243e-5
+after,ComplexF64,fast left L N 449x449,0.013176452
+after,ComplexF64,fast left L N 128x16,0.000111268
+after,ComplexF64,fast potrs L 128x128,0.008584045
+after,ComplexF64,fast potrs U 256x64,0.008784265
+after,ComplexF64,fast getrs N 128x128,0.014615445
+after,ComplexF64,fast getrs C 256x64,0.014294727
+after,ComplexF64,fast total,0.412592431
+after,ComplexF64,fast avx512 left L N 128x128,43.076710423
+after,ComplexF64,fast avx512 left L T 128x128,0.000251646
+after,ComplexF64,fast avx512 left U C 128x128,0.000210355
+after,ComplexF64,fast avx512 left L N 16x512,6.4947e-5
+after,ComplexF64,fast avx512 left U N 448x64,0.001537874
+after,ComplexF64,fast avx512 left L C 256x32,0.000335294
+after,ComplexF64,fast avx512 left L N 128x128 on views,0.889441521
+after,ComplexF64,fast avx512 left U C 96x40 on views,6.7619e-5
+after,ComplexF64,fast avx512 left L N 449x449,0.007082217
+after,ComplexF64,fast avx512 left L N 128x16,0.000103452
+after,ComplexF64,fast avx512 potrs L 128x128,0.132510135
+after,ComplexF64,fast avx512 potrs U 256x64,0.11747993
+after,ComplexF64,fast avx512 getrs N 128x128,0.148301064
+after,ComplexF64,fast avx512 getrs C 256x64,0.013841239
+after,ComplexF64,fast avx512 total,44.387937716

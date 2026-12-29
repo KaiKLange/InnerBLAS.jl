@@ -1,0 +1,28 @@
+after_pad5,image bytes,678381304
+after_pad5,load,0.959941755
+after_pad5,syrk fast first call,0.004188831
+after_pad5,syrk fast second call,0.000338662
+after_pad5,symm fast first call,0.003858249
+after_pad5,symm fast second call,0.00053467
+after_pad5,trmm fast first call,0.005855855
+after_pad5,trmm fast second call,0.000368347
+after_pad5,syrk fast avx512 first call,2.45171512
+after_pad5,syrk fast avx512 second call,0.00030303
+after_pad5,symm fast avx512 first call,39.590550462
+after_pad5,symm fast avx512 second call,0.00046054
+after_pad5,trmm fast avx512 first call,13.321319049
+after_pad5,trmm fast avx512 second call,0.000260857
+after_pad5,image bytes,678381304
+after_pad5,load,0.967829638
+after_pad5,syrk fast first call,0.004213885
+after_pad5,syrk fast second call,0.000354849
+after_pad5,symm fast first call,0.003879567
+after_pad5,symm fast second call,0.000539184
+after_pad5,trmm fast first call,0.005868538
+after_pad5,trmm fast second call,0.000357967
+after_pad5,syrk fast avx512 first call,2.459831031
+after_pad5,syrk fast avx512 second call,0.000308298
+after_pad5,symm fast avx512 first call,39.865197859
+after_pad5,symm fast avx512 second call,0.000472547
+after_pad5,trmm fast avx512 first call,13.404462915
+after_pad5,trmm fast avx512 second call,0.0002666

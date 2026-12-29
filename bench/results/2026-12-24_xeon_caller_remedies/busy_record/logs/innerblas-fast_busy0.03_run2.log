@@ -1,0 +1,30 @@
+# 2026-12-24T07:08:16+01:00  07:08:16 up 99 days, 13:29,  2 users,  load average: 6.93, 4.36, 3.69
+# other work: 
+calibrating (full, callers [1, 16])
+warning: CPU 0 maximum frequency is capped at 3700000 kHz (reported maximum 4500000 kHz); qualify performance claims with the recorded settings
+[1/23]      trtri!   Float64    m=256 n=256         279900.0 ns   compute   ratio 0.0237 ok
+[2/23]      gemm!    Float64    TN 1024×1024×16     4.514e6 ns    bandwidth ratio 0.148 ok
+[3/23]      trmm!    Float64    m=32 n=32           3454.0 ns     compute   ratio 0.0874 ok
+[4/23]      trmm!    Float64    m=32 n=32           4631.0 ns     compute   ratio 0.0661 ok
+[5/23]      gemm!    Float64    TT 1024×1024×1024   6.493e7 ns    compute   ratio 0.00104 ok
+[6/23]      symm!    Float64    m=32 n=32           3078.0 ns     compute   ratio 0.0967 ok
+[7/23]      trmm!    Float64    m=32 n=32           1949.0 ns     compute   ratio 0.0918 ok
+[8/23]      trsm!    Float64    m=512 n=16          425300.0 ns   bandwidth ratio 0.0181 ok
+[9/23]      potrf!   Float64    m=512 n=512         2.558e6 ns    compute   ratio 0.00513 ok
+[10/23]     potri!   Float64    m=1024 n=1024       5.057e7 ns    compute   ratio 0.0176 ok
+[11/23]     trmm!    Float64    m=32 n=32           1949.0 ns     compute   ratio 0.0559 ok
+[12/23]     trmm!    Float64    m=32 n=32           1935.0 ns     compute   ratio 0.0943 ok
+[13/23]     gemm!    Float64    NT 512×512×512      9.946e6 ns    compute   ratio 0.00321 ok
+[14/23]     syrk!    Float64    UN 128×128          109500.0 ns   compute   ratio 0.045 ok
+[15/23]     symm!    Float64    m=32 n=32           3077.0 ns     compute   ratio 0.0718 ok
+[16/23]     getrf!   Float64    m=32 n=32           6585.0 ns     compute   ratio 0.0392 ok
+[17/23]     trmm!    Float64    m=32 n=32           3485.0 ns     compute   ratio 0.0509 ok
+[18/23]     gemm!    Float64    TN 256×256×256      1.535e6 ns    compute   ratio 0.00974 ok
+[19/23]     gemm!    Float64    NN 128×128×128      87620.0 ns    compute   ratio 0.0194 ok
+[20/23]     potri!   Float64    m=128 n=128         70140.0 ns    compute   ratio 0.0555 ok
+[21/23]     trmm!    Float64    m=32 n=32           1981.0 ns     compute   ratio 0.0916 ok
+[22/23]     trmm!    Float64    m=32 n=32           4307.0 ns     compute   ratio 0.0616 ok
+[23/23]     syrk!    Float64    UT 128×128          112200.0 ns   compute   ratio 0.0512 ok
+calibrating again
+record: OUT/busy_record/level3_focus_skylake-avx512_20261224_innerblas-fast_c16_3aa497d4.toml
+# end 2026-12-24T07:10:32+01:00

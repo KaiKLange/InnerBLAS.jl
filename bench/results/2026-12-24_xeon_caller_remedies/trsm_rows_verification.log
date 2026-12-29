@@ -1,0 +1,180 @@
+# start 2026-12-28T00:10:17+01:00 tb Float32 p1 rows,guard placement 0 :  00:10:17 up 103 days,  6:31,  3 users,  load average: 8.24, 4.70, 4.04
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:12:46+01:00 tb Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T00:14:59+01:00 b2 Float32 p1 rows,guard placement 0 :  00:14:59 up 103 days,  6:36,  3 users,  load average: 8.86, 6.15, 4.65
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:17:27+01:00 b2 Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T00:18:58+01:00 ta Float32 p1 rows,guard placement 0 :  00:18:58 up 103 days,  6:40,  3 users,  load average: 6.45, 5.44, 4.60
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:21:28+01:00 ta Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T00:22:51+01:00 tf Float32 p1 rows,guard placement 0 :  00:22:51 up 103 days,  6:43,  3 users,  load average: 5.11, 4.58, 4.37
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:25:19+01:00 tf Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T00:26:58+01:00 hd Float32 p1 rows,guard placement 0 :  00:26:58 up 103 days,  6:48,  3 users,  load average: 6.04, 4.65, 4.35
+# other work: 
+# end 2026-12-28T00:29:26+01:00 hd Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T00:30:58+01:00 tb Float32 p2 rows,guard placement 0 :  00:30:58 up 103 days,  6:52,  3 users,  load average: 4.23, 3.71, 3.98
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:33:28+01:00 tb Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T00:50:52+01:00 b2 Float32 p2 rows,guard placement 0 :  00:50:52 up 103 days,  7:11,  3 users,  load average: 3.66, 1.92, 2.26
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:53:21+01:00 b2 Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T00:54:57+01:00 ta Float32 p2 rows,guard placement 0 :  00:54:57 up 103 days,  7:16,  3 users,  load average: 2.61, 2.03, 2.20
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T00:57:26+01:00 ta Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T00:59:25+01:00 tf Float32 p2 rows,guard placement 0 :  00:59:25 up 103 days,  7:20,  3 users,  load average: 3.94, 2.53, 2.32
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:01:54+01:00 tf Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:03:45+01:00 hd Float32 p2 rows,guard placement 0 :  01:03:45 up 103 days,  7:24,  3 users,  load average: 4.62, 2.98, 2.50
+# other work: 
+# end 2026-12-28T01:06:15+01:00 hd Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:07:55+01:00 A Float32 p1 va+candidates placement 0 :  01:07:55 up 103 days,  7:29,  3 users,  load average: 3.60, 2.59, 2.40
+# other work: 
+# end 2026-12-28T01:12:08+01:00 A Float32 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:14:03+01:00 b2 Float64 p1 vc,guard placement 0 :  01:14:03 up 103 days,  7:35,  3 users,  load average: 4.54, 2.90, 2.49
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:15:21+01:00 b2 Float64 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:17:17+01:00 hd Float64 p1 vc,guard placement 0 :  01:17:17 up 103 days,  7:38,  3 users,  load average: 4.10, 3.04, 2.59
+# other work: 
+# end 2026-12-28T01:18:35+01:00 hd Float64 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:20:10+01:00 b2 Float64 p2 vc,guard placement 0 :  01:20:10 up 103 days,  7:41,  3 users,  load average: 2.82, 2.74, 2.53
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:21:28+01:00 b2 Float64 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:23:28+01:00 hd Float64 p2 vc,guard placement 0 :  01:23:28 up 103 days,  7:44,  3 users,  load average: 4.52, 3.01, 2.63
+# other work: 
+# end 2026-12-28T01:24:47+01:00 hd Float64 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:26:38+01:00 b2 ComplexF32 p1 vx,guard placement 0 :  01:26:38 up 103 days,  7:47,  3 users,  load average: 3.81, 2.82, 2.59
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:29:23+01:00 b2 ComplexF32 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:31:03+01:00 hd ComplexF32 p1 vx,guard placement 0 :  01:31:03 up 103 days,  7:52,  3 users,  load average: 3.32, 2.71, 2.56
+# other work: 
+# end 2026-12-28T01:33:47+01:00 hd ComplexF32 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:34:34+01:00 b2 ComplexF64 p1 vx,guard placement 0 :  01:34:34 up 103 days,  7:55,  3 users,  load average: 2.06, 2.33, 2.43
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:36:34+01:00 b2 ComplexF64 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:37:26+01:00 hd ComplexF64 p1 vx,guard placement 0 :  01:37:26 up 103 days,  7:58,  3 users,  load average: 2.45, 2.31, 2.39
+# other work: 
+# end 2026-12-28T01:39:27+01:00 hd ComplexF64 p1 exit 0; images in dw: 0
+# start 2026-12-28T01:39:30+01:00 A Float32 p2 va+candidates placement 0 :  01:39:30 up 103 days,  8:00,  3 users,  load average: 3.10, 2.58, 2.47
+# other work: 
+# end 2026-12-28T01:43:41+01:00 A Float32 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:44:11+01:00 hd ComplexF32 p2 vx,guard placement 0 :  01:44:11 up 103 days,  8:05,  3 users,  load average: 3.16, 2.59, 2.45
+# other work: 
+# end 2026-12-28T01:46:55+01:00 hd ComplexF32 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:48:32+01:00 b2 ComplexF32 p2 vx,guard placement 0 :  01:48:32 up 103 days,  8:09,  3 users,  load average: 1.16, 1.87, 2.19
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T01:51:16+01:00 b2 ComplexF32 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:51:19+01:00 hd ComplexF64 p2 vx,guard placement 0 :  01:51:19 up 103 days,  8:12,  3 users,  load average: 1.89, 1.72, 2.06
+# other work: 
+# end 2026-12-28T01:53:20+01:00 hd ComplexF64 p2 exit 0; images in dw: 0
+# start 2026-12-28T01:59:11+01:00 b2 ComplexF64 p2 vx,guard placement 0 :  01:59:11 up 103 days,  8:20,  3 users,  load average: 3.16, 2.35, 2.20
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T02:01:12+01:00 b2 ComplexF64 p2 exit 0; images in dw: 0
+# start 2026-12-28T02:26:43+01:00 hd Float64 p3 vc,guard placement 0 :  02:26:43 up 103 days,  8:47,  3 users,  load average: 2.51, 3.13, 3.30
+# other work: 
+# end 2026-12-28T02:28:01+01:00 hd Float64 p3 exit 0; images in dw: 0
+# start 2026-12-28T02:36:47+01:00 b2 Float64 p3 vc,guard placement 0 :  02:36:47 up 103 days,  8:57,  3 users,  load average: 1.50, 1.81, 2.45
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T02:38:05+01:00 b2 Float64 p3 exit 0; images in dw: 0
+# start 2026-12-28T02:45:29+01:00 hd Float64 p4 vc,guard placement 0 :  02:45:29 up 103 days,  9:06,  3 users,  load average: 1.21, 1.38, 1.95
+# other work: 
+# end 2026-12-28T02:46:48+01:00 hd Float64 p4 exit 0; images in dw: 0
+# start 2026-12-28T02:53:06+01:00 b2 Float64 p4 vc,guard placement 0 :  02:53:06 up 103 days,  9:14,  3 users,  load average: 2.74, 1.77, 1.85
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T02:54:25+01:00 b2 Float64 p4 exit 0; images in dw: 0
+# start 2026-12-28T03:00:17+01:00 hd Float32 p3 rows,guard placement 0 :  03:00:17 up 103 days,  9:21,  3 users,  load average: 3.30, 1.85, 1.77
+# other work: 
+# end 2026-12-28T03:02:46+01:00 hd Float32 p3 exit 0; images in dw: 0
+# start 2026-12-28T03:08:41+01:00 tf Float32 p3 rows,guard placement 0 :  03:08:41 up 103 days,  9:29,  3 users,  load average: 2.88, 1.63, 1.60
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:11:11+01:00 tf Float32 p3 exit 0; images in dw: 0
+# start 2026-12-28T03:17:01+01:00 ta Float32 p3 rows,guard placement 0 :  03:17:01 up 103 days,  9:38,  3 users,  load average: 3.62, 1.87, 1.62
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:19:29+01:00 ta Float32 p3 exit 0; images in dw: 0
+# start 2026-12-28T03:25:25+01:00 b2 Float32 p3 rows,guard placement 0 :  03:25:25 up 103 days,  9:46,  3 users,  load average: 1.63, 1.39, 1.45
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:27:54+01:00 b2 Float32 p3 exit 0; images in dw: 0
+# start 2026-12-28T03:30:52+01:00 tb Float32 p3 rows,guard placement 0 :  03:30:52 up 103 days,  9:51,  3 users,  load average: 4.00, 2.84, 2.01
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:33:21+01:00 tb Float32 p3 exit 0; images in dw: 0
+# start 2026-12-28T03:35:38+01:00 hd Float32 p4 rows,guard placement 0 :  03:35:38 up 103 days,  9:56,  3 users,  load average: 4.55, 3.27, 2.34
+# other work: 
+# end 2026-12-28T03:38:07+01:00 hd Float32 p4 exit 0; images in dw: 0
+# start 2026-12-28T03:40:04+01:00 tf Float32 p4 rows,guard placement 0 :  03:40:04 up 103 days, 10:01,  3 users,  load average: 2.85, 2.91, 2.38
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:42:35+01:00 tf Float32 p4 exit 0; images in dw: 0
+# start 2026-12-28T03:44:41+01:00 ta Float32 p4 rows,guard placement 0 :  03:44:41 up 103 days, 10:05,  3 users,  load average: 4.29, 3.28, 2.62
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:47:11+01:00 ta Float32 p4 exit 0; images in dw: 0
+# start 2026-12-28T03:50:08+01:00 b2 Float32 p4 rows,guard placement 0 :  03:50:08 up 103 days, 10:11,  3 users,  load average: 4.57, 3.90, 3.01
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:52:38+01:00 b2 Float32 p4 exit 0; images in dw: 0
+# start 2026-12-28T03:54:55+01:00 tb Float32 p4 rows,guard placement 0 :  03:54:55 up 103 days, 10:16,  3 users,  load average: 3.70, 3.50, 3.02
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T03:57:25+01:00 tb Float32 p4 exit 0; images in dw: 0
+# start 2026-12-28T04:54:29+01:00 b2 ComplexF32 p3 vx,guard placement 0 8x32|8x512|16x32|448x32|448x512|512x32|512x512|128x31|256x256.R|320x320:  04:54:29 up 103 days, 11:15,  3 users,  load average: 2.79, 2.99, 3.09
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T04:56:52+01:00 b2 ComplexF32 p3 exit 0; images in dw: 0
+# start 2026-12-28T05:11:03+01:00 b2 ComplexF64 p3 vx,guard placement 0 64x32|128x128|32x32|448x32|512x512|512x32|192x32|240x32|320x320|64x24|128x24|256x256.R|448x512|96x:  05:11:03 up 103 days, 11:32,  3 users,  load average: 3.88, 2.77, 2.81
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T05:12:38+01:00 b2 ComplexF64 p3 exit 0; images in dw: 0
+# start 2026-12-28T05:15:13+01:00 b2 Float64 p5 vc,guard placement 0 192x192|512x16|256x256.R|160x160|128x128.LL|96x32.LU|128x256:  05:15:13 up 103 days, 11:36,  3 users,  load average: 3.35, 2.45, 2.63
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T05:16:13+01:00 b2 Float64 p5 exit 0; images in dw: 0
+# start 2026-12-28T05:16:56+01:00 hd ComplexF32 p3 vx,guard placement 0 8x32|8x512|16x32|448x32|448x512|512x32|512x512|128x31|256x256.R|320x320:  05:16:56 up 103 days, 11:38,  3 users,  load average: 3.83, 2.59, 2.64
+# other work: 
+# end 2026-12-28T05:19:20+01:00 hd ComplexF32 p3 exit 0; images in dw: 0
+# start 2026-12-28T05:20:28+01:00 hd ComplexF64 p3 vx,guard placement 0 64x32|128x128|32x32|448x32|512x512|512x32|192x32|240x32|320x320|64x24|128x24|256x256.R|448x512|96x:  05:20:28 up 103 days, 11:41,  3 users,  load average: 3.97, 2.75, 2.65
+# other work: 
+# end 2026-12-28T05:22:04+01:00 hd ComplexF64 p3 exit 0; images in dw: 0
+# start 2026-12-28T05:22:53+01:00 hd Float64 p5 vc,guard placement 0 192x192|512x16|256x256.R|160x160|128x128.LL|96x32.LU|128x256:  05:22:53 up 103 days, 11:44,  3 users,  load average: 4.30, 3.00, 2.74
+# other work: 
+# end 2026-12-28T05:23:53+01:00 hd Float64 p5 exit 0; images in dw: 0
+# start 2026-12-28T05:24:37+01:00 b2 ComplexF32 p4 vx,guard placement 0 8x32|8x512|16x32|448x32|448x512|512x32|512x512|128x31|256x256.R|320x320:  05:24:37 up 103 days, 11:45,  3 users,  load average: 4.60, 3.18, 2.81
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T05:26:59+01:00 b2 ComplexF32 p4 exit 0; images in dw: 0
+# start 2026-12-28T05:29:49+01:00 b2 ComplexF64 p4 vx,guard placement 0 64x32|128x128|32x32|448x32|512x512|512x32|192x32|240x32|320x320|64x24|128x24|256x256.R|448x512|96x:  05:29:49 up 103 days, 11:50,  3 users,  load average: 11.34, 6.81, 4.27
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T05:31:24+01:00 b2 ComplexF64 p4 exit 0; images in dw: 0
+# start 2026-12-28T05:33:27+01:00 b2 Float64 p6 vc,guard placement 0 192x192|512x16|256x256.R|160x160|128x128.LL|96x32.LU|128x256:  05:33:27 up 103 days, 11:54,  3 users,  load average: 10.35, 7.71, 5.06
+# other work: 
+fatal: not a git repository (or any of the parent directories): .git
+# end 2026-12-28T05:34:27+01:00 b2 Float64 p6 exit 0; images in dw: 0
+# start 2026-12-28T05:36:12+01:00 hd ComplexF32 p4 vx,guard placement 0 8x32|8x512|16x32|448x32|448x512|512x32|512x512|128x31|256x256.R|320x320:  05:36:12 up 103 days, 11:57,  3 users,  load average: 8.16, 7.13, 5.21
+# other work: 
+# end 2026-12-28T05:38:37+01:00 hd ComplexF32 p4 exit 0; images in dw: 0
+# start 2026-12-28T05:40:27+01:00 hd ComplexF64 p4 vx,guard placement 0 64x32|128x128|32x32|448x32|512x512|512x32|192x32|240x32|320x320|64x24|128x24|256x256.R|448x512|96x:  05:40:27 up 103 days, 12:01,  3 users,  load average: 8.88, 6.64, 5.32
+# other work: 
+# end 2026-12-28T05:42:04+01:00 hd ComplexF64 p4 exit 0; images in dw: 0
+# start 2026-12-28T05:44:12+01:00 hd Float64 p6 vc,guard placement 0 192x192|512x16|256x256.R|160x160|128x128.LL|96x32.LU|128x256:  05:44:12 up 103 days, 12:05,  3 users,  load average: 4.05, 5.05, 4.93
+# other work: 
+# end 2026-12-28T05:45:12+01:00 hd Float64 p6 exit 0; images in dw: 0
