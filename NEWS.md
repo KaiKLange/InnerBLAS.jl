@@ -15,8 +15,8 @@
   Float64 whose rows and columns both lie in 768 to 1000 takes its columns
   in two equal blocks, also in `Fast` with the profile, in a
   measured profile and `Tuned()` with the thresholds of `:avx512`, and on
-  AArch64 where the profile is named. `trmm_workspace_size` with these
-  algorithms returns fewer bytes for such a product than before. Every entry of the other register files is `PackedBlocks()`, which applies
+  AArch64 where the profile is named. Every entry of the other register
+  files is `PackedBlocks()`, which applies
   to no product, so their products run the blocks of the packed
   algorithm of their profile. A rule changes the speed and not the bits. The workspace queries of the products on a triangle and of the
   symmetric products do not change with a rule; `trmm_workspace_size` returns
@@ -95,6 +95,25 @@
   Without the keyword no product
   reaches the threshold, and no algorithm or profile of the package holds
   one, so every route and every query is unchanged.
+- The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
+  with the type parameters written out takes the keywords of the block
+  rules, `triangle_orders` and `a_copy` as well, and the printed form of a
+  `BySize` is a call of `BySize(...)` without the keywords that have their
+  defaults.
+- On x86-64 the store of a packed tile that covers the last columns of `C`
+  with all of its columns executes no masked load or store at the addresses
+  of its columns after the last column of `C`. Without a lane such an
+  operation reads and writes nothing, but on the Xeon W-2145 it takes 11 to
+  13 ns on a page that no memory backs or that is inaccessible and 5.5 to
+  5.7 ns on a page that is marked free, against 0.3 to 1.1 ns on a page in
+  use. With no memory behind the pages after `C`, `gemm!` of 4096 × 8 with
+  8 inner steps, a transposed `A` and the packed tile of the `:avx512`
+  profile took 1.6 to 3.0 times its time with present pages, and `syrk!` of
+  order 32 with 64 inner steps 1.12 to 1.16 times; these ratios are 0.95 to
+  1.05. A product whose masked vector of the last rows reaches
+  past the last element of `C` keeps a dependence on those pages. The bits
+  do not change. The package image grows from 673,240,120 to 678,894,792
+  bytes.
 - `Unpacked{W,4,6,2}` with vectors of 64 bytes of Float32 or Float64, the
   first real tile of the register file `:avx512`, runs an output of exactly
   8 columns and at most `W` rows (8 for Float64, 16 for Float32) with
@@ -106,11 +125,6 @@
   profile, and with a measured profile and `Tuned()` that keep the tile.
   The bits do not change. On the Xeon W-2145 such a product takes
   0.67 to 0.87 of its time with 1 and 8 callers.
-- The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
-  with the type parameters written out takes the keywords of the block
-  rules, `triangle_orders` and `a_copy` as well, and the printed form of a
-  `BySize` is a call of `BySize(...)` without the keywords that have their
-  defaults.
 - `measure_gemm_profile`, `tuned_profile` and `Tuned()` give a ComplexF32
   profile whose fastest tile is one of `:avx512` the row block of
   `GEMM_ROW_BLOCK_BYTES` for that register file, 8 steps, in place of the
@@ -132,8 +146,9 @@
   packed driver in place of the default tile. The bits do not change:
   every route of a complex left product gives those of `Reference()`.
   `trmm_workspace_size` with these algorithms returns the packed bytes at
-  these sizes for every flag, where it returned 0 (ComplexF64, 512 × 512:
-  2580669 bytes), and a call with a shorter workspace, also an empty one,
+  these sizes for every flag, where it returned 0 below order 2048
+  (ComplexF64, 512 × 512: 2580669 bytes), and a call with a shorter
+  workspace, also an empty one,
   raises an `ArgumentError`; without a workspace argument `BySize` and
   `Tuned()` run the unpacked route, and `Fast` takes the workspace of the
   task. The kernels whose left `trmm!` calls all have `op(A) = A` size them
