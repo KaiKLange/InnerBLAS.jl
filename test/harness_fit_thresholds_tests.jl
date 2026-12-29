@@ -87,5 +87,15 @@ end
                                    "--out=$output", "--families=rank_k"])
             @test [c.rows for c in H.read_cases([output])] == expected
         end
+        saved = read(output, String)
+        header = "# type = Float64\n# profile = avx512\n# host = test\n# julia = test\n" *
+                 "# unpacked = first\n# packed = second\n"
+        for form in ("rank_k", "both")
+            write(input, header * "$form\t128\t128\t16\t128\t0\t1.0\t2.0\n")
+            args = ["Float64", "--profile=avx512", "--from=$input", "--out=$output",
+                    "--families=rank_k"]
+            @test_throws ArgumentError H.fit_thresholds_main(args)
+            @test read(output, String) == saved
+        end
     end
 end

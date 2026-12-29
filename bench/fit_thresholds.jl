@@ -411,12 +411,14 @@ function fit_thresholds_main(args)
     println(out, "# fit_options = ", opts)
     timed || println(out, "# refit_host = ", machine_identity())
     entries = String[]
+    has_cases = false
 
     for family in opts["families"]
         if family == "strides"
             cases = timed ? time_strides(T, alg, opts["quick"], opts["rounds"],
                                          opts["seconds"]) :
                     filter(c -> c.form in ("nn", "nt", "tt"), readback)
+            isempty(cases) && continue
             write_cases(out, cases)
             fitted = String[]
             for form in ("nn", "nt", "tt")
@@ -434,6 +436,7 @@ function fit_thresholds_main(args)
             cases = timed ? time_family(T, alg, family, opts["quick"], opts["rounds"],
                                         opts["seconds"], opts["shapes"]) :
                     filter(c -> c.form == family, readback)
+            isempty(cases) && continue
             write_cases(out, cases)
             # The transposed rank-k products decide by `rank_k_small` below
             # the rows of a small triangle and by `rank_k_transposed` from them.
@@ -449,8 +452,10 @@ function fit_thresholds_main(args)
                 push!(entries, "$name=$(show_threshold(candidate))")
             end
         end
+        has_cases = true
         flush(stdout)
     end
+    has_cases || throw(ArgumentError("no eligible measurements for the selected families"))
     println("Candidate entry for $T: (", join(entries, ", "), ")")
     if !isempty(dest)
         mktemp(dirname(abspath(dest))) do tmp, io

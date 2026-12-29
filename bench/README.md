@@ -1090,8 +1090,10 @@ and tiles. New files also record a source fingerprint, timing parameters,
 the threshold family and the triangle orders. For earlier files the fitter
 excludes the triangle orders of the recorded threshold family. A measured
 profile requires a recorded threshold family for replay. Replays retain
-the measurement identity and name the refit host separately. Use a distinct output path. The fitter replaces its destination
-after fitting succeeds. The tables of `default` and `:avx512` follow
+the measurement identity and name the refit host separately. Use a distinct
+output path. The fitter replaces its destination only after fitting succeeds.
+If the selected families have no eligible measurements, the fitter raises an
+error and leaves the destination unchanged. The tables of `default` and `:avx512` follow
 [two repeats and a check on the Xeon W-2145](results/2026-11-22_gemm_thresholds.md).
 
 `bench/trsm_left_thresholds.jl` measures the left thresholds of
