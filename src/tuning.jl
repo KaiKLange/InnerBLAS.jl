@@ -583,7 +583,7 @@ function GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed,
                      triangle_blocks::PackedBlocks=PackedBlocks(),
                      symmetric_blocks::PackedBlocks=PackedBlocks(),
                      left_blocks::PackedBlocks=PackedBlocks(),
-                     triangle_orders::AbstractUnitRange{<:Integer}=1:0)
+                     triangle_orders=1:0)
     valid_triangle_orders(triangle_orders) ||
         throw_triangle_orders(triangle_orders, "GemmProfile")
     bysize = default_bysize(unpacked, packed, gemm_thresholds; triangle_blocks,

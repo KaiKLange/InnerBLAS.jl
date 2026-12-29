@@ -405,12 +405,14 @@ end
     @test IB.BySize(fields...; triangle_orders=5:2).triangle_orders === (5:4)
     @test ordered_bysize(U, 4:typemax(Int)).triangle_orders === (4:typemax(Int))
     huge = big(2)^70
-    for bad in (0:5, -3:-1, big(1):huge, -huge:big(1), 0:-1, true:true, false:true)
+    for bad in (0:5, -3:-1, big(1):huge, -huge:big(1), 0:-1, true:true, false:true,
+                5, 1:2:9, nothing)
         @test_throws ArgumentError IB.BySize(fields...; triangle_orders=bad)
+        @test_throws ArgumentError typeof(full)(fields...; triangle_orders=bad)
+        @test_throws ArgumentError IB.BySize(U, P; a_columns=z, a_rows=z, both=z,
+                                              triangle_orders=bad)
         @test_throws ArgumentError IB.with_fields(full; triangle_orders=bad)
     end
-    @test_throws TypeError IB.BySize(fields...; triangle_orders=5)
-    @test_throws TypeError IB.BySize(fields...; triangle_orders=1:2:9)
     @test Core.eval(@__MODULE__, Meta.parse(repr(k))) === k
     @test Core.eval(@__MODULE__, Meta.parse(repr(full))) === full
     @test !occursin("triangle_orders", repr(full))
@@ -654,10 +656,10 @@ end
     p = IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t; triangle_orders=3:40)
     @test p.bysize === IB.with_fields(base.bysize; triangle_orders=3:40)
     @test p.trsm === base.trsm
-    @test_throws ArgumentError IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t;
-                                              triangle_orders=0:3)
-    @test_throws ArgumentError IB.GemmProfile(:neon, base.unpacked, base.packed, left, g, t;
-                                              triangle_orders=true:true)
+    for bad in (0:3, true:true, 5, 1:2:9, nothing)
+        @test_throws ArgumentError IB.GemmProfile(:neon, base.unpacked, base.packed, left,
+                                                  g, t; triangle_orders=bad)
+    end
     @test_throws ArgumentError IB.with_fields(base.bysize; triangle_orders=true:true)
     # The message names the function that took the range.
     for (call, name) in ((() -> IB.gemm_profile(Float64, :avx512; triangle_orders=0:5),

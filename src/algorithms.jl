@@ -797,7 +797,7 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
                     triangle_blocks::PackedBlocks=PackedBlocks(),
                     symmetric_blocks::PackedBlocks=PackedBlocks(),
                     left_blocks::PackedBlocks=PackedBlocks(),
-                    triangle_orders::AbstractUnitRange{<:Integer}=1:0,
+                    triangle_orders=1:0,
                     a_copy::PackThreshold=GEMM_NO_COPY) where {U<:Unpacked,P<:Packed}
         valid_triangle_orders(triangle_orders) || throw_triangle_orders(triangle_orders)
         lo, hi = first(triangle_orders), last(triangle_orders)
@@ -867,7 +867,7 @@ BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::Pac
        triangle_blocks::PackedBlocks=PackedBlocks(),
        symmetric_blocks::PackedBlocks=PackedBlocks(),
        left_blocks::PackedBlocks=PackedBlocks(),
-       triangle_orders::AbstractUnitRange{<:Integer}=1:0,
+       triangle_orders=1:0,
        a_copy::PackThreshold=GEMM_NO_COPY) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
@@ -886,7 +886,7 @@ with_fields(alg::BySize; unpacked::Unpacked=alg.unpacked, packed::Packed=alg.pac
             triangle_blocks::PackedBlocks=alg.triangle_blocks,
             symmetric_blocks::PackedBlocks=alg.symmetric_blocks,
             left_blocks::PackedBlocks=alg.left_blocks,
-            triangle_orders::AbstractUnitRange{<:Integer}=alg.triangle_orders,
+            triangle_orders=alg.triangle_orders,
             a_copy::PackThreshold=alg.a_copy) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
            rank_k_transposed, rank_k_small, strides; triangle_blocks, symmetric_blocks,
