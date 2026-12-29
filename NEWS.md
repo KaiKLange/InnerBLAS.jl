@@ -78,6 +78,17 @@
   Without the keyword no product
   reaches the threshold, and no algorithm or profile of the package holds
   one, so every route and every query is unchanged.
+- `Unpacked{W,4,6,2}` with vectors of 64 bytes of Float32 or Float64, the
+  first real tile of the register file `:avx512`, runs an output of exactly
+  8 columns and at most `W` rows (8 for Float64, 16 for Float32) with
+  `op(A) = A`, `op(B) = B` and unit-stride columns of the three arrays in
+  one pass of a tile of 1 vector by 8 columns with 1 step, in place of a
+  group of 6 columns and a group of 2. This holds wherever the unpacked
+  driver of that tile runs such a product: `gemm!` with the algorithm, with
+  the `BySize` of `gemm_profile(T, :avx512)`, with `Fast` and such a
+  profile, and with a measured profile and `Tuned()` that keep the tile.
+  The bits do not change. On the Xeon W-2145 such a product takes
+  0.67 to 0.87 of its time with 1 and 8 callers.
 - The positional constructors of `BySize` are unchanged. `BySize{U,P}(...)`
   with the type parameters written out takes the keywords of the block
   rules, `triangle_orders` and `a_copy` as well, and the printed form of a

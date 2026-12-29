@@ -1366,6 +1366,34 @@ four-parameter constructor sets `KB = W`.
   (`GEMM_ROW_BLOCK_SPAN`), fit the 1 MiB level 2 cache of the Xeon W-2145;
   the spans are fields of `Unpacked`, so a profile carries its own. The order
   changes the speed and not the bits.
+  The first real tile of `:avx512`, 4 vectors of 64 bytes by 6 columns with
+  2 steps (`first_avx512_tile`), has a second schedule for an output of
+  exactly 8 columns and at most one vector of rows with a stored B and
+  unit-stride columns of A, B and C: one pass of one vector of the tile of
+  the route of the triangle orders, 8 columns with 1 step (`triangle_tile`,
+  `gemm_few_rows!`), masked to the rows. The driver tests the shape once
+  per call, in front of its loops over the blocks, and the pass is a
+  function of its own, so that the loops of every other shape keep their
+  code. A call of this driver with that tile outside the rule runs one
+  more test. The groups of 6 columns leave 2 columns to a second pass over
+  A, and one vector of rows holds 6 of the 24 accumulators of the tile.
+  The tile of the pass follows from type parameters and layouts, so every
+  other tile, a complex type, a transposed B and a C whose rows are not
+  contiguous keep the groups of `NR` columns without the test; the rule
+  follows the tile on every architecture, as the triangle orders do. On
+  the Xeon W-2145 the pass takes 0.67 to 0.87 of the time of the groups
+  with 1 and 8 callers, at 8 to 4,096 inner steps, on the routes of
+  `BySize` and of `Fast` with the profile. With 2 and 3 whole vectors of
+  rows a pass of that tile took 0.76 to 0.98 of the time and 1.14 in one
+  cell of 8 callers, and with one and a half vectors 0.84 to 0.90 up to 64
+  steps and 0.92 to 1.05 from 256 steps, so these rows keep the groups. A
+  leading pass of 8 columns takes
+  1.0 to 1.5 times the time for 9 to 11, 15 and 17 columns, gains less
+  than 5% in part of the shapes with 16 columns, and for 13, 14 and 20
+  columns takes 0.79 to 0.94 of the time with one vector of rows and 64 or
+  more steps and 1.13 to 1.24 times with 8 steps as two calls, so these
+  counts keep the groups
+  ([measurements](../bench/results/2026-12-24_xeon_caller_remedies/README.md#thin-and-small-gemm-routes)).
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped

@@ -94,7 +94,9 @@ end
 # not depend on the tile. Every other tile is its own: a tile of another
 # register file, of another vector width, or a real pattern with a complex
 # type. The test reads type parameters, so each call of the driver has one
-# static tile.
+# static tile. The unpacked driver of `gemm!` takes the tile of its pass of
+# 8 columns for outputs of few rows from this mapping (`few_rows_tile`) and
+# runs one vector of the real tile.
 @inline triangle_tile(alg::Unpacked, ::Type{T}) where {T} =
     triangle_tile(alg, T, Val(first_avx512_tile(alg, T)))
 @inline triangle_tile(alg::Unpacked, ::Type, ::Val) = alg

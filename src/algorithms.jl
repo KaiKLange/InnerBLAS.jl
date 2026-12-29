@@ -317,6 +317,14 @@ of `A` take fewer than `column_span` bytes, and otherwise, as for `op(A)`
 transposed, blocks of rows of `A` of at most `row_span` bytes, at least one
 tile. The spans change the speed only; their defaults are
 [`GEMM_ROW_BLOCK_SPAN`](@ref) and [`GEMM_COLUMN_BLOCK_SPAN`](@ref).
+One tile has a second schedule: `Unpacked{W,4,6,2}` with vectors of 64
+bytes of Float32 or Float64, the first tile of the register file `:avx512`,
+runs an output of exactly 8 columns and at most `W` rows with
+`op(A) = A`, `op(B) = B` and unit-stride columns of the three arrays in one
+pass of a tile of 1 vector by 8 columns with 1 step, where the groups of
+`NR` columns take 6 columns and then 2 in a second pass over `A`. The pass
+changes the speed only, as every parameter does. A call of the driver with
+that tile outside the rule runs one more test.
 
 `W` must be a power of two in `1:64`, `R` and `NR` positive with
 `R*W <= 256` and `R*NR <= 64`, `KU` in `1:8`, all `Int`s, and the spans

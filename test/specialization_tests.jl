@@ -47,7 +47,8 @@
         end
     end
     names = (:gemm_unpacked_blocks!, :gemm_kernel!, :rank_k_blocks!, :rank_k_packed!,
-             :gemm_tile!, :gemm_tile_edge!, :gemm_tile_lanes!, :gemm_tile_store!)
+             :gemm_tile!, :gemm_tile_edge!, :gemm_tile_lanes!, :gemm_tile_store!,
+             :gemm_few_rows!)
     for mi in budget_specializations(InnerBLAS)
         mi.def isa Method && mi.def.name in names || continue
         params = mi.specTypes.parameters
@@ -57,6 +58,13 @@
         scalars = [string(p) for p in params[2:end]
                    if p <: Union{AbstractFloat,Complex,IB.ScalarParts}]
         println(mi.def.name, '\\t', join(scalars, ','))
+        # The pass of 8 columns for outputs of few rows and the tiles of
+        # one vector by 8 columns of a real type, which only the pass runs.
+        if mi.def.name === :gemm_few_rows! ||
+           any(p -> p <: Union{IB.RegisterTile{8,1,8,1},IB.RegisterTile{16,1,8,1}}, params) &&
+           any(p -> p <: IB.ColumnPanel{<:Real}, params)
+            println("pass\\t", mi.def.name, '\\t', join(params[2:end], ' '))
+        end
     end
     """
     opts = Base.JLOptions()
@@ -67,6 +75,8 @@
         cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())
                -e $script`
         lines = filter(!isempty, split(read(cmd, String), '\n'))
+        passes = filter(startswith("pass\t"), lines)
+        filter!(!startswith("pass\t"), lines)
         @test !isempty(lines)
         counts = Dict{String,Int}()
         bad = String[]
@@ -127,13 +137,38 @@
         # image call of `gemmw!` for Float64 with a workspace adds 8 packed
         # driver instances on its weighted operand, one per pair of flags
         # and flag of the weighted operand; its tiles are those of gemm!.
+        # The pass of 8 columns for outputs of few rows (`gemm_few_rows!`),
+        # which the forms of the wide tile with `op(A) = A` and `op(B) = B`
+        # hold for Float32 and Float64, adds 2 tiles, 2 edges and 4 stores.
+        # The pass has no bound here: its counts are exact below.
         bounds = Dict("gemm_unpacked_blocks!" => 128, "gemm_kernel!" => 152,
-                      "rank_k_blocks!" => 46, "rank_k_packed!" => 50, "gemm_tile!" => 756,
-                      "gemm_tile_edge!" => 540, "gemm_tile_lanes!" => 442,
-                      "gemm_tile_store!" => 1604)
+                      "rank_k_blocks!" => 46, "rank_k_packed!" => 50, "gemm_tile!" => 758,
+                      "gemm_tile_edge!" => 542, "gemm_tile_lanes!" => 442,
+                      "gemm_tile_store!" => 1608)
         for (name, bound) in bounds
             @test haskey(counts, name)
             @test get(counts, name, 0) <= bound
+        end
+        # The unpacked driver of the first real tile of `:avx512` holds the
+        # pass of 8 columns: `gemm_few_rows!` has one instance per element
+        # type and types of the three arrays of the forms of the wide tile
+        # in the image with `op(A) = A` and `op(B) = B`, 3 for each of
+        # Float32 and Float64 (three matrices, a canonical view of `A` with
+        # two matrices, and three canonical views), each with the tile of
+        # the route of the triangle orders, and the whole and the masked
+        # tile of one vector by 8 columns have one instance per type. No other function calls the
+        # pass, and the workload and the image run no other route to these
+        # tiles, so a driver without the pass leaves every one of these
+        # counts at zero.
+        @test get(counts, "gemm_few_rows!", 0) == 6
+        for (T, W) in (("Float32", 16), ("Float64", 8))
+            tile = "pass\tgemm_few_rows!\tInnerBLAS.Unpacked{$W, 3, 8, 1, $W} "
+            @test count(l -> startswith(l, tile) && occursin("{$T", l), passes) == 3
+            for name in ("gemm_tile!", "gemm_tile_edge!")
+                head = "pass\t$name\tInnerBLAS.RegisterTile{$W, 1, 8, 1} "
+                @test count(l -> startswith(l, head) &&
+                                 count("InnerBLAS.ColumnPanel{$T}", l) == 3, passes) == 1
+            end
         end
         println("specializations after the workload: ",
                 join(("$k $(counts[k])" for k in sort!(collect(keys(counts)))), ", "))

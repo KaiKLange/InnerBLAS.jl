@@ -77,7 +77,10 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
-    if T <: BlasFloat && lay isa UnitStride
+    few = few_rows_tile(alg, T, lay, fa, fb)
+    if few_rows(few, m, n)
+        gemm_few_rows!(few, kc, α, A, B, β, C, m, k)
+    elseif T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B C begin
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
             gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), block_spans(alg),
@@ -147,6 +150,66 @@ end
                            tile_product(T, fb, fa, Val(true)), kb, αt,
                            panel_at(b, 1, pc), panel_at(a, pc, 1), βt,
                            transposed(c), n, m)
+        end
+    end
+    return nothing
+end
+
+# Outputs of 8 columns and at most one vector of rows with `op(A) = A` and
+# `op(B) = B` of Float32 or Float64, all three with unit-stride columns, for
+# the first tile of the register file `:avx512` (`first_avx512_tile`), 4
+# vectors by 6 columns with 2 steps: one vector of rows by 6 columns holds 6
+# of the 24 accumulators of the tile, and the 2 columns left after the
+# group of 6 take a second pass over `A`. The driver runs the 8 columns in
+# one pass with one vector of the tile of the route of the triangle orders
+# (`triangle_tile`), 8 columns with 1 step, masked to the rows. Every
+# element of `C` receives the inner product of the tile in the order of
+# the steps, so the bits do not depend on the schedule. On the Xeon W-2145
+# the pass takes 0.67 to 0.87 of the time of the groups of 6 and 2 columns
+# with 1 and 8 callers, at 8 to 4,096 steps. With 2 and 3 whole vectors of
+# rows a pass of that tile took 0.76 to 0.98 of the time and 1.14 in one
+# cell, and with one and a half vectors 0.92 to 1.05 from 256 steps, so
+# these rows keep the groups, as do other column counts, for which a
+# leading pass of 8 columns gains less than 5% or loses at some inner
+# dimension (bench/results/2026-12-24_xeon_caller_remedies/README.md,
+# section "Thin and small gemm! routes").
+# Every other tile, element type, layout and column count keeps the groups
+# of `NR` columns: the tile test reads type parameters, so the drivers of
+# other tiles hold no code of the rule. The driver of the tile tests the
+# shape once, in front of its loops over the blocks, and the pass is a
+# function of its own: a test inside those loops changes the registers of
+# the loops and adds 1 to 2 ns to a product of every other shape (the
+# same section, "Verification of the pass").
+#
+# The tile of the pass of 8 columns, or `nothing` without the rule.
+@inline few_rows_tile(alg::Unpacked{W,R,NR,KU}, ::Type{T}, ::UnitStride, ::NoTrans,
+                      ::NoTrans) where {W,R,NR,KU,T<:Union{Float32,Float64}} =
+    few_rows_tile(Unpacked{W,R,NR,KU,W}(), T, Val(first_avx512_tile(alg, T)))
+@inline few_rows_tile(::Unpacked, ::Type, ::Layout, ::OpFlag, ::OpFlag) = nothing
+@inline few_rows_tile(alg::Unpacked, ::Type{T}, ::Val{true}) where {T} = triangle_tile(alg, T)
+@inline few_rows_tile(::Unpacked, ::Type, ::Val{false}) = nothing
+# Whether an `m × n` output takes the pass: the columns of the tile of 8
+# columns and at most one vector of rows.
+@inline few_rows(::Nothing, m::Int, n::Int) = false
+@inline few_rows(::Unpacked{W,V,G}, m::Int, n::Int) where {W,V,G} = n == G && m <= W
+# The `G` columns on all `m <= W` rows by one tile of one vector, masked to
+# the rows (`gemm_row_edge!`), on the blocks of `kc` steps of
+# `gemm_unpacked_blocks!`. The pass is a function of its own, so that the
+# driver of every other shape holds one test of `m` and `n` and one call
+# outside its loops.
+@noinline function gemm_few_rows!(::Unpacked{W,V,G,U}, kc::Int, α::DriverScalar,
+                                  A::AbstractMatrix{T}, B::AbstractMatrix, β::DriverScalar,
+                                  C::AbstractMatrix, m::Int, k::Int) where {W,V,G,U,T}
+    form = tile_product(T, NoTrans(), NoTrans(), Val(false))
+    αt = tile_scalar(T, α)
+    βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
+    GC.@preserve A B C begin
+        a = ColumnPanel{T}(first_address(A), stride(A, 2))
+        b = ColumnPanel{T}(first_address(B), stride(B, 2))
+        c = ColumnPanel{T}(first_address(C), stride(C, 2))
+        for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
+            gemm_row_edge!(Val(W), Val(1), Val(G), Val(U), form, kb, αt, panel_at(a, 1, pc),
+                           panel_at(b, pc, 1), βt, c, m, 1, 1)
         end
     end
     return nothing

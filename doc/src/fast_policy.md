@@ -89,6 +89,11 @@ profiles hold the orders of [`TRIANGLE_ORDERS`](@ref), `128:240` for Float32,
 which the driver runs a tile of 8 columns in place of the first tile of
 `:avx512`
 ([measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#triangle-route)).
+With the first real tile of `:avx512` in the profile's `bysize`, a `gemm!`
+of Float32 or Float64 with `op(A) = A`, `op(B) = B`, exactly 8 columns of
+`C` and at most one vector of 64 bytes of rows that reaches the unpacked
+driver takes its 8 columns in one pass of a tile of 1 vector by 8 columns
+([measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#thin-and-small-gemm-routes)).
 A `gemm!` under
 `Fast(p)` takes the copy of a transposed `op(A)` by the threshold `a_copy`
 of the profile's `bysize` when the call has a workspace that holds the
