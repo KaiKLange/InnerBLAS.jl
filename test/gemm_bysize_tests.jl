@@ -308,6 +308,43 @@ end
     end
 end
 
+@testitem "gemm!: a copied transposed A stays live while the driver reads B" tags = [:products] begin
+    const IB = InnerBLAS
+    # The driver takes the address of B after the copy of op(A) and before
+    # reading the first tile. The probe holds only a weak reference to ws.
+    struct CollectingMatrix <: AbstractMatrix{Float64}
+        data::Matrix{Float64}
+        owner::WeakRef
+        checked::Base.RefValue{Bool}
+    end
+    Base.size(B::CollectingMatrix) = size(B.data)
+    Base.strides(B::CollectingMatrix) = strides(B.data)
+    Base.getindex(B::CollectingMatrix, i::Int, j::Int) = B.data[i, j]
+    IB.layout(::CollectingMatrix) = IB.UnitStride()
+    function IB.first_address(B::CollectingMatrix)
+        GC.gc()
+        B.owner.value === nothing && error("the copy of op(A) lost its workspace")
+        B.checked[] = true
+        return pointer(B.data)
+    end
+
+    function copied_product(A, B, C, alg, checked)
+        m, n, k = size(C, 1), size(C, 2), size(A, 1)
+        ws = zeros(UInt8, IB.gemm_workspace_size(Float64, m, n, k, alg))
+        probe = CollectingMatrix(B, WeakRef(ws), checked)
+        return IB.gemm!('T', 'N', 1.0, A, probe, 0.0, C, ws, alg)
+    end
+    m, n, k = 20, 22, 26
+    alg = IB.with_fields(IB.default_gemm(Float64); a_copy=IB.PackThreshold(m, n, k, 0))
+    @test IB.copy_a_bytes(alg, Float64, m, n, k) == m * k * sizeof(Float64) + 63
+    A = [Float64(i + 2j) for i in 1:k, j in 1:m]
+    B = [Float64(i - j) for i in 1:k, j in 1:n]
+    checked = Ref(false)
+    expected = IB.gemm!('T', 'N', 1.0, A, B, 0.0, zeros(m, n), IB.Reference())
+    @test copied_product(A, B, fill(NaN, m, n), alg, checked) == expected
+    @test checked[]
+end
+
 @testitem "gemm!: BySize copies a transposed A from the threshold a_copy, :avx512 tiles" tags = [
     :sweep, :products, :allocation,
 ] setup = [TestUtils, BlockRuleCases, CopyThresholdCases] begin

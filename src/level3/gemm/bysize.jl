@@ -140,13 +140,14 @@ end
                                   A::AbstractMatrix{T}, B::AbstractMatrix,
                                   β::DriverScalar, C::AbstractMatrix, m::Int, n::Int, k::Int,
                                   ws::Workspace) where {T}
-    D, _ = workspace_buffer(T, ws, m, k)
+    # D holds a pointer into ws. Keep the backing storage alive through the product.
     GC.@preserve ws A begin
+        D, _ = workspace_buffer(T, ws, m, k)
         copy_transposed!(Val(T <: Complex && fa isa ConjTrans), ColumnAddress(D),
                          ColumnAddress(A), m, k)
+        gemm_unpacked_blocks!(alg.unpacked, alg.packed.kc, layout(D, B, C), NoTrans(),
+                              NoTrans(), α, D, B, β, C, m, n, k)
     end
-    gemm_unpacked_blocks!(alg.unpacked, alg.packed.kc, layout(D, B, C), NoTrans(), NoTrans(),
-                          α, D, B, β, C, m, n, k)
     return nothing
 end
 
