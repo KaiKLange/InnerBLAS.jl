@@ -40,9 +40,10 @@
 #     blocks, blocks-avx512    the blocks of `TRSM_FAST_BLOCK` rows, with the
 #                    default tiles and with those of the profile
 # ORDER is `forward` or `reverse`, the order of the variants within a cell.
-# PLACEMENT is 0, 1 or 2: with 1 and 2 the operands `A` and `B` of every
-# caller lie at other distances from the start of a page (0 leaves them where
-# the allocator puts them). FILTER is a regular expression on "kernel case".
+# PLACEMENT is 0, 1 or 2. The entries of OFFSETS give the byte offsets of
+# each caller's A and each timed copy of B from their storage. Zero leaves
+# both where the allocator puts them. FILTER matches "kernel case".
+# input_index is the index passed to input_rng before filtering.
 #
 # A time is that of `time_rounds`: the least over the rounds of the slowest
 # caller, over 20 rounds for a `B` of at least 2^18 elements and 40 below.
@@ -203,6 +204,12 @@ function inputs(c::Case, index)
     B, keep_b = placed(o.B, b)
     return merge(map(copy, o), (; A, B, keep=(keep_a, keep_b)))
 end
+# time_rounds copies the output even for a batch of one. Each copy needs
+# its own backing store for B and must keep the shared store for A alive.
+function with_output_copy(::Case{<:Union{TrsmKernel,PotrsKernel,GetrsKernel}}, o)
+    B, keep_b = placed(o.B, last(OFFSETS[PLACEMENT[] + 1]))
+    return merge(o, (; B, keep=(first(o.keep), keep_b)))
+end
 function workspace(b::Solve, c::Case{K,T}) where {K,T}
     k = c.kernel
     k isa TrsmKernel && return IB.trsm_workspace_size(T, k.side, c.m, c.n, b.alg)
@@ -227,7 +234,7 @@ describe(c::Case{GetrsKernel}) = ("getrs", @sprintf("%dx%d %s", c.m, c.n, c.kern
 
 function output(b, c, index)
     o = operands(b, c, index)
-    return copy(call!(b, c, restore!(c, o)))
+    return GC.@preserve o copy(call!(b, c, restore!(c, o)))
 end
 digest(X) = string(foldl((h, x) -> (h ⊻ x) * 0x00000100000001b3, reinterpret(UInt32, vec(X));
                          init=0xcbf29ce484222325); base=16)
@@ -296,7 +303,8 @@ function group_cases(group::String, ::Type{T}) where {T}
         # The columns of `B` between 32 and half the order at the upper
         # orders of `TRSM_FAST_SINGLE`.
         names = ("avx-plain", "default-plain")
-        for m in (704, 768, 832, 896), n in (32, 48, 64, 96, 128, 192, m ÷ 4, 3m ÷ 8),
+        for m in (704, 768, 832, 896),
+            n in unique((32, 48, 64, 96, 128, 192, m ÷ 4, 3m ÷ 8)),
             flags in ("LLNN", "LUNN", "LLTN")
 
             add(solve(T, flags, m, n), names...)
@@ -414,7 +422,7 @@ function times_main(args)
     threads = Threads.nthreads()
     open(out, "w") do io
         println(io, "label,group,type,kernel,case,variant,callers,placement,batch,",
-                "slowest_min_us,slowest_median_us,fastest_us,workspace,digest,error,allocated")
+                "slowest_min_us,slowest_median_us,fastest_us,workspace,digest,error,allocated,input_index")
         index = 0
         for group in groups, (c, names) in group_cases(String(group), T)
             index += 1
@@ -436,10 +444,10 @@ function times_main(args)
                 b = vs[i]
                 rounds = c.m * c.n >= 2^18 ? 20 : 40
                 t = time_rounds(b, c, () -> operands(b, c, index), callers; rounds)
-                @printf(io, "%s,%s,%s,%s,%s,%s,%d,%d,%d,%.4f,%.4f,%.4f,%d,%s,%.3g,%s\n", label,
+                @printf(io, "%s,%s,%s,%s,%s,%s,%d,%d,%d,%.4f,%.4f,%.4f,%d,%s,%.3g,%s,%d\n", label,
                         group, type, describe(c)..., variant_name(b), callers, PLACEMENT[],
                         t.batch, 1e6 * t.slowest_min, 1e6 * t.slowest_median,
-                        1e6 * t.seconds_min, workspace(b, c), checks[i]..., t.allocated)
+                        1e6 * t.seconds_min, workspace(b, c), checks[i]..., t.allocated, index)
                 flush(io)
             end
             empty!(INPUTS)

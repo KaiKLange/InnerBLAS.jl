@@ -43,10 +43,17 @@ import re
 import sys
 
 
+def data_files(pattern):
+    paths = sorted(glob.glob(pattern))
+    if not paths:
+        sys.exit(f"No measurement files match {pattern}")
+    return paths
+
+
 def fixed(mode, directory, before, after):
     times = collections.defaultdict(dict)
     digests = collections.defaultdict(set)
-    for name in sorted(glob.glob(directory + "/fixed_*_p*.csv")):
+    for name in data_files(directory + "/fixed_*_p*.csv"):
         with open(name) as handle:
             for row in csv.DictReader(line for line in handle if not line.startswith("#")):
                 if mode in ("small", "eight") and row["kernel"] != "gemm!":
@@ -113,7 +120,7 @@ def fixed(mode, directory, before, after):
 
 def levels(directory, variant, pattern):
     cells = collections.defaultdict(lambda: collections.defaultdict(list))
-    for name in sorted(glob.glob(directory + "/fixed_*_p*.csv")):
+    for name in data_files(directory + "/fixed_*_p*.csv"):
         with open(name) as handle:
             for row in csv.DictReader(line for line in handle if not line.startswith("#")):
                 case = " ".join((row["type"], row["kernel"], row["case"]))
@@ -128,7 +135,7 @@ def levels(directory, variant, pattern):
 def callers(directory, element, count, variant, letter):
     cells = collections.defaultdict(lambda: collections.defaultdict(list))
     order = []
-    for name in sorted(glob.glob(directory + "/thin_gemm_eight_*_%s_v_t8_p*.csv" % element)):
+    for name in data_files(directory + "/thin_gemm_eight_*_%s_v_t8_p*.csv" % element):
         with open(name) as handle:
             for row in csv.DictReader(handle):
                 if row["callers"] != count or row["variant"] not in (variant, "mkl"):
@@ -140,6 +147,8 @@ def callers(directory, element, count, variant, letter):
     labels = sorted({label for cell in cells.values() for label in cell})
     before = [label for label in labels if label[0] == "b"]
     after = [label for label in labels if label[0] == letter]
+    if not before or not after:
+        sys.exit(f"Need both b and {letter} builds for {element} with {count} callers")
     width = 8 if element == "Float64" else 16
     print("%s, %s callers, %s; us" % (element, count, variant))
     print("%-14s " % "case" + " ".join("%8s" % label for label in before + after) +
@@ -160,6 +169,8 @@ def callers(directory, element, count, variant, letter):
               "   %5.3f  %5.3f  %5.2f %s" % (
                   pooled, worst, min(least[label] for label in after) / min(mkl),
                   "rule" if rows <= width else ""))
+    if not inside and not outside:
+        sys.exit(f"No matching cases for {element}, {variant} with {count} callers")
     for name, group in (("rule", inside), ("outside", outside)):
         if group:
             print("%s: pooled %.3f to %.3f, worst %.3f, geometric mean %.4f over %d" % (

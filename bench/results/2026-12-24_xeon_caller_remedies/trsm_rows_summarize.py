@@ -25,7 +25,11 @@ right tile: the shapes of `TRSM_LEFT_ROWS.tile` are not a class. GROUPS is
 a comma-separated list.
 `digests` lists the cases in which the variants of a label do not all
 write the same output, and the variants that allocated.
+Comparisons match the group and input index. For archived files without an
+index, match occurrences within the same group in file order. The digest
+check then compares only variants of the same process.
 """
+import collections
 import csv
 import glob
 import math
@@ -44,11 +48,20 @@ def load(data, labels, type_filter):
             if not m or (type_filter and m.group(1) != type_filter):
                 continue
             process = f"{label}.p{m.group(2)}" if "," in labels else f"p{m.group(2)}"
+            occurrences = collections.Counter()
             with open(path, newline="") as f:
                 for row in csv.DictReader(f):
                     key = (row["type"], row["group"], row["kernel"], row["case"],
                            int(row["callers"]), row["variant"])
-                    times.setdefault(key, {})[process] = float(row["slowest_min_us"])
+                    if "input_index" in row:
+                        row["input"] = str(int(row["input_index"]))
+                    else:
+                        occurrences[key] += 1
+                        row["input"] = f"legacy-{occurrences[key]}"
+                    cell = times.setdefault((*key, row["input"]), {})
+                    if process in cell:
+                        raise ValueError(f"{path}: duplicate timing for {key}, input {row['input']}")
+                    cell[process] = float(row["slowest_min_us"])
                     rows.append((process, row))
     return times, rows
 
@@ -61,12 +74,12 @@ def ratio(data, a, b, type_filter, group_filter, case_filter):
     summary = {}
     print(f"# {a} / {b}: per process, then least / least; us of the least times")
     for key in sorted(times_a, key=lambda k: (k[0], k[1], k[2], case_order(k[3]), k[4])):
-        type_, group, kernel, case, callers, variant = key
+        type_, group, kernel, case, callers, variant, sample = key
         if variant != variant_a or (group_filter and group != group_filter):
             continue
         if pattern and not pattern.search(f"{kernel} {case}"):
             continue
-        other = times_b.get((type_, group, kernel, case, callers, variant_b))
+        other = times_b.get((type_, group, kernel, case, callers, variant_b, sample))
         if not other:
             continue
         mine = times_a[key]
@@ -112,10 +125,10 @@ def rules(data, a, b, type_filter, groups):
     chosen = set(groups.split(",")) if groups else None
     classes = {}
     for key, mine in times_a.items():
-        type_, group, kernel, case, callers, variant = key
+        type_, group, kernel, case, callers, variant, sample = key
         if variant != variant_a or (chosen and group not in chosen):
             continue
-        other = times_b.get((type_, group, kernel, case, callers, variant_b))
+        other = times_b.get((type_, group, kernel, case, callers, variant_b, sample))
         if not other:
             continue
         name = kernel
@@ -152,7 +165,9 @@ def digests(data, label, type_filter):
     _, rows = load(data, label, type_filter)
     seen = {}
     for process, row in rows:
-        key = (row["type"], row["kernel"], row["case"])
+        key = (row["type"], row["group"], row["kernel"], row["case"], row["input"])
+        if "input_index" not in row:
+            key += (process,)
         seen.setdefault(key, {}).setdefault(row["digest"], set()).add(row["variant"])
         if row["allocated"] == "true":
             print(f"allocated: {process} {key} {row['variant']} {row['callers']}")

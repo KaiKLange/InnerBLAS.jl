@@ -4532,9 +4532,24 @@ of the profile, the same with chunks of whole tiles, and with the default
 right tile), `avx-plain` and `default-plain` (the `trsm` of the profile
 and the default one as explicit algorithms, which take no blocks).
 
+In the archived runs the placement number selected offsets for both
+operands during the output check. The timing harness copied `B` into fresh
+storage, so only the offset of `A` was controlled in the timed calls. The
+ratios below do not establish a gain for the specified offsets of `B`.
+The current script gives each timed copy its own store at the requested
+offset. Remeasure both trees with this script to compare both offsets.
+
+The archived `columns` group also visited 768 × 192 twice per flag with
+different inputs. The original summary kept the last timing and pooled
+the digests of both visits. The scripts in `1d701a4f` reproduce that
+summary. The current reader distinguishes visits in file order within
+each group and compares archived digests within each process. New runs
+visit each shape and flag once per group and record `input_index`. Use
+the same group order in both trees so that the input indices match.
+
 | Label | Tree | Types and processes |
 | --- | --- | --- |
-| `before`, `before-low`, `tune`, `before-blocks` | `9f7889c9` | every type; two processes, for Float64 three, one per operand placement 0, 1 and 2 |
+| `before`, `before-low`, `tune`, `before-blocks` | `9f7889c9` | every type; two processes, for Float64 three, one per placement of `A` (0, 1 and 2) |
 | `after` of Float32, `after-blocks` | the first commit in its first form: the tile of the profile at every shape of the row form | Float32, two processes |
 | `after` of the other types, `after16` | the three commits with the ranges before their narrowing: `transposed=64:320` in `TRSM_PROFILE_ROWS` and `transposed=24:448` for ComplexF64 with the tile of the profile | Float64 as before; the complex types two processes |
 | `final` | the three commits in their first form: the tile of the profile at every shape of the Float32 row form, and `plain=96:192` in `TRSM_PROFILE_ROWS` | one process per type (Float32: process 1 in the tree of the row above, process 2 in this tree); the group `columns` two processes |
@@ -4744,7 +4759,7 @@ the tree before:
 | `mkl`, after over before | right | 1 | 4 | 0.990 to 1.008 (256x256 RLNN) | 1.008 (256x256 RLNN) |
 | `mkl`, after over before | right | 8 | 4 | 0.975 to 1.001 (128x128 RLNN) | 1.376 (256x256 RLTN) |
 
-The rule requires 0.93 or less in every operand placement with both
+The rule requires 0.93 or less in every placement of `A` with both
 counts of callers. Process 1 of the label `after` was disturbed with 8
 callers at order 160 (its `fast` and `mkl` take 1.4 to 1.8 times their
 time before in the same cells); the label `repeat-after` repeats its
@@ -6388,7 +6403,7 @@ to `b3`, `a1` and `a2`, `c1` to `c3`), `PROCESS` 1 to 3 and one string of
 
 ```
 setarch x86_64 -R taskset -c 7 julia -t 1 --project=TREE/bench thin_gemm_fixed.jl TREE DATA/verify/fixed_BUILD_pPROCESS.csv BUILD PROCESS all|gemm
-sh thin_gemm_run.sh DATA/verify TREE eight BUILD 1 TYPE
+sh thin_gemm_run.sh DATA/verify TREE eight BUILD 1 TYPE '' v
 julia -t 1 --project=TREE/bench thin_gemm_first_call.jl BUILD TYPE fast >> DATA/verify/first_fast.csv
 ```
 

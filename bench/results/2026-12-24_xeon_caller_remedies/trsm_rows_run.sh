@@ -28,13 +28,22 @@ pad=$(printf '%*s' $((2 * (120 - ${#tree}))) '' | tr ' ' x)
 dir=bench/results/2026-12-24_xeon_caller_remedies
 file="$out/trsm_rows_${label}_${type}_p$process.csv"
 cd "$out"
+# Keep partial data out of the CSV globs. A fixed-length path keeps the
+# size of Julia's argument list independent of the process id.
+tmp=$(mktemp "$out/.trsm_rows.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
 {
     echo "# start $(date -Is) $label $type p$process $groups placement $placement $filter: $(uptime)"
     echo "# other work: $(ps -eo pcpu,comm --sort=-pcpu | awk 'NR > 1 && $1 > 20' | tr '\n' ';')"
     status=0
     OPENBLAS_NUM_THREADS=1 MKL_THREADING_LAYER=SEQUENTIAL MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 \
         JULIA_IMAGE_THREADS=1 JULIA_EXCLUSIVE=1 julia --startup-file=no -t "${THREADS-8}" \
-        --project="$tree/bench" "$tree/$dir/trsm_rows_times.jl" "$file" "$label" "$type" \
+        --project="$tree/bench" "$tree/$dir/trsm_rows_times.jl" "$tmp" "$label" "$type" \
         "$groups" "$order" "$placement" "$filter" "$pad" || status=$?
+    if [ "$status" -eq 0 ]; then
+        mv "$tmp" "$file" || status=$?
+    fi
     echo "# end $(date -Is) $label $type p$process exit $status"
 } >> "$out/trsm_rows.log" 2>&1
+exit "$status"
