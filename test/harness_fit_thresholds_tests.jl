@@ -60,3 +60,32 @@ end
     end
 
 end
+
+@testitem "harness: rank-k fits omit shapes that ignore the threshold" tags = [:other] setup = [FitThresholdsHarness] begin
+    const H = FitThresholdsHarness
+    const IB = InnerBLAS
+    orders = IB.gemm_profile(Float64, :avx512).bysize.triangle_orders
+    shapes = H.shape_grid(false, true, 400)
+    @test count(s -> s[1] in orders, shapes) == 39
+    @test all(!H.uses_threshold(Float64, "rank_k", n, k, orders)
+              for (n, _, k) in shapes if n in orders)
+    @test H.uses_threshold(Float64, "rank_k_transposed", 128, 64, orders)
+    @test H.uses_threshold(Float64, "a_columns", 128, 64, orders)
+    @test H.uses_threshold(Float64, "rank_k", 384, 31, orders)
+    @test !H.uses_threshold(Float64, "rank_k", 384, 32, orders)
+    @test H.uses_threshold(Float64, "rank_k", 385, 32, orders)
+    @test H.uses_threshold(Float64, "rank_k", 128, 16, 1:0)
+    @test_throws ArgumentError H.recorded_orders(Float64, :avx512,
+                                                  Dict("triangle_orders" => "bad"))
+    mktempdir() do dir
+        input, output = joinpath(dir, "times.tsv"), joinpath(dir, "refit.tsv")
+        for (field, expected) in (("", [16, 32, 64]), ("# triangle_orders = 1:0\n", [16, 32, 64, 128]))
+            write(input, "# type = Float64\n# profile = avx512\n# host = test\n# julia = test\n" *
+                         "# unpacked = first\n# packed = second\n" * field *
+                         join(("rank_k\t$n\t$n\t16\t$n\t0\t1.0\t2.0" for n in (16, 32, 64, 128)), "\n"))
+            H.fit_thresholds_main(["Float64", "--profile=avx512", "--from=$input",
+                                   "--out=$output", "--families=rank_k"])
+            @test [c.rows for c in H.read_cases([output])] == expected
+        end
+    end
+end

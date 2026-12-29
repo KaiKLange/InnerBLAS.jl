@@ -1070,8 +1070,10 @@ from them, and `strides`, the
 `StrideThreshold`s on blocks of a parent with leading dimensions of 512
 bytes to 32 KiB, odd and dense), it times the profile's `BySize` forced to
 its packed driver and to its unpacked driver over a grid of shapes, in
-alternating rounds, and keeps the least time of each. Every third shape is
-held out; a candidate is fitted on the others as the threshold of least
+alternating rounds, and keeps the least time of each. Stored rank-k products
+whose order or column stride selects the driver independently of the
+threshold are omitted from timing and replay. Every third remaining shape
+is held out. The fitter selects the threshold of least
 total regret, the sum of `log(chosen / least time)`, among those whose packed
 shapes are at most `--max-loss` (1.10) times slower than unpacked. The
 script prints the regret and worst loss of the table entry and of the
@@ -1084,11 +1086,11 @@ of every profile. The dense grids use dimensions from 8 to 512 and target
 `--out` saves the times and the measurement headers. `--from` reads saved
 times and takes the minimum for each driver on each repeated case. The input
 files must agree on their recorded host, Julia version, element type, profile
-and tiles. New files also record a source fingerprint, timing parameters and
-the threshold family. Older named-profile files can be replayed with their
-original headers. A measured-profile replay requires a recorded threshold
-family. Replays retain the measurement identity and name the refit host
-separately. Use a distinct output path. The fitter replaces its destination
+and tiles. New files also record a source fingerprint, timing parameters,
+the threshold family and the triangle orders. For earlier files the fitter
+excludes the triangle orders of the recorded threshold family. A measured
+profile requires a recorded threshold family for replay. Replays retain
+the measurement identity and name the refit host separately. Use a distinct output path. The fitter replaces its destination
 after fitting succeeds. The tables of `default` and `:avx512` follow
 [two repeats and a check on the Xeon W-2145](results/2026-11-22_gemm_thresholds.md).
 

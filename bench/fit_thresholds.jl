@@ -8,7 +8,8 @@
 # For each family, the script times the profile's `BySize` forced to its packed
 # driver and forced to its unpacked driver (with the copy of `op(A)` that BySize
 # takes when it does not pack) over a grid of shapes, in alternating rounds,
-# and keeps the least time of each. Every third shape is held out. A threshold
+# and keeps the least time of each. Stored rank-k shapes that bypass the
+# threshold do not enter either set. Every third shape is held out. A threshold
 # is fitted on the other shapes: the candidate with the least total regret, the
 # sum over shapes of log(chosen time / least time), among those whose packed
 # choices are at most `max-loss` times the unpacked time on every training
@@ -129,11 +130,22 @@ end
 flags_of(family) = family == "a_columns" ? ('N', 'N') : family == "a_rows" ? ('T', 'N') :
                    ('T', 'T')
 
+# The stored rank-k grid has dense columns and enough workspace to pack.
+# Inside triangle_orders the tile or the layout selects the driver. Outside
+# them a conflict of the columns of A can still force both calls to pack.
+function uses_threshold(T, family, n, k, orders)
+    family == "rank_k" || return true
+    n in orders && return false
+    return k < 32 || n < IB.rank_k_conflict_rows(T) ||
+           n % (IB.RANK_K_CONFLICT_BYTES ÷ sizeof(T)) != 0
+end
+
 function time_family(T, alg, family, quick, rounds, seconds, count)
     packed, unpacked = with_all(alg, ALWAYS), with_all(alg, NEVER)
     cases = FitCase[]
     rank = family in ("rank_k", "rank_k_transposed")
     for (m, n, k) in shape_grid(quick, rank, count)
+        uses_threshold(T, family, n, k, alg.triangle_orders) || continue
         rng = Xoshiro(m + 1000n + 10^6 * k)
         if rank
             trans = family == "rank_k" ? 'N' : (T <: Complex ? 'C' : 'T')
@@ -312,7 +324,7 @@ function measurement_header(path)
                 m = match(r"\"profile\" => \"(\w+)\"", value)
                 m === nothing || (fields["profile"] = m[1])
             elseif key in ("host", "julia", "type", "packed", "unpacked", "profile",
-                           "source", "threshold_family", "rounds", "seconds")
+                           "source", "threshold_family", "rounds", "seconds", "triangle_orders")
                 fields[key] = value
             end
         end
@@ -321,6 +333,17 @@ function measurement_header(path)
         haskey(fields, key) || throw(ArgumentError("$path has no $key header"))
     end
     return fields
+end
+
+# Older files omit the orders. Exclude the orders of their threshold
+# family even when the measured tile that ran is no longer available.
+function recorded_orders(T, family, header)
+    haskey(header, "triangle_orders") || return IB.triangle_orders(T, family)
+    parts = split(header["triangle_orders"], ':')
+    length(parts) == 2 || throw(ArgumentError("invalid triangle_orders header"))
+    lo, hi = parse.(Int, parts)
+    1 <= lo && 0 <= hi || throw(ArgumentError("invalid triangle_orders header"))
+    return lo:hi
 end
 
 function fit_source()
@@ -359,6 +382,7 @@ function fit_thresholds_main(args)
         header = Dict("host" => string(machine_identity()), "julia" => string(VERSION),
                       "type" => string(T), "profile" => opts["profile"], "source" => fit_source(),
                       "threshold_family" => string(family), "unpacked" => string(alg.unpacked),
+                      "triangle_orders" => string(alg.triangle_orders),
                       "packed" => string(alg.packed), "seconds" => string(opts["seconds"]),
                       "rounds" => string(opts["rounds"]))
     else
@@ -370,6 +394,8 @@ function fit_thresholds_main(args)
         isempty(readback) && throw(ArgumentError("input contains no measurements"))
         family = Symbol(get(header, "threshold_family", header["profile"]))
         family == :measured && throw(ArgumentError("measured archive lacks its threshold family"))
+        orders = recorded_orders(T, family, header)
+        filter!(c -> uses_threshold(T, c.form, c.rows, c.k, orders), readback)
         alg = nothing
     end
     current = IB.gemm_thresholds(T, family)
