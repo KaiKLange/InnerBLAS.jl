@@ -85,7 +85,8 @@ Float64 take blocks of `op(A)` of 128 KiB, and the products on a triangle of
 Float64 and ComplexF64 two blocks of columns, at the orders of the entries
 of [`PACKED_BLOCKS`](@ref), with the bits and the workspace queries of the
 blocks of the packed algorithm: with 8 callers at once on the Xeon W-2145
-they took 0.71 to 0.98 of the time, and with one caller 0.93 to 1.04. `Fast(p)` also reads the range `triangle_orders`
+they took 0.71 to 0.98 of the time, and with one caller 0.93 to 1.04
+([measurements](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/results/2026-12-24_xeon_caller_remedies/README.md#packed-blocks-of-the-triangle-and-symmetric-products)). `Fast(p)` also reads the range `triangle_orders`
 of the profile's `bysize`: for an order in it, the products on a triangle
 with `op(A) = A` run the unpacked driver of that algorithm at every inner
 dimension, with the bits of every other route. The range is empty in the

@@ -1868,7 +1868,7 @@ the first order of the range, as in the update of a factorization, keeps the
 blocks of `packed`, and one with more steps than its order takes the rule.
 The entries were fitted on the Xeon W-2145 with the first tiles of `:avx512`
 and 1, 8 and 16 callers at once, each against the same `BySize` without the
-rule:
+rule ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#packed-blocks-of-the-triangle-and-symmetric-products)):
 `syrk!` and `herk!` with both triangles and both flags, `gemmt!` with three
 pairs of flags, `syr2k!` and `her2k!` with three forms, and `symm!` and
 `hemm!` with both sides and both triangles, at the orders 192 to 1024, and

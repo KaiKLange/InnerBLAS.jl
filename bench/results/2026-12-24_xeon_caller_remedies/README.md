@@ -17,6 +17,7 @@ one section per change, with the scripts of each section.
 | [Blocks and diagonal blocks of `trsm!` with `Fast`](#blocks-and-diagonal-blocks-of-trsm-with-fast) | On x86-64, `trsm!` with `Fast` selects the diagonal blocks of its packed solves by the shape and takes the blocks of 64 rows for Float32 left solves of orders 449 to 896 and for transposed Float64 left solves of 24 to 31 columns; the candidates, the fitted ranges, the times before and after, the cells outside the rules, the image and the first calls |
 | [`trsm!` row form](#trsm-row-form) | On x86-64 the row form of left `trsm!` runs the first `:avx512` tile for Float32 from order 48 and from order 16 with at least 48 columns, for Float64 at orders 96 to 320 with `op(A)` transposed and 96 to 128 with `op(A) = A`, and for the complex types with `Fast` at the orders of `TRSM_FAST_ROWS`, where `Fast()` runs the default right tile; the times before and after, the blocks of Float32 on the tree with the first commit, the image size and the first calls, and a verification with a second build of the tree before |
 | [Thin and small `gemm!` routes](#thin-and-small-gemm-routes) | Under the `:avx512` profile the unpacked driver of the first real tile runs an output of exactly 8 columns and at most one vector of rows with `op(A) = A` and `op(B) = B` in one pass of a tile of 8 columns; the fit of the column counts and rows, the three forms of the driver that were measured, their times with 1 and 8 callers, builds of each tree at fixed operand addresses, the guard rows, the image, the load and the first calls; and the measurements of an inner-step bound of `a_rows` and of entries of `a_copy`, neither of which is entered |
+| [Packed blocks of the triangle and symmetric products](#packed-blocks-of-the-triangle-and-symmetric-products) | Under the `:avx512` profile the products on a triangle and `symm!` and `hemm!` of Float32 and Float64 take blocks of `op(A)` of 128 KiB at the orders of the entries `triangle` and `symmetric` of `PACKED_BLOCKS`, for Float64 and ComplexF64 on a triangle with two blocks of columns; the fit of the blocks and of the orders with 1, 8 and 16 callers, the products with other inner dimensions and rectangular outputs, the ends of the ranges, the times of the tree after against the same algorithm without the rules and against MKL, the guard rows, the package image, the load and the first calls; and a verification at orders between those of the fit, with the forms that the fit did not time, with the compositions and with the left `trmm!` of the guard rows in two builds of each tree |
 
 ## Machine
 
@@ -6366,3 +6367,939 @@ setarch x86_64 -R taskset -c 7 julia -t 1 --project=TREE/bench thin_gemm_fixed.j
 sh thin_gemm_run.sh DATA/verify TREE eight BUILD 1 TYPE
 julia -t 1 --project=TREE/bench thin_gemm_first_call.jl BUILD TYPE fast >> DATA/verify/first_fast.csv
 ```
+
+## Packed blocks of the triangle and symmetric products
+
+`043ca3db` enters block rules for the products on a triangle (`syrk!`,
+`herk!`, `gemmt!`, `syr2k!` and `her2k!`) and the symmetric products
+(`symm!` and `hemm!`) in the table `PACKED_BLOCKS` for `:avx512`. They
+change no bit of a result and no workspace query.
+
+| Type | `triangle` | `symmetric` |
+|:--|:--|:--|
+| Float32 | `PackedBlocks(131072, 0, 1, 256:768)` | `PackedBlocks(131072, 0, 1, 384:512)` |
+| Float64 | `PackedBlocks(131072, 258, 2, 288:480)` | `PackedBlocks(131072, 0, 1, 192:320)` |
+| ComplexF32 | `PackedBlocks(131072, 0, 1, 192:512)` | `PackedBlocks()` |
+| ComplexF64 | `PackedBlocks(131072, 258, 2, 192:288)` | `PackedBlocks()` |
+
+Where the `BySize` of the profile runs its packed driver for a product
+whose dimensions lie in the orders of the entry, the driver takes blocks of
+`op(A)` of 128 KiB in place of 384 KiB: 128 rows in place of 384 for
+Float32, 64 in place of 192 for Float64 and ComplexF32, and 32 in place of
+96 for ComplexF64, with `kc = 256`. The entries of Float64 and ComplexF64
+on a triangle also state equal blocks of at most 258 columns, at least
+two: an order in their ranges takes two blocks of columns, rounded up to
+whole tiles of 6, in place of one. The orders bound the order of a product
+on a triangle from both sides and its inner dimension from below, and
+both dimensions of the output of a symmetric product. A measured profile
+holds the two entries only with the first tile of `:avx512`
+(`measured_blocks`); `:default`, `:avx2` and `:neon` hold no rule.
+
+This section holds the fit of the entries on the tree `c0aa37e9`, in
+which a `BySize` built by keyword names any rule, the times, the package
+image and the first calls of the trees before and after, and a
+verification of the entries on the tree after. The tree before is
+`c0aa37e9`, and the tree after is that source with the changes of
+`043ca3db`. The commits of `trsm!` (`dda9558c` to `7ea9c85d`) and of the
+thin `gemm!` routes (`3df88ddc`) that the history holds between `c0aa37e9`
+and `043ca3db` were in no timed tree of this section.
+
+Results:
+
+- Inside the ranges every product of the fit that reads the rule meets the
+  bounds of the method on the tree before: 92 products of Float32, 48 of
+  Float64, 106 of ComplexF32 and 50 of ComplexF64 on a triangle, and 20
+  symmetric products of Float32 and 22 of Float64.
+
+  | Entry | Products | 8 callers | Median | 16 callers | 1 caller |
+  |:--|--:|:--|--:|:--|:--|
+  | Float32 `triangle` | 92 | 0.882 to 0.976 | 0.927 | 0.813 to 0.959 | 0.948 to 1.009 |
+  | Float64 `triangle` | 48 | 0.708 to 0.924 | 0.840 | 0.696 to 0.862 | 0.929 to 1.008 |
+  | ComplexF32 `triangle` | 106 | 0.895 to 0.980 | 0.938 | 0.823 to 0.976 | 0.951 to 1.009 |
+  | ComplexF64 `triangle` | 50 | 0.761 to 0.919 | 0.858 | 0.690 to 0.928 | 0.947 to 1.035 |
+  | Float32 `symmetric` | 20 | 0.921 to 0.976 | 0.946 | 0.841 to 0.902 | 0.989 to 1.012 |
+  | Float64 `symmetric` | 22 | 0.875 to 0.971 | 0.926 | 0.787 to 0.964 | 0.926 to 1.006 |
+
+  The ratios with 8 callers are those of each process, the others those
+  of the least times over the processes.
+- The blocks of columns enter for Float64 and ComplexF64 only. For
+  Float32 and ComplexF32 they gain more with 8 callers at some orders
+  (Float32 at 288 to 500: 0.837 to 0.970, median 0.891, against 0.882 to
+  0.955, median 0.922) and take 1.02 to 1.08 times the time with one
+  caller at others.
+- Each range ends where a measured product leaves a bound
+  ([ends](#ends-of-the-ranges-of-the-packed-blocks)). The ranges of
+  Float64 and ComplexF64 on a triangle end by the bound of one caller, at
+  orders at which 8 callers still gain 3 to 23%.
+- `hemm!` of ComplexF32 and of ComplexF64 has no entry: at the orders at
+  which every product gains 2% with 8 callers (192 to 288 and 192 to 256)
+  the median gain is 4.6%, below the bound of 5%.
+- On the tree after, the `BySize` of the profile as the table gives it
+  meets the bounds against the same `BySize` without the two rules in
+  the 308 products of the fit inside the ranges, one of them in seven of
+  eight processes: `her2k!` of ComplexF64 on the lower triangle with
+  `op(A) = A` at order 256 takes 1.117 times the time with 8 callers in
+  one process, in which one caller is slow, and 0.872 to 0.892 in the
+  seven others.
+- At order 272 of ComplexF64, between two orders of the fit, the entry
+  is above the bound of one caller
+  ([verification](#verification-of-the-entries)): `gemmt!` with a
+  conjugated second factor and `her2k!` with `op(A) = A` take 1.020 to
+  1.024 times the time with one caller, by the least times of six
+  processes, for 0.879 to 0.909 with 8 callers. The entry keeps its range:
+  the excess is at most 0.0044, and products of equal code differ by up to
+  0.005 by the least times of six processes. The other 356 products of
+  the verification inside the ranges, at orders between those of the fit
+  and with the forms of `gemmt!`, `syr2k!` and `her2k!` that the fit did
+  not time, meet the bounds, one of them in five of six processes. The
+  orders 258 to 287 of ComplexF64 other than 272 were not timed.
+- The guard rows keep their times: the digests and the workspace sizes
+  are equal in the 176 cells, and the geometric means of the cells that
+  read no rule are 0.995 to 1.003. One cell is at 1.030 with one build per
+  tree, a left `trmm!` whose two variants are one algorithm; with two
+  builds per tree and six processes per build it is at 1.000.
+- Of the compositions, the congruences read an entry, and `potrf!`,
+  `potri!`, `trtri!`, `getrf!`, `geqrf!`, `sygst!` and `hegst!` read none;
+  with the profile `potrf!` and `potri!` take 0.972 to 1.024 of the time
+  without the two rules with one caller and 0.976 to 1.019 with 8.
+- The package image has 904 bytes more (678,031,792 and 678,032,696), it
+  loads in 0.94 s before and after, and the first calls of `Fast` with the
+  profile take 208.4 to 208.5 s before and 207.1 to 207.5 s after over the
+  four types.
+
+### Method of the packed blocks
+
+`packed_blocks_fit.jl` times each case with explicit algorithms in one
+process, each with the workspace of its query: `base`, the `BySize` of the
+`:avx512` profile without the rules `triangle_blocks` and
+`symmetric_blocks`; variants of that `BySize` with a rule at every order;
+for Float64 and ComplexF64 `literal`, the packed algorithm of the profile
+with a third of its rows and blocks of 126 columns to order 384 and 252
+above; and MKL at one thread. The variants of a product on a triangle:
+
+| Variant | Types | Rule |
+|:--|:--|:--|
+| `rule` | Float64, ComplexF64 | `PackedBlocks(196608, 258, 2, orders)` |
+| `mc-only` | Float64, ComplexF64 | `PackedBlocks(196608, 0, 1, orders)` |
+| `a128` | Float64, ComplexF64 | `PackedBlocks(131072, 258, 2, orders)` |
+| `a128 mc-only` | Float64, ComplexF64 | `PackedBlocks(131072, 0, 1, orders)` |
+| `rule` | Float32, ComplexF32 | `PackedBlocks(131072, 0, 1, orders)` |
+| `columns` | Float32, ComplexF32 | `PackedBlocks(131072, 258, 2, orders)` |
+
+and of a symmetric product `rule`, `PackedBlocks(131072, 0, 1, orders)`,
+and `a192`, `PackedBlocks(196608, 0, 1, orders)`. The output of every
+variant is compared with that of `base` by `isequal` (column `equal`), and
+no call allocates.
+
+The mode `orders` times the orders 192, 240, 256, 288, 320, 384, 480, 500,
+512, 768, 960, 1000 and 1024: `syrk!` or `herk!` with both triangles and
+both flags, `gemmt!` with three pairs of flags (lower and upper with a
+transposed second factor, lower with a transposed first factor), `syr2k!`
+or `her2k!` with three forms and `symm!` or `hemm!` with both sides and
+both triangles, each with the inner dimension of the order; `syrk!` or
+`herk!` on the lower triangle with three times as many steps as the order
+at 192, 256, 384 and 512 and with 192 steps at 512 and 1000; and symmetric
+products of 256 × 512 and 512 × 256. A complex type takes the orders 960
+and 1024 with three forms and not the order 1000. The mode `shapes` times,
+per type, three products `syrk!` or `herk!` with an inner dimension below
+or above the order and four to six symmetric products with a rectangular
+output. The mode `confirm` times the cases of `orders` on the tree after
+with `base`, MKL and `profile`, the `BySize` of the profile as the table
+gives it.
+
+A case has `alpha = 1` and `beta = 0.5`. A process runs Julia with 8
+threads and 1 and 8 callers, or with 16 threads and 16 callers, pinned
+(`JULIA_EXCLUSIVE=1`), with operands and a workspace of each caller. A
+time is that of `time_rounds`: the least over the rounds of the slowest
+caller, 60 rounds below order 256 and 20 from it, in two passes over the
+variants, the second in reverse order; the time of a variant in a process
+is the least of the two passes. No other measurement ran at the same
+time.
+
+The processes of the fit on the tree before: for the mode `orders`, four
+with 8 threads (1 to 4; the first with every order, the others with the
+orders 192 to 768, for Float32 240 to 960) and one with 16 threads (5) per
+type, at the orders of the processes 2 to 4,
+and two more with 8 threads for Float64 at the orders 480, 500 and 512 on
+a triangle and 384 and 480 for `symm!` (6 and 7); for the mode `shapes`,
+two with 8 threads and one with 16 per type, and two more with 8 threads
+for the symmetric shapes of Float32 and Float64.
+
+The bounds of an entry, over the measured products that read the rule and
+whose dimensions lie in its orders:
+
+1. with 8 callers at most 0.98 of the time of `base` in every process, and
+   a median gain of the entry of at least 5%;
+2. with one caller at most 1.02 times the time of `base` by the least
+   times over the processes, or 1.05 where 8 callers gain 10% in every
+   process;
+3. with 16 callers at most 1.03 times the time of `base`;
+4. at least three measured orders, with both ends measured;
+5. the range of a product on a triangle starts above the triangle orders
+   of the type (`TRIANGLE_ORDERS`), in which the products with `op(A) = A`
+   run the unpacked driver and read no rule.
+
+A product reads no rule where it does not run the packed driver of the
+`BySize`: `symm!` and `hemm!` with a workspace at an order to 256 for
+Float32, 128 for Float64 and ComplexF32 and 64 for ComplexF64 copy `A` to
+a dense matrix, and the products on a triangle with `op(A) = A` at the
+triangle orders run the unpacked driver.
+
+### Orders of the packed blocks
+
+One row per order of the output: the products at that order (with the
+shapes of the mode `shapes`), the largest number of processes of a
+product, the ranges of the ratios to `base`, of each process with 8
+callers and of the least times over the processes with 1 and 16, and the
+number of products outside the bounds 1 to 3
+(`packed_blocks_summarize.py orders OUT TYPE FAMILY VARIANT orders+shapes`).
+
+Float32 `triangle`, variant `rule` (entry at the orders 256 to 768):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 12 | 1 | 0.988 to 1.009 | 0.992 to 1.076 |  | 12 |
+| 240 | 10 | 4 | 0.917 to 1.008 | 0.961 to 1.032 | 0.889 to 1.009 | 7 |
+| 256 | 12 | 4 | 0.905 to 0.976 | 0.951 to 0.989 | 0.828 to 0.959 | 0 |
+| 288 | 10 | 4 | 0.897 to 0.938 | 0.948 to 0.975 | 0.823 to 0.874 | 0 |
+| 320 | 10 | 4 | 0.899 to 0.944 | 0.959 to 0.982 | 0.842 to 0.905 | 0 |
+| 384 | 12 | 4 | 0.882 to 0.955 | 0.961 to 0.989 | 0.830 to 0.874 | 0 |
+| 480 | 10 | 4 | 0.909 to 0.952 | 0.967 to 0.992 | 0.840 to 0.887 | 0 |
+| 500 | 10 | 4 | 0.908 to 0.953 | 0.973 to 0.993 | 0.861 to 0.902 | 0 |
+| 512 | 16 | 4 | 0.896 to 0.960 | 0.976 to 0.995 | 0.813 to 0.914 | 0 |
+| 768 | 14 | 4 | 0.918 to 0.966 | 0.981 to 1.009 | 0.865 to 0.919 | 0 |
+| 960 | 10 | 4 | 0.965 to 0.994 | 0.985 to 1.015 | 0.926 to 0.955 | 8 |
+| 1000 | 12 | 1 | 0.971 to 0.994 | 0.976 to 1.031 |  | 10 |
+| 1024 | 10 | 1 | 0.983 to 1.000 | 0.969 to 1.028 |  | 10 |
+
+Float64 `triangle`, variant `a128` (entry at the orders 288 to 480):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 12 | 4 | 0.768 to 1.016 | 0.872 to 1.006 | 0.648 to 1.012 | 7 |
+| 240 | 10 | 4 | 0.778 to 1.023 | 0.894 to 1.014 | 0.607 to 1.029 | 6 |
+| 256 | 12 | 4 | 0.800 to 1.042 | 0.938 to 1.044 | 0.629 to 1.065 | 7 |
+| 288 | 10 | 4 | 0.785 to 0.870 | 0.937 to 0.980 | 0.696 to 0.793 | 0 |
+| 320 | 12 | 4 | 0.763 to 0.885 | 0.929 to 0.999 | 0.745 to 0.861 | 0 |
+| 384 | 14 | 4 | 0.708 to 0.903 | 0.936 to 1.004 | 0.761 to 0.823 | 0 |
+| 480 | 12 | 6 | 0.788 to 0.924 | 0.970 to 1.008 | 0.833 to 0.862 | 0 |
+| 500 | 10 | 6 | 0.771 to 0.919 | 0.968 to 1.023 | 0.814 to 0.862 | 1 |
+| 512 | 14 | 6 | 0.769 to 0.958 | 0.991 to 1.022 | 0.828 to 0.882 | 1 |
+| 768 | 10 | 4 | 0.850 to 0.961 | 0.984 to 1.045 | 0.851 to 0.913 | 4 |
+| 960 | 10 | 1 | 0.870 to 0.954 | 0.958 to 1.094 |  | 3 |
+| 1000 | 12 | 1 | 0.835 to 0.948 | 0.990 to 1.094 |  | 5 |
+| 1024 | 10 | 1 | 0.895 to 0.974 | 1.019 to 1.126 |  | 8 |
+
+ComplexF32 `triangle`, variant `rule` (entry at the orders 192 to 512):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 12 | 4 | 0.897 to 0.941 | 0.951 to 0.971 | 0.831 to 0.880 | 0 |
+| 240 | 10 | 4 | 0.907 to 0.948 | 0.966 to 0.980 | 0.823 to 0.867 | 0 |
+| 256 | 12 | 4 | 0.908 to 0.949 | 0.962 to 0.981 | 0.850 to 0.883 | 0 |
+| 288 | 10 | 4 | 0.911 to 0.941 | 0.972 to 0.993 | 0.878 to 0.922 | 0 |
+| 320 | 12 | 4 | 0.923 to 0.960 | 0.983 to 0.995 | 0.899 to 0.941 | 0 |
+| 384 | 14 | 4 | 0.895 to 0.967 | 0.976 to 1.009 | 0.889 to 0.953 | 0 |
+| 480 | 10 | 4 | 0.942 to 0.980 | 0.985 to 1.000 | 0.928 to 0.945 | 0 |
+| 500 | 10 | 4 | 0.949 to 0.974 | 0.990 to 0.999 | 0.927 to 0.958 | 0 |
+| 512 | 16 | 4 | 0.935 to 0.976 | 0.987 to 1.002 | 0.932 to 0.976 | 0 |
+| 768 | 10 | 4 | 0.964 to 0.994 | 0.988 to 1.008 | 0.970 to 0.986 | 10 |
+| 960 | 2 | 1 | 1.006 to 1.009 | 1.000 to 1.002 |  | 2 |
+| 1024 | 2 | 1 | 1.001 to 1.014 | 1.003 to 1.006 |  | 2 |
+
+ComplexF64 `triangle`, variant `a128` (entry at the orders 192 to 288):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 12 | 4 | 0.786 to 0.889 | 0.947 to 0.978 | 0.690 to 0.825 | 0 |
+| 240 | 12 | 4 | 0.771 to 0.908 | 0.970 to 1.006 | 0.809 to 0.874 | 0 |
+| 256 | 14 | 4 | 0.770 to 0.902 | 0.984 to 1.035 | 0.795 to 0.886 | 0 |
+| 288 | 12 | 4 | 0.761 to 0.919 | 0.983 to 1.022 | 0.823 to 0.928 | 0 |
+| 320 | 10 | 4 | 0.849 to 0.951 | 1.007 to 1.030 | 0.896 to 0.938 | 3 |
+| 384 | 12 | 4 | 0.871 to 0.940 | 0.995 to 1.028 | 0.893 to 0.957 | 2 |
+| 480 | 10 | 4 | 0.904 to 0.955 | 0.996 to 1.020 | 0.940 to 0.990 | 1 |
+| 500 | 10 | 4 | 0.895 to 0.951 | 0.996 to 1.028 | 0.926 to 0.990 | 2 |
+| 512 | 14 | 4 | 0.896 to 0.950 | 1.005 to 1.039 | 0.907 to 1.002 | 7 |
+| 768 | 10 | 4 | 0.937 to 0.975 | 1.013 to 1.063 | 0.983 to 1.021 | 9 |
+| 960 | 2 | 1 | 0.954 to 0.960 | 1.010 to 1.049 |  | 1 |
+| 1024 | 2 | 1 | 0.964 to 0.983 | 1.012 to 1.051 |  | 1 |
+
+Float32 `symmetric`, variant `rule` (entry at the orders 384 to 512):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 4 | 1 | 0.997 to 1.048 | 0.992 to 1.047 |  | 4 |
+| 240 | 4 | 4 | 0.995 to 1.022 | 0.996 to 1.010 | 0.987 to 1.009 | 4 |
+| 256 | 6 | 4 | 0.918 to 1.021 | 0.977 to 1.012 | 0.815 to 0.998 | 5 |
+| 288 | 6 | 4 | 0.925 to 0.952 | 0.969 to 0.983 | 0.796 to 0.884 | 0 |
+| 320 | 4 | 4 | 0.932 to 0.956 | 0.979 to 0.994 | 0.847 to 0.884 | 0 |
+| 384 | 6 | 4 | 0.928 to 0.971 | 0.989 to 1.000 | 0.846 to 0.882 | 0 |
+| 480 | 6 | 4 | 0.921 to 0.983 | 0.997 to 1.008 | 0.863 to 0.963 | 2 |
+| 500 | 4 | 4 | 0.926 to 0.974 | 1.003 to 1.008 | 0.870 to 0.892 | 0 |
+| 512 | 12 | 4 | 0.924 to 1.004 | 0.999 to 1.016 | 0.841 to 1.011 | 4 |
+| 768 | 4 | 4 | 0.956 to 0.986 | 1.001 to 1.008 | 0.884 to 0.912 | 1 |
+| 960 | 4 | 4 | 0.980 to 1.002 | 1.004 to 1.012 | 0.863 to 0.890 | 4 |
+| 1000 | 4 | 1 | 1.002 to 1.010 | 0.972 to 1.013 |  | 4 |
+| 1024 | 4 | 1 | 0.978 to 1.001 | 0.997 to 1.020 |  | 3 |
+
+Float64 `symmetric`, variant `rule` (entry at the orders 192 to 320):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 6 | 4 | 0.875 to 0.921 | 0.926 to 0.984 | 0.797 to 0.873 | 0 |
+| 240 | 4 | 4 | 0.894 to 0.937 | 0.976 to 0.985 | 0.787 to 0.853 | 0 |
+| 256 | 8 | 4 | 0.897 to 0.957 | 0.985 to 1.008 | 0.776 to 0.875 | 0 |
+| 288 | 4 | 4 | 0.913 to 0.942 | 0.987 to 0.994 | 0.865 to 0.876 | 0 |
+| 320 | 6 | 4 | 0.913 to 0.971 | 0.992 to 1.006 | 0.845 to 0.964 | 0 |
+| 384 | 10 | 6 | 0.914 to 0.980 | 1.005 to 1.021 | 0.861 to 0.938 | 1 |
+| 480 | 4 | 6 | 0.953 to 0.981 | 1.007 to 1.018 | 0.927 to 0.968 | 1 |
+| 500 | 4 | 4 | 0.964 to 0.988 | 1.012 to 1.019 | 0.963 to 0.999 | 4 |
+| 512 | 6 | 4 | 0.946 to 0.998 | 0.987 to 1.018 | 0.892 to 0.956 | 3 |
+| 768 | 4 | 4 | 1.019 to 1.049 | 1.004 to 1.050 | 0.908 to 1.028 | 4 |
+| 960 | 4 | 1 | 1.075 to 1.099 | 1.032 to 1.065 |  | 4 |
+| 1000 | 4 | 1 | 1.078 to 1.098 | 1.020 to 1.063 |  | 4 |
+| 1024 | 4 | 1 | 1.074 to 1.091 | 1.019 to 1.063 |  | 4 |
+
+ComplexF32 `symmetric`, variant `rule` (no entry):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 6 | 4 | 0.935 to 0.968 | 0.978 to 0.992 | 0.885 to 0.928 | 0 |
+| 240 | 6 | 4 | 0.936 to 0.969 | 0.990 to 0.996 | 0.873 to 0.923 | 0 |
+| 256 | 6 | 4 | 0.942 to 0.974 | 0.988 to 0.998 | 0.868 to 0.928 | 0 |
+| 288 | 8 | 4 | 0.945 to 0.973 | 0.994 to 1.013 | 0.871 to 0.936 | 0 |
+| 320 | 4 | 4 | 0.951 to 0.981 | 0.992 to 1.008 | 0.944 to 0.952 | 1 |
+| 384 | 4 | 4 | 0.960 to 0.985 | 1.007 to 1.016 | 0.924 to 0.948 | 3 |
+| 480 | 4 | 4 | 0.971 to 0.989 | 1.005 to 1.008 | 0.967 to 0.974 | 3 |
+| 500 | 4 | 4 | 0.974 to 0.998 | 1.000 to 1.008 | 0.971 to 0.982 | 4 |
+| 512 | 6 | 4 | 0.951 to 0.991 | 0.989 to 1.010 | 0.942 to 0.974 | 5 |
+| 768 | 4 | 4 | 1.000 to 1.031 | 0.997 to 1.010 | 0.979 to 0.988 | 4 |
+| 960 | 1 | 1 | 1.057 to 1.057 | 1.008 to 1.008 |  | 1 |
+| 1024 | 1 | 1 | 1.033 to 1.033 | 1.012 to 1.012 |  | 1 |
+
+ComplexF64 `symmetric`, variant `rule` (no entry):
+
+| Order | Products | Processes | 8 callers | 1 caller | 16 callers | Outside the bounds |
+|--:|--:|--:|:--|:--|:--|--:|
+| 192 | 6 | 4 | 0.944 to 0.977 | 0.986 to 1.011 | 0.913 to 0.956 | 0 |
+| 240 | 6 | 4 | 0.939 to 0.964 | 0.995 to 1.001 | 0.952 to 0.973 | 0 |
+| 256 | 10 | 4 | 0.910 to 0.992 | 0.992 to 1.003 | 0.938 to 1.002 | 2 |
+| 288 | 4 | 4 | 0.970 to 1.009 | 0.993 to 1.004 | 0.976 to 0.986 | 4 |
+| 320 | 4 | 4 | 0.978 to 1.004 | 1.003 to 1.007 | 0.977 to 0.984 | 4 |
+| 384 | 4 | 4 | 0.995 to 1.023 | 1.007 to 1.020 | 0.968 to 0.989 | 4 |
+| 480 | 4 | 4 | 1.044 to 1.064 | 0.994 to 1.003 | 1.012 to 1.030 | 4 |
+| 500 | 4 | 4 | 1.041 to 1.070 | 0.992 to 1.011 | 1.001 to 1.011 | 4 |
+| 512 | 6 | 4 | 1.033 to 1.072 | 0.995 to 1.008 | 0.994 to 1.017 | 6 |
+| 768 | 4 | 4 | 1.119 to 1.141 | 1.011 to 1.016 | 1.030 to 1.054 | 4 |
+| 960 | 1 | 1 | 1.159 to 1.159 | 1.006 to 1.006 |  | 1 |
+| 1024 | 1 | 1 | 1.165 to 1.165 | 1.016 to 1.016 |  | 1 |
+
+### Ends of the ranges of the packed blocks
+
+The products that end each range, with the ratio of each process with 8
+callers and the ratio of the least times with one caller
+(`packed_blocks_summarize.py bounds OUT TYPE FAMILY VARIANT LO HI orders+shapes`).
+
+- Float64 `triangle`, `a128`, 288 to 480. At 500 `syr2k!` on the upper
+  triangle with `op(A) = A` takes 1.023 times the time with one caller, by
+  the least of six processes (1.024, 1.020, 1.026, 1.016, 1.016 and 1.023
+  by process), for 0.901 to 0.919 with 8 callers. At 512 `syrk!` on the
+  lower triangle with 1536 steps takes 1.020 (1.015 to 1.046 by process)
+  for 0.883 to 0.909. At 768 four of ten products take 1.034 to 1.045
+  with one caller for 0.889 to 0.961 with 8, and at 960 to 1024 up to
+  1.126. The range starts at 288, the first measured order above the
+  triangle orders `120:264`. At the orders 192 to 256 the products with
+  `op(A) = A` run the unpacked driver and take 0.855 to 1.042 times the
+  time of `base` with 8 callers, and the transposed products, which read
+  the rule, take 0.768 to 0.828.
+- Float64 `triangle`, other variants. `rule`, with blocks of `op(A)` of
+  192 KiB, takes up to 1.068 times the time of `literal` with 8 callers at
+  order 320 (`syrk!` on the upper triangle, transposed); `a128` takes at
+  most 1.016 times the time of `literal` at the orders 288 to 480 and
+  1.020 at 500. `a128 mc-only` meets the bounds at 288 to 500 with 0.860
+  to 0.975 with 8 callers (median 0.918) and gains nothing from 768.
+- ComplexF64 `triangle`, `a128`, 192 to 288. At 320 `gemmt!` with a
+  conjugated first factor and `her2k!` with `op(A) = A` and conjugated
+  take 1.020 to 1.030 with one caller, by the least of four processes,
+  for 0.884 to 0.946 with 8 callers; at 384 to 512 one to seven products
+  per order take 1.020 to 1.039 for 0.880 to 0.937; at 768 nine of ten.
+  Inside the range the ratio with one caller is above 1.02 for products
+  that gain 10% with 8 callers in every process, at most 1.035.
+  `a128 mc-only` meets the bounds at 192 to 256 with 0.889 to 0.960 with 8
+  callers and gains less than 2% for three products at 288.
+- Float32 `triangle`, `rule`, 256 to 768. At 960 eight of ten products gain
+  less than 2% with 8 callers in a process; the ten products take 0.965
+  to 0.994. At 240, in the triangle orders, the transposed products take
+  0.917 to 0.988. `columns` meets the bounds at 288 to 500 only: at 256
+  the transposed `syrk!` takes up to 1.039 times the time with 8 callers
+  and up to 1.074 with one, at 512 transposed `syr2k!` takes 1.030 with
+  one caller, and at 768 three products gain less than 2% with 8.
+- ComplexF32 `triangle`, `rule`, 192 to 512. At 768 every product gains
+  less than 2% with 8 callers in a process; the ten products take
+  0.964 to 0.994. `columns` takes 1.021 to 1.034 with one caller for three
+  or four products at each of the orders 240, 256, 320 and 512.
+- Float64 `symmetric`, `rule`, 192 to 320. The left product of 192 × 384
+  takes 0.980, 0.972, 0.965 and 0.979 of the time with 8 callers and 1.021
+  times the time with one caller, by the least of four processes, so the
+  range ends below 384, whose squares take 0.936 to 0.967; the corner of
+  the range, 192 × 320, takes 0.964 on the left and 0.922 on the right by
+  the least times. At 480 the right product on the upper triangle gains
+  1.9% in one of six processes, at 500 every square and at 512 the left
+  squares gain less than 2% in a process, and from 768 the products take
+  1.019 to 1.099 times the time with 8 callers.
+- Float32 `symmetric`, `rule`, 384 to 512. The squares of the orders 288
+  and 320 take 0.932 to 0.956, but the left products of 288 × 480 (0.983
+  in one of four processes) and 288 × 512 (0.981) and the right products
+  of 288 × 480 (0.982) and 320 × 512 (0.982) gain less than 2% in one
+  process each, so the range starts at 384, whose corner 384 × 512 takes
+  0.959 on the left and 0.948 on the right by the least times. At 768
+  the left product on the upper triangle gains 1.4% in one process, and
+  from 960 the products take 0.978 to 1.010. At the orders 192 to 256 the
+  products copy `A` and read no rule.
+- ComplexF32 `symmetric`. At the orders 192 to 288 the 24 products take
+  0.935 to 0.973 with 8 callers, median 0.954, 0.978 to 1.013 with one
+  caller and 0.868 to 0.936 with 16; from 320 a product gains less than
+  2%, and from 768 the products take 1.000 to 1.057 times the time.
+  Every sub-range has a median gain below 5% (192 to 256: 0.953; 240 to
+  288: 0.955).
+- ComplexF64 `symmetric`. At the orders 192 to 256 the 20 products take
+  0.910 to 0.977 with 8 callers, median 0.954, 0.986 to 1.011 with one
+  caller and 0.913 to 1.002 with 16; at 288 to 384 the squares take 0.970
+  to 1.023, and from 480 1.041 to 1.165. `a192` gains less than `rule` at
+  192 and 240.
+
+### Shapes of the packed blocks
+
+The products of the mode `shapes` with the variant of the entry of their
+type and family (`rule` for the symmetric products of the complex types,
+which have no entry): the ratio to `base` of each process with 8 callers,
+and of the least times over the processes with 1 and 16 callers.
+
+| Type | Product | Output | Inner dimension | Processes | 8 callers | 1 caller | 16 callers |
+|:--|:--|:--|--:|--:|:--|--:|--:|
+| Float32 | `syrk!` LN | 512 × 512 | 320 | 2 | 0.931 0.930 | 0.993 | 0.899 |
+| Float32 | `syrk!` LT | 512 × 512 | 320 | 2 | 0.925 0.927 | 0.993 | 0.907 |
+| Float32 | `syrk!` LN | 768 × 768 | 256 | 2 | 0.930 0.918 | 0.997 | 0.890 |
+| Float32 | `syrk!` LT | 768 × 768 | 256 | 2 | 0.952 0.944 | 0.994 | 0.877 |
+| Float32 | `syrk!` LN | 768 × 768 | 1536 | 2 | 0.957 0.962 | 1.009 | 0.875 |
+| Float32 | `syrk!` LT | 768 × 768 | 1536 | 2 | 0.955 0.951 | 0.994 | 0.913 |
+| Float32 | `symm!` LL | 288 × 512 | 288 | 4 | 0.981 0.974 0.974 0.970 | 1.014 | 0.971 |
+| Float32 | `symm!` RU | 288 × 512 | 512 | 4 | 0.975 0.978 0.976 0.976 | 1.016 | 0.912 |
+| Float32 | `symm!` LL | 512 × 288 | 512 | 4 | 0.952 0.929 0.936 0.948 | 0.983 | 0.808 |
+| Float32 | `symm!` RU | 512 × 288 | 288 | 4 | 0.928 0.925 0.925 0.933 | 0.974 | 0.796 |
+| Float32 | `symm!` LL | 384 × 512 | 384 | 4 | 0.976 0.974 0.959 0.945 | 1.012 | 0.902 |
+| Float32 | `symm!` RU | 384 × 512 | 512 | 4 | 0.947 0.941 0.961 0.947 | 1.003 | 0.841 |
+| Float32 | `symm!` LL | 512 × 384 | 512 | 4 | 0.949 0.950 0.941 0.943 | 0.994 | 0.846 |
+| Float32 | `symm!` RU | 512 × 384 | 384 | 4 | 0.951 0.945 0.959 0.952 | 1.000 | 0.872 |
+| Float32 | `symm!` LL | 288 × 480 | 288 | 4 | 0.973 0.983 0.973 0.974 | 1.007 | 0.953 |
+| Float32 | `symm!` RU | 288 × 480 | 480 | 4 | 0.976 0.975 0.982 0.964 | 1.008 | 0.963 |
+| Float32 | `symm!` LL | 320 × 512 | 320 | 4 | 0.965 0.973 0.953 0.973 | 1.009 | 0.937 |
+| Float32 | `symm!` RU | 320 × 512 | 512 | 4 | 0.959 0.961 0.982 0.974 | 1.016 | 0.900 |
+| Float64 | `syrk!` LN | 384 × 384 | 288 | 2 | 0.752 0.731 | 0.974 | 0.794 |
+| Float64 | `syrk!` LT | 384 × 384 | 288 | 2 | 0.716 0.708 | 0.961 | 0.781 |
+| Float64 | `syrk!` LN | 480 × 480 | 288 | 2 | 0.816 0.823 | 0.990 | 0.837 |
+| Float64 | `syrk!` LT | 480 × 480 | 288 | 2 | 0.788 0.790 | 0.990 | 0.854 |
+| Float64 | `syrk!` LN | 320 × 320 | 960 | 2 | 0.880 0.871 | 0.947 | 0.786 |
+| Float64 | `syrk!` LT | 320 × 320 | 960 | 2 | 0.807 0.808 | 0.929 | 0.745 |
+| Float64 | `symm!` LL | 192 × 384 | 192 | 4 | 0.980 0.972 0.965 0.979 | 1.021 | 0.938 |
+| Float64 | `symm!` RU | 192 × 384 | 384 | 4 | 0.943 0.945 0.952 0.955 | 1.005 | 0.864 |
+| Float64 | `symm!` LL | 384 × 192 | 384 | 4 | 0.921 0.916 0.910 0.920 | 0.984 | 0.797 |
+| Float64 | `symm!` RU | 384 × 192 | 192 | 4 | 0.913 0.914 0.904 0.906 | 0.966 | 0.869 |
+| Float64 | `symm!` LL | 256 × 384 | 256 | 4 | 0.914 0.952 0.918 0.947 | 1.011 | 0.892 |
+| Float64 | `symm!` RU | 256 × 384 | 384 | 4 | 0.941 0.939 0.926 0.933 | 1.008 | 0.887 |
+| Float64 | `symm!` LL | 384 × 256 | 384 | 4 | 0.955 0.931 0.943 0.957 | 0.998 | 0.856 |
+| Float64 | `symm!` RU | 384 × 256 | 256 | 4 | 0.914 0.897 0.923 0.919 | 0.988 | 0.776 |
+| Float64 | `symm!` LL | 192 × 320 | 192 | 4 | 0.962 0.958 0.971 0.955 | 1.004 | 0.904 |
+| Float64 | `symm!` RU | 192 × 320 | 320 | 4 | 0.922 0.925 0.927 0.919 | 0.992 | 0.845 |
+| Float64 | `symm!` LL | 240 × 384 | 240 | 4 | 0.948 0.949 0.972 0.953 | 1.012 | 0.861 |
+| Float64 | `symm!` RU | 240 × 384 | 384 | 4 | 0.944 0.956 0.949 0.957 | 1.005 | 0.866 |
+| ComplexF32 | `herk!` LN | 384 × 384 | 192 | 2 | 0.925 0.895 | 1.009 | 0.953 |
+| ComplexF32 | `herk!` LC | 384 × 384 | 192 | 2 | 0.940 0.929 | 0.995 | 0.896 |
+| ComplexF32 | `herk!` LN | 512 × 512 | 256 | 2 | 0.961 0.951 | 0.989 | 0.953 |
+| ComplexF32 | `herk!` LC | 512 × 512 | 256 | 2 | 0.951 0.954 | 0.992 | 0.938 |
+| ComplexF32 | `herk!` LN | 320 × 320 | 960 | 2 | 0.960 0.957 | 0.990 | 0.910 |
+| ComplexF32 | `herk!` LC | 320 × 320 | 960 | 2 | 0.944 0.948 | 0.983 | 0.904 |
+| ComplexF32 | `hemm!` LL | 192 × 288 | 192 | 2 | 0.971 0.966 | 1.013 | 0.896 |
+| ComplexF32 | `hemm!` RU | 192 × 288 | 288 | 2 | 0.951 0.945 | 1.001 | 0.871 |
+| ComplexF32 | `hemm!` LL | 288 × 192 | 288 | 2 | 0.956 0.961 | 0.992 | 0.885 |
+| ComplexF32 | `hemm!` RU | 288 × 192 | 192 | 2 | 0.946 0.956 | 0.985 | 0.912 |
+| ComplexF32 | `hemm!` LL | 240 × 288 | 240 | 2 | 0.966 0.973 | 0.996 | 0.921 |
+| ComplexF32 | `hemm!` RU | 240 × 288 | 288 | 2 | 0.952 0.953 | 0.994 | 0.920 |
+| ComplexF32 | `hemm!` LL | 288 × 240 | 288 | 2 | 0.956 0.963 | 0.996 | 0.923 |
+| ComplexF32 | `hemm!` RU | 288 × 240 | 240 | 2 | 0.949 0.955 | 0.995 | 0.899 |
+| ComplexF64 | `herk!` LN | 256 × 256 | 192 | 2 | 0.845 0.817 | 1.009 | 0.843 |
+| ComplexF64 | `herk!` LC | 256 × 256 | 192 | 2 | 0.829 0.826 | 1.008 | 0.795 |
+| ComplexF64 | `herk!` LN | 288 × 288 | 192 | 2 | 0.783 0.780 | 0.983 | 0.863 |
+| ComplexF64 | `herk!` LC | 288 × 288 | 192 | 2 | 0.772 0.761 | 0.983 | 0.823 |
+| ComplexF64 | `herk!` LN | 240 × 240 | 720 | 2 | 0.875 0.874 | 0.982 | 0.852 |
+| ComplexF64 | `herk!` LC | 240 × 240 | 720 | 2 | 0.824 0.819 | 0.975 | 0.812 |
+| ComplexF64 | `hemm!` LL | 192 × 256 | 192 | 2 | 0.943 0.954 | 0.992 | 1.002 |
+| ComplexF64 | `hemm!` RU | 192 × 256 | 256 | 2 | 0.910 0.918 | 0.993 | 0.938 |
+| ComplexF64 | `hemm!` LL | 256 × 192 | 256 | 2 | 0.957 0.954 | 0.997 | 0.913 |
+| ComplexF64 | `hemm!` RU | 256 × 192 | 192 | 2 | 0.963 0.960 | 1.011 | 0.952 |
+| ComplexF64 | `hemm!` LL | 240 × 256 | 240 | 2 | 0.954 0.931 | 1.000 | 0.979 |
+| ComplexF64 | `hemm!` RU | 240 × 256 | 256 | 2 | 0.937 0.948 | 0.998 | 0.959 |
+| ComplexF64 | `hemm!` LL | 256 × 240 | 256 | 2 | 0.951 0.939 | 0.998 | 0.952 |
+| ComplexF64 | `hemm!` RU | 256 × 240 | 240 | 2 | 0.949 0.947 | 0.998 | 0.973 |
+
+### Tree after of the packed blocks
+
+The mode `confirm` on the tree after, in the image of 678,032,696 bytes:
+`profile`, the `BySize` of `gemm_profile(T, :avx512)`, against `base`, the
+same `BySize` without the two rules, and MKL, at the orders of the mode
+`orders` from 192 to 512 for Float64, 240 to 960 for Float32, 192 to 320
+for ComplexF64 and 192 to 768 for ComplexF32. Two processes with 8 threads
+(1 and 2) and one with 16 (5) per type, and two more with 8 threads (3 and
+4) for the products on a triangle of ComplexF64 at order 256 and the
+squares of `symm!` of Float32 at order 512. The products inside the ranges
+(`packed_blocks_summarize.py bounds OUT TYPE FAMILY profile LO HI confirm`):
+
+| Entry | Products | Outside the bounds | 8 callers | Median | 16 callers | 1 caller |
+|:--|--:|--:|:--|--:|:--|:--|
+| Float32 `triangle` | 86 | 0 | 0.742 to 0.969 | 0.926 | 0.823 to 0.931 | 0.947 to 1.010 |
+| Float64 `triangle` | 42 | 0 | 0.764 to 0.921 | 0.839 | 0.701 to 0.861 | 0.936 to 1.010 |
+| ComplexF32 `triangle` | 100 | 0 | 0.899 to 0.975 | 0.935 | 0.823 to 0.975 | 0.941 to 1.013 |
+| ComplexF64 `triangle` | 44 | 1 | 0.767 to 1.117 | 0.854 | 0.727 to 0.918 | 0.943 to 1.033 |
+| Float32 `symmetric` | 16 | 0 | 0.915 to 0.978 | 0.944 | 0.832 to 0.897 | 0.984 to 1.019 |
+| Float64 `symmetric` | 20 | 0 | 0.870 to 0.961 | 0.926 | 0.775 to 0.936 | 0.948 to 1.007 |
+
+The product outside the bounds is `her2k!` of ComplexF64 on the lower
+triangle with `op(A) = A` at order 256: 1.117, 0.892, 0.891 and 0.891 of
+the time of `base` with 8 callers in the processes 1 to 4. In process 1
+the slowest caller of `profile` takes 3.107 and 3.093 ms in the two passes
+and the fastest 2.255 and 2.399 ms; `base` takes 2.768 and 3.372 ms. In
+the processes 2 and 3 `profile` takes 2.431 to 2.445 ms and `base` 2.728 to
+2.783 ms. In the four processes of the fit the product takes 0.881 to
+0.899 of the time, and in four processes of the
+[verification](#rank-2k-products-of-complexf64-at-order-256) 0.872 to
+0.892. The least ratio of Float32, 0.742, is `gemmt!` of order
+384 in process 2, in which `base` takes 724.3 µs against 588.9 µs in
+process 1 and `profile` 537.2 against 539.2 µs. With one caller the left
+`symm!` of Float32 on the upper triangle at order 512 takes 1.020 times
+the time in the processes 1 and 2 and 1.019 by the least of four; in the
+two processes of the verification it takes 1.019 and 0.999, 0.999 by the
+least times.
+
+The ratios to MKL at one thread in the same processes, by the least times
+over the processes, for the products inside the ranges:
+
+| Entry | Products | Callers | `base` against MKL | Profile against MKL |
+|:--|--:|--:|:--|:--|
+| Float32 `triangle` | 86 | 1 | 1.08 to 1.31, median 1.16 | 1.06 to 1.24, median 1.12 |
+| Float32 `triangle` | 86 | 8 | 1.02 to 1.38, median 1.20 | 0.98 to 1.25, median 1.11 |
+| Float32 `triangle` | 86 | 16 | 0.99 to 1.51, median 1.15 | 0.87 to 1.25, median 1.00 |
+| Float64 `triangle` | 42 | 1 | 1.08 to 1.22, median 1.14 | 1.06 to 1.18, median 1.11 |
+| Float64 `triangle` | 42 | 8 | 1.00 to 1.27, median 1.15 | 0.81 to 1.11, median 0.97 |
+| Float64 `triangle` | 42 | 16 | 0.84 to 1.19, median 1.03 | 0.67 to 0.91, median 0.83 |
+| ComplexF32 `triangle` | 100 | 1 | 1.07 to 1.26, median 1.14 | 1.06 to 1.18, median 1.13 |
+| ComplexF32 `triangle` | 100 | 8 | 1.00 to 1.30, median 1.16 | 0.94 to 1.18, median 1.10 |
+| ComplexF32 `triangle` | 100 | 16 | 0.91 to 1.32, median 1.10 | 0.85 to 1.13, median 1.00 |
+| ComplexF64 `triangle` | 44 | 1 | 1.08 to 1.20, median 1.13 | 1.07 to 1.20, median 1.13 |
+| ComplexF64 `triangle` | 44 | 8 | 1.04 to 1.35, median 1.18 | 0.89 to 1.15, median 1.00 |
+| ComplexF64 `triangle` | 44 | 16 | 0.90 to 1.20, median 1.03 | 0.73 to 0.92, median 0.87 |
+| Float32 `symmetric` | 16 | 1 | 1.07 to 1.16, median 1.11 | 1.07 to 1.14, median 1.11 |
+| Float32 `symmetric` | 16 | 8 | 1.09 to 1.22, median 1.14 | 1.03 to 1.15, median 1.08 |
+| Float32 `symmetric` | 16 | 16 | 1.03 to 1.11, median 1.06 | 0.88 to 0.98, median 0.92 |
+| Float64 `symmetric` | 20 | 1 | 1.06 to 1.14, median 1.10 | 1.05 to 1.13, median 1.09 |
+| Float64 `symmetric` | 20 | 8 | 1.12 to 1.24, median 1.17 | 1.04 to 1.12, median 1.08 |
+| Float64 `symmetric` | 20 | 16 | 0.92 to 1.23, median 1.03 | 0.78 to 1.00, median 0.85 |
+
+The rows of the record of December 22 that the entries reach, with 8
+callers: `symm!` of Float64 at order 256 takes 1.04 to 1.08 times the time
+of MKL in place of 1.12 to 1.16, and `herk!` of ComplexF64 at order 256
+0.89 to 0.99 in place of 1.13 to 1.29. `syr2k!` of Float64 and `her2k!` of
+ComplexF64 at order 512 are outside the ranges.
+
+### Guard rows of the packed blocks
+
+`packed_blocks_guard.jl` times 44 cases with 1 and 8 callers and 25
+rounds in two variants, `Fast` with the `:avx512` profile and `Fast` with
+the same profile without the rules `triangle_blocks` and
+`symmetric_blocks` (`fast avx512, no blocks`). 28 cases read no rule of
+the two families in either tree: for the four types `gemm!` of order 512,
+`potrf!` of order 1024, `syrk!` or `herk!` of order 1000 with 100 steps
+with both flags, and `syrk!` or `herk!` with `op(A) = A` on both triangles
+at an order of the triangle orders (180 for Float32, 198 for Float64, 36
+for ComplexF32 and 48 for ComplexF64); and the left `trmm!` of Float64 at
+768 and 1000 with two pairs of flags. 16 cases are products of order 512
+that a rule can reach: `syrk!` or `herk!` on the lower triangle with
+`op(A) = A` and on the upper transposed, `syr2k!` or `her2k!`, and `symm!`
+or `hemm!` on the left. Four processes per tree; the time of a cell is the
+least over the processes (`packed_blocks_summarize.py guard OUT before after`).
+
+The digests and the workspace sizes are equal in the 176 cells.
+
+| Cases | Variant | Callers | Cells | Geometric mean | Least | Largest |
+|:--|:--|--:|--:|--:|--:|--:|
+| No rule | `fast avx512` | 1 | 28 | 0.9980 | 0.977 | 1.016 |
+| No rule | `fast avx512` | 8 | 28 | 0.9953 | 0.886 | 1.021 |
+| No rule | `fast avx512, no blocks` | 1 | 28 | 0.9959 | 0.895 | 1.030 |
+| No rule | `fast avx512, no blocks` | 8 | 28 | 1.0027 | 0.989 | 1.017 |
+| Order 512 | `fast avx512` | 1 | 16 | 0.9909 | 0.968 | 1.009 |
+| Order 512 | `fast avx512` | 8 | 16 | 0.9740 | 0.912 | 1.012 |
+| Order 512 | `fast avx512, no blocks` | 1 | 16 | 0.9933 | 0.976 | 1.004 |
+| Order 512 | `fast avx512, no blocks` | 8 | 16 | 1.0000 | 0.982 | 1.014 |
+
+Of the products of order 512, those inside a range take, with the profile
+and 8 callers, 0.947 (`syrk!` lower), 0.912 (`syrk!` upper, transposed),
+0.930 (`syr2k!`) and 0.967 (`symm!`) of the time before for Float32 and
+0.952, 0.953 and 0.972 (`herk!` lower, `herk!` upper, `her2k!`) for
+ComplexF32; the nine outside take 0.984 to 1.012.
+
+With four processes per tree two cells were above 1.03, and both ran in
+six more processes of the tree after (5 to 10), with the one build of the
+tree before.
+
+- `syrk!` of Float32 of order 180 on the upper triangle with one caller:
+  44.2, 48.0, 48.0 and 48.0 µs before with the profile and 45.0, 47.9, 47.9
+  and 48.0 µs without the rules; after, 48.2 to 48.7 µs in the first four
+  processes, 1.091 and 1.073 times the least time before. In the six
+  further processes the cell takes 43.5 to 48.5 µs with the profile and
+  43.9 to 48.4 µs without the rules: the level of 44 µs appears in three
+  of them with the profile and in two without, and the least times of the
+  ten processes are 0.985 and 0.975 of the least times before.
+- Left `trmm!` of Float64 of order 768 with `op(A) = A` on the lower
+  triangle, without the rules, with one caller: 5826.2, 6173.1, 6252.4 and
+  6193.8 µs before, and 6003.7 to 6180.2 µs in ten processes after, 1.030
+  times the least time before. The two variants are one algorithm for
+  this cell, since the rule `left_blocks` is in both, and in process 1 of
+  the tree before they take 6197.2 µs (`fast avx512`) and 5826.2 µs
+  (`fast avx512, no blocks`): the least time before is one level of one
+  process. With the profile the cell is within 1.03. With
+  [two builds of each tree](#left-trmm-in-two-builds-of-each-tree) and six
+  processes per build the cell takes 1.000 times the time before.
+
+Two cells are below 0.97, `syrk!` of Float64 of order 198 on the lower
+triangle with 8 callers and the profile (0.886: 134.1 to 134.8 µs before,
+118.8 µs in one of four processes after and 133.6 to 134.6 µs in the
+others) and with one caller without the rules (0.895: 114.1 to 128.7 µs
+before, 102.1 to 129.2 µs after).
+
+### Image, load and first calls of the packed blocks
+
+`packed_blocks_first_call.jl` times, in a fresh process per element type
+and twice per tree, the load of the package and the first calls at order
+512 of `syrk!` or `herk!` (lower with `op(A) = A`, upper with both flags),
+`syr2k!` or `her2k!`, `gemmt!` with two pairs of flags and `symm!` or
+`hemm!` on the left and on the right, with `Fast()` and with `Fast` with
+the `:avx512` profile.
+
+| | Before | After |
+|:--|--:|--:|
+| Package image, bytes | 678,031,792 | 678,032,696 |
+| Load, s | 0.94 to 0.95 | 0.94 to 0.98 |
+| First calls with `Fast()`, s, four types | 0.56 | 0.56 |
+| First calls with the profile, Float32, s | 80.5 | 80.1 |
+| First calls with the profile, Float64, s | 47.7 to 47.9 | 47.4 to 47.5 |
+| First calls with the profile, ComplexF32, s | 45.5 to 45.6 | 45.1 to 45.4 |
+| First calls with the profile, ComplexF64, s | 34.5 to 34.7 | 34.5 |
+
+The change adds no method to a kernel: the table holds other values, and
+`measure_gemm_profile` tests the tile of the measured profile.
+
+### Verification of the entries
+
+A second measurement on the tree after timed what the fit left out: orders
+between those of the fit, the forms of `gemmt!`, `syr2k!` and `her2k!`
+that the fit did not time, the rank-2k products of ComplexF64 at order 256
+in other processes, the left `trmm!` of the guard rows in two builds of
+each tree, and the compositions. The modes `verify` and `forms` of
+`packed_blocks_fit.jl` time `base`, `profile` and MKL, as the mode
+`confirm` does. Per type and mode two processes ran with 8 threads (1 and
+2) and one with 16 (3). Four more with 8 threads (6 to 9) timed the cases
+that two processes left near a bound and two cases of equal code next to
+them: for Float64 `syr2k!` on the lower triangle with `op(A) = A` and
+`gemmt!` with a transposed first factor at order 416, the right `symm!` of
+192 × 320 on the upper triangle, `syrk!` of order 481 and `symm!` of order
+191; every form of ComplexF64 at order 272; and `herk!` on the lower
+triangle of ComplexF32 at order 255. Two more (4 and 5) timed the rank-2k
+products of ComplexF64 at order 256. The data files are in the
+subdirectory `verify` of the data. The head lines of a log were written
+when its process started in the processes 6 to 9, and before the process
+waited for the machine in the others, those of the builds and of the
+compositions included; no other measurement ran while a process timed. In
+every file the outputs of `profile` equal those of `base` and no call
+allocates.
+
+#### Orders between those of the fit
+
+The mode `verify` times, per type: at orders inside each entry, every
+product of the mode `orders` with the inner dimension of the order; at the
+ends of the entry, five products on a triangle and the four symmetric
+squares; at one order, `syrk!` or `herk!` on the lower triangle with three
+times as many steps as the order, with as many steps as the first order of
+the entry and with one step less; at the orders one below and one above the
+entry, two products of each family; and symmetric products with a
+rectangular output of the two ends of the entry and with one row less. The
+products inside the entries, with every process of a product
+(`packed_blocks_summarize.py bounds DATA/verify TYPE FAMILY profile LO HI verify`):
+
+| Entry | Orders | Products | Outside the bounds | 8 callers | Median | 16 callers | 1 caller |
+|:--|:--|--:|--:|:--|--:|:--|:--|
+| Float32 `triangle` | 256, 257, 511, 513, 600, 640, 704, 768 | 74 | 0 | 0.889 to 0.967 | 0.932 | 0.831 to 0.939 | 0.940 to 1.019 |
+| Float64 `triangle` | 288, 352, 400, 416, 448, 480 | 54 | 0 | 0.730 to 0.945 | 0.869 | 0.725 to 0.885 | 0.934 to 1.015 |
+| ComplexF32 `triangle` | 192, 255, 257, 416, 448, 511, 512 | 64 | 1 | 0.904 to 1.152 | 0.950 | 0.840 to 0.962 | 0.950 to 1.013 |
+| ComplexF64 `triangle` | 192, 208, 224, 255, 256, 257, 272, 288 | 67 | 3 | 0.761 to 0.918 | 0.856 | 0.733 to 0.937 | 0.937 to 1.032 |
+| Float32 `symmetric` | 384, 416, 448, 511, 512 | 24 | 0 | 0.924 to 0.971 | 0.948 | 0.819 to 0.891 | 0.989 to 1.016 |
+| Float64 `symmetric` | 192, 208, 224, 255, 257, 272, 304, 320 | 36 | 0 | 0.879 to 0.970 | 0.924 | 0.779 to 0.926 | 0.935 to 1.005 |
+
+- Float64. With the six processes `syr2k!` on the lower triangle with
+  `op(A) = A` at order 416 takes 1.008 times the time with one caller
+  (1.020, 1.008, 0.993, 1.023, 1.019 and 1.015 by process) for 0.936 to
+  0.945 with 8, `gemmt!` with a transposed first factor at order 416 1.008
+  (1.005, 1.032, 0.992, 1.029, 0.994 and 1.026) for 0.872 to 0.892, and the
+  right `symm!` of 192 × 320 on the upper triangle 0.996 (1.023, 1.027,
+  1.028, 0.994, 1.025 and 0.995) for 0.918 to 0.935.
+- ComplexF32. The product outside the bounds is `herk!` on the lower
+  triangle with `op(A)` conjugated at order 255: 1.152 of the time of
+  `base` with 8 callers in process 1 and 0.937, 0.944, 0.936, 0.946 and
+  0.942 in the processes 2 and 6 to 9. In process 1 the slowest caller of
+  `base` takes 559.6 µs in the first pass, and from the next timing on the
+  slowest caller of every variant takes 644.4 to 653.7 µs, that of MKL
+  too, while the fastest takes 491.7 to 513.3 µs.
+- ComplexF64. The three products outside the bounds are at
+  [order 272](#order-272-of-complexf64).
+- Equal code. The 36 products next to the entries run the same blocks in
+  both variants. They take 0.980 to 1.021 of the time of `base` with 8
+  callers by process, 0.972 to 1.030 with 16 callers, and 0.992 to 1.016
+  with one caller by the least times of their processes, 0.976 to 1.041
+  by process. The two of them with six processes, `syrk!` of Float64 of
+  order 481 on the upper triangle and the right `symm!` of order 191, take
+  1.005 and 0.998 with one caller by the least times and 0.997 to 1.031
+  and 0.998 to 1.034 by process.
+
+#### Order 272 of ComplexF64
+
+The fit timed the orders 256 and 288 of the range of ComplexF64 on a
+triangle. At order 272 every form of the products with the inner dimension
+of the order, in the processes 1, 2 and 6 to 9 with 8 threads and 3 with
+16; the flags of `gemmt!` are the triangle and the flags of the two
+factors
+(`packed_blocks_summarize.py cases DATA/verify ComplexF64 triangle profile 272 272 verify+forms`):
+
+| Product | 1 caller, least times | 1 caller by process | 8 callers by process | 16 callers |
+|:--|--:|:--|:--|--:|
+| `gemmt!` LCC | 1.033 | 1.033 1.033 1.025 1.046 1.049 1.010 | 0.865 0.849 0.842 0.858 0.848 0.849 | 0.891 |
+| `gemmt!` LCN | 1.032 | 1.032 1.022 1.027 1.028 1.025 1.029 | 0.832 0.835 0.842 0.840 0.842 0.835 | 0.899 |
+| `gemmt!` LNC | 1.024 | 1.024 1.019 1.021 1.022 1.045 1.044 | 0.879 0.909 0.890 0.885 0.886 0.892 | 0.937 |
+| `gemmt!` LNN | 1.028 | 1.027 1.037 1.019 1.020 1.042 1.030 | 0.880 0.877 0.881 0.883 0.878 0.884 | 0.934 |
+| `gemmt!` UCN | 1.023 | 1.029 1.016 1.025 1.033 1.022 1.024 | 0.850 0.850 0.851 0.848 0.848 0.855 | 0.881 |
+| `gemmt!` UNC | 1.019 | 1.019 1.028 1.016 1.011 1.019 1.018 | 0.886 0.886 0.883 0.882 0.887 0.889 | 0.912 |
+| `gemmt!` UNN | 1.021 | 1.007 1.034 1.007 1.013 1.017 1.033 | 0.881 0.879 0.877 0.879 0.884 0.886 | 0.904 |
+| `her2k!` LC | 1.023 | 1.020 1.021 1.014 1.018 1.022 1.027 | 0.852 0.860 0.849 0.860 0.849 0.849 | 0.862 |
+| `her2k!` LN | 1.024 | 1.007 1.020 1.036 1.038 1.003 1.024 | 0.905 0.903 0.909 0.906 0.900 0.903 | 0.915 |
+| `her2k!` UC | 1.020 | 1.024 1.018 1.024 1.015 1.041 1.009 | 0.859 0.859 0.849 0.844 0.848 0.848 | 0.855 |
+| `her2k!` UN | 1.020 | 1.015 1.027 1.024 1.019 1.022 1.020 | 0.896 0.890 0.886 0.894 0.901 0.901 | 0.883 |
+| `herk!` LC | 1.015 | 1.020 1.016 0.997 1.011 1.017 1.008 | 0.792 0.790 0.793 0.788 0.788 0.796 | 0.869 |
+| `herk!` LN | 1.017 | 0.999 1.038 1.017 0.996 1.035 1.010 | 0.818 0.810 0.805 0.825 0.819 0.831 | 0.917 |
+| `herk!` UC | 1.020 | 1.032 1.024 1.023 1.019 1.025 1.014 | 0.818 0.818 0.822 0.821 0.819 0.821 | 0.878 |
+| `herk!` UN | 1.018 | 1.029 1.019 0.991 1.017 1.022 1.036 | 0.830 0.831 0.829 0.831 0.831 0.839 | 0.909 |
+
+Three products are outside the bound of one caller: `gemmt!` on the lower
+triangle with a conjugated second factor (1.0240), `her2k!` on the lower
+triangle with `op(A) = A` (1.0244) and `her2k!` on the upper triangle with
+`op(A) = A` (1.0202). They take 0.879 to 0.909 of the time with 8 callers,
+a gain below 10% in at least one process, so their bound is 1.02. The
+other twelve products gain 10% with 8 callers in every process and take
+1.015 to 1.033 times the time with one caller, inside their bound of 1.05.
+The entry keeps the range 192 to 288. The excess is at most 0.0044, and
+the products of equal code above differ by up to 0.016 by the
+least times of two processes and by up to 0.005 by those of six. The 32
+products of the verification at the orders 257, 272 and 288 take 0.761 to
+0.909 of the time with 8 callers. The orders 258 to 287 other than 272
+were not timed.
+
+#### Forms that the fit did not time
+
+The mode `orders` times `gemmt!` with three pairs of flags and the rank-2k
+products with three forms. The mode `forms` times the others at two
+orders inside each entry: `gemmt!` with both factors plain on both
+triangles, with both factors transposed on the lower triangle and with a
+transposed first factor on the upper triangle, and the transposed rank-2k
+product on the upper triangle
+(`packed_blocks_summarize.py bounds DATA/verify TYPE triangle profile LO HI forms`):
+
+| Type | Orders | Products | Outside the bounds | 8 callers | 16 callers | 1 caller |
+|:--|:--|--:|--:|:--|:--|:--|
+| Float32 | 384, 640 | 10 | 0 | 0.895 to 0.952 | 0.834 to 0.913 | 0.963 to 1.001 |
+| Float64 | 320, 448 | 10 | 0 | 0.811 to 0.926 | 0.765 to 0.871 | 0.979 to 0.999 |
+| ComplexF32 | 256, 448 | 10 | 0 | 0.919 to 0.966 | 0.837 to 0.938 | 0.968 to 0.995 |
+| ComplexF64 | 208, 272 | 10 | 0 | 0.842 to 0.911 | 0.791 to 0.934 | 0.985 to 1.033 |
+
+The products of ComplexF64 above 1.02 with one caller are those of order
+272 in the table of that order, which gain 10% with 8 callers in every
+process.
+
+#### Rank-2k products of ComplexF64 at order 256
+
+The ratios of `profile` to `base` in the processes 1, 2, 4 and 5 of the
+mode `verify`:
+
+| Product | 8 callers by process | 1 caller, least times | 16 callers |
+|:--|:--|--:|--:|
+| `her2k!` on the lower triangle, `op(A) = A` | 0.892 0.872 0.884 0.888 | 1.018 | 0.874 |
+| `her2k!` on the lower triangle, conjugated | 0.863 0.866 0.855 0.851 | 1.021 | 0.801 |
+| `her2k!` on the upper triangle, `op(A) = A` | 0.865 0.855 0.864 0.875 | 1.015 | 0.864 |
+
+The 1.117 of the first product in process 1 of the mode `confirm` does not
+recur: in the four processes of the fit, the three other processes of
+`confirm` and these four the product takes 0.872 to 0.899 of the time.
+
+#### Left `trmm!` in two builds of each tree
+
+In the guard rows the left `trmm!` of Float64 of order 768 without the
+rules is at 1.030 with one build per tree. Each tree was copied twice to
+a path of its own with a bench image of its own: `tb1` and `tb2` of
+`c0aa37e9`, `ta1` and `ta2` of the tree after. `packed_blocks_guard.jl`
+timed the four cases of `trmm!` in six processes per build, in the order
+`tb1`, `ta1`, `tb2`, `ta2` six times. The cell with one caller, in µs
+(`packed_blocks_summarize.py builds DATA/verify '^trmm Float64 768 LLNN' tb1 tb2 ta1 ta2`):
+
+| Variant | Build | Times of the six processes | Least |
+|:--|:--|:--|--:|
+| `fast avx512, no blocks` | `tb1` | 6103.3 6031.5 6043.5 6227.1 6061.4 6116.5 | 6031.5 |
+| `fast avx512, no blocks` | `tb2` | 6174.2 5971.1 6099.9 5981.7 6155.5 6050.6 | 5971.1 |
+| `fast avx512, no blocks` | `ta1` | 6114.6 5986.7 6230.2 6085.8 5977.5 6182.9 | 5977.5 |
+| `fast avx512, no blocks` | `ta2` | 6074.2 6016.9 5971.1 6201.4 6049.7 6104.8 | 5971.1 |
+| `fast avx512` | `tb1` | 5973.7 6045.7 6060.9 5955.1 5919.7 6149.0 | 5919.7 |
+| `fast avx512` | `tb2` | 6178.4 6097.6 6098.3 6010.2 6174.3 6125.6 | 6010.2 |
+| `fast avx512` | `ta1` | 6161.2 6078.3 6208.1 5942.7 6163.6 6165.0 | 5942.7 |
+| `fast avx512` | `ta2` | 6169.2 5972.8 6037.5 6134.7 5960.8 6128.2 | 5960.8 |
+
+By the least times of the twelve processes of each tree the cell takes
+1.000 times the time before without the rules and 1.004 with the profile.
+The two builds of the tree before differ by 0.990 and 1.015 in the two
+variants, which are one algorithm for this cell. Over the 16 cells of the
+four cases, with 1 and 8 callers and both variants, the tree after takes
+0.991 to 1.010 times the time before, and the digests and workspace sizes
+are equal in the four builds. No process of the four builds repeats the
+5826.2 µs of the one process of the tree before that gave the 1.030: the
+least of the 48 times of the cell is 5919.7 µs. The images of the four
+builds have 679,885,128 and 679,890,056 bytes before and 679,894,064 and
+679,893,672 bytes after, at other paths than the images of the table
+above.
+
+#### Compositions around the packed blocks
+
+`packed_blocks_compositions.jl` runs the compositions with the two
+variants of the guard rows and writes, per case and variant, the digest of
+the output and the bytes of the workspace that one call wrote: a rule that
+an inner product reads gives its packed driver smaller blocks, so equal
+written bytes show that a case reads no rule. Its mode `route` runs 64
+cases, 16 per type. The digests are equal in every case. The written
+bytes are equal for `potrf!` and `potri!` of the orders 512, 768 and 1024,
+`trtri!`, `getrf!`, `geqrf!` and `sygst!` or `hegst!` with both types of
+the problem at order 512: they read no rule. `potrf!` runs blocks of 64,
+so its `syrk!` or `herk!` has 64 steps, below the first order of every
+entry. The congruences read a rule at the orders 256, 320, 384 and 480 for
+Float32, Float64 and ComplexF32, at order 384 with both flags, and at
+order 256 only for ComplexF64.
+
+Its mode `time` times 20 cases with 1 and 8 callers in two processes. The
+ratios of the time with the profile to the time without the two rules, by
+the least times of the two processes
+(`packed_blocks_summarize.py compositions DATA/verify`):
+
+| Cases | Reads a rule | 1 caller | 8 callers |
+|:--|:--|:--|:--|
+| `potrf!` and `potri!` of the orders 512 and 1024, four types | no | 0.972 to 1.024 | 0.976 to 1.019 |
+| Congruence of Float32 of order 384 | yes | 0.981 | 0.925 |
+| Congruence of Float64 of order 384 | yes | 1.008 | 0.969 |
+| Congruence of ComplexF32 of order 384 | yes | 0.982 | 0.995 |
+| Congruence of ComplexF64 of order 384 | no | 1.012 | 0.999 |
+
+The geometric means over the 20 cases are 0.998 with one caller and 0.992
+with 8. The 1.024 is `potrf!` of Float64 of order 512, 0.950 and 1.042 in
+the two processes; the congruence of ComplexF64 takes 1.032 and 1.001 in
+them.
+
+### Limits of the packed blocks
+
+- The entries are measurements of one CPU, a Xeon W-2145 with 1 MiB of L2
+  per core and 11 MiB of shared L3, with the first tiles of `:avx512`.
+  They apply wherever a caller names `:avx512`, also on AArch64, where
+  they were not measured.
+- The cause of the gain was not measured: no hardware counter was read.
+- A rule has one range and one form of blocks. The products that set the
+  one-caller limits of Float64 and ComplexF64 (`syr2k!`, `her2k!`,
+  `gemmt!`, `herk!` with more steps than the order) share their entry
+  with the products that gain 10 to 23% with 8 callers at the same orders.
+- `syr2k!` of Float64 and `her2k!` of ComplexF64 at order 512 keep the
+  blocks of the packed algorithm.
+- The ranges on a triangle start above the triangle orders. The transposed
+  products of Float64 at the orders 192 to 256, which take 0.768 to 0.864
+  of the time with the blocks of the entry with 8 callers, keep the blocks
+  of the packed algorithm.
+- At order 272 the entry of ComplexF64 on a triangle is above the bound
+  of one caller for three products, by at most 0.0044. Between the orders
+  of the fit only the orders of the verification were timed; of the
+  orders 258 to 287 of ComplexF64 that is the order 272.
+- Not measured: order 2048; products on a triangle with an inner dimension
+  below the first order of a range, 64 to 128 steps as in the updates of a
+  factorization, which read no rule; operands with strides; 4 callers;
+  measured profiles with another tile, which take no rule of the two
+  families.
+- With one caller the time of a cell has levels several percent apart by
+  process ([levels](#levels-of-a-cell-by-process)); the bound of one
+  caller is taken by the least times of two to six processes.
+- The mode `shapes` has two processes with 8 threads for the products on a
+  triangle and for the symmetric products of the complex types.
+- The time to build the image was not measured.
+
+### Reproduction of the packed blocks
+
+```sh
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT fit orders 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT fit orders 5 Float64 16 '^(symm|hemm) \S+ (192|240|256|288|320|384|480|500|512|768)x'
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT fit shapes 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT fit confirm 1 Float64 8 ' (192|240|256|288|320|384|480|500|512)x'
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT guard before 1
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT guard after 5 '^(syrk Float32 180x180 UN|trmm Float64 768 LLNN)'
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT first after
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py fit OUT Float64
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py bounds OUT Float64 triangle a128 288 480 orders+shapes
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py bounds OUT Float64 triangle profile 288 480 confirm
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py orders OUT Float64 triangle a128 orders+shapes
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py guard OUT before after
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify fit verify 1 Float64
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify fit forms 3 Float64 16
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify fit verify 6 ComplexF64 8 '(gemmt|herk|her2k) .* 272x272x272'
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify guard tb1 1 trmm
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify compositions head route
+sh bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_run.sh OUT/verify compositions head 1
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py bounds OUT/verify Float64 triangle profile 288 480 verify
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py cases OUT/verify ComplexF64 triangle profile 272 272 verify+forms
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py builds OUT/verify '^trmm' tb1 tb2 ta1 ta2
+python3 bench/results/2026-12-24_xeon_caller_remedies/packed_blocks_summarize.py compositions OUT/verify
+```
+
+`packed_blocks_run.sh` runs one process in the root of the tree that is
+checked out, with the bench environment precompiled. The data files are
+`packed_blocks_<mode>_<type>_t<threads>_p<process>.csv` with a log of the
+same name: the modes `orders` and `shapes` on `c0aa37e9` and the mode
+`confirm` on the tree after. The guard files are
+`packed_blocks_guard_<label>_p<process>.csv`, the processes 1 to 4 of
+each tree and the processes 5 to 10 of the two repeated cells of the tree
+after. The first calls are `packed_blocks_first_call_before.csv` and
+`packed_blocks_first_call_after.csv`. `packed_blocks_summarize.py` prints
+the times of every variant (`fit`), the products of a range outside the
+bounds with the ranges and the median of the ratios (`bounds`), the
+tables by order of this section (`orders`), the squares of a family by
+product (`table`) and the comparison of the guard grid of two trees
+(`guard`).
+
+The files of the verification are in the subdirectory `verify` of the
+data: `packed_blocks_verify_<type>_t<threads>_p<process>.csv` and
+`packed_blocks_forms_<type>_t<threads>_p<process>.csv` of the modes
+`verify` and `forms` on the tree after, whose column `mode` holds `verify`
+in both; `packed_blocks_guard_<build>_p<process>.csv` of the builds `tb1`,
+`tb2`, `ta1` and `ta2`, a build being a copy of a tree with its own bench
+image in which `packed_blocks_run.sh` runs; and
+`packed_blocks_compositions_route.csv.route` and
+`packed_blocks_compositions_p<process>.csv`, each with a file of that
+name with `.route` appended, of `packed_blocks_compositions.jl` on the
+tree after. Their logs hold the head lines and the output of the process.
+`packed_blocks_summarize.py` prints from them the products of an order
+with the ratios of every process (`cases`), the times of a cell by build
+(`builds`) and the routes and the ratios of the compositions
+(`compositions`).

@@ -221,7 +221,8 @@ explicit algorithm or an explicit `Fast` choice.
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
 - Block rules of `BySize`: the entries `triangle` and `symmetric` of
   `PACKED_BLOCKS` for `:avx512` hold the orders at which every product of
-  the fit met the bounds of their measurement.
+  the fit met the bounds of the
+  [record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#packed-blocks-of-the-triangle-and-symmetric-products).
   Inside the range of ComplexF64 on a triangle the orders 258 to 287 were
   timed at order 272 only, where `her2k!` and `gemmt!` took up to 1.024
   times the time with one caller for 0.88 to 0.91 with 8: time the other
