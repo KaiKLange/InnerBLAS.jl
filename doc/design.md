@@ -1798,10 +1798,21 @@ do not select x86 thresholds on AArch64. All requested tile candidates remain
 in the timing sweep. The returned profile is labeled `:measured`. A rule
 that was measured with one tile reads the tile of the algorithm and not the
 label (`first_avx512_tile`), so a measured profile that keeps the first
-tile of `:avx512` takes it: the default tile of a complex left `trmm!`
-with `op(A) = A` under `Fast` (`keeps_default_tile`, on x86-64; the label
-`:avx512` selects it on every architecture) and the packing of complex left
-products (`TRMM_LEFT_TILE_PACK`).
+tile of `:avx512` takes it. By the unpacked tile: the default tile of a
+complex left `trmm!` with `op(A) = A` under `Fast` (`keeps_default_tile`,
+on x86-64; the label `:avx512` selects it on every architecture), the tile
+of 8 columns on the route of the triangle orders (`triangle_tile`), the
+triangle orders that a measured profile takes from the table
+(`measured_triangle_orders`) and the pass of 8 columns of `gemm!` for
+outputs of few rows (`few_rows_tile`). By the packed tile: the entries
+`triangle` and `symmetric` of `PACKED_BLOCKS` that a measured profile takes
+(`measured_blocks`), and on x86-64 the packing of complex left products
+(`TRMM_LEFT_TILE_PACK`), the tile of the row form of left solves
+(`TRSM_LEFT_ROWS`, `TRSM_PROFILE_ROWS`) and, under `Fast`, the diagonal
+blocks of the packed solves and the orders and the tile of the profile in
+the row form of complex left solves (`TRSM_FAST_DIAGONAL`,
+`TRSM_FAST_ROWS`). One rule reads the threshold file instead: a measured
+profile takes the entry `left` of `PACKED_BLOCKS` with every tile.
 
 All profiles use `PROFILE_KC = 256`. Their unpacked algorithm matches Reference;
 their packed and BySize algorithms match reference accumulation in those inner
@@ -2480,7 +2491,7 @@ order 448 to 640 for a complex type with `op(A) = A`, and of order 512 to
 time with the smaller block and 8 callers. A packed left solve of a complex `B`
 of fewer than 32 columns with an `A` of order 448 to 1536 runs diagonal
 blocks of at most 64 unknowns; the solves that the profile runs unpacked, as those
-with `op(A)` transposed, are unchanged. The solve of a diagonal block reads
+with `op(A)` transposed, take no such block. The solve of a diagonal block reads
 `A` in place, and a block of 256 unknowns takes longer where the columns of
 `A` are a multiple of 4 KiB apart and with several callers. The packed
 solve gives the bits of the reference with every `kc`, and the smaller
@@ -2490,8 +2501,9 @@ argument, so that the tests run both selections on every machine. It
 calls the out-of-line solve that selects the blocks only where the types
 admit a rule (`fast_side_call`): on x86-64, for a resolved algorithm whose
 packed tile is the first `:avx512` tile, and for `Tuned`, whose algorithm
-has no static type. `Fast()` with the default tiles compiles and calls
-nothing more. The
+has no static type. `Fast()` with the default tiles makes no out-of-line
+call and compiles none; its entry runs the row form of the complex left
+solves of `TRSM_FAST_ROWS` itself (`fast_rows_call`). The
 ranges hold the orders at which every measured solve gained at least 2%
 with 8 callers in two processes on the Xeon W-2145
 ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#blocks-and-diagonal-blocks-of-trsm-with-fast)).
@@ -2673,8 +2685,8 @@ blocks of 64 columns, which `Fast` keeps (ComplexF32, order 1000, `Fast`
 with the profile: 234685 bytes with and without the rule). For `sycong!`
 and `hecong!` it is the split route of `Fast` with the profile with a
 transposed or conjugated `trans`, from `A` of order 960 when `4n >= m`
-(ComplexF64, `A` of order 1000 and `C` of order 500: 26531643 bytes, from
-26457852; orders 520 and 260: 7964412 with and without the rule). The bound
+(ComplexF64, `A` of order 1000 and `C` of order 500: 26531643 bytes,
+26457852 without the rule; orders 520 and 260: 7964412 with and without the rule). The bound
 of `trtri!` and `potri!` without dimensions (`trmm_left_bound`) already
 holds the packed blocks of every size. `hegst!`, whose products have both
 flags, the other routes of the congruences and the pullbacks run the

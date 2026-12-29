@@ -17,10 +17,10 @@ two calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`: for
 `trsm!('L', 'L', 'C', 'N', 1, A, B)`, with `'T'` in place of `'C'` for a
 real type. The factor solve uses reproducible TRSM drivers for both substitutions,
 including when `Fast` resolves it to a tiled algorithm. On x86-64, `Fast`
-with a workspace runs the packed solve of a complex `B` of fewer than 32
-columns with the diagonal blocks that `trsm!` takes for it
-(`TRSM_FAST_DIAGONAL`), which changes neither the bits nor the workspace
-query. A zero on the
+with a workspace and a profile whose packed tile is the first `:avx512` tile
+runs the packed solve of a complex `B` of fewer than 32 columns with the
+diagonal blocks that `trsm!` takes for it (`TRSM_FAST_DIAGONAL`), which
+changes neither the bits nor the workspace query. A zero on the
 diagonal of the factor gives infinite or NaN elements, as in `trsm!`; it is
 not checked.
 

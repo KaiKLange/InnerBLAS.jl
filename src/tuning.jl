@@ -28,7 +28,8 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
 # with 2 steps for the real types, 2 vectors of 64 bytes of each part by 6
 # columns for the complex types. The rules fitted with these tiles on the
 # Xeon W-2145 test it, so that they hold for a measured profile that keeps
-# the tile and for no other tile. The row block and the block sizes of the
+# the tile and for no other tile; the entry `left` of `PACKED_BLOCKS` does
+# not test it (`measured_blocks`). The row block and the block sizes of the
 # algorithm do not enter. The test reads type parameters only.
 @inline first_avx512_tile(::Union{Unpacked{W,R,NR,KU},Packed{W,R,NR,KU}},
                           ::Type{T}) where {W,R,NR,KU,T} =
@@ -391,7 +392,10 @@ the `:avx512` profile").
 The entries hold wherever the profile is named, on every architecture. Every
 other entry is `PackedBlocks()`: the products take the blocks of the packed
 algorithm of the profile. [`gemm_profile`](@ref) and
-[`measure_gemm_profile`](@ref) take other rules as keywords.
+[`measure_gemm_profile`](@ref) take other rules as keywords. Without the
+keywords, a measured profile holds the entries `triangle` and `symmetric` of
+its threshold file only with the first tile of `:avx512`, and the entry
+`left` with every tile.
 """
 const PACKED_BLOCKS = let none = PackedBlocks(), a = 128 * 1024,
     entry(triangle, symmetric, left) = (; triangle, symmetric, left),

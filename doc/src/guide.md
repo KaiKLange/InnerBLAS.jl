@@ -954,7 +954,7 @@ in `Tuned()` and `Fast` with such a profile, a product with `m` rows and
 also from order 480 when `n >= m`, and with `op(A) = A` from order 960
 when `4n >= m`. The bits are those of every other route. With these
 algorithms `trmm_workspace_size` returns the packed bytes at these sizes on
-x86-64 and 0 on another architecture, so a program takes the query on the
+x86-64 and, below order 2048, 0 on another architecture, so a program takes the query on the
 machine that runs the call; a call with a shorter workspace raises an
 `ArgumentError`, a call without a workspace runs the unpacked route, and
 `Fast` then takes the workspace of the task. The kernels whose left
@@ -979,8 +979,9 @@ register file except `:avx512`, whose profiles hold `128:240` for Float32,
 `120:264` for Float64, `24:48` for ComplexF32 and `24:64` for ComplexF64. At
 these orders the driver runs a tile of 8 columns in place of the first tile
 of `:avx512`, so the first product on a triangle with such a profile
-compiles two tiles. A measured profile holds these orders only with that
-first tile.
+compiles two tiles. A measured profile holds these orders, and the block
+rules of the products on a triangle and of the symmetric products, only with
+that first tile; it holds the rule of the left `trmm!` with every tile.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

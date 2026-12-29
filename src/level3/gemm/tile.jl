@@ -516,7 +516,7 @@ end
 # it, after the last value, the stores of every column. A store thus follows
 # the values of its column on one path and uses their masks. With one test
 # before the values of a column and another before its stores, the masks
-# are computed twice, which costs 3 to 10% of a Float32 product of 16 or 17
+# are computed twice, which costs 2 to 10% of a Float32 product of 16 or 17
 # columns by the tile of 4 vectors of 16 lanes on a Xeon W-2145.
 function padded_column_store(values::Vector{Expr}, stores::Vector{Expr}, lagged::Bool)
     NR = length(values)
