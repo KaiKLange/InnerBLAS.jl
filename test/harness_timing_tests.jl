@@ -87,7 +87,16 @@ end
         host = Core.eval(@__MODULE__, :(module $(gensym(:HarnessCommand)) end))
         Base.include(host, joinpath(@__DIR__, "..", "bench", name))
         @test isdefined(host, :main)
-        if name == "compare.jl"
+        if name == "calibrate.jl"
+            defaults = Base.invokelatest(getproperty, host, :DEFAULTS)
+            parser = Base.invokelatest(getproperty, host, :parse_args)
+            options(args) = Base.invokelatest(parser, args, String[], defaults)
+            opts = options(["--quick", "--out=records"])
+            @test opts["callers"] == string.(1:Threads.nthreads())
+            @test options(["--callers=1"])["callers"] == ["1"]
+            @test_throws ErrorException options(["--callers="])
+            @test_throws ErrorException options(["--callers=1,1"])
+        elseif name == "compare.jl"
             julia = Base.invokelatest(getproperty(host, :comparison_julia))
             probe = "o = Base.JLOptions(); print((o.use_compiled_modules, " *
                     "o.use_pkgimages, o.check_bounds, o.opt_level))"

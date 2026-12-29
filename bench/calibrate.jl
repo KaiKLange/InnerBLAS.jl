@@ -20,14 +20,13 @@
 include("harness.jl")
 
 const DEFAULTS = Dict{String,Any}("quick" => false, "out" => MEASUREMENT_DIR,
-                                  "callers" => String[])
+                                  "callers" => string.(1:Threads.nthreads()))
 
 function main(args)
     source = measurement_source_state()
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
-    callers = isempty(opts["callers"]) ? collect(1:Threads.nthreads()) :
-              sort!(unique(parse.(Int, opts["callers"])))
+    callers = sort!(parse.(Int, opts["callers"]))
     all(c -> 1 <= c <= Threads.nthreads(), callers) ||
         error("--callers must be between 1 and the $(Threads.nthreads()) Julia threads")
     cal = calibrate(; callers, quick=opts["quick"])
