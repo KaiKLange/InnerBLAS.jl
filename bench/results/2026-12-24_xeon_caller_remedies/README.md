@@ -9,9 +9,9 @@ one section per change, with the scripts of each section.
 |:--|:--|
 | [Busy period of the timed rounds](#busy-period-of-the-timed-rounds) | `time_rounds` keeps every caller busy for 30 ms before its first timed round; the timing modes of small cases after idle, of callers that are not pinned, and of 512-bit work at a lower clock frequency |
 | [Columns without lanes in padded tiles](#columns-without-lanes-in-padded-tiles) | On x86-64 the store of a padded tile executes nothing at the addresses of its columns without lanes; the time of `gemm!` and of packed rank-k products by the state of the pages after the output, with present pages, and with the outputs that the harness allocates |
-| [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`), and every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
+| [Block rules of BySize](#block-rules-of-bysize) | `BySize` holds one block rule per family of products for its packed driver (`PackedBlocks`); in the trees of this section every rule of the profiles applies to no product; the times of the products on a triangle, the symmetric products and `trmm!` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Blocks of the rows of `A` under the `:avx512` profile](#blocks-of-the-rows-of-a-under-the-avx512-profile) | The times of the unpacked tiles of `:avx512` with blocks of 16, 32 and 64 bytes for transposed products and rank-k updates: no block passes for Float32 or Float64 and the table is unchanged; a measured ComplexF32 profile whose fastest tile is one of `:avx512` takes the block of the table |
-| [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; the range is empty and no product reaches the threshold in every profile; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
+| [Triangle orders and copy threshold of BySize](#triangle-orders-and-copy-threshold-of-bysize) | `BySize` holds a range of orders `triangle_orders`, whose products on a triangle run the unpacked driver at every inner dimension, and a threshold `a_copy` of the copy of a transposed `A` in `gemm!`; in the trees of this section the range is empty in every profile, and no product reaches the threshold; the times of the products on a triangle and of `gemm!` with a transposed `A` with 1 and 8 callers, the package image, the load and the first calls of the trees before and after |
 | [Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile) | Under the `:avx512` profile a left `trmm!` of Float64 of orders 768 to 1000 takes its columns in two blocks, complex left products pack from smaller sizes by the first tile of the register file, and `Fast` with a measured profile that holds that tile keeps the default tile for complex products with `op(A) = A`; the fits, the times before and after with 1, 8 and 16 callers, the cells of the same route in six processes per tree, the right products of Float32, the package image, the load and the first calls |
 | [Triangle route](#triangle-route) | Under the `:avx512` profile the products on a triangle with `op(A) = A` run the unpacked driver with a tile of 8 columns at the orders of the table `TRIANGLE_ORDERS`, and the conflict rule packs there only from columns 3072 bytes apart; the fit of the tile, of the orders and of the stride with 1, 8 and 16 callers, the times of the tree after, their check in other processes, the target rows against MKL, the guard rows, the package image, the load and the first calls |
 | [Blocks and diagonal blocks of `trsm!` with `Fast`](#blocks-and-diagonal-blocks-of-trsm-with-fast) | On x86-64, `trsm!` with `Fast` selects the diagonal blocks of its packed solves by the shape and takes the blocks of 64 rows for Float32 left solves of orders 449 to 896 and for transposed Float64 left solves of 24 to 31 columns; the candidates, the fitted ranges, the times before and after, the cells outside the rules, the image and the first calls |
@@ -918,14 +918,23 @@ bytes, equal blocks of columns and the orders of the products that take
 them, and the packed driver of the `BySize` runs a product in these orders
 with the blocks of the rule in place of `mc` and `nc`
 ([design](../../../doc/design.md#10-profiles-and-setup-time-tuning),
-`block_packed`). Every rule of the table `PACKED_BLOCKS` is
-`PackedBlocks()`, which applies to no product, so every call runs the
-blocks of its packed algorithm. The trees are `a6774983` (before) and the
+`block_packed`). In the trees of this section every rule of the table
+`PACKED_BLOCKS` is `PackedBlocks()`, which applies to no product, so every
+call runs the blocks of its packed algorithm; the entries of `:avx512` are
+those of
+[Left `trmm!` under the `:avx512` profile](#left-trmm-under-the-avx512-profile)
+and
+[Packed blocks of the triangle and symmetric products](#packed-blocks-of-the-triangle-and-symmetric-products).
+The trees are `a6774983` (before) and the
 source of the two commits without four later corrections (after): the
 bound of a block of columns without overflow, the constructor with the
 tile parameters, the bound of the shapes of a left `trmm!` and the query of
 the blocked `hegst!`. None of them changes the route of a measured cell.
-The build `final` is the source of `76db78b9`, in two processes.
+The build `final` is the source of `76db78b9`, in two processes. The tree
+`after` is named here in words: the repository holds it neither as a
+commit nor as a patch of this directory, so its times cannot be rebuilt
+from it. The commands of the reproduction of this section rebuild the
+times of the two commits, `before` and `final`.
 
 Results:
 
@@ -1655,9 +1664,11 @@ steps. Since `5e73ce77` it also holds the keyword field `a_copy`, a
 `PackThreshold` from which a `gemm!` with a transposed `A` and a stored `B`
 copies `op(A)` into the workspace, as the products of 128 columns and more
 with 4 columns per row do
-([design](../../../doc/design.md#10-profiles-and-setup-time-tuning)). The
-range is empty and no product reaches the threshold in every algorithm and
-profile of the package, so no call changes its route or its workspace.
+([design](../../../doc/design.md#10-profiles-and-setup-time-tuning)). In
+the trees of this section the range is empty, and no product reaches the
+threshold in any algorithm or profile of the package, so no call changes
+its route or its workspace; the orders of the `:avx512` profiles are those
+of [Triangle route](#triangle-route).
 This section compares the tree `075dd1ef` (`before`) with the tree
 `88b99053` (`after`), which holds both fields and the tile test
 `first_avx512_tile`, which no kernel calls.
@@ -2702,9 +2713,12 @@ has the instruction lines and hashes of the tree after
 - One CPU. The orders of `TRMM_LEFT_TILE_PACK` and of the block rule are
   measured orders of this machine; no order between two measured ones was
   timed, and the rule packs from the lower one.
-- The rules apply to the first tile of `:avx512` of an element type. The
+- The packing by the tile (`TRMM_LEFT_TILE_PACK`) and the default tile
+  under `Fast` apply to the first tile of `:avx512` of an element type; the
   other tiles of the register file, the default tile, `:avx2` and `:neon`
-  were not measured and keep their rules.
+  were not measured and keep their rules. The block rule was fitted with
+  that tile and holds in a measured profile with the thresholds of
+  `:avx512` with every tile.
 - The block rule was fitted with blocks of 192, 256, 384 and 512 columns.
   The products with more columns than rows gain more with blocks of 192
   to 384 columns than with 512; a rule by the least and the largest
@@ -3859,7 +3873,12 @@ The first tree with the rules differs from `c2cfbac7` in three points: its
 right rule for `op(A) = A` had no upper bound on the rows of `B`, its entry
 called the out-of-line solve (`trsm_fast_side!`) for every algorithm, and
 it required the workspace of the blocks of `TRSM_FAST_THIN` of a solve
-with `op(A) = A` too.
+with `op(A) = A` too. That tree, and the tree of the first commit in its
+form, are named here in words: the repository holds them neither as
+commits nor as patches of this directory, so their times cannot be rebuilt
+from it. The commands of this section rebuild the times of `0a7a71dc` and
+those of the rules in their committed form on the corrected tree, the
+changes of the commits of this section on `0a7a71dc`.
 
 Every timed tree is `0a7a71dc` or `0a7a71dc` with changes of these commits.
 The commits of left `trmm!` and of the triangle route that the history
@@ -4485,7 +4504,12 @@ times of the Float32 blocks of `TRSM_FAST_SINGLE` on the tree with the
 first commit, the image size, the load time and the first calls, and the
 times of [a verification](#verification-of-the-row-form) with a second
 build of the tree before, from which the committed form of the rules
-follows.
+follows. The trees with the commits in earlier forms (`after`, `final` and
+`hd` in the table below) are named in words: the repository holds them
+neither as commits nor as patches of this directory, so their times cannot
+be rebuilt from it. The commands of the verification time the committed
+form, the tree of the commits of this section (`fixa`), against the tree
+before for Float32 alone.
 
 ### Trees, variants and files
 
@@ -6320,7 +6344,7 @@ with `Fast()` by builds" show no difference between the trees.
 - The schedule `eight` of the mode `columns` runs other column counts than
   8 as two calls of the driver, which costs at 8 inner steps.
 - The explicit algorithms of the mode `columns` gained for one and a half
-  vectors of rows (0.84 to 0.91) and the routes of the tree `after` did not
+  vectors of rows (0.82 to 0.92) and the routes of the tree `after` did not
   from 256 steps. The cause is not found.
 - The least over the sets of operands follows single fast sets, as the
   cells of 12 rows and of order 128 show, and a guard cell has two levels
