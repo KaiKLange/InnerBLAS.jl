@@ -14,9 +14,18 @@ const IB = InnerBLAS
     @test p.register_file === :measured
     @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
     @test p.bysize isa IB.BySize
-    # The triangle orders are those of the threshold family when the measured
-    # tile is the first tile of `:avx512`, and none with every other tile.
-    family = IB.measured_threshold_file(nothing, :avx512)
+    # A tile can occur in more than one table. The first table with the
+    # winning tile supplies the thresholds, except on AArch64.
+    function winner_file(::IB.Unpacked{W,R,NR,KU}) where {W,R,NR,KU}
+        tile = (W * sizeof(Float64), R, NR, KU)
+        return first(f for f in keys(IB.GEMM_TILES) if tile in IB.GEMM_TILES[f].real)
+    end
+    # Exercise both choices independently of the timings of this process.
+    @test winner_file(IB.Unpacked{8,1,6,1}()) === :avx2
+    @test winner_file(IB.Unpacked{8,4,6,2}()) === :avx512
+    @test winner_file(IB.Unpacked{8,3,8,1}()) === :avx512
+    family = IB.measured_threshold_file(nothing, winner_file(p.unpacked))
+    # Only the first tile of `:avx512` takes the orders of the threshold family.
     @test p.bysize.triangle_orders ===
           (IB.first_avx512_tile(p.unpacked, Float64) ? IB.triangle_orders(Float64, family) :
            (1:0))
