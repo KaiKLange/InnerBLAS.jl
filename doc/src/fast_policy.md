@@ -79,7 +79,13 @@ these routes give the same bits
 for a product on a triangle, a symmetric product or a left `trmm!`, also
 for the real transposed left `trmm!` that Fast packs, whose workspace query
 sizes the blocks of the rule; the rules of `Fast()` are those of the default
-algorithm, which has none. `Fast(p)` also reads the range `triangle_orders`
+algorithm, which has none. Under the `:avx512` profiles the products on a
+triangle of every BLAS type and the symmetric products of Float32 and
+Float64 take blocks of `op(A)` of 128 KiB, and the products on a triangle of
+Float64 and ComplexF64 two blocks of columns, at the orders of the entries
+of [`PACKED_BLOCKS`](@ref), with the bits and the workspace queries of the
+blocks of the packed algorithm: with 8 callers at once on the Xeon W-2145
+they took 0.71 to 0.98 of the time, and with one caller 0.93 to 1.04. `Fast(p)` also reads the range `triangle_orders`
 of the profile's `bysize`: for an order in it, the products on a triangle
 with `op(A) = A` run the unpacked driver of that algorithm at every inner
 dimension, with the bits of every other route. The range is empty in the

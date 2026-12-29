@@ -319,6 +319,14 @@ end
         # with.
         @test p.bysize.triangle_orders ===
               (IB.first_avx512_tile(p.unpacked, T) ? IB.triangle_orders(T, family) : (1:0))
+        # The block rules of the products on a triangle and of the symmetric
+        # products likewise; the rule of the left `trmm!` holds with every
+        # tile.
+        entry = IB.packed_blocks(T, family)
+        fitted_tile = IB.first_avx512_tile(p.packed, T)
+        @test p.bysize.triangle_blocks === (fitted_tile ? entry.triangle : IB.PackedBlocks())
+        @test p.bysize.symmetric_blocks === (fitted_tile ? entry.symmetric : IB.PackedBlocks())
+        @test p.bysize.left_blocks === entry.left
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, family)
         g = IB.type_entry(IB.GEMM_THRESHOLDS[family], T)
         @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both, p.bysize.rank_k,
@@ -355,6 +363,11 @@ end
     @test IB.first_avx512_tile(p.unpacked, ComplexF32) == (tile == (64, 2, 6, 1))
     @test p.bysize.triangle_orders ===
           (tile == (64, 2, 6, 1) ? IB.triangle_orders(ComplexF32, family) : (1:0))
+    @test (p.bysize.triangle_blocks, p.bysize.symmetric_blocks) ===
+          (tile == (64, 2, 6, 1) ?
+           (IB.packed_blocks(ComplexF32, family).triangle,
+            IB.packed_blocks(ComplexF32, family).symmetric) :
+           (IB.PackedBlocks(), IB.PackedBlocks()))
     if tile in IB.GEMM_TILES.avx512.complex
         @test p.unpacked === first(IB.profile_algorithms(ComplexF32, tile,
                                                          IB.row_block_bytes(ComplexF32, :avx512)))

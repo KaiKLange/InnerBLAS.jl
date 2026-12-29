@@ -922,11 +922,20 @@ entries of the tables for one element type are `gemm_tiles(T, file)`,
 `BySize` (`PackedBlocks`): other blocks of rows and columns for its packed
 driver in the products on a triangle, the symmetric products and `trmm!` on
 the left, which the keywords `triangle_blocks`, `symmetric_blocks` and
-`left_blocks` of `gemm_profile` replace. The table holds one rule: under
-the `:avx512` profile of Float64 a left `trmm!` whose rows and columns both
-lie in 768 to 1000 takes its columns in two equal blocks
-(`PackedBlocks(0, 512, 1, 768:1000)`), on every architecture on which the
-profile is named. Every other entry of the table is `PackedBlocks()`, which
+`left_blocks` of `gemm_profile` replace. The table holds rules for the
+`:avx512` profile only, on every architecture on which the profile is
+named. A left `trmm!` of Float64 whose rows and columns both lie in 768 to
+1000 takes its columns in two equal blocks
+(`PackedBlocks(0, 512, 1, 768:1000)`). The products on a triangle take
+blocks of `op(A)` of 128 KiB in place of 384 KiB at the orders 256 to 768
+for Float32, 288 to 480 for Float64, 192 to 512 for ComplexF32 and 192 to
+288 for ComplexF64, for Float64 and ComplexF64 with two blocks of columns
+(`PackedBlocks(131072, 258, 2, 288:480)`), and `symm!` and `hemm!` take
+these blocks of `op(A)` at the orders 384 to 512 for Float32 and 192 to 320
+for Float64.
+These rules were fitted with several callers at once, for which the
+smaller blocks are faster; [`PACKED_BLOCKS`](@ref) states the measurement.
+Every other entry of the table is `PackedBlocks()`, which
 applies to no product. A rule changes the speed and
 not the bits. `trmm_workspace_size` returns the bytes of the blocks of
 `left_blocks`, which can be fewer for a product of more columns, so a

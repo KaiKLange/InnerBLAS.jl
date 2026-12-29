@@ -1845,8 +1845,113 @@ profile, so their queries do not change. The bound of `trtri!` and
 algorithm that the caller passes, set by the keywords `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` of `BySize`, `GemmProfile`, `gemm_profile` and
 `measure_gemm_profile`, with the entries of `PACKED_BLOCKS` for the register
-file as defaults of the profiles. The table holds one rule, the entry
-`left` of Float64 for `:avx512`, `PackedBlocks(0, 512, 1, 768:1000)`: a
+file as defaults of the profiles. The table holds rules for `:avx512`
+only.
+
+The entries `triangle` and `symmetric` of `:avx512`:
+
+| type       | `triangle`                              | `symmetric`                           |
+|:-----------|:----------------------------------------|:--------------------------------------|
+| Float32    | `PackedBlocks(131072, 0, 1, 256:768)`   | `PackedBlocks(131072, 0, 1, 384:512)` |
+| Float64    | `PackedBlocks(131072, 258, 2, 288:480)` | `PackedBlocks(131072, 0, 1, 192:320)` |
+| ComplexF32 | `PackedBlocks(131072, 0, 1, 192:512)`   | `PackedBlocks()`                      |
+| ComplexF64 | `PackedBlocks(131072, 258, 2, 192:288)` | `PackedBlocks()`                      |
+
+Each rule states blocks of `op(A)` of 128 KiB, a third of the rows that the
+384 KiB of the packed algorithm give, and the rules of Float64 and
+ComplexF64 on a triangle also state equal blocks of at most 258 columns, at
+least two, so that every order in their ranges takes its columns in two
+blocks. The range of a rule bounds the order of a product on a triangle from
+both sides and its inner dimension from below, and both dimensions of the
+output of a symmetric product: a product on a triangle with fewer steps than
+the first order of the range, as in the update of a factorization, keeps the
+blocks of `packed`, and one with more steps than its order takes the rule.
+The entries were fitted on the Xeon W-2145 with the first tiles of `:avx512`
+and 1, 8 and 16 callers at once, each against the same `BySize` without the
+rule:
+`syrk!` and `herk!` with both triangles and both flags, `gemmt!` with three
+pairs of flags, `syr2k!` and `her2k!` with three forms, and `symm!` and
+`hemm!` with both sides and both triangles, at the orders 192 to 1024, and
+products with an inner dimension below and above the order and symmetric
+products with a rectangular output between the orders 192 and 768. A range
+holds the measured orders between which every product of the fit that reads
+the rule met the bounds: with 8 callers at most 0.98 of the time in each of
+two to six processes, and a median gain of the entry of at least 5%; with
+one caller at most 1.02 times the time, by the least time over the
+processes, or 1.05 where 8 callers gained 10% in every process; with 16
+callers at most 1.03 times the time. Ratios of the time with the rule to the
+time without it, for the products of the fit inside the ranges:
+
+| entry                | products | 8 callers, median   | 16 callers   | one caller   |
+|:---------------------|---------:|:--------------------|:-------------|:-------------|
+| Float32 `triangle`   |       92 | 0.88 to 0.98, 0.93  | 0.81 to 0.96 | 0.95 to 1.01 |
+| Float64 `triangle`   |       48 | 0.71 to 0.92, 0.84  | 0.70 to 0.86 | 0.93 to 1.01 |
+| ComplexF32 `triangle`|      106 | 0.90 to 0.98, 0.94  | 0.82 to 0.98 | 0.95 to 1.01 |
+| ComplexF64 `triangle`|       50 | 0.76 to 0.92, 0.86  | 0.69 to 0.93 | 0.95 to 1.04 |
+| Float32 `symmetric`  |       20 | 0.92 to 0.98, 0.95  | 0.84 to 0.90 | 0.99 to 1.01 |
+| Float64 `symmetric`  |       22 | 0.88 to 0.97, 0.93  | 0.79 to 0.96 | 0.93 to 1.01 |
+
+The ranges end where a measured product left the bounds. For Float64 on a
+triangle `syr2k!` on the upper triangle with `op(A) = A` took 1.023 times
+the time with one caller at order 500, by the least of six processes, for
+0.90 to 0.92 with 8, and from order 768 the products `syr2k!` and `gemmt!`
+took 0.98 to 1.13 with one caller for 0.89 to 0.97 with 8. For ComplexF64
+the products `her2k!` and `gemmt!` and `herk!` with three times as many
+steps as the order took 1.02 to 1.04 with one caller at the orders 320 to
+512 for 0.88 to 0.96 with 8. Without the blocks of columns the products of
+the two types gained less than 2% with 8 callers from order 288 for
+ComplexF64 and from order 768 for Float64. For Float32 eight of ten
+products at order 960, and for ComplexF32 every product at order 768,
+gained less than 2% with 8 callers in a process; blocks of columns took
+1.02 to 1.08 times the time with one caller at the orders 256, 512 and 768
+to 1024 for Float32 and at the orders 240, 256, 320 and 512 for
+ComplexF32, so these rules state none. The ranges on a triangle start
+above the triangle orders of the type, at the
+first order that was measured there: in the triangle orders the products
+with `op(A) = A` run the unpacked driver and read no rule. For Float64 the
+rule took at most 1.02 times the time of an explicit `Packed` of 64 rows
+and 126 or 252 columns, whose last block of columns is a short one, with 8
+callers at every order of the range; with blocks of `op(A)` of 192 KiB the
+rule took up to 1.07 times that time at order 320.
+For the symmetric products of Float64 the left product of 192 × 384 took
+0.97 to 0.98 of the time with 8 callers and 1.02 times the time with one,
+and from order 480 a product gained less than 2% in one process; from
+order 768 the smaller blocks took 1.02 to 1.10 times the time with 8
+callers. For Float32 the squares of the orders 288 and 320 gained 4 to 7%
+with 8 callers, but the left products of 288 × 480 and 288 × 512 and the
+right product of 320 × 512 gained less than 2% in one of four processes, so
+the range starts at 384; at order 768 one product gained 1.4% in one
+process, and at the orders 192 to 256 the products with a workspace take the
+dense copy and read no rule. For ComplexF32 at the orders 192 to 288 and for
+ComplexF64 at 192 to 256 every `hemm!` gained with 8 callers, 2 to 9%, with
+a median of 4.6%, below the bound of 5%, and from order 480 the ComplexF64
+products took 1.04 to 1.17 times the time: their entries are
+`PackedBlocks()`. A rule has one range and one form of blocks, so it cannot
+state blocks of columns for the orders at which they pay and none
+elsewhere.
+A second measurement timed 359 products inside the ranges at orders
+between those of the fit and with the forms of `gemmt!`, `syr2k!` and
+`her2k!` that the fit left out. At order 272 of ComplexF64, between the
+orders 256 and 288 of the fit, three products are above the bound of one
+caller: `gemmt!` on the lower triangle with a conjugated second factor and
+`her2k!` with `op(A) = A` on both triangles took 1.020 to 1.024 times the
+time with one caller, by the least times of six processes, for 0.88 to
+0.91 of the time with 8 callers, a gain below the 10% that allows 1.05.
+The entry keeps the range 192 to 288: the excess is at most 0.0044,
+products that run equal code with and without the rule differed by up to
+0.005 by the least times of six processes, and the products at the orders
+257 to 288 took 0.76 to 0.91 of the time with 8 callers. The orders 258 to
+287 other than 272 were not timed. The other 356 products met the bounds,
+one of them, `herk!` of ComplexF32 at order 255, in five of six processes.
+A measured profile and `Tuned()` with the thresholds of
+`:avx512` take the two entries only when the measured tile is the first
+tile of `:avx512`, the tile that the entries were fitted with
+(`measured_blocks`), and no rule of the two families for another tile.
+The rules are measurements of one CPU and hold wherever the profile is
+named, also on AArch64.
+
+The entry `left` of Float64 for `:avx512` is
+`PackedBlocks(0, 512, 1, 768:1000)`: a
 left `trmm!` whose rows and columns both lie in 768 to 1000 takes its
 columns in two equal blocks, in place of one block, whose band of
 `kc = 256` rows exceeds the 1 MiB of L2 of a core from 512 columns. On the
@@ -1861,8 +1966,8 @@ columns as rows from order 512, but at order 1024 the transposed upper
 product that `Fast` packs took 1.02 times the time with one caller for
 0.90 with 8, which the bounds do not admit, and a rule has one range. The
 rule is a measurement of one CPU and holds wherever the profile is named,
-also in a measured profile and `Tuned()` with the thresholds of `:avx512`
-and on AArch64. No rule passed the bounds for Float32, whose transposed
+also in a measured profile and `Tuned()` with the thresholds of `:avx512`,
+with every tile, and on AArch64. No rule of `left` passed the bounds for Float32, whose transposed
 products lost 5 to 10% with one caller from order 1024 and gained less
 than 2% with 8 at order 768, nor for ComplexF64, and ComplexF32 was not
 measured in full. Every other entry of

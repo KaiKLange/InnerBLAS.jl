@@ -219,12 +219,47 @@ explicit algorithm or an explicit `Fast` choice.
   Obtain qualified public calls for the other [Float64 and ComplexF64 fits](../bench/results/2026-11-28_m1_neon_fit/other-types/README.md) and compare `a_block_bytes` with the shipped budget. Validate the [ComplexF32 NEON cutoff](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-output/shipped/README.md) on a second AArch64 CPU. The [short and long inner-dimension checks](../bench/results/2026-11-28_m1_neon_fit/other-types/rank-k-edges/README.md) cover transposed HERK. Investigate the cost of packing near the ComplexF32 TN and TT cutoffs before testing another rule. On Zen 4 compare the
   measured profile with `:avx512` on packed and L2-sized products before
   changing the tile tie-break. [Xeon threshold study](../bench/results/2026-11-22_gemm_thresholds.md)
-- Block rules of `BySize`: the one rule of `PACKED_BLOCKS` is the entry
-  `left` of Float64 for `:avx512`. Fit `triangle` and `symmetric` entries of `:avx512` on
-  the Xeon W-2145 with 1, 8 and 16 callers at orders 192 to 2048 and at the
-  neighbours of the powers of two, for every form of the products, and enter
-  a rule only for the orders at which every measured case gains with 8
-  callers and none loses more than 2% with one. The `left` entries, a
+- Block rules of `BySize`: the entries `triangle` and `symmetric` of
+  `PACKED_BLOCKS` for `:avx512` hold the orders at which every product of
+  the fit met the bounds of their measurement.
+  Inside the range of ComplexF64 on a triangle the orders 258 to 287 were
+  timed at order 272 only, where `her2k!` and `gemmt!` took up to 1.024
+  times the time with one caller for 0.88 to 0.91 with 8: time the other
+  orders, and end the range at 257 if they leave the bound of one caller
+  by more than the measurement resolves.
+  Outside the entries the measured products are open. For Float64 on a triangle
+  the blocks of the entry took 0.77 to 0.97 of the time with 8 callers at
+  the orders 500 to 1024, but 1.02 times the time with one caller for
+  `syr2k!` at order 500 and up to 1.13 at order 1024; blocks of `op(A)` of
+  128 KiB without blocks of columns met the bounds at the orders 288 to 500
+  with 0.86 to 0.98 and gained nothing from order 768. For ComplexF64 the
+  blocks of the entry took 0.85 to 0.96 with 8 callers at the orders 320 to
+  512 and 1.02 to 1.04 with one caller for 14 of 54 products. For Float32
+  blocks of columns as well took 0.84 to 0.97 with 8 callers at the orders
+  288 to 500, against 0.88 to 0.96 for the entry, and lost 2 to 8% with one
+  caller at the orders 256, 512 and 768 to 1024. A rule has one range and
+  one form of blocks: measure a rule with a second range, and one that
+  selects the kernel, since `syr2k!`, `her2k!` and `gemmt!` set most of the
+  one-caller limits. The products `syr2k!` of Float64 and `her2k!` of
+  ComplexF64 at order 512 keep the blocks of the packed algorithm for that
+  reason. Inside the triangle orders of Float64 the transposed products,
+  which run the packed driver there, took 0.77 to 0.83 of the time with 8
+  callers at the orders 192 to 256 with the blocks of the entry; the ranges
+  on a triangle start above the triangle orders, and a range from 192 needs
+  the products with `op(A) = A` that pack there by their layout measured as
+  well. Not measured: order 2048, products on a triangle with an inner
+  dimension below the first order of a range (64 to 128 steps, as in the
+  updates of a factorization), which keep the blocks of the packed
+  algorithm, and the profiles measured with another tile than the first of
+  `:avx512`, which take no rule of the two families. For the symmetric
+  products the left products with a wide output gained least (Float64
+  192 × 384: 0.97 to 0.98 with 8 callers and 1.02 with one; Float32
+  288 × 480, 288 × 512: 0.97 to 0.98), which ends the ranges; the squares of
+  Float64 at 384 and of Float32 at 288 and 320 gained 3 to 8%: measure a
+  rule by the ratio of the dimensions or by the side. `hemm!` of ComplexF32
+  at the orders 192 to 288 and of ComplexF64 at 192 to 256 gained 2 to 9%
+  with 8 callers with a median of 4.6%, below the bound of 5%, and has no
+  entry; blocks of 192 KiB gained less. The `left` entries, a
   cap of the columns of the left packed `trmm!`, were fitted the same way
   ([record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#left-trmm-under-the-avx512-profile)),
   and only Float64 passed, at orders 768 to 1000. At order 704 two blocks
@@ -254,11 +289,12 @@ explicit algorithm or an explicit `Fast` choice.
   0.93 with blocks of 512; a rule by the least and the largest dimension
   cannot select them without the squares of the same orders: measure a
   rule by the ratio of columns to rows. Repeat the structured-profile
-  record of the Apple M1 for the left `trmm!` of Float64 with the `:avx512`
-  profile, whose blocks
-  changed there as well. The dense copy of `symm!` and `hemm!` at a small order and the thin
-  products read no rule, so a `symmetric` entry is fitted on the calls that
-  reach the packed driver. Measure rules for the default tile, for
+  record of the Apple M1 for the left `trmm!` of Float64, the products on a
+  triangle and the symmetric products with the `:avx512` profile, whose
+  blocks changed there as well. The dense copy of `symm!` and `hemm!` at a small order and the thin
+  products read no rule: measure the dense copy at order 256 for Float64
+  and the complex types against the packed driver with the blocks of a
+  rule. Measure rules for the default tile, for
   `:avx2` and for `:neon` before entering any.
 - Triangle orders of the `:avx512` profiles (`TRIANGLE_ORDERS`): the
   entries are the orders at which every measured product on a triangle met

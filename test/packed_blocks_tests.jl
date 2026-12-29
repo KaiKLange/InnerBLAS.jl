@@ -6,9 +6,10 @@
 # and the keywords of the profiles.
 
 @testsetup module BlockRuleCases
-using InnerBLAS
+using InnerBLAS, Test
 const IB = InnerBLAS
 export RULE_TILE, RULE_PACKED, block_rules, ruled_bysize, measured_bytes, written_bytes
+export FITTED_BLOCKS, without_family_rules, check_family_rules, check_profile_rules
 # A tile of 8 rows by 5 columns with blocks of 9 steps, 24 rows and 20
 # columns, so that small products take several blocks of each dimension.
 const RULE_TILE = IB.Unpacked{4,2,5,2}()
@@ -38,6 +39,196 @@ function written_bytes(call, bytes, alg)
     ws = fill(0xa5, bytes)
     call(ws, alg)
     return count(!=(0xa5), ws)
+end
+# The entries of the table `PACKED_BLOCKS` for `:avx512`: the rules of the
+# products on a triangle and of the symmetric products, by type.
+const FITTED_BLOCKS = let none = IB.PackedBlocks(), a = 128 * 1024
+    (Float32=(triangle=IB.PackedBlocks(a, 0, 1, 256:768),
+              symmetric=IB.PackedBlocks(a, 0, 1, 384:512)),
+     Float64=(triangle=IB.PackedBlocks(a, 258, 2, 288:480),
+              symmetric=IB.PackedBlocks(a, 0, 1, 192:320)),
+     ComplexF32=(triangle=IB.PackedBlocks(a, 0, 1, 192:512), symmetric=none),
+     ComplexF64=(triangle=IB.PackedBlocks(a, 258, 2, 192:288), symmetric=none))
+end
+# The profile `p` without the rules of the products on a triangle and of the
+# symmetric products.
+function without_family_rules(p::IB.GemmProfile)
+    none = IB.PackedBlocks()
+    bysize = IB.with_fields(p.bysize; triangle_blocks=none, symmetric_blocks=none)
+    return IB.GemmProfile(p.register_file, p.unpacked, p.packed, bysize, p.trsm)
+end
+# The blocks that the rule `r` gives the packed algorithm `p` for an output
+# of `n` columns, from the fields of the rule.
+function ruled_blocks(p::IB.Packed{W,R,NR}, r::IB.PackedBlocks, ::Type{T},
+                      n::Int) where {W,R,NR,T}
+    MR = W * R
+    mc = r.a_bytes > 0 ? min(p.mc, MR * max(1, r.a_bytes ÷ sizeof(T) ÷ MR ÷ p.kc)) : p.mc
+    nc = r.columns > 0 ?
+         min(p.nc, NR * cld(cld(n, max(r.least, cld(n, r.columns))), NR)) : p.nc
+    return typeof(p)(mc, p.kc, nc)
+end
+# `f(args...)` by a dynamic call, which the compiler does not infer where
+# the caller is compiled: `check_family_rules` holds many calls of kernels,
+# and with them inferred its compilation took 105 s per element type.
+dyn(f, args...) = Base.invokelatest(f, args...)
+# `g(args..., ws, alg)`, or `g(args..., alg)` without a workspace.
+with_workspace(g, args, ws, alg) =
+    ws === nothing ? dyn(g, args..., alg) : dyn(g, args..., ws, alg)
+# The products of the profile `p` whose `BySize` holds rules for the products
+# on a triangle and for the symmetric products, with that `BySize` and with
+# `Fast` of the profile: at both ends of the orders of each rule, at an order
+# inside with fewer and with more steps than the order, at the first order
+# outside on each side and with one step fewer than the first order. Each
+# product has the bits of the profile without the two rules, with the
+# workspace of its query, which the rules leave unchanged, and without one.
+# Where a rule applies the packed driver writes fewer bytes of the
+# workspace, and elsewhere the same bytes. Above order 600 two forms of each
+# product run in place of all. Returns the numbers of the products on a
+# triangle and of the symmetric products that ran the blocks of a rule.
+function check_family_rules(rng, @nospecialize(T), @nospecialize(p::IB.GemmProfile), tools)
+    (; test_randn, nan_filled, symmetric_matrix) = tools
+    none = IB.PackedBlocks()
+    base = without_family_rules(p)
+    pairs = ((p.bysize, base.bysize), (IB.Fast(p), IB.Fast(base)))
+    packed = p.packed
+    R = real(T)
+    herm = T <: Complex
+    f, f2 = herm ? (IB.herk!, IB.her2k!) : (IB.syrk!, IB.syr2k!)
+    tc = herm ? 'C' : 'T'
+    α = R(0.7)
+    ruled = [0, 0]
+    r = p.bysize.triangle_blocks
+    if r !== none
+        lo, hi = first(r.orders), last(r.orders)
+        mid = (lo + hi) ÷ 2 + 1
+        shapes = ((lo, lo), (hi, hi), (mid, lo), (mid, mid + 37), (hi + 1, hi + 1),
+                  (lo - 1, lo - 1), (mid, lo - 1))
+        for (n, k) in shapes
+            inside = lo <= min(n, k) && n <= hi
+            q = dyn(IB.rank_k_packed, p.bysize, T, n, k)
+            @test q === (inside ? ruled_blocks(packed, r, T, n) : packed)
+            @test (q.mc < packed.mc || min(q.nc, n) < min(packed.nc, n)) == inside
+            @test dyn(IB.rank_k_packed, base.bysize, T, n, k) === packed
+            for uplo in ('L', 'U'), trans in ('N', tc)
+                n > 600 && (uplo == 'L') != (trans == 'N') && continue
+                β = uplo == 'L' ? R(0.5) : zero(R)
+                dims = trans == 'N' ? (n, k) : (k, n)
+                A, B = test_randn(rng, T, dims...), test_randn(rng, T, dims...)
+                X = test_randn(rng, T, reverse(dims)...)
+                C0 = iszero(β) ? nan_filled(T, n, n) : test_randn(rng, T, n, n)
+                a2 = herm ? T(0.7, 0.2) : α
+                other = trans == 'N' ? tc : 'N'
+                kernel(g, args...) =
+                    (ws, a) -> with_workspace(g, (args..., copy(C0)), ws, a)
+                calls = (kernel(f, uplo, trans, α, A, β),
+                         kernel(f2, uplo, trans, a2, A, B, β),
+                         kernel(IB.gemmt!, uplo, trans, other, α, A, B, β),
+                         kernel(IB.gemmt!, uplo, trans, trans, α, A, X, β))
+                for (i, (alg, plain)) in enumerate(pairs)
+                    bytes = dyn(IB.syrk_workspace_size, T, n, k, alg)
+                    @test bytes == dyn(IB.syrk_workspace_size, T, n, k, plain) > 0
+                    @test dyn(IB.gemmt_workspace_size, T, n, k, alg) ==
+                          dyn(IB.gemmt_workspace_size, T, n, k, plain) <= bytes
+                    for (j, call) in enumerate(calls)
+                        n > 600 && j > (uplo == 'L' ? 3 : 1) && continue
+                        expected = call(fill(0x5a, bytes), plain)
+                        @test isequal(call(fill(0xa5, bytes), alg), expected)
+                        i == 1 || continue
+                        j == 1 && @test isequal(call(nothing, alg), expected)
+                        whole = written_bytes(call, bytes, plain)
+                        some = written_bytes(call, bytes, alg)
+                        @test inside ? 0 < some < whole : some == whole
+                        ruled[1] += some < whole
+                    end
+                end
+            end
+        end
+        # Operands in larger matrices at an order inside: rows of `A` with a
+        # step and an output inside a matrix, which pack with a workspace.
+        n = k = mid
+        A = view(test_randn(rng, T, 2n, k), 1:2:2n, :)
+        O = test_randn(rng, T, n + 2, n + 3)
+        D = test_randn(rng, T, n, k)
+        for (alg, plain) in pairs
+            bytes = dyn(IB.syrk_workspace_size, T, n, k, alg)
+            C, E = copy(O), copy(O)
+            dyn(f, 'L', 'N', α, A, R(0.5), view(C, 2:(n + 1), 3:(n + 2)), fill(0xa5, bytes),
+                alg)
+            dyn(f, 'L', 'N', α, A, R(0.5), view(E, 2:(n + 1), 3:(n + 2)), fill(0x5a, bytes),
+                plain)
+            @test isequal(C, E)
+            ws = zeros(UInt8, bytes)
+            G, h = zeros(T, n, n), R(0.5)
+            @test dyn(measured_bytes, f, 'L', 'N', α, D, h, G, ws, alg) == 0
+            @test dyn(measured_bytes, f, 'U', tc, α, D, h, G, ws, alg) == 0
+            @test dyn(measured_bytes, IB.gemmt!, 'L', 'N', tc, α, D, D, h, G, ws, alg) == 0
+        end
+    end
+    r = p.bysize.symmetric_blocks
+    if r !== none
+        lo, hi = first(r.orders), last(r.orders)
+        mid = (lo + hi) ÷ 2 + 1
+        shapes = ((lo, lo), (hi, hi), (lo, hi), (hi, lo), (mid, mid), (hi + 1, hi),
+                  (hi, hi + 1), (lo - 1, lo), (lo, lo - 1))
+        kernels = herm ? (IB.hemm!, IB.symm!) : (IB.symm!,)
+        Z = zeros(T, 1, 1)
+        for (m, n) in shapes
+            inside = lo <= min(m, n) && max(m, n) <= hi
+            q = dyn(IB.symm_blocks, p.bysize, Z, Z, Z, T, m, n)
+            @test q === (inside ? ruled_blocks(packed, r, T, n) : packed)
+            @test (q.mc < packed.mc || min(q.nc, n) < min(packed.nc, n)) == inside
+            for side in ('L', 'R'), uplo in ('U', 'L'), g in kernels
+                few = (side == 'L') != (uplo == 'U') || g !== first(kernels)
+                max(m, n) > 600 && few && continue
+                A = symmetric_matrix(rng, T, uplo, side == 'L' ? m : n)
+                B = test_randn(rng, T, m, n)
+                β = side == 'L' ? T(0.5) : zero(T)
+                C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+                call = (ws, a) ->
+                    with_workspace(g, (side, uplo, T(α), A, B, β, copy(C0)), ws, a)
+                for (i, (alg, plain)) in enumerate(pairs)
+                    bytes = dyn(IB.symm_workspace_size, T, side, m, n, alg)
+                    @test bytes == dyn(IB.symm_workspace_size, T, side, m, n, plain) > 0
+                    expected = call(fill(0x5a, bytes), plain)
+                    @test isequal(call(fill(0xa5, bytes), alg), expected)
+                    i == 1 || continue
+                    @test isequal(call(nothing, alg), expected)
+                    # The least workspace takes the packed driver at every
+                    # order.
+                    minimum = IB.symm_minimum_workspace
+                    least = dyn(minimum, :symm!, T, side, m, n, alg)
+                    @test least == dyn(minimum, :symm!, T, side, m, n, plain)
+                    @test isequal(call(fill(0xa5, least), alg), expected)
+                    whole = written_bytes(call, least, plain)
+                    some = written_bytes(call, least, alg)
+                    @test inside ? 0 < some < whole : some == whole
+                    ruled[2] += some < whole
+                end
+            end
+        end
+        m = n = mid
+        A, B = symmetric_matrix(rng, T, 'U', n), test_randn(rng, T, m, n)
+        for (alg, _) in pairs, side in ('L', 'R')
+            ws = zeros(UInt8, dyn(IB.symm_workspace_size, T, side, m, n, alg))
+            @test dyn(measured_bytes, first(kernels), side, 'U', T(α), A, B, T(0.5),
+                      zeros(T, m, n), ws, alg) == 0
+        end
+    end
+    return (ruled[1], ruled[2])
+end
+# The same checks with the profile `:avx512` of type T as the table gives
+# it, whose tiles a test item compiles: the rules of the table reach the
+# products of each family that has one.
+function check_profile_rules(rng, @nospecialize(T), tools)
+    none = IB.PackedBlocks()
+    p = IB.gemm_profile(T, :avx512)
+    entry = getfield(FITTED_BLOCKS, Symbol(T))
+    @test (p.bysize.triangle_blocks, p.bysize.symmetric_blocks) ===
+          (entry.triangle, entry.symmetric)
+    triangle, symmetric = check_family_rules(rng, T, p, tools)
+    @test (triangle > 0) == (entry.triangle !== none)
+    @test (symmetric > 0) == (entry.symmetric !== none)
+    return nothing
 end
 end
 
@@ -396,7 +587,9 @@ end
     end
 end
 
-@testitem "packed blocks: table, accessor and the keywords of the profiles" tags = [:products] begin
+@testitem "packed blocks: table, accessor and the keywords of the profiles" tags = [:products] setup = [
+    BlockRuleCases,
+] begin
     const IB = InnerBLAS
     none = IB.PackedBlocks()
     types = (Float32, Float64, ComplexF32, ComplexF64)
@@ -409,19 +602,41 @@ end
         entry = IB.packed_blocks(T, file)
         @test entry === getfield(IB.PACKED_BLOCKS[file], Symbol(T))
         @test keys(entry) == names
-        # The one measured rule is that of `trmm!` on the left for Float64
-        # with `:avx512`: a cap of the column block at the orders of the
-        # measurement.
-        @test entry.triangle === entry.symmetric === none
+        # The measured rules are those of `:avx512`: the entries of the
+        # products on a triangle and of the symmetric products, and that of
+        # `trmm!` on the left for Float64, a cap of the column block at the
+        # orders of the measurement.
+        fitted = file === :avx512 ? getfield(FITTED_BLOCKS, Symbol(T)) :
+                 (triangle=none, symmetric=none)
+        @test entry.triangle === fitted.triangle
+        @test entry.symmetric === fitted.symmetric
         @test entry.left === (file === :avx512 && T === Float64 ?
                               IB.PackedBlocks(0, 512, 1, 768:1000) : none)
         p = IB.gemm_profile(T, file)
-        NR = typeof(p.packed).parameters[3]
+        W, R, NR = typeof(p.packed).parameters[1:3]
         r = entry.left
         @test r === none || (r.a_bytes == 0 && r.least == 1 &&
                              NR < r.columns < p.packed.nc && 64 < first(r.orders) < last(r.orders))
         @test (p.bysize.triangle_blocks, p.bysize.symmetric_blocks, p.bysize.left_blocks) ===
-              (none, none, r)
+              (entry.triangle, entry.symmetric, r)
+        # A fitted rule of the two families makes the block of `op(A)`
+        # smaller, by whole micro-panels, at three orders or more. The
+        # orders of a rule of the products on a triangle lie above the
+        # triangle orders of the type.
+        for (name, rule) in ((:triangle, entry.triangle), (:symmetric, entry.symmetric))
+            rule === none && continue
+            @test IB.first_avx512_tile(p.packed, T)
+            lo, hi = first(rule.orders), last(rule.orders)
+            @test 128 < lo < hi - 1
+            name === :triangle && @test last(IB.triangle_orders(T, file)) < lo
+            q = IB.block_packed(p.packed, rule, T, lo, lo, lo)
+            @test W * R <= q.mc < p.packed.mc && q.mc % (W * R) == 0
+            @test 0 < rule.a_bytes < IB.PACKED_A_BYTES
+            @test rule.columns == 0 ? rule.least == 1 :
+                  (rule.least == 2 && NR <= q.nc < lo && q.nc % NR == 0)
+            @test IB.block_packed(p.packed, rule, T, hi + 1, hi + 1, hi + 1) === p.packed
+            @test IB.block_packed(p.packed, rule, T, lo, lo - 1, lo) === p.packed
+        end
         for alg in (p.trsm.left, p.trsm.right), f in families
             @test getfield(alg, f) === none
         end
@@ -461,12 +676,138 @@ end
                                       left_blocks=a)
     @test p.trsm === base.trsm
 
-    # A measured profile takes the keywords; without them the entry of its
-    # threshold file.
+    # A measured profile takes the keywords with every tile. Without them it
+    # holds the entries `triangle` and `symmetric` of its threshold file
+    # with the first tile of `:avx512`, the tile of the fit, and no rule for
+    # them with every other tile; the entry `left` holds with every tile.
+    for T in types, file in keys(IB.GEMM_TILES), tile in IB.gemm_tiles(T, file)
+        packed = last(IB.profile_algorithms(T, tile, IB.row_block_bytes(T, file)))
+        fitted_tile = tile == first(IB.gemm_tiles(T, :avx512))
+        @test IB.first_avx512_tile(packed, T) == fitted_tile
+        for thresholds in keys(IB.PACKED_BLOCKS)
+            entry = IB.packed_blocks(T, thresholds)
+            rules = IB.block_rules(T, thresholds, IB.measured_blocks(T, packed, (;)))
+            @test rules.triangle_blocks === (fitted_tile ? entry.triangle : none)
+            @test rules.symmetric_blocks === (fitted_tile ? entry.symmetric : none)
+            @test rules.left_blocks === entry.left
+            kept = IB.block_rules(T, thresholds,
+                                  IB.measured_blocks(T, packed, (; symmetric_blocks=a,
+                                                                 left_blocks=b)))
+            @test kept.triangle_blocks === rules.triangle_blocks
+            @test (kept.symmetric_blocks, kept.left_blocks) === (a, b)
+        end
+    end
     m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
                                    triangle_blocks=a, left_blocks=b)
     @test (m.bysize.triangle_blocks, m.bysize.left_blocks) === (a, b)
-    @test m.bysize.symmetric_blocks === IB.packed_blocks(Float64, :neon).symmetric
+    @test m.bysize.symmetric_blocks === IB.packed_blocks(Float64, :neon).symmetric === none
+    m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:avx512)
+    @test !IB.first_avx512_tile(m.packed, Float64)
+    @test m.bysize.triangle_blocks === m.bysize.symmetric_blocks === none
+    @test m.bysize.left_blocks === IB.packed_blocks(Float64, :avx512).left
+    m, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:avx512, symmetric_blocks=a)
+    @test (m.bysize.triangle_blocks, m.bysize.symmetric_blocks) === (none, a)
+    # `tuned_profile` and `Tuned()` store the profile of the measurement; a
+    # slot of the test holds what the measurement returns for a tile that is
+    # not the first one. The item "Tuned: the profile is measured once per
+    # process" checks the profile that the host measures.
+    slot = IB.ProfileSlot()
+    stored = IB.cached_profile!(slot) do
+        return first(IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                             threshold_file=:avx512))
+    end
+    @test stored.bysize.triangle_blocks === slot.bysize.triangle_blocks === none
+    @test stored.bysize.symmetric_blocks === slot.bysize.symmetric_blocks === none
+end
+
+@testitem "packed blocks: the triangle rules of the :avx512 table keep the bits and the workspace" tags = [
+    :products, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2417)
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    none = IB.PackedBlocks()
+    entries = 0
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        rule = IB.packed_blocks(T, :avx512).triangle
+        @test rule === getfield(FITTED_BLOCKS, Symbol(T)).triangle
+        rule === none && continue
+        entries += 1
+        # The default tiles, whose drivers are in the package image, with
+        # the rule of the table.
+        p = IB.gemm_profile(T, :default; triangle_blocks=rule)
+        @test p.bysize.triangle_blocks === rule && p.bysize.symmetric_blocks === none
+        triangle, symmetric = check_family_rules(rng, T, p, tools)
+        @test triangle > 0 && symmetric == 0
+    end
+    @test entries == count(e -> e.triangle !== none, values(FITTED_BLOCKS))
+end
+
+@testitem "packed blocks: the symmetric rules of the :avx512 table keep the bits and the workspace" tags = [
+    :structured, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2418)
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    none = IB.PackedBlocks()
+    entries = 0
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        rule = IB.packed_blocks(T, :avx512).symmetric
+        @test rule === getfield(FITTED_BLOCKS, Symbol(T)).symmetric
+        rule === none && continue
+        entries += 1
+        p = IB.gemm_profile(T, :default; symmetric_blocks=rule)
+        @test p.bysize.symmetric_blocks === rule && p.bysize.triangle_blocks === none
+        triangle, symmetric = check_family_rules(rng, T, p, tools)
+        @test triangle == 0 && symmetric > 0
+    end
+    @test entries == count(e -> e.symmetric !== none, values(FITTED_BLOCKS))
+end
+
+@testitem "packed blocks: the :avx512 profile of Float32 keeps the bits with its triangle and symmetric rules" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    check_profile_rules(StableRNG(2419), Float32, tools)
+end
+
+@testitem "packed blocks: the :avx512 profile of Float64 keeps the bits with its triangle and symmetric rules" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    check_profile_rules(StableRNG(2420), Float64, tools)
+end
+
+@testitem "packed blocks: the :avx512 profile of ComplexF32 keeps the bits with its triangle and symmetric rules" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    check_profile_rules(StableRNG(2421), ComplexF32, tools)
+end
+
+@testitem "packed blocks: the :avx512 profile of ComplexF64 keeps the bits with its triangle and symmetric rules" tags = [
+    :sweep, :products, :allocation,
+] setup = [TestUtils, SymmCases, BlockRuleCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    tools = (; test_randn, nan_filled, symmetric_matrix)
+    check_profile_rules(StableRNG(2422), ComplexF64, tools)
 end
 
 @testitem "packed blocks: the left rules of the :avx512 profiles" tags = [

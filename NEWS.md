@@ -10,14 +10,14 @@
   left) of `BySize`, `GemmProfile`, `gemm_profile` and `measure_gemm_profile`
   set them. The table `PACKED_BLOCKS`, with the accessor
   `packed_blocks(T, register_file)`, holds the rules of the profiles. Its
-  one rule is the entry `left` of Float64 for `:avx512`,
+  entry `left` of Float64 for `:avx512` is
   `PackedBlocks(0, 512, 1, 768:1000)`: under that profile a left `trmm!` of
   Float64 whose rows and columns both lie in 768 to 1000 takes its columns
   in two equal blocks, also in `Fast` with the profile, in a
   measured profile and `Tuned()` with the thresholds of `:avx512`, and on
   AArch64 where the profile is named. `trmm_workspace_size` with these
-  algorithms returns fewer bytes for such a product than before. Every other entry is `PackedBlocks()`, which applies
-  to no product, so the other products run the blocks of the packed
+  algorithms returns fewer bytes for such a product than before. Every entry of the other register files is `PackedBlocks()`, which applies
+  to no product, so their products run the blocks of the packed
   algorithm of their profile. A rule changes the speed and not the bits. The workspace queries of the products on a triangle and of the
   symmetric products do not change with a rule; `trmm_workspace_size` returns
   the bytes of the blocks of `left_blocks`, which are no more than those of
@@ -27,6 +27,23 @@
   size the same blocks; the queries without dimensions and those of the
   pullbacks, which run the default algorithm of `trmm!` also under `Fast`
   with a profile, do not change.
+- The `:avx512` profiles run other blocks of the packed driver for the
+  products on a triangle and the symmetric products: the entries `triangle`
+  and `symmetric` of `PACKED_BLOCKS` for `:avx512` state blocks of `op(A)` of
+  128 KiB in place of 384 KiB. `syrk!`, `herk!`, `gemmt!`, `syr2k!` and
+  `her2k!` take them at the orders 256 to 768 for Float32, 288 to 480 for
+  Float64, 192 to 512 for ComplexF32 and 192 to 288 for ComplexF64, for
+  Float64 and ComplexF64 with their columns in two equal blocks, where
+  their inner dimension is at least the first order of the range; `symm!`
+  and `hemm!` take them where both dimensions of the output lie in 384 to
+  512 for Float32 and in 192 to 320 for Float64. The rules hold with the `BySize` of
+  the profile and `Fast` with the profile, in a measured profile and
+  `Tuned()` with the thresholds of `:avx512` when the measured tile is the
+  first tile of `:avx512`, and on AArch64 where the profile is named. They
+  change the speed only: the bits and the workspace queries are those of
+  the blocks of the packed algorithm. With 8 callers at once on the Xeon
+  W-2145 the products took 0.71 to 0.98 of the time, and with one caller
+  0.93 to 1.04.
 - `BySize` holds a range of orders, `triangle_orders`, a keyword of its
   constructors. For `op(A) = A` and an order in the range, `syrk!`, `herk!`,
   `gemmt!`, `syr2k!` and `her2k!` run the unpacked driver of the algorithm

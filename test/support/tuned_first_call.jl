@@ -20,6 +20,13 @@ const IB = InnerBLAS
     @test p.bysize.triangle_orders ===
           (IB.first_avx512_tile(p.unpacked, Float64) ? IB.triangle_orders(Float64, family) :
            (1:0))
+    # The block rules of the products on a triangle and of the symmetric
+    # products likewise; the rule of the left `trmm!` holds with every tile.
+    entry = IB.packed_blocks(Float64, family)
+    fitted_tile = IB.first_avx512_tile(p.packed, Float64)
+    @test p.bysize.triangle_blocks === (fitted_tile ? entry.triangle : IB.PackedBlocks())
+    @test p.bysize.symmetric_blocks === (fitted_tile ? entry.symmetric : IB.PackedBlocks())
+    @test p.bysize.left_blocks === entry.left
     @test p.trsm isa IB.Sided &&
           (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
     # Other element types: the reference kernel.

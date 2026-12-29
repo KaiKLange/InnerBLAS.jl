@@ -342,6 +342,44 @@ The block rules ([`PackedBlocks`](@ref)) that the profiles give their
 algorithms, and by BLAS type: `triangle` for the products on a triangle
 (`triangle_blocks`), `symmetric` for the symmetric products
 (`symmetric_blocks`) and `left` for `trmm!` on the left (`left_blocks`).
+The entries of `:avx512`:
+
+| type       | `triangle`                            | `symmetric`                         |
+|:-----------|:--------------------------------------|:------------------------------------|
+| Float32    | `PackedBlocks(131072, 0, 1, 256:768)`   | `PackedBlocks(131072, 0, 1, 384:512)` |
+| Float64    | `PackedBlocks(131072, 258, 2, 288:480)` | `PackedBlocks(131072, 0, 1, 192:320)` |
+| ComplexF32 | `PackedBlocks(131072, 0, 1, 192:512)`   | `PackedBlocks()`                    |
+| ComplexF64 | `PackedBlocks(131072, 258, 2, 192:288)` | `PackedBlocks()`                    |
+
+A product of the family whose dimensions lie in the orders of its entry,
+where the `BySize` of the profile runs its packed driver, takes blocks of
+`op(A)` of 128 KiB in place of 384 KiB, and for Float64 and ComplexF64 on a
+triangle also its columns in equal blocks of at most 258, at least two.
+The orders bound the order of a product on a triangle from both sides and
+its inner dimension from below, and both dimensions of the output of a
+symmetric product. The entries were fitted on the Xeon W-2145 with the
+first tiles of `:avx512` in [`GEMM_TILES`](@ref), with 1, 8 and 16 callers
+at once, at the orders 192 to 1024: `syrk!` and `herk!` with both triangles
+and both flags, `gemmt!` with three pairs of flags, `syr2k!` and `her2k!`
+with three forms, and `symm!` and `hemm!` with both sides and both
+triangles, with inner dimensions below and above the order and with
+rectangular symmetric outputs. The orders of an entry are the measured
+orders between which every product of the fit took at most 0.98 of the time
+with the blocks of the packed algorithm with 8 callers, in every process,
+and at most 1.02 times that time with one caller, or 1.05 where 8 callers
+gained 10%; an entry also needs a median gain of 5% with 8 callers. With 8
+callers the products took 0.71 to 0.98 of the time, by entry 0.84 to 0.95
+in the median, with 16 callers 0.69 to 0.98 and with one caller 0.93 to
+1.04. A second measurement timed orders between those of the fit and the
+other forms of `gemmt!`, `syr2k!` and `her2k!`. At order 272 of ComplexF64
+it left the bound of one caller: `her2k!` and `gemmt!` took up to 1.024
+times the time with one caller for 0.88 to 0.91 of the time with 8. Its
+other products met the bounds, one of them in five of six processes
+(bench/results/2026-12-24_xeon_caller_remedies, section "Packed blocks of
+the triangle and symmetric products"). `symm!` and `hemm!` of the complex
+types have no entry: the ranges that passed the bounds of the time gained
+4.6% in the median with 8 callers.
+
 The entry `left` of Float64 for `:avx512` is `PackedBlocks(0, 512, 1,
 768:1000)`: a left `trmm!` whose rows and columns both lie in 768 to 1000
 takes its columns in two equal blocks, rounded up to whole tiles. On the
@@ -349,19 +387,24 @@ Xeon W-2145 these products took 0.87 to 0.91 of the time with one block
 with 8 callers, 0.90 to 0.93 with 16 and 0.96 to 1.03 with one
 (bench/results/2026-12-24_xeon_caller_remedies, section "Left `trmm!` under
 the `:avx512` profile").
-The entry holds wherever the profile is named, on every architecture. Every
+
+The entries hold wherever the profile is named, on every architecture. Every
 other entry is `PackedBlocks()`: the products take the blocks of the packed
 algorithm of the profile. [`gemm_profile`](@ref) and
 [`measure_gemm_profile`](@ref) take other rules as keywords.
 """
-const PACKED_BLOCKS = let none = PackedBlocks(),
-    entry(left::PackedBlocks) = (triangle=none, symmetric=none, left=left),
-    types = (Float32=entry(none), Float64=entry(none), ComplexF32=entry(none),
-             ComplexF64=entry(none))
+const PACKED_BLOCKS = let none = PackedBlocks(), a = 128 * 1024,
+    entry(triangle, symmetric, left) = (; triangle, symmetric, left),
+    types = (Float32=entry(none, none, none), Float64=entry(none, none, none),
+             ComplexF32=entry(none, none, none), ComplexF64=entry(none, none, none))
 
     (default=types, avx2=types,
-     avx512=(Float32=entry(none), Float64=entry(PackedBlocks(0, 512, 1, 768:1000)),
-             ComplexF32=entry(none), ComplexF64=entry(none)),
+     avx512=(Float32=entry(PackedBlocks(a, 0, 1, 256:768), PackedBlocks(a, 0, 1, 384:512),
+                           none),
+             Float64=entry(PackedBlocks(a, 258, 2, 288:480), PackedBlocks(a, 0, 1, 192:320),
+                           PackedBlocks(0, 512, 1, 768:1000)),
+             ComplexF32=entry(PackedBlocks(a, 0, 1, 192:512), none, none),
+             ComplexF64=entry(PackedBlocks(a, 258, 2, 192:288), none, none)),
      neon=types)
 end
 
@@ -423,6 +466,16 @@ end
 # order for every other tile, whose route was not measured.
 measured_triangle_orders(::Type{T}, file::Symbol, unpacked::Unpacked) where {T} =
     first_avx512_tile(unpacked, T) ? type_entry(TRIANGLE_ORDERS[file], T) : 1:0
+# The keywords `blocks` of a measured profile with the rules that it takes
+# without them for the products on a triangle and the symmetric products,
+# for its packed algorithm: the entries of `PACKED_BLOCKS`, which
+# `block_rules` supplies, for the first tile of `:avx512`
+# (`first_avx512_tile`), the tile that the entries were fitted with, and no
+# rule for every other tile, whose blocks were not measured. The rule
+# `left_blocks` of the table holds with every tile.
+measured_blocks(::Type{T}, packed::Packed, blocks) where {T} =
+    first_avx512_tile(packed, T) ? (; blocks...) :
+    (; triangle_blocks=PackedBlocks(), symmetric_blocks=PackedBlocks(), blocks...)
 # The keywords of a profile that set block sizes.
 block_sizes(blocks) =
     (; (name => value for (name, value) in pairs(blocks)
@@ -883,7 +936,10 @@ Supplying many or large shapes increases setup memory and compilation cost.
 The keywords `a_block_bytes`, `row_span` and `column_span` set the block
 sizes as for [`gemm_profile`](@ref), and `triangle_blocks`,
 `symmetric_blocks` and `left_blocks` the block rules, by default the entries of
-[`PACKED_BLOCKS`](@ref) for the register file of the thresholds, and
+[`PACKED_BLOCKS`](@ref) for the register file of the thresholds, of which
+`triangle_blocks` and `symmetric_blocks` hold only when the measured tile is
+the first tile of `:avx512` in [`GEMM_TILES`](@ref), the tile that they
+were fitted with, and are `PackedBlocks()` for every other tile, and
 `triangle_orders` the orders of the products on a triangle that run the
 unpacked driver; they are not measured. By default the orders are the entry
 of [`TRIANGLE_ORDERS`](@ref) for that register file when the measured tile
@@ -941,7 +997,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                           type_entry(GEMM_THRESHOLDS[file], T),
                           type_entry(TRSM_THRESHOLDS[file], T);
                           right=trsm_right_unpacked(T, file, unpacked, kb * sizeof(T)),
-                          block_rules(T, file, blocks,
+                          block_rules(T, file, measured_blocks(T, packed, blocks),
                                       measured_triangle_orders(T, file, unpacked))...)
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
