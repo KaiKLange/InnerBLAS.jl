@@ -22,6 +22,22 @@
         packs = IB.Sided(sided.left.packed, sided.right.packed)
         wst = zeros(UInt8, max(IB.trsm_workspace_size(T, 'L', 64, 64, packs),
                                IB.trsm_workspace_size(T, 'R', 64, 64, packs)))
+        # Exercise the pass of 8 columns on all three layouts even when
+        # the package image omits the wide tile, as on AArch64.
+        if T <: Real
+            wide = IB.gemm_profile(T, :avx512).unpacked
+            k = 9
+            for m in (64 ÷ sizeof(T), 64 ÷ sizeof(T) - 1)
+                X, Y, Z = ones(T, m, k), ones(T, k, 8), zeros(T, m, 8)
+                GC.@preserve X Y Z begin
+                    x, y, z = IB.canonical_matrix(X), IB.canonical_matrix(Y), IB.canonical_matrix(Z)
+                    for (a, b, c) in ((X, Y, Z), (x, Y, Z), (x, y, z))
+                        IB.gemm_unpacked_blocks!(wide, k, IB.UnitStride(), IB.NoTrans(),
+                                                 IB.NoTrans(), one(T), a, b, zero(T), c, m, 8, k)
+                    end
+                end
+            end
+        end
         scalars = T <: Complex ? (one(real(T)), T(1, 1)) : (one(T),)
         for α in scalars, β in scalars
             for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
@@ -149,17 +165,8 @@
             @test haskey(counts, name)
             @test get(counts, name, 0) <= bound
         end
-        # The unpacked driver of the first real tile of `:avx512` holds the
-        # pass of 8 columns: `gemm_few_rows!` has one instance per element
-        # type and types of the three arrays of the forms of the wide tile
-        # in the image with `op(A) = A` and `op(B) = B`, 3 for each of
-        # Float32 and Float64 (three matrices, a canonical view of `A` with
-        # two matrices, and three canonical views), each with the tile of
-        # the route of the triangle orders, and the whole and the masked
-        # tile of one vector by 8 columns have one instance per type. No other function calls the
-        # pass, and the workload and the image run no other route to these
-        # tiles, so a driver without the pass leaves every one of these
-        # counts at zero.
+        # Each real type has one instance per layout of the pass. All
+        # three layouts share one whole tile and one masked tile.
         @test get(counts, "gemm_few_rows!", 0) == 6
         for (T, W) in (("Float32", 16), ("Float64", 8))
             tile = "pass\tgemm_few_rows!\tInnerBLAS.Unpacked{$W, 3, 8, 1, $W} "
