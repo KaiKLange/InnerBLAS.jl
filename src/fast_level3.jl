@@ -855,9 +855,12 @@ function trsm_fast_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     return max(bytes, trsm_workspace_size(T, side, m, nb, ts),
                gemm_workspace_size(T, m, n - nb, nb, g))
 end
+# A profile can give the GEMM updates larger packed blocks than the solves.
+# Both the whole policy and either side of a Sided policy need this bound.
+trsm_update_bound(::Type{T}, alg::Fast) where {T} =
+    is_blas_type(T) ? gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T)) : 0
 trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
-    max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)),
-        is_blas_type(T) ? gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T)) : 0)
+    max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)), trsm_update_bound(T, alg))
 
 # The blocks (`TRSM_FAST_BLOCK`) add, per block before an element's own, the
 # store of the sum of `gemm!`; every other solve keeps the reference order.
@@ -1103,4 +1106,4 @@ underflow_weight(::typeof(potri!), ::Fast, ::Type{T}, n::Integer) where {T<:Numb
 # Resolve the selected side before querying its dimension-independent bound.
 side_algorithm(::Fast) = true
 trsm_side_bound(::Type{T}, side::Char, alg::Fast) where {T} =
-    trsm_side_bound(T, side, fast_tiles(alg, default_trsm(T), T))
+    max(trsm_side_bound(T, side, fast_tiles(alg, default_trsm(T), T)), trsm_update_bound(T, alg))
