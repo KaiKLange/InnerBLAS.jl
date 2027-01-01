@@ -2490,13 +2490,17 @@ order 448 to 640 for a complex type with `op(A) = A`, and of order 512 to
 `B` of 2.3 and 4 times as many rows as the order took 0.96 to 1.06 of its
 time with the smaller block and 8 callers. A packed left solve of a complex `B`
 of fewer than 32 columns with an `A` of order 448 to 1536 runs diagonal
-blocks of at most 64 unknowns; the solves that the profile runs unpacked, as those
-with `op(A)` transposed, take no such block. The solve of a diagonal block reads
-`A` in place, and a block of 256 unknowns takes longer where the columns of
-`A` are a multiple of 4 KiB apart and with several callers. The packed
-solve gives the bits of the reference with every `kc`, and the smaller
-block needs no more workspace, so neither the bits nor the workspace query
-change. The entry of `trsm!` with `Fast` takes the architecture as an
+blocks of at most 64 unknowns. With these blocks, `Fast` also packs some
+non-unit diagonal left solves that the profile solves unpacked. With
+`op(A) = A`, it packs ComplexF64 at orders 448 to 512 with 8 columns and
+ComplexF32 at orders 448 to 500 with 24 to 31 columns. With `op(A) = Aᴴ`,
+it packs lower ComplexF64 at orders 480 to 512 with 31 columns. The size
+query covers the optional buffers for every flag. A supplied workspace
+below this size that meets the profile's minimum still runs the unpacked
+solve. The solve of a diagonal block reads `A` in place, and a block of
+256 unknowns takes longer where the columns of `A` are a multiple of 4 KiB
+apart and with several callers. The packed solve gives the bits of the
+reference with every `kc`. The entry of `trsm!` with `Fast` takes the architecture as an
 argument, so that the tests run both selections on every machine. It
 calls the out-of-line solve that selects the blocks only where the types
 admit a rule (`fast_side_call`): on x86-64, for a resolved algorithm whose

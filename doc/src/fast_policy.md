@@ -433,10 +433,21 @@ with a transposed or conjugate-transposed matrix, and, for a `B` of at most
 as many rows as the order, 448–640 for complex types
 with `op(A) = A`, and 512–640 for real types with `op(A) = A`. A packed
 left solve of a complex `B` of fewer than 32 columns at orders 448–1536
-uses diagonal blocks of at most 64 unknowns. The bits and the workspace query do
-not change. `potrs!` and `getrs!` with a workspace give the packed solves
-of such a `B` the same blocks and keep the reproducible drivers of their
-solves.
+uses diagonal blocks of at most 64 unknowns. `potrs!` and `getrs!` with a
+workspace give the packed solves of such a `B` the same blocks.
+
+With that packed tile and a non-unit diagonal, Fast also packs the following
+left solves when both operands have the same type and unit row stride
+and enough workspace is available. The order must exceed the
+profile's `kc`, which must exceed 64. The size query includes the optional
+buffers. A supplied workspace that only meets the profile's original minimum
+remains valid and the solve keeps the reference bits.
+
+| Element type | Stored triangle and operation | Order | Columns |
+| --- | --- | --- | --- |
+| ComplexF64 | Either, no transpose | 448–512 | 8 |
+| ComplexF32 | Either, no transpose | 448–500 | 24–31 |
+| ComplexF64 | Lower, conjugate transpose | 480–512 | 31 |
 
 ## Factorizations and congruences
 

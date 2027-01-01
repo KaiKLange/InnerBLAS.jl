@@ -236,6 +236,46 @@ end
     @test check_fast_trsm_diagonal(Float32, ('R',)) > 0
 end
 
+@testitem "Fast TRSM: optional packing of thin left ComplexF64 solves, N" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_thin_solve.jl")
+    fa = IB.op_flag('N', ComplexF64)
+    check_thin_solve(ComplexF64, 'L', 'N', 448, 8, fa)
+    check_thin_solve(ComplexF64, 'U', 'N', 512, 8, fa)
+end
+
+@testitem "Fast TRSM: optional packing of thin left ComplexF32 solves, N" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_thin_solve.jl")
+    fa = IB.op_flag('N', ComplexF32)
+    check_thin_solve(ComplexF32, 'L', 'N', 448, 24, fa)
+    check_thin_solve(ComplexF32, 'U', 'N', 500, 31, fa)
+end
+
+@testitem "Fast TRSM: optional packing of thin left ComplexF64 solves, C" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    include("support/check_thin_solve.jl")
+    fa = IB.op_flag('C', ComplexF64)
+    check_thin_solve(ComplexF64, 'L', 'C', 480, 31, fa)
+    check_thin_solve(ComplexF64, 'L', 'C', 512, 31, fa)
+end
+
+@testitem "Fast TRSM: optional packing of thin left solves by flag" tags = [:other] begin
+    const IB = InnerBLAS
+    for (T, lo, hi, least, most, trans) in ((ComplexF64, 448, 512, 8, 8, 'N'),
+                                            (ComplexF32, 448, 500, 24, 31, 'N'),
+                                            (ComplexF64, 480, 512, 31, 31, 'C'))
+        for m in (lo - 1, lo, hi, hi + 1), n in (least - 1, least, most, most + 1)
+            @test IB.trsm_thin_pack(T, m, n, IB.op_flag(trans, T)) ==
+                  (lo <= m <= hi && least <= n <= most)
+        end
+        @test !IB.trsm_thin_pack(T, lo, least, IB.Trans())
+        @test !IB.trsm_thin_pack(T, lo, least, IB.op_flag(trans, T), false, true)
+        q = IB.gemm_profile(T, :avx2)
+        @test IB.trsm_fast_workspace(T, 'L', lo, least, IB.Fast(q), :x86_64) ==
+              IB.trsm_workspace_size(T, 'L', lo, least, q.trsm)
+    end
+    @test !IB.trsm_thin_pack(ComplexF64, 480, 16, IB.ConjTrans())
+    @test !IB.trsm_thin_pack(ComplexF64, 480, 31, IB.ConjTrans(), true)
+end
+
 @testitem "Fast TRSM: selection of the row form of complex left solves on x86-64" tags = [:other] begin
     const IB = InnerBLAS
     R = IB.TRSM_FAST_ROWS
@@ -314,4 +354,26 @@ end
     include("support/check_trsm_row_tile.jl")
     check_trsm_row_tile(ComplexF64, vcat(23:80, 81:7:449, 96, 129, 192, 447:449); entries=true,
                         edges=true)
+end
+
+@testitem "Fast TRSM: optional thin workspace sweep" tags = [:other, :sweep] begin
+    const IB = InnerBLAS
+    for T in (ComplexF64, ComplexF32), profile in (:avx2, :avx512)
+        p = IB.gemm_profile(T, profile)
+        a = IB.Fast(p)
+        for m in (447, 448, 479, 480, 500, 501, 512, 513), n in 7:31
+            original = IB.trsm_workspace_size(T, 'L', m, n, p.trsm)
+            selected = T === ComplexF32 ? 448 <= m <= 500 && 24 <= n <= 31 :
+                       (448 <= m <= 512 && n == 8) || (480 <= m <= 512 && n == 31)
+            opt = IB.trsm_fast_workspace(T, 'L', m, n, a, :x86_64)
+            @test IB.trsm_fast_workspace(T, 'L', m, n, a, :x86_64; optional=false) == original
+            if selected && profile === :avx512
+                s = IB.trsm_side_algorithm(p.trsm, Val(true))
+                d = IB.fast_diagonal(s, T, true, IB.NoTrans(), m, n, :x86_64)
+                @test opt == max(original, IB.trsm_workspace_size(T, 'L', m, n, d.packed))
+            else
+                @test opt == original
+            end
+        end
+    end
 end

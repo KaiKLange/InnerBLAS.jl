@@ -61,7 +61,7 @@ Reference.
 
 Size the workspace with [`trsm_workspace_size`](@ref). It must be exclusive
 to the call and must not alias either operand. A missing required workspace
-or a short supplied one raises `ArgumentError` before `B` is written.
+or one below the mandatory minimum raises `ArgumentError` before `B` is written.
 Raises `DimensionMismatch` for incompatible dimensions, and `ArgumentError`
 for invalid flags, offset axes, nonconcrete or unsupported element types,
 a complex scalar with a nonzero imaginary part in a real computation, an
@@ -115,6 +115,10 @@ elements. For [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
 layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
 its algorithm for `side`; 0 for the reference and the unpacked algorithms.
+With [`Fast`](@ref) on x86-64 and the first `:avx512` packed tile, the query
+includes optional buffers for thin complex left solves with diagonal blocks
+of 64 unknowns. The minimum for these solves is the query of the profile's
+`BySize` algorithm. With less than the optional size they run unpacked.
 For [`Widened{F}`](@ref Widened) of `Unpacked` or `Packed`, that of the
 inner algorithm in the compute type and the copies of `A` and `B` in it,
 each at a 64-byte boundary; of `BySize`, that of its widened packed

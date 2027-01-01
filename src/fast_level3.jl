@@ -475,7 +475,8 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         (eltype(A) === T && eltype(B) === T &&
          (plain || !trsm_blocks(T, left, left ? m : n, left ? n : m, Arch))) ||
         check_workspace(:trsm!, ws,
-                        trsm_fast_workspace(T, left ? 'L' : 'R', m, n, alg, Arch, !plain))
+                        trsm_fast_workspace(T, left ? 'L' : 'R', m, n, alg, Arch, !plain;
+                                            optional=false))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
     if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&
        layout(A, B) isa UnitStride
@@ -515,11 +516,11 @@ least `rows` rows, the algorithm runs with the smaller of its `kc` and
 the order, in `plain` for a complex type with `op(A) = A` and in `real` for
 a real type with `op(A) = A`. From the left, for a complex `B` of fewer
 than `columns` columns and an order in `orders`, it runs with the smaller
-of its `kc` and `thin`; the solves that the algorithm runs unpacked, as
-those with `op(A)` transposed, do not change. The
-packed solve gives the bits of the reference for every `kc`, so the bits do
-not change, and it needs no more workspace with the smaller `kc`, so the
-workspace query does not change either. The solve of a diagonal block reads
+of its `kc` and `thin`. Some thin left solves that would run unpacked
+also use these blocks when the workspace holds them (`trsm_thin_pack`).
+The packed solve gives the bits of the reference for every `kc`. The
+smaller blocks keep the workspace minimum, and the query includes the
+optional packing buffers. The solve of a diagonal block reads
 `A` in place; on the Xeon W-2145 a block of 256 unknowns takes longer where
 the columns of `A` are a multiple of 4 KiB apart (order 512) and with
 several callers (`bench/results/2026-12-24_xeon_caller_remedies`); outside
@@ -577,6 +578,21 @@ end
     return with_drivers(s, s.unpacked, reblocked(s.packed, s.packed.mc, kc, s.packed.nc))
 end
 
+# Thin complex left solves where the explicit packed algorithm with 64
+# unknowns per diagonal block beats the unpacked solve on the Xeon W-2145.
+# The workspace query lacks the flags and covers every measured case.
+@inline function trsm_thin_pack(::Type{T}, m::Integer, n::Integer,
+                                fa::Union{OpFlag,Nothing}=nothing, upper::Bool=false,
+                                unit::Bool=false) where {T}
+    unit && return false
+    if fa === nothing || fa isa NoTrans
+        T === ComplexF32 && return 448 <= m <= 500 && 24 <= n <= 31
+        T === ComplexF64 && n == 8 && return 448 <= m <= 512
+    end
+    return T === ComplexF64 && !upper && (fa === nothing || fa isa ConjTrans) &&
+           480 <= m <= 512 && n == 31
+end
+
 # The solve by the resolved algorithm of `Fast` for arrays of one BLAS type
 # with a workspace, where a rule can apply (`fast_side_call`). It is out of
 # line and takes the architecture as a type and no dimension, so that an
@@ -604,15 +620,21 @@ end
 
 # The solve by `d`, which is `s` with smaller diagonal blocks. The checks
 # are those of the solve by `s` in its order: the algorithm, then the
-# workspace against the query of `s`, which is the query of `Fast` here and
-# at least the need of `d`.
+# workspace against the query of `s`, which covers `d`. Optional packing
+# requires a separate length check when the profile would run unpacked.
 @inline function trsm_diagonal_solve!(side::Union{Val{true},Val{false}}, upper::Bool,
                                       fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix{T},
                                       B::AbstractMatrix{T}, ws::Workspace, s::BySize,
                                       d::BySize) where {T}
     check_trsm_algorithm(s, A, B)
-    check_workspace(:trsm!, ws,
-                    trsm_workspace_size(T, side === Val(true) ? 'L' : 'R', size(B)..., s))
+    m, n = size(B)
+    check_workspace(:trsm!, ws, trsm_workspace_size(T, side === Val(true) ? 'L' : 'R', m, n, s))
+    if side === Val(true) && trsm_thin_pack(T, m, n, fa, upper, unit) &&
+       length(ws) >= trsm_workspace_size(T, 'L', m, n, d.packed) &&
+       !trsm_packs(d, T, true, !(fa isa NoTrans), m, n, column_bytes(layout(B), B),
+                   columns_aligned(layout(B), B))
+        return trsm_checked!(side, upper, fa, unit, α, A, B, ws, d.packed, true)
+    end
     return trsm_checked!(side, upper, fa, unit, α, A, B, ws, d, true)
 end
 
@@ -866,12 +888,19 @@ trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
 # the entry passes as it passes it to `trsm_blocks`: sufficient for every
 # flag of `op(A)`. Without `blocks` it is the query of the solve without
 # blocks, which the entry requires of a call that does not take them
-# (`trsm_thin_blocks` with `op(A) = A`).
+# (`trsm_thin_blocks` with `op(A) = A`). Only the size query includes the
+# optional packing of thin left solves. Its minimum is that of the profile.
 function trsm_fast_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Fast, arch::Symbol, blocks::Bool=true) where {T}
+                             alg::Fast, arch::Symbol, blocks::Bool=true;
+                             optional::Bool=true) where {T}
     ts = fast_tiles(alg, default_trsm(T), T)
     bytes = trsm_workspace_size(T, side, m, n, ts)
     left = uppercase(side) == 'L'
+    if optional && left && arch === :x86_64 && bytes == 0 && trsm_thin_pack(T, m, n)
+        s = trsm_side_algorithm(ts, Val(true))
+        d = fast_diagonal(s, T, true, NoTrans(), Int(m), Int(n), arch)
+        d === s || return trsm_workspace_size(T, side, m, n, d.packed)
+    end
     (blocks && trsm_blocks(T, left, left ? m : n, left ? n : m, arch)) || return bytes
     nb = TRSM_FAST_BLOCK
     g = fast_tiles(alg, default_gemm(T), T)
