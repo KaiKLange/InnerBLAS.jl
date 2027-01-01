@@ -456,6 +456,20 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
     return gemmt_run!(uplo, fa, fb, αT, A, B, βT, C, ws, d, T, n, k)
 end
 
+# Inline the flag conversion so a caller with literal flags compiles just
+# the requested side and operation of the profile. Branch on the side before
+# dispatch so a run-time operation has at most three alternatives per call.
+@inline function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+                       diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Workspace, alg::Fast{<:GemmProfile})
+    upper = uplo_flag(uplo) isa Upper
+    left = side_flag(side)
+    fa = op_flag(transA, eltype(A))
+    unit = diag_flag(diag)
+    return left ? trsm_checked!(Val(true), upper, fa, unit, α, A, B, ws, alg) :
+                  trsm_checked!(Val(false), upper, fa, unit, α, A, B, ws, alg)
+end
+
 # The last argument is the architecture of the rules that are fitted to one
 # (`TRSM_FAST_DIAGONAL`, `trsm_blocks`).
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
@@ -832,8 +846,8 @@ end
         while i0 <= m
             i1 = min(i0 + nb - 1, m)
             r = i0:i1
-            trsm_checked!(true, upper, fa, unit, i0 == 1 ? α : one(real(T)), view(A, r, r),
-                          view(B, r, :), ws, ts)
+            trsm_checked!(Val(true), upper, fa, unit, i0 == 1 ? α : one(real(T)),
+                          view(A, r, r), view(B, r, :), ws, ts)
             if i1 < m
                 rest = (i1 + 1):m
                 gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
@@ -846,8 +860,8 @@ end
         while i1 >= 1
             i0 = max(i1 - nb + 1, 1)
             r = i0:i1
-            trsm_checked!(true, upper, fa, unit, i1 == m ? α : one(real(T)), view(A, r, r),
-                          view(B, r, :), ws, ts)
+            trsm_checked!(Val(true), upper, fa, unit, i1 == m ? α : one(real(T)),
+                          view(A, r, r), view(B, r, :), ws, ts)
             if i0 > 1
                 rest = 1:(i0 - 1)
                 gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
@@ -874,7 +888,7 @@ end
     for (q, e) in enumerate(blocks)
         c = forward ? (e:min(e + nb - 1, n)) : (max(e - nb + 1, 1):e)
         a = q == 1 ? α : one(real(T))
-        trsm_checked!(false, upper, fa, unit, a, view(A, c, c), view(B, :, c), ws, ts)
+        trsm_checked!(Val(false), upper, fa, unit, a, view(A, c, c), view(B, :, c), ws, ts)
         rest = forward ? ((last(c) + 1):n) : (1:(first(c) - 1))
         isempty(rest) || gemm_checked!(NoTrans(), fa, -one(real(T)), view(B, :, c),
                                        op(c, rest), a, view(B, :, rest), ws, g)

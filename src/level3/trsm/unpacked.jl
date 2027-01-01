@@ -730,10 +730,37 @@ function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::T
                     unit::Bool, fa::OpFlag, α, pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int,
                     m::Int, n::Int, ::Type{S}=Nothing,
                     rs::Union{Nothing,Int}=nothing) where {W,R,NR,KU,T,S}
-    column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
-        trsm_left_columns!(tile, Val(NR), fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S,
+    trsm_left_groups(RegisterTile{W,R,NR,KU}(), n) do tile, j
+        t = trsm_left_tail(tile, Val(NR), T)
+        trsm_left_columns!(t, Val(NR), fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S,
                            rs)
     end
+    return nothing
+end
+
+# A four-vector solve also compiles the tiles of one, two and three vectors
+# for partial rows. For the last one to five columns of the wide real tile,
+# keep only the one-vector solve. Each column retains its substitution order.
+@inline function trsm_left_tail(tile::RegisterTile{W,R,N,KU}, ::Val{G},
+                                ::Type{T}) where {W,R,N,KU,G,T}
+    if T <: Union{Float32,Float64} && W * sizeof(T) == 64 &&
+       R == 4 && G == 6 && KU == 2 && N < G
+        return RegisterTile{W,1,N,KU}()
+    end
+    return tile
+end
+
+# The 16-column left tile would compile fifteen distinct remainder solves.
+# Split the last nine to fifteen independent columns into two groups so
+# that only widths one to eight and the full tile need native code.
+@inline trsm_left_groups(f::F, tile, n) where {F} = column_groups(f, tile, 1, n)
+@inline function trsm_left_groups(f::F, tile::RegisterTile{W,1,16,1}, n) where {F,W}
+    j = 1
+    while j + 15 <= n
+        f(tile, j)
+        j += 16
+    end
+    j <= n && column_groups(f, RegisterTile{W,1,8,1}(), j, n)
     return nothing
 end
 

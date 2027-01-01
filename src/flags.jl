@@ -187,9 +187,10 @@ end
 
 `true` for `'L'`, the triangular matrix of `trsm!` on the left, and `false`
 for `'R'`; lowercase letters are accepted. Any other character raises an
-`ArgumentError`. The side, the triangle and the diagonal of `trsm!` are
-run-time values below its entry point, so that one compiled kernel serves
-them; the transpose flag is a type (`OpFlag`).
+`ArgumentError`. The triangle and diagonal of `trsm!` are run-time values.
+A `Sided` algorithm or a profiled `Fast` call with a workspace can pass the
+side as a type to compile only the requested side. The transpose flag is a
+type (`OpFlag`).
 """
 function side_flag(c::AbstractChar)
     (c == 'L' || c == 'l') && return true

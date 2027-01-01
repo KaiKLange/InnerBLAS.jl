@@ -21,6 +21,20 @@ Changes to source, dependencies, compilation preferences and code-generation
 settings can require a different cache. InnerBLAS does not initiate tuning at load time, but Julia may still need to
 compile code during `using InnerBLAS`.
 
+With an explicit profile, a workspace and literal flags, the `trsm!` entry
+passes the side and transpose operation to the solver as types. A caller
+can warm the combination it uses. Calls with flags known only at run time
+can compile additional combinations. Triangle and diagonal flags are values
+shared by both cases.
+
+For a real 64-byte tile with four vectors per column, six columns and
+two inner steps, left substitution uses one vector per column in the final
+group of fewer than six columns. A full group still uses the original tile.
+This limits the number of compiled row counts for each group width and
+keeps the substitution order. A 16-column single-vector left tile with one
+inner step uses groups of up to eight columns after the full groups. This
+avoids compiling separate solves for widths nine to fifteen.
+
 ## Core coverage and optional compilation
 
 The [precompile workload](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/src/precompile/workloads.jl)

@@ -94,6 +94,55 @@ end
     end
 end
 
+@testitem "Fast TRSM: literal and run-time flags with a profile" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    left!(A, B, ws, alg) = IB.trsm!('L', 'L', 'N', 'N', 0.5, A, B, ws, alg)
+    right!(A, B, ws, alg) = IB.trsm!('R', 'U', 'C', 'U', 0.5, A, B, ws, alg)
+    @noinline dynamic!(side, uplo, trans, diag, A, B, ws, alg) =
+        IB.trsm!(side, uplo, trans, diag, 0.5, A, B, ws, alg)
+
+    function check(f::F, side, uplo, op, diag, alg, rng) where {F}
+        T, k = ComplexF64, 19
+        A, _ = triangular_operands(rng, T, uplo, diag, k)
+        m, n = side == 'L' ? (k, 7) : (7, k)
+        B = test_randn(rng, T, m, n)
+        X = copy(B)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg))
+        @test f(A, X, ws, alg) === X
+        @test bits_equal(X, IB.trsm!(side, uplo, op, diag, 0.5, A, copy(B), IB.Reference()))
+        @test (@allocated f(A, X, ws, alg)) == 0
+        for trans in ('N', 'T', 'C')
+            s, u, t, d = lowercase.((side, uplo, trans, diag))
+            copyto!(X, B)
+            @test dynamic!(s, u, t, d, A, X, ws, alg) === X
+            expected = IB.trsm!(side, uplo, trans, diag, 0.5, A, copy(B), IB.Reference())
+            @test bits_equal(X, expected)
+            reference = BLAS.trsm(side, uplo, trans, diag, T(0.5), A, B)
+            @test isapprox(X, reference; rtol=64 * k * eps(real(T)))
+            @test (@allocated dynamic!(s, u, t, d, A, X, ws, alg)) == 0
+        end
+        copyto!(X, B)
+        for flags in (('?', uplo, op, diag), (side, '?', op, diag),
+                      (side, uplo, '?', diag), (side, uplo, op, '?'))
+            @test_throws ArgumentError dynamic!(flags..., A, X, ws, alg)
+            @test bits_equal(X, B)
+        end
+    end
+
+    rng = StableRNG(20270101)
+    alg = IB.Fast(IB.gemm_profile(ComplexF64, :avx2))
+    check(left!, 'L', 'L', 'N', 'N', alg, rng)
+    check(right!, 'R', 'U', 'C', 'U', alg, rng)
+    A, _ = triangular_operands(rng, ComplexF64, 'U', 'U', 320)
+    B = test_randn(rng, ComplexF64, 64, 320)
+    X = copy(B)
+    bytes = IB.trsm_workspace_size(ComplexF64, 'R', size(B)..., alg)
+    @test bytes > 0
+    @test_throws ArgumentError right!(A, X, zeros(UInt8, bytes - 1), alg)
+    @test bits_equal(X, B)
+end
+
 @testitem "Fast TRSM: blocks of the left side from an order, Float32" tags = [:other, :allocation] setup = [TestUtils, TriangularCases] begin
     include("support/check_fast_trsm_blocks.jl")
     check_fast_trsm_blocks(Float32)
