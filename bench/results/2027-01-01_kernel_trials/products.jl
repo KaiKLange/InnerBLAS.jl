@@ -69,3 +69,26 @@ for seed in (143,144)
         end
     end
 end
+
+# A policy check on other hosts. Val(:x86_64) selects dispatch only.
+function profile_product(T, m, n, k)
+    rng = Xoshiro(145)
+    A, B = randn(rng, T, k, m), randn(rng, T, k, n)
+    C = zeros(T, m, n)
+    alg = IB.Fast(IB.gemm_profile(T, :avx512))
+    d = alg.profile.bysize
+    u = d.unpacked
+    control = T === Float32 ?
+              IB.Unpacked{16,4,6,2,4}(; row_span=u.row_span, column_span=u.column_span) : u
+    ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+    policy() = IB.gemm_checked!(IB.Trans(), IB.NoTrans(), one(T), A, B, zero(T), C, ws,
+                                alg, Val(:x86_64))
+    unpacked() = IB.gemm!('T', 'N', one(T), A, B, zero(T), C, control)
+    compare("avx512-$T-TN-$m-$n-$k", policy, unpacked, C)
+end
+
+if "profile" in ARGS
+    for T in (Float32, ComplexF32), k in (4, 8, 12, 16), n in (8, 16)
+        profile_product(T, 4096, n, k)
+    end
+end

@@ -386,27 +386,9 @@ explicit algorithm or an explicit `Fast` choice.
   `TASK_WORKSPACE_WORK`, which is a new condition of `task_workspace`:
   such a call does not copy, so the ComplexF32 products of orders 16
   to 63 without a workspace would keep their time.
-- Thin products with `op(A)` transposed and few inner steps under the
-  `:avx512` profile
-  ([Xeon record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#inner-step-bound-of-a_rows)).
-  The packed driver that `a_rows` selects is slow where the steps do not
-  fill a block of rows of the tile (16 steps for Float32, 8 for
-  ComplexF32): for 1024 and 4096 rows of ComplexF32 with 8 to 16 columns
-  and 4 to 12 steps the unpacked driver takes 0.49 to 0.83 of its time,
-  and the copy of `op(A)` 0.46 to 0.68 for 1024 rows. A bound on the inner
-  steps of `a_rows` was measured and not entered: the unpacked driver
-  takes 1.04 to 1.41 times as long at 16 steps and 1.07 to 1.88 times
-  with one caller from 64 columns at every step count (4096 × 4096 with 8
-  steps: 1.35), and for Float32 it is slower at every shape with the
-  blocks of 16 steps of the table (1.3 to 3.0 times for 4096 rows) and
-  has the pattern of ComplexF32 with blocks of 4 steps. Candidates: a
-  threshold with an upper bound on the columns and the steps; the shorter
-  blocks for the steps that do not fill a block of the entry on the blocks
-  of the rows of `A` below, which also remove the cost for the portable
-  default and for `Fast()` where the wide tile is not selected; and a
-  clause of
-  `plain_wide_shape` for these shapes, which is a new timed route of
-  unprofiled `Fast()`. Check each on AVX2 code and on Zen.
+- Validate the [thin transposed GEMM rule](../bench/results/2026-12-24_xeon_caller_remedies/README.md#inner-step-bound-of-a_rows)
+  on Zen and AVX2 code. Measure partial four-step loads, padded leading
+  dimensions and the effect of `plain_wide_shape` for unprofiled x86-64 calls.
 - Pass of 8 columns of the unpacked driver for outputs of few rows
   ([Xeon record](../bench/results/2026-12-24_xeon_caller_remedies/README.md#verification-of-the-pass)).
   The first real tile of `:avx512` takes the pass for exactly 8 columns
@@ -690,8 +672,7 @@ explicit algorithm or an explicit `Fast` choice.
   dimension, since blocks of 4 steps also take 0.79 to 0.90 of the time of
   64-byte ones for products of order 64 to 500 at other spacings. For
   `Float64` blocks of 4 steps fail only the shapes with rows a multiple of
-  4 KiB apart; decide whether the table takes them. The unpacked route of
-  thin `Float32` products with short inner dimensions depends on this.
+  4 KiB apart; decide whether the table takes them.
   `tuned_profile(Float32)` takes blocks of 4 steps on that machine, with
   which the transposed rank-k thresholds of `:avx512` pack orders 64 and 80
   with 8 to 24 inner steps that run unpacked in 0.73 to 0.96 of the packed

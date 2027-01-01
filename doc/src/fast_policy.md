@@ -274,6 +274,17 @@ route accepts untransposed A for one output row whose A row has unit stride,
 from an inner dimension of 16, for at most `gemm_dots_max` output columns or
 a B of at most 2 MiB. The 512 KiB limit on A still applies.
 
+For dense, unpadded `transpose(A) * B` with a short inner dimension
+divisible by four, Fast can skip packing and task scratch. Float32 uses
+four-step row loads. ComplexF32 keeps the profile's row loads. The usual
+workspace minimum still applies to a supplied buffer.
+
+- On AArch64, unprofiled Float32 takes this route with 2,048 to 4,096 rows,
+  eight columns and 4 to 32 steps.
+- On x86-64, Float32 and ComplexF32 take it with the first `:avx512` tiles,
+  1,024 to 4,096 rows, 8 to 16 columns and 4 to 12 steps. The inner dimension
+  must fit one packed block.
+
 With one inner step, GEMM streams the output columns instead of running a
 tile when A is untransposed, all three matrices have unit row stride and
 the same BLAS element type, and `α` is nonzero. B can have any transpose

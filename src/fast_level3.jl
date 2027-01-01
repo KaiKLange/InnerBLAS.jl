@@ -10,6 +10,24 @@ end
     return thin ? max(bytes, gemm_workspace_size(T, m, n, k, tiles.packed)) : bytes
 end
 
+# A short row of A can leave the ordinary transpose loads mostly scalar.
+# Limit both output width and inner dimension, since packing wins back
+# the copy cost as either grows.
+@inline function gemm_short_rows(alg, tiles, ::Type{T}, m, n, k, arch) where {T}
+    (T === Float32 || T === ComplexF32) && tiles isa BySize &&
+        1024 <= m <= 4096 && k >= 4 && k % 4 == 0 && k <= tiles.packed.kc || return false
+    if arch === :aarch64
+        return T === Float32 && alg isa Fast{Nothing} && m >= 2048 && n == 8 && k <= 32
+    end
+    return arch === :x86_64 && 8 <= n <= 16 && k <= 12 &&
+           first_avx512_tile(tiles.unpacked, T) && first_avx512_tile(tiles.packed, T)
+end
+
+@inline short_row_tile(u::Unpacked, ::Type{ComplexF32}) = u
+@inline function short_row_tile(u::Unpacked{W,R,NR,KU}, ::Type{Float32}) where {W,R,NR,KU}
+    return Unpacked{W,R,NR,KU,4}(; row_span=u.row_span, column_span=u.column_span)
+end
+
 # A tall, narrow product can cross the packing work threshold without
 # enough reuse across columns to repay the copy. Keep the measured rules
 # local to Fast and leave explicit tiles and workspace minima unchanged.
@@ -35,13 +53,20 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
               !exact_zero(αT) && layout(A, B, C) isa UnitStride
     direct = stored && gemm_tall_direct(alg, T, fb, m, n, k) && tiles === default_gemm(T) &&
              layout(A, B, C) isa UnitStride && stride(A, 2) == m && stride(C, 2) == m
+    short = uniform && fa isa Trans && fb isa NoTrans &&
+            gemm_short_rows(alg, tiles, T, m, n, k, Arch) && layout(A, B, C) isa UnitStride &&
+            stride(A, 2) == k && stride(B, 2) == k && stride(C, 2) == m
     if ws === nothing
         # Without a workspace a large product takes the workspace of the task.
-        uniform && !(tall_complex || tall_one || streams || direct) &&
+        uniform && !(tall_complex || tall_one || streams || direct || short) &&
             takes_task_workspace(gemm!, alg, T, (m, n, k)) &&
             (ws = task_workspace(thin_workspace(T, m, n, k, tiles, thin)))
     else
         check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, tiles))
+    end
+    if short
+        u = short_row_tile(tiles.unpacked, T)
+        return gemm_run!(fa, fb, αT, A, B, βT, C, nothing, u, m, n, k, T)
     end
     if thin && ws !== nothing && length(ws) >= gemm_minimum_workspace(T, m, n, k, tiles.packed)
         return gemm_run!(fa, fb, αT, A, B, βT, C, ws, tiles.packed, m, n, k, T)
