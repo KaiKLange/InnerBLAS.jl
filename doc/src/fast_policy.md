@@ -258,7 +258,10 @@ Other batches retain the ordinary loop, which can share loads between pairs
 of columns. Use [`gemv_batch_workspace_size`](@ref)`(T, m, n, b, alg)` for
 a batch of `b` columns. It covers GEMM packing when eligible. A smaller
 buffer sufficient for one GEMV column remains valid, but GEMM can then run
-unpacked.
+unpacked. On AArch64 the product also runs unpacked with a full workspace
+for dense, unpadded, non-transposed matrices of one real BLAS type when
+both dimensions are 480 to 608 and the batch width is 8 to 32 for Float32
+or 8 to 16 for Float64. The workspace query still covers both orientations.
 
 ## Matrix products and triangular kernels
 

@@ -229,6 +229,16 @@ trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
 nrm2_batch!(r::AbstractVector, X::AbstractMatrix, ::Fast) =
     nrm2_batch!(r, X, default_algorithm(nrm2_batch!, r, X))
 
+# Packing the shared matrix costs more than reuse across a narrow batch
+# repays on AArch64. Transposed products benefit from the packed row loads.
+@inline function batch_skip_packing(flag, A, X, Y, m, n, b, arch=Sys.ARCH)
+    T = eltype(A)
+    return arch === :aarch64 && flag isa NoTrans && T <: Union{Float32,Float64} &&
+           eltype(X) === T && eltype(Y) === T && 8 <= b <= (T === Float32 ? 32 : 16) &&
+           480 <= m <= 608 && 480 <= n <= 608 && layout(A, X, Y) isa UnitStride &&
+           stride(A, 2) == m && stride(X, 2) == n && stride(Y, 2) == m
+end
+
 function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
                              X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
                              ws::Union{Workspace,Nothing}, alg::Fast)
@@ -245,8 +255,9 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
         # workspace that it accepts and runs unpacked otherwise, with the same
         # bits (src/level3/gemm/bysize.jl).
         g = default_algorithm(gemm!, A, X, Y)
-        gws = ws !== nothing && length(ws) >= gemm_minimum_workspace(T, m, b, n, g) ? ws :
-              nothing
+        use_ws = ws !== nothing && length(ws) >= gemm_minimum_workspace(T, m, b, n, g) &&
+                 !batch_skip_packing(flag, A, X, Y, m, n, b)
+        gws = use_ws ? ws : nothing
         return gemm_checked!(flag, NoTrans(), alpha, A, X, beta, Y, gws, g)
     end
     return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws, d)

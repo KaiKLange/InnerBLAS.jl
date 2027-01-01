@@ -99,8 +99,8 @@ explicit algorithm or an explicit `Fast` choice.
   Obtain independent accepted repeats where only one backend pair is available. Run full Level 1/2 grids on x86 with OpenBLAS and
   MKL, and extend cross-platform comparisons to the remaining kernel families.
 - Repeat the [M1 rectangular batch GEMV workspace comparison](../bench/results/2026-12-01_m1_seven/README.md)
-  on Xeon before choosing packing from the element type, operation and batch
-  width. Include both one and two callers.
+  on Xeon and a second AArch64 machine. Check the unpacked AArch64 ranges
+  with one and two callers, including odd leading dimensions.
   Confirm the [Float32 batch-four comparison](../bench/results/2026-11-28_m1_kernels/README.md)
   with independent inputs and callers.
 - Confirm the [Float32 SYMV crossover](../bench/results/2026-12-17_m1_ac/README.md)
