@@ -409,6 +409,15 @@ their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
 `trmv!`, `trsm!` and `trmm!`. The `congruence!` wrapper uses the rule
 for its symmetric or Hermitian flag form. The rules use the package’s arithmetic kernels.
 
+The forward rule for `sycong!` can reuse the primal workspace for a
+matrix shaped like `U` and a square matrix shaped like `C`. Both use the
+common BLAS compute type and each needs up to 63 extra bytes for alignment.
+Each tangent direction finishes before the next one reuses the storage,
+and the primal call can overwrite it afterwards. No view goes on a reverse
+tape. Mixed storage, wider computation, or a shorter valid workspace uses
+the general derivative with separately allocated intermediates. The
+primal workspace minimum is unchanged.
+
 In the direct reverse rules for `syr!`, `her!`, `syr2!` and `her2!`, a dense
 Float64 or ComplexF64 triangle and vector use one structured product plus
 a diagonal correction. The correction counts the diagonal once for each

@@ -6,10 +6,18 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             flags, α = args[1:$nflags], args[$nflags + 1]
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
-            chains, region = triple_chains(IB.$f, flags, arrays)
-            values_for = $(f === :sycong! ? :sycong_forward_values : :chain_values)
-            triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, precision_algorithm(args),
-                            values_for)
+            alg = precision_algorithm(args)
+            buffered = false
+            if $(f === :sycong!) && C isa Dup
+                policy = length(args) == 10 ? value(args[10]) : IB.plain_algorithm()
+                buffered = buffered_sycong_tangent!(flags, α, arrays..., β, C, value(args[9]),
+                                                     alg, policy)
+            end
+            if !buffered
+                chains, region = triple_chains(IB.$f, flags, arrays)
+                values_for = $(f === :sycong! ? :sycong_forward_values : :chain_values)
+                triple_tangent!($(QuoteNode(f)), region, chains, α, β, C, alg, values_for)
+            end
             finish_primal(() -> IB.$f(map(value, args)...))
             return nothing
         end

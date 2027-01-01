@@ -67,10 +67,8 @@ explicit algorithm or an explicit `Fast` choice.
   other layouts. Include tape copies, conjugation and active scalars.
 - Extend the [65-by-17 M1 Enzyme probes](../bench/results/2026-11-28_m1_ad_budgets/README.md)
   and their [single-precision counterparts](../bench/results/2026-11-28_m1_ad_budgets/single-precision/README.md) to additional flags and scalar activity cases, and add full
-  weighted and inverse-congruence calls. Define
-  scratch and tape lifetimes before using the buffered forward-congruence
-  prototype in the existing rule. Check its directional derivatives and
-  adjoint identities against independent oracles.
+  weighted and inverse-congruence calls. Measure scratch reuse for the
+  Hermitian congruence and for panelled forward products.
 
 ## Measurements still needed
 

@@ -318,6 +318,67 @@ function sycong_forward_values(::Type{T}, chains) where {T}
     return ((U, S, U),)
 end
 
+# Y is A*U for the transposed congruence and U*A otherwise.
+function sycong_projection!(uc, left, α, U, Y, β, D, alg)
+    if left
+        IB.gemmt!(uc, 'T', 'N', α, U, Y, β, D, alg)
+    else
+        IB.gemmt!(uc, 'N', 'T', α, Y, U, β, D, alg)
+    end
+    return nothing
+end
+
+# Reuse the caller's bytes before the primal call, independently for each
+# direction. Neither matrix escapes this call or belongs to a reverse tape.
+# The explicit product algorithm takes no task workspace, which could be ws.
+function buffered_sycong_tangent!(flags, α, A, U, β, C, ws, precision, policy)
+    T = IB.compute_type(precision, A.val, U.val, C.val)
+    IB.uniform_blas(T, A.val, U.val, C.val) || return false
+    uc, t, ua = map(value, flags)
+    lower = IB.uplo_flag(uc) isa IB.Lower
+    IB.uplo_flag(ua)
+    left, m, n, _, a, b = IB.congruence_entry(:sycong!, Val(false), t, α.val, A.val,
+                                              U.val, β.val, C.val, precision)
+    # The split primal can require more bytes than the two tangent matrices.
+    IB.check_workspace(:sycong!, ws, IB.sycong_workspace_size(T, t, m, n, policy))
+    bytes = IB.intermediate_bytes(T, m, n) + IB.intermediate_bytes(T, n, n)
+    (m > 0 && n > 0 && length(ws) >= bytes) || return false
+    da = α isa Dup ? IB.product_scalar(:sycong!, :α, T, α.dval) : zero(a)
+    db = β isa Dup ? IB.product_scalar(:sycong!, :β, T, β.dval) : zero(b)
+    alg = IB.default_gemm(T)
+    o, z = one(real(T)), zero(real(T))
+    side = left ? 'L' : 'R'
+    use_A = A isa Dup && !IB.exact_zero(a)
+    use_U = U isa Dup && !IB.exact_zero(a)
+    use_α = !IB.exact_zero(da)
+    has_tangent = use_A || use_U
+    GC.@preserve ws begin
+        Y, tail = IB.congruence_buffers(T, ws, m, n, left)
+        D, _ = IB.workspace_buffer(T, tail, n, n)
+        if use_A
+            IB.symm!(side, ua, o, A.dval, U.val, z, Y, alg)
+            sycong_projection!(uc, left, o, U.val, Y, z, D, alg)
+        end
+        # Both basis terms and the scalar tangent share one product with A.
+        if use_U || use_α
+            IB.symm!(side, ua, o, A.val, U.val, z, Y, alg)
+            if use_U
+                IB.syr2k!(uc, t, o, Y, U.dval, use_A ? o : z, D, alg)
+            end
+            if use_α
+                sycong_projection!(uc, left, da, U.val, Y, has_tangent ? a : z, D, alg)
+            end
+        end
+        for j in 1:n, i in triangle_rows(lower, j, n)
+            d = use_α ? D[i, j] : has_tangent ? a * D[i, j] : zero(T)
+            IB.exact_zero(b) || (d += b * C.dval[i, j])
+            IB.exact_zero(db) || (d += db * C.val[i, j])
+            C.dval[i, j] = d
+        end
+    end
+    return true
+end
+
 # The region of M as a dense matrix of T with zeros elsewhere, the real part
 # on a Hermitian diagonal.
 region_matrix(::Type{T}, r::Region, M::AbstractMatrix) where {T} =
