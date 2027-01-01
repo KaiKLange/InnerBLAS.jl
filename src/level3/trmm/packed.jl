@@ -97,6 +97,18 @@ end
     return nothing
 end
 
+# Shorter vectors reduce masked steps on a lower diagonal. Each row still
+# receives its terms in the reference order. Off-diagonal products keep the
+# original tile, as do the copies of transposed blocks.
+@inline function trmm_left_diagonal_tile(tile::RegisterTile, ::Type{T}, lower, fa,
+                                         arch=Sys.ARCH) where {T}
+    if arch === :aarch64 && T === Float32 && tile isa RegisterTile{16,1,6,1} &&
+       lower && fa isa NoTrans
+        return RegisterTile{4,2,6,1}()
+    end
+    return tile
+end
+
 # Rows r0, ..., r1 of the columns jc, ..., jc + nb - 1 of B times the
 # diagonal block of op(A) on these rows, by blocks of kc steps.
 function trmm_left_blocks!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, unit::Bool,
@@ -137,8 +149,8 @@ function trmm_left_blocks!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, unit
             trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, ps, pe, jc, nb,
                               TRMM_DIAGONAL_ORDER)
         else
-            trmm_left_diagonal!(RegisterTile{W,R,NR,KU}(), lower, fa, unit, A, B, d, ps, kb,
-                                jc, nb)
+            tile = trmm_left_diagonal_tile(RegisterTile{W,R,NR,KU}(), T, lower, fa)
+            trmm_left_diagonal!(tile, lower, fa, unit, A, B, d, ps, kb, jc, nb)
         end
     end
     return nothing

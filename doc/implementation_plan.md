@@ -107,7 +107,7 @@ explicit algorithm or an explicit `Fast` choice.
   on a second AArch64 CPU. Check orders 29–32 separately before adding a
   remainder rule for incomplete blocks.
 - Measure the narrow diagonal tile for left, lower Float32 TRMM on x86 and a
-  second AArch64 CPU before choosing a profile. Validate a packing rule that distinguishes order remainders and right-hand-side
+  second AArch64 CPU. Validate a packing rule that distinguishes order remainders and right-hand-side
   counts beyond the [M1 padded grid](../bench/results/2026-12-01_m1_review/README.md). For dense squares,
   prioritize diagonal arithmetic at order 128 and rectangular updates at 512.
   [M1 tile, packing and compilation measurements](../bench/results/2026-11-30_m1_trmm/README.md)

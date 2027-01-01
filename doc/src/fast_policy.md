@@ -362,6 +362,11 @@ profile tiles. For real transposed left products, `TRMM_TRANSPOSED_TILES`
 sets the sizes at which it uses GEMM register tiles.
 The workspace query covers every transpose and triangle flag for its dimensions.
 
+For packed Float32 TRMM on AArch64, the left, lower, untransposed case
+uses two four-lane vectors per column on diagonal blocks when the packed
+tile has one 16-lane vector, six columns and one inner step. Rectangular
+updates keep the packed tile. This preserves the order of all terms.
+
 TRSM can solve blocks of 64 unknowns and use GEMM to update the unsolved
 rows on the left or columns on the right. This changes the order of
 summation. The route requires a workspace, unit-stride operands of one
