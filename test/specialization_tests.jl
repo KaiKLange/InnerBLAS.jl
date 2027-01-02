@@ -38,6 +38,20 @@
                 end
             end
         end
+        # Exercise the wide short-row driver on both layouts even when
+        # the host does not select the x86-64 schedule.
+        if T === Float32
+            short = IB.short_row_tile(wide, T)
+            m, n, k = 1025, 8, 4
+            X, Y, Z = ones(T, k, m), ones(T, k, n), zeros(T, m, n)
+            IB.gemm_unpacked_blocks!(short, k, IB.UnitStride(), IB.Trans(), IB.NoTrans(),
+                                     one(T), X, Y, zero(T), Z, m, n, k)
+            GC.@preserve X Y Z begin
+                x, y, z = IB.canonical_matrix(X), IB.canonical_matrix(Y), IB.canonical_matrix(Z)
+                IB.gemm_unpacked_blocks!(short, k, IB.UnitStride(), IB.Trans(), IB.NoTrans(),
+                                         one(T), x, y, zero(T), z, m, n, k)
+            end
+        end
         scalars = T <: Complex ? (one(real(T)), T(1, 1)) : (one(T),)
         for α in scalars, β in scalars
             for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
@@ -65,6 +79,15 @@
     names = (:gemm_unpacked_blocks!, :gemm_kernel!, :rank_k_blocks!, :rank_k_packed!,
              :gemm_tile!, :gemm_tile_edge!, :gemm_tile_lanes!, :gemm_tile_store!,
              :gemm_few_rows!)
+    function wide_short_rows(name, params)
+        if name === :gemm_unpacked_blocks!
+            return params[2] === IB.Unpacked{16,4,6,2,4} &&
+                   params[5] === IB.Trans && params[6] === IB.NoTrans
+        end
+        return name in (:gemm_tile!, :gemm_tile_lanes!) &&
+               params[6] === IB.RowPanel{Float32,4} &&
+               params[2] <: (IB.RegisterTile{W,R,N,2} where {W,R,N})
+    end
     for mi in budget_specializations(InnerBLAS)
         mi.def isa Method && mi.def.name in names || continue
         params = mi.specTypes.parameters
@@ -73,7 +96,8 @@
         mi.def.name === :gemm_kernel! && !(params[2] <: IB.Packed) && continue
         scalars = [string(p) for p in params[2:end]
                    if p <: Union{AbstractFloat,Complex,IB.ScalarParts}]
-        println(mi.def.name, '\\t', join(scalars, ','))
+        prefix = wide_short_rows(mi.def.name, params) ? "short " : ""
+        println(prefix, mi.def.name, '\\t', join(scalars, ','))
         # The pass of 8 columns for outputs of few rows and the tiles of
         # one vector by 8 columns of a real type, which only the pass runs.
         if mi.def.name === :gemm_few_rows! ||
@@ -165,6 +189,13 @@
             @test haskey(counts, name)
             @test get(counts, name, 0) <= bound
         end
+        # Four-step Float32 row loads on the wide tile share the stores
+        # above. The two drivers share 4, 2 and 1 vectors at widths 1:6
+        # and 8, 4, 2 and 1 rows at widths 1 and 6. Only the full tile
+        # and one vector need lane stores.
+        @test get(counts, "short gemm_unpacked_blocks!", 0) == 2
+        @test 0 < get(counts, "short gemm_tile!", 0) <= 3 * 6 + 4 * 2
+        @test get(counts, "short gemm_tile_lanes!", 0) <= 2
         # Each real type has one instance per layout of the pass. All
         # three layouts share one whole tile and one masked tile.
         @test get(counts, "gemm_few_rows!", 0) == 6
